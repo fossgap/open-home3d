@@ -98,7 +98,7 @@ impl Editor {
                 ui.add(egui::Slider::new(&mut s.longitude,-180.0..=180.).text("Longitude"));
                 ui.add(egui::Slider::new(&mut s.north,-180.0..=180.).text(tr("North °")));
                 ui.checkbox(&mut self.shadows,tr("Cast shadows"));
-                ui.checkbox(&mut self.speed,tr("Faster preview")).on_hover_text(tr("Limit large 3D views to 896 px and disable shadows above 119 items. Exports keep full quality."));
+                ui.checkbox(&mut self.speed,tr("Faster preview")).on_hover_text(tr("Use simplified lighting at native resolution for large walkthroughs. Limit other large previews to 896 px. Exports keep full quality."));
             });
             if self.project().sun != s {
                 let mut p = self.history.project().clone();

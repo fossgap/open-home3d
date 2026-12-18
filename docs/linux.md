@@ -30,7 +30,7 @@ OH3D_SIZE=1280x720 OH3D_LANG=fr open-home3d
 OH3D_DRAFT=0 open-home3d --stress 200
 ```
 
-Use the sun button and **Faster preview** to trade interactive rendering quality for speed. The default is on for a CPU renderer. `OH3D_DRAFT=1` forces this setting on. `OH3D_VSYNC=0` requests unsynchronised presentation for diagnosis. The raster export size, ray tracer and print scale are independent of these settings. See [the test report](testing.md) for measurements and platform coverage.
+Use the sun button and **Faster preview** to trade interactive rendering quality for speed. The default is on for a CPU renderer. `OH3D_DRAFT=1` forces this setting on. For projects with at least 120 items on the active level and up to 1.4 million visible source triangles, Walk uses the window resolution with simplified illumination. Other large previews can use a smaller render target. Set `OH3D_FAST_WALK=0` to diagnose the native Walk pass or `OH3D_DRAFT=0` for full PBR. `OH3D_VSYNC=0` requests unsynchronised presentation for diagnosis. The raster export size, ray tracer and print scale are independent of these settings. See [the test report](testing.md) for measurements and platform coverage.
 
 ## Build the packages
 

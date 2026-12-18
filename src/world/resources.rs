@@ -258,10 +258,14 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
 /// sample makes the floor grain sparkle at oblique angles. Average RGB in
 /// approximately linear light, with linear alpha. Include odd image edges.
 fn mipmaps(image: &mut Image) {
-    let (mut width, mut height) = (image.width() as usize, image.height() as usize);
-    let Some(data) = image.data.as_mut() else {
-        return;
-    };
+    let (width, height) = (image.width(), image.height());
+    if let Some(data) = image.data.as_mut() {
+        image.texture_descriptor.mip_level_count = mip_chain(data, width, height);
+    }
+}
+pub(super) fn mip_chain(data: &mut Vec<u8>, width: u32, height: u32) -> u32 {
+    let (mut width, mut height) = (width as usize, height as usize);
+    let mut levels = 1;
     let mut start = 0;
     while width > 1 || height > 1 {
         let next = data.len();
@@ -290,8 +294,9 @@ fn mipmaps(image: &mut Image) {
         }
         start = next;
         (width, height) = (w, h);
-        image.texture_descriptor.mip_level_count += 1;
+        levels += 1;
     }
+    levels
 }
 
 #[cfg(test)]

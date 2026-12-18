@@ -17,11 +17,15 @@ impl ContactMap {
     /// Keep a predictable upper bound on work while dragging. The distant
     /// overview of a large project uses the renderer's normal shadows alone.
     pub fn build(l: &Level) -> Option<Self> {
-        if l.layers[0].hidden
-            || l.rooms.is_empty()
-            || l.walls.len() > 400
-            || (!l.layers[1].hidden && l.items.len() > 160)
-        {
+        if !l.layers[1].hidden && l.items.len() > 160 {
+            return None;
+        }
+        Self::walk(l)
+    }
+    /// The dense walk renderer can sample the contact map in the same pass
+    /// as the floor. World-space bounds and the pixel budget cap the cost.
+    pub fn walk(l: &Level) -> Option<Self> {
+        if l.layers[0].hidden || l.rooms.is_empty() || l.walls.len() > 400 {
             return None;
         }
         let (a, b) = bounds(l.rooms.iter().flat_map(|r| r.points.iter().copied()))?;

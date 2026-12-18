@@ -226,7 +226,7 @@ Day of year	Jour de l’année
 North °	Nord °
 Cast shadows	Ombres portées
 Faster preview	Aperçu rapide
-Limit large 3D views to 896 px and disable shadows above 119 items. Exports keep full quality.	Limiter les grandes vues 3D à 896 px et retirer les ombres dès 120 objets. La qualité des exports est conservée.
+Use simplified lighting at native resolution for large walkthroughs. Limit other large previews to 896 px. Exports keep full quality.	Simplifier l’éclairage des grandes visites à la résolution de l’écran. Limiter les autres grands aperçus à 896 px. Les exports conservent leur qualité.
 Embedded files & credits…	Fichiers et crédits…
 Embedded files and credits	Fichiers et crédits
 No embedded files yet.	Aucun fichier intégré.

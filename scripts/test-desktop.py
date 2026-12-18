@@ -24,7 +24,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -492,6 +492,41 @@ def exercise_navigation(root):
         window.click(953, 124)  # Orbit
         window.click(1301, 123)  # Switch cutaway off
         assert difference(initial, window.shot("exterior")) > 6
+
+
+def exercise_dense(root):
+    # A full-resolution Walk must leave room for the plan, survive moving
+    # and keep the overlay and depth target correct across resizes.
+    viewport = (870, 170, 1400, 815)
+    plan = (275, 170, 775, 815)
+    with editor("dense", "--stress", "1000") as window:
+        initial = window.shot("dense-start")
+        window.click(1008, 124)
+        time.sleep(1.0)
+        walk = window.shot("dense-walk")
+        assert min(ImageStat.Stat(walk.crop(viewport)).stddev) > 10
+        assert min(ImageStat.Stat(walk.crop(plan)).stddev) > 8
+        delta = ImageChops.difference(initial.crop(viewport), walk.crop(viewport))
+        assert sum(ImageStat.Stat(delta).mean) > 25
+        xdo("keydown", "w")
+        time.sleep(.6)
+        xdo("keyup", "w")
+        time.sleep(.45)
+        moved = window.shot("dense-forward")
+        diff = ImageChops.difference(walk.crop(viewport), moved.crop(viewport))
+        assert sum(ImageStat.Stat(diff).mean) > 3
+        for width, height in [(1152, 720), (1440, 900)]:
+            xdo("windowsize", "--sync", window.id, width, height)
+            time.sleep(.75)
+            shot = window.shot(f"dense-{width}")
+            assert shot.size == (width, height)
+            assert min(ImageStat.Stat(shot.crop((width-350, 220, width-60, height-110))).stddev) > 9
+        window.click(1069, 124)
+        window.click(953, 124)
+        window.click(1008, 124)
+        time.sleep(.8)
+        again = window.shot("dense-resume")
+        assert min(ImageStat.Stat(again.crop(viewport)).stddev) > 10
 
 
 def exercise_duplex(root):

@@ -2,6 +2,7 @@ use crate::editor::{Editor, View};
 mod avatar;
 mod contacts;
 mod environment;
+mod preview;
 mod resources;
 mod shortcuts;
 use avatar::Avatar;
@@ -62,6 +63,8 @@ pub fn launch(editor: Editor) {
             Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
         })
         .unwrap_or((1440, 900));
+    let fullscreen =
+        editor.benchmark_active() && std::env::var("OH3D_BENCH_FULLSCREEN").is_ok_and(|s| s == "1");
     App::new()
         .insert_resource(editor)
         .insert_resource(DirectionalLightShadowMap { size: 1024 })
@@ -77,7 +80,14 @@ pub fn launch(editor: Editor) {
                         title: "Open Home 3D".into(),
                         name: Some("org.openhome3d.OpenHome3D".into()),
                         resolution: WindowResolution::new(size.0, size.1),
-                        desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
+                        mode: if fullscreen {
+                            bevy::window::WindowMode::BorderlessFullscreen(
+                                bevy::window::MonitorSelection::Current,
+                            )
+                        } else {
+                            default()
+                        },
+                        desired_maximum_frame_latency: std::num::NonZeroU32::new(2),
                         present_mode: if std::env::var("OH3D_VSYNC").is_ok_and(|s| s == "0") {
                             bevy::window::PresentMode::AutoNoVsync
                         } else {
@@ -97,6 +107,7 @@ pub fn launch(editor: Editor) {
                 .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>(),
         )
         .add_plugins(EguiPlugin::default())
+        .add_plugins(preview::WalkPreview)
         .add_systems(Startup, (setup, compositor).chain())
         .add_systems(
             PreUpdate,
@@ -152,7 +163,9 @@ fn setup(
         .run_write_keyboard_input_messages_system = false;
     editor.adapter = format!("{:?} · {}", info.backend, info.name);
     editor.driver = format!("{} {}", info.driver, info.driver_info);
-    editor.software = format!("{:?}", info.device_type) == "Cpu";
+    editor.device_type = format!("{:?}", info.device_type);
+    editor.software = info.device_type == wgpu::DeviceType::Cpu;
+    editor.direct_walk = !std::env::var("OH3D_FAST_WALK").is_ok_and(|s| s == "0");
     editor.speed = std::env::var("OH3D_DRAFT").map_or(editor.software, |s| s == "1");
     cache.target = images.add(Image::new_target_texture(
         8,
@@ -311,7 +324,7 @@ fn draw(
     } = assets;
     let rect = e.viewport;
     let (cam, proj, transform, msaa) = &mut *cam;
-    cam.is_active = rect.width() > 2. && rect.height() > 2.;
+    cam.is_active = rect.width() > 2. && rect.height() > 2. && !e.fast_walk();
     if !cam.is_active {
         cache.pause();
         return;

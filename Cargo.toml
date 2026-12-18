@@ -15,10 +15,12 @@ default-run = "open-home3d"
 [features]
 default = ["gles"]
 gles = ["desktop", "dep:bevy_render"]
-desktop = ["dep:bevy", "dep:bevy_egui", "gpu"]
+desktop = ["dep:bevy", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
 gpu = ["home-model/gpu"]
 
 [dependencies]
+wgpu = { version = "26.0.1", default-features = false, features = ["std", "vulkan", "wgsl"], optional = true }
+bytemuck = { version = "1.25", optional = true }
 tempfile = "3"
 home-model = { path = "crates/home" }
 serde_json = { version = "1", features = ["float_roundtrip"] }

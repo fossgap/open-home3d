@@ -93,9 +93,11 @@ pub struct Editor {
     pub(crate) shortcuts: Vec<(char, bool)>,
     pub adapter: String,
     pub driver: String,
+    pub device_type: String,
     pub software: bool,
     pub texture: Option<egui::TextureId>,
     pub speed: bool,
+    pub direct_walk: bool,
     pub viewport: Rect,
     pub scale: f32,
     pub view: View,
@@ -178,8 +180,10 @@ impl Editor {
             shortcuts: vec![],
             adapter: String::new(),
             driver: String::new(),
+            device_type: String::new(),
             software: false,
             speed: false,
+            direct_walk: false,
             texture: None,
             viewport: Rect::NOTHING,
             scale: 1.,
@@ -251,9 +255,22 @@ impl Editor {
     pub(crate) fn floor(&self) -> &Level {
         &self.project().levels[self.level]
     }
+    pub fn benchmark_active(&self) -> bool {
+        self.bench.is_some()
+    }
+    pub fn fast_walk(&self) -> bool {
+        self.direct_walk
+            && self.speed
+            && self.view == View::Walk
+            && self.floor().items.len() >= 120
+            && self.scene.triangles() <= 1_400_000
+    }
     pub fn render_size(&self) -> (u32, u32) {
         let size = self.viewport.size() * self.scale;
-        let limit = if self.speed && (self.view != View::Orbit || self.floor().items.len() >= 120) {
+        let limit = if self.speed
+            && !self.fast_walk()
+            && (self.view != View::Orbit || self.floor().items.len() >= 120)
+        {
             896.
         } else {
             8192.
@@ -274,7 +291,9 @@ impl Editor {
         self.throttle_drag() && self.last_edit.elapsed() < Duration::from_millis(85)
     }
     fn paint_model(&self, p: &egui::Painter) {
-        if let Some(texture) = self.texture {
+        if !self.fast_walk()
+            && let Some(texture) = self.texture
+        {
             p.image(texture, self.viewport, UV, WHITE);
         }
     }

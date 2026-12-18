@@ -90,35 +90,36 @@ The [software compositor](../src/world/composite.wgsl) skips the round trip thro
 
 ## Performance
 
-Measurements use the optimised x86-64 build in a 1920 × 1080 Xvfb display on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The host exposed no `/dev/dri` device. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
+Measurements use the optimised x86-64 build in a 1920 × 1080 Xvfb display on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The available virtual display did not provide hardware acceleration. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
 
 | Preview | Objects | Source triangles | 3D target | First UI / image | Mean FPS | Slowest FPS | Median / p95 frame | RSS |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| Automatic | 200 | 53,678 | 896 × 504 | 180 / 380 ms | 35.0 | 22.2 | 28.0 / 34.4 ms | 359 MiB |
-| Automatic | 1,000 | 265,678 | 896 × 504 | 172 / 355 ms | 31.9 | 24.5 | 31.2 / 37.0 ms | 405 MiB |
+| Automatic | 200 | 53,678 | 1920 × 1080 | 144 / 340 ms | 73.7 | 40.2 | 13.2 / 17.4 ms | 314 MiB |
+| Automatic | 1,000 | 265,678 | 1920 × 1080 | 174 / 413 ms | 61.6 | 30.6 | 16.0 / 20.2 ms | 373 MiB |
 | Full | 200 | 53,678 | 1920 × 1080 | 152 / 495 ms | 6.9 | 4.3 | 143.2 / 169.3 ms | 504 MiB |
 | Full | 1,000 | 265,678 | 1920 × 1080 | 173 / 597 ms | 5.2 | 4.3 | 195.8 / 218.9 ms | 574 MiB |
 
-Each row covers 120 frame intervals along an 11.5 m walk after at least two seconds and 20 warm-up frames. First UI measures entry to the editor callback. First image measures elapsed time from process launch until a sample in the middle of the private display shows geometry. The times include OS and shader cache effects. RSS is sampled at the end of the run. Faster preview uses simpler distant meshes and disables dynamic shadows in these large rooms. Full keeps 4× MSAA and shadow maps. Counts describe the unsimplified model.
+The automatic runs cover 300 frame intervals and the full runs cover 120 intervals along an 11.5 m walk after at least two seconds and 20 warm-up frames. First UI measures entry to the editor callback. First image measures elapsed time from process launch until a sample in the middle of the private display shows geometry. The times include OS and shader cache effects. RSS is sampled at the end of the run. In a large home, Faster preview draws Walk directly into the native editor surface with indexed geometry, distant meshes, vertex lighting, mipmapped finishes and contact shadows. The desktop `dense` check exercises the same renderer alongside the plan, resizes the window during a walk and switches cameras. Full keeps 4× MSAA and shadow maps. Counts describe the unsimplified model.
 
-The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and polls the selected wall's new position in window pixels. After four warm-ups, 40 motions gave a median / p95 of **32.6 / 38.5 ms** for 200 items and **33.1 / 41.3 ms** for 1,000 items. A repeat gave 33.9 / 40.2 ms and 33.3 / 41.0 ms respectively. The probe measures visible plan feedback. On software rendering in dense homes the mesh can catch up on a short pause or on release.
+The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and polls the selected wall's new position in window pixels. After four warm-ups, 40 motions gave a median / p95 of **30.3 / 35.4 ms** for 200 items and **31.4 / 35.2 ms** for 1,000 items. Both were within the 50 ms target. The probe measures visible plan feedback. On software rendering in dense homes the mesh can catch up on a short pause or on release.
 
-The software trial met the 50 ms drag target and missed the walkthrough's 60 FPS goal and 30 FPS minimum. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
+The automatic software trial met the walkthrough's 60 FPS goal and 30 FPS minimum at 200 items. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
 
 To repeat the isolated measurements, install a C compiler and X11 and Xtst development headers for the latency probe. Avoid running builds or another test at the same time.
 
 ```sh
-WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality both --frames 120
+WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality auto --frames 300 --gate
+WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality full --frames 120
 WGPU_BACKEND=vulkan scripts/test-latency.sh
 ```
 
 Use `--items 200` or `--items 1000` with `--quality auto` or `--quality full` to repeat one measurement.
 
-For a physical GPU trial, launch directly in a 1080p desktop session. Record the reported viewport, adapter, driver, rendering resolution and quality settings. Use a single logical screen with 100% scaling. Run on X11 and Wayland separately and keep the JSON output for each driver.
+For a physical GPU trial, launch directly in a 1080p desktop session. Record the reported viewport, adapter, driver, rendering resolution and quality settings. Use a single logical screen with 100% scaling. Run on X11 and Wayland separately and keep the JSON output for each driver. `--hardware` uses the real desktop at full screen and rejects software and virtual devices. It does not capture the screen. `--gate` checks the native 1080p resolution, 60 FPS mean and 30 FPS minimum for the 200-item scene. Failures retain the report and driver log.
 
 ```sh
-OH3D_SIZE=1920x1080 OH3D_DRAFT=0 WGPU_BACKEND=vulkan "$app" --benchmark 200 300
-OH3D_SIZE=1920x1080 OH3D_DRAFT=0 WGPU_BACKEND=vulkan "$app" --benchmark 1000 300
+WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py "$app" --hardware --frames 300 --gate --out target/hardware
+WGPU_BACKEND=gl python3 scripts/test-benchmarks.py "$app" --hardware --frames 300 --gate --out target/hardware-gl
 ```
 
 The benchmark reads per-client memory counters from DRM fdinfo when a driver supplies them. A null result means no comparable counter was available. These values are separate from Rust allocations and RSS.

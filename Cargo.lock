@@ -3376,10 +3376,12 @@ dependencies = [
  "bevy",
  "bevy_egui",
  "bevy_render",
+ "bytemuck",
  "home-model",
  "serde",
  "serde_json",
  "tempfile",
+ "wgpu",
 ]
 
 [[package]]

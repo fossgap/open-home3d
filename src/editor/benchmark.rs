@@ -82,8 +82,8 @@ impl Editor {
                 println!(
                     "{}",
                     json!({
-                        "cpu":cpu(),"adapter":self.adapter,"driver":self.driver,"software":self.software,
-                        "viewport":[v.x as u32,v.y as u32],"shadows":self.render_shadows(),"render_size":self.render_size(),"draft":self.speed,
+                        "cpu":cpu(),"adapter":self.adapter,"driver":self.driver,"device_type":self.device_type,"software":self.software,
+                        "viewport":[v.x as u32,v.y as u32],"shadows":self.render_shadows(),"render_size":self.render_size(),"draft":self.speed,"direct_walk":self.fast_walk(),
                         "objects":self.floor().items.len(),"triangles":self.scene.triangles(),
                         "startup_to_ui_ms":stats.first_ms,"frames":n,"warmup_frames":stats.warmup,
                         "mean_fps":1000./mean,"slowest_fps":1000./percentile(1.),
