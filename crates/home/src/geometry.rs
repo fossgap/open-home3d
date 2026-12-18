@@ -562,3 +562,65 @@ pub fn earcutr_poly(flat: &[f64]) -> Result<Vec<u32>> {
         .map(|v| v.into_iter().map(|i| i as u32).collect())
         .map_err(|e| e.to_string())
 }
+
+/// Begin inside a clear external doorway and look into its room. When the
+/// project only has internal doors, face the nearest one from a free point.
+pub fn visit_start(l: &Level) -> (Point, f32) {
+    let heading = |d: Point| d.x.atan2(-d.y) as f32;
+    let mut entry: Option<(f64, Point, f32)> = None;
+    let mut internal = vec![];
+    if !l.layers[0].hidden {
+        for w in &l.walls {
+            if w.openings.is_empty() {
+                continue;
+            }
+            let mut touching = l.rooms.iter().filter(|r| r.boundary.contains(&w.id));
+            let Some(room) = touching.next() else {
+                continue;
+            };
+            let shared = touching.next().is_some();
+            for o in w.openings.iter().filter(|o| {
+                o.kind != OpeningKind::Window
+                    && o.sill <= 35.
+                    && o.height >= 1800.
+                    && o.width >= 375.
+            }) {
+                let middle = w.point(o.offset);
+                if shared {
+                    internal.push(middle);
+                    continue;
+                }
+                let normal = (w.point(o.offset + 1.) - w.point(o.offset - 1.))
+                    .normalize_or_zero()
+                    .perp();
+                let score = room.area();
+                if entry.is_some_and(|(best, _, _)| best >= score) {
+                    continue;
+                }
+                'side: for axis in [normal, -normal] {
+                    for depth in [1050., 720., 430., 215.] {
+                        let p = middle + axis * (depth + w.thickness / 2.);
+                        if !inside(p, &room.points) || !can_walk(l, p, 195.) {
+                            continue;
+                        }
+                        let dir = axis * 0.52 + (room.center() - p).normalize_or_zero() * 0.48;
+                        entry = Some((score, p, heading(dir)));
+                        break 'side;
+                    }
+                }
+            }
+        }
+    }
+    if let Some((_, pos, yaw)) = entry {
+        return (pos, yaw);
+    }
+    let start = walk_start(l);
+    let dir = internal
+        .into_iter()
+        .min_by(|a, b| {
+            a.distance_squared(start)
+                .total_cmp(&b.distance_squared(start))
+        })
+        .map_or(-Point::Y, |target| target - start);
+    (start, heading(dir))
+}

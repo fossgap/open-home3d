@@ -189,3 +189,21 @@ fn corrupt_geometry_and_group_identity_are_rejected() {
         );
     }
 }
+
+#[test]
+fn visits_start_inside_the_entrance_or_facing_the_shared_door() {
+    let home = Project::example();
+    let level = &home.levels[0];
+    let (p, yaw) = visit_start(level);
+    assert!(can_walk(level, p, 190.));
+    assert!(level.rooms.iter().any(|r| inside(p, &r.points)));
+    assert!(p.y > 4100. && p.x > 3200. && yaw < 0.);
+    let forward = rotate(-Point::Y, yaw as f64);
+    assert!(walk(level, p, forward * 650.).distance(p) > 600.);
+    let prototype = Project::prototype();
+    let level = &prototype.levels[0];
+    let (p, yaw) = visit_start(level);
+    assert!((yaw - std::f32::consts::FRAC_PI_2).abs() < 0.0001);
+    let far = walk(level, p, rotate(-Point::Y * 5400., yaw as f64));
+    assert!(far.x > 6900. && far.x < 7100.);
+}

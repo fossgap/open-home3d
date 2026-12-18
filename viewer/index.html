@@ -81,7 +81,7 @@ const [[x0,z0],[x1,z1]]=meta.bounds;
 const center=[(x0+x1)/2,0.86,(z0+z1)/2], span=max(3,hypot(x1-x0,z1-z0));
 const unit=min(320/max(x1-x0,1),196/max(z1-z0,1));
 const plan=(x,z)=>[186+(x-center[0])*unit,126+(z-center[2])*unit];
-let drawing,nav,walking=false,turn=.46,tilt=.93,zoom=1,heading=meta.heading,look=-.07,position=meta.start.slice();
+let drawing,nav,walking=false,turn=.46,tilt=.93,zoom=1,heading=meta.heading,look=-.14,position=meta.start.slice();
 const keys=new Set();
 let frame=0,previous=0;
 function request(){if(!frame) frame=requestAnimationFrame(draw)}
@@ -166,7 +166,7 @@ function setMode(walk){
 function changeZoom(factor){zoom=limit(zoom*factor,.3,5);request()}
 function bind(){
   byId('walk').onclick=()=>setMode(true);byId('orbit').onclick=()=>setMode(false);
-  byId('reset').onclick=()=>{turn=.46;tilt=.93;zoom=1;position=meta.start.slice();heading=meta.heading;look=-.07;setMode(walking)};
+  byId('reset').onclick=()=>{turn=.46;tilt=.93;zoom=1;position=meta.start.slice();heading=meta.heading;look=-.14;setMode(walking)};
   byId('in').onclick=()=>changeZoom(1.2);byId('out').onclick=()=>changeZoom(1/1.2);
   byId('info').onclick=byId('close').onclick=()=>{
     byId('about').hidden=!byId('about').hidden;

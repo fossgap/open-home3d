@@ -121,6 +121,7 @@ pub struct Editor {
     anchor: Option<Point>,
     polygon: Vec<Point>,
     draft: Option<Project>,
+    pub(crate) pending_mesh: bool,
     plan: PlanState,
     model_drag: Option<ModelDrag>,
     clipboard: Option<Clipboard>,
@@ -159,7 +160,7 @@ pub struct Editor {
 impl Editor {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
         let scene = Scene::build(&project, 0);
-        let walker = walk_start(&project.levels[0]);
+        let (walker, heading) = visit_start(&project.levels[0]);
         let now = Instant::now();
         let mut e = Self {
             rendered_floor: Some(project.levels[0].clone()),
@@ -186,8 +187,8 @@ impl Editor {
             pitch: 0.93,
             distance: 1.,
             shift: Point::ZERO,
-            heading: 0.,
-            look: -0.07,
+            heading,
+            look: -0.14,
             stride: 0.,
             stride_weight: 0.,
             selection: vec![],
@@ -199,6 +200,7 @@ impl Editor {
             anchor: None,
             polygon: vec![],
             draft: None,
+            pending_mesh: false,
             plan: PlanState::default(),
             model_drag: None,
             clipboard: None,
@@ -311,6 +313,7 @@ impl Editor {
         }
     }
     fn refresh(&mut self) {
+        self.pending_mesh = false;
         self.level = self.level.min(self.project().levels.len() - 1);
         self.generation = self.generation.wrapping_add(1);
         let previous = self
@@ -367,9 +370,8 @@ impl Editor {
         self.pitch = 0.93;
         self.shift = Point::ZERO;
         self.distance = 1.;
-        self.heading = 0.;
-        self.look = -0.07;
-        self.walker = walk_start(self.floor());
+        (self.walker, self.heading) = visit_start(self.floor());
+        self.look = -0.14;
     }
     fn reset_views(&mut self) {
         self.plan = PlanState::default();
@@ -697,8 +699,12 @@ impl Editor {
         if ctx.input(|i| i.pointer.any_released()) {
             self.drag_key = None
         }
-        if self.drag_in_motion() {
-            ctx.request_repaint_after(Duration::from_millis(90))
+        if self.pending_mesh {
+            if self.drag_in_motion() {
+                ctx.request_repaint_after(Duration::from_millis(90));
+            } else {
+                self.refresh()
+            }
         }
         if self.modal() && !self.tools.reviewing() {
             ctx.layer_painter(egui::LayerId::background()).rect_filled(

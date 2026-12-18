@@ -403,7 +403,14 @@ impl Editor {
             Ok(()) => {
                 if &p != self.project() {
                     self.draft = Some(p);
-                    self.refresh()
+                    // The plan uses the validated draft immediately. Under software
+                    // rendering, group mesh rebuilds while a large scene is moving.
+                    if self.throttle_drag() {
+                        self.pending_mesh = true;
+                        self.last_edit = Instant::now();
+                    } else {
+                        self.refresh()
+                    }
                 }
                 self.status.clear()
             }
@@ -703,7 +710,7 @@ impl Editor {
                             .iter()
                             .any(|s| s.connects(self.level));
                         if !can_walk(self.floor(), self.walker, 160.) {
-                            self.walker = walk_start(self.floor())
+                            (self.walker, self.heading) = visit_start(self.floor())
                         }
                         self.set_tool(Tool::Select);
                         self.refresh()

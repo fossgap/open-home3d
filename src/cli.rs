@@ -323,7 +323,7 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
     };
     if walk {
         shot = scene::Shot {
-            pose: scene::CameraPose::walk(walk_start(level), 0., -0.09, false, level),
+            pose: scene::CameraPose::entrance(level),
             cutaway: false,
         }
     }

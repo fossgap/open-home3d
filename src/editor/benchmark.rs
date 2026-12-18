@@ -1,4 +1,5 @@
 //! Repeatable, full-viewport walkthrough. Only enabled with --benchmark.
+mod drm;
 use super::*;
 use serde_json::json;
 use std::fs;
@@ -73,6 +74,11 @@ impl Editor {
                 let mean = stats.times.iter().sum::<f64>() / n as f64;
                 let percentile = |p: f64| stats.times[((n - 1) as f64 * p).round() as usize];
                 let v = self.viewport.size() * self.scale;
+                let memory = if self.software {
+                    drm::Memory::default()
+                } else {
+                    drm::Memory::sample()
+                };
                 println!(
                     "{}",
                     json!({
@@ -82,7 +88,8 @@ impl Editor {
                         "startup_to_ui_ms":stats.first_ms,"frames":n,"warmup_frames":stats.warmup,
                         "mean_fps":1000./mean,"slowest_fps":1000./percentile(1.),
                         "p95_frame_ms":percentile(0.95),"median_frame_ms":percentile(0.5),
-                        "rss_kib":rss_kib(),"gpu_allocated_kib":serde_json::Value::Null,
+                        "rss_kib":rss_kib(),"gpu_allocated_kib":memory.allocated_kib(),
+                        "drm_allocated_kib":memory.allocated,"drm_resident_kib":memory.resident,
                         "distance_mm":(self.walker.y-900.).round() as i64,
                     })
                 );

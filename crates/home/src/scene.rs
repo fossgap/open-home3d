@@ -12,7 +12,7 @@ mod imports;
 mod materials;
 mod primitives;
 pub use architecture::wall_cells;
-pub use furnishings::furniture_mesh;
+pub use furnishings::{distant_furniture, furniture_mesh};
 pub use materials::{image_for, pattern};
 use primitives::*;
 
@@ -171,7 +171,7 @@ impl Scene {
             reusable.retain(|_, (item, _)| item.model.is_none());
         }
         if !l.layers[1].hidden {
-            let build = |i: &&Item| furnishings::build(i, p, scene.models.get(i));
+            let build = |i: &&Item| furnishings::build(i, p, scene.models.get(i), false);
             let pending: Vec<_> = l
                 .items
                 .iter()
@@ -349,6 +349,10 @@ impl CameraPose {
             fov,
         }
     }
+    pub fn entrance(l: &Level) -> Self {
+        let (p, yaw) = visit_start(l);
+        Self::walk(p, yaw, -0.14, false, l)
+    }
     pub fn walk(p: Point, yaw: f32, pitch: f32, third: bool, l: &Level) -> Self {
         let dir = vec3(
             yaw.sin() * pitch.cos(),
@@ -357,18 +361,31 @@ impl CameraPose {
         );
         let anchor = xyz(p, 1600.);
         let eye = if third {
-            let back = vec3(-yaw.sin(), 0.29, yaw.cos());
+            let back = vec3(-yaw.sin(), 0.235, yaw.cos());
             let mut q = anchor;
             for step in 1..=24 {
                 let v = anchor + back * step as f32 * 0.1;
-                if l.walls.iter().any(|w| {
-                    let (s, d) = w.project(on_plan(v));
-                    d < w.thickness / 2. + 75.
-                        && !w.openings.iter().any(|o| {
-                            (s - o.offset).abs() + 75. < o.width / 2.
-                                && o.sill + o.height > v.y as f64 * 1000.
+                let at = on_plan(v);
+                let height = v.y as f64 * 1000.;
+                if !l.layers[0].hidden
+                    && l.walls.iter().any(|w| {
+                        let (s, d) = w.project(at);
+                        d < w.thickness / 2. + 75.
+                            && height < w.height_at(s) + 75.
+                            && !w.openings.iter().any(|o| {
+                                o.kind != OpeningKind::Window
+                                    && (s - o.offset).abs() + 75. < o.width / 2.
+                                    && o.sill + o.height > height + 40.
+                                    && o.sill < height - 40.
+                            })
+                    })
+                    || !l.layers[1].hidden
+                        && l.items.iter().any(|i| {
+                            i.elevation < height + 70.
+                                && i.elevation + i.height > height - 70.
+                                && i.contains(at)
                         })
-                }) {
+                {
                     break;
                 }
                 q = v
@@ -379,8 +396,12 @@ impl CameraPose {
         };
         Self {
             eye,
-            target: anchor + dir * if third { 1.7 } else { 1. },
-            fov: 67_f32.to_radians(),
+            target: if third && eye.distance(anchor) > 1.05 {
+                anchor + dir * 1.7 - Vec3::Y * 0.43
+            } else {
+                anchor + dir
+            },
+            fov: if third { 72_f32 } else { 67_f32 }.to_radians(),
         }
     }
     pub fn ray(self, ndc: Vec2, aspect: f32) -> Vec3 {

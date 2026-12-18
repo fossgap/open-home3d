@@ -2,7 +2,7 @@ use super::trace::{Rng, World, srgb};
 use crate::{
     Point, Project, Result, exchange,
     scene::{CameraPose, Scene, Shot},
-    storage, walk_start,
+    storage,
 };
 use glam::{Vec3, vec3};
 use image::RgbaImage;
@@ -74,7 +74,7 @@ impl Settings {
     pub fn default_shot(&self, l: &crate::Level) -> Shot {
         if self.media == Media::Panorama {
             Shot {
-                pose: CameraPose::walk(walk_start(l), 0., 0., false, l),
+                pose: CameraPose::entrance(l),
                 cutaway: false,
             }
         } else {

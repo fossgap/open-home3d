@@ -26,7 +26,6 @@ pub(super) struct Cache {
     pub lights: Vec<scene::Light>,
     previous: Option<Frame>,
     changed_at: Option<Instant>,
-    rendered_at: Option<Instant>,
 }
 impl Cache {
     pub fn pause(&mut self) {
@@ -46,14 +45,6 @@ impl Cache {
         };
         let now = Instant::now();
         if self.previous.as_ref() != Some(&frame) {
-            // In draft mode prioritize the active pointer on very large designs.
-            if e.drag_in_motion()
-                && self
-                    .rendered_at
-                    .is_some_and(|last| now.duration_since(last) < Duration::from_millis(350))
-            {
-                return false;
-            }
             self.changed_at = Some(now);
             self.previous = Some(frame);
         } else if e.throttle_drag() {
@@ -66,7 +57,6 @@ impl Cache {
         {
             return false;
         }
-        self.rendered_at = Some(now);
         true
     }
     pub fn clean(&mut self, editor: &Editor) {
@@ -84,11 +74,13 @@ impl Cache {
         meshes: &mut Assets<Mesh>,
         part: &scene::Part,
         item: Option<(&Item, f64)>,
-    ) -> (Handle<Mesh>, Transform) {
+        project: &home_model::Project,
+    ) -> (Handle<Mesh>, Transform, Option<Detail>) {
         let Some((i, level)) = item else {
             return (
                 meshes.add(mesh(part, Transform::IDENTITY)),
                 Transform::IDENTITY,
+                None,
             );
         };
         let transform = Transform::from_translation(scene::xyz(i.pos, i.elevation + level))
@@ -107,10 +99,37 @@ impl Cache {
         );
         let handle = self
             .models
-            .entry(key)
+            .entry(key.clone())
             .or_insert_with(|| meshes.add(mesh(part, transform)))
             .clone();
-        (handle, transform)
+        let detail =
+            if part.triangle_count() > 80 && i.model.is_none() && !i.kind.starts_with("photo-") {
+                let far = self
+                    .models
+                    .entry(format!("distant:{key}"))
+                    .or_insert_with(|| {
+                        let Some(mut preview) = scene::distant_furniture(i, project) else {
+                            return handle.clone();
+                        };
+                        if preview.triangle_count() >= part.triangle_count() {
+                            return handle.clone();
+                        }
+                        for v in &mut preview.vertices {
+                            v.position.y += level as f32 / 1000.;
+                        }
+                        meshes.add(mesh(&preview, transform))
+                    })
+                    .clone();
+                (far != handle).then(|| Detail {
+                    full: handle.clone(),
+                    far,
+                    extent: i.width.max(i.height).max(i.depth) as f32 / 1000.,
+                    center: transform.translation + Vec3::Y * (i.height as f32 / 2000.),
+                })
+            } else {
+                None
+            };
+        (handle, transform, detail)
     }
     pub fn materials(
         &mut self,

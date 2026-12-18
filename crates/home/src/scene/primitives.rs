@@ -5,6 +5,7 @@ pub(super) struct Builder<'a> {
     pub part: &'a mut Part,
     pub center: Vec3,
     pub rotation: Mat3,
+    pub distant: bool,
 }
 impl<'a> Builder<'a> {
     pub fn new(part: &'a mut Part, center: Vec3, yaw: f32) -> Self {
@@ -12,6 +13,7 @@ impl<'a> Builder<'a> {
             part,
             center,
             rotation: Mat3::from_rotation_y(-yaw),
+            distant: false,
         }
     }
     pub fn tri_uv(&mut self, pts: [Vec3; 3], n: Vec3, c: Paint, uv: [Vec2; 3]) {
@@ -79,6 +81,9 @@ impl<'a> Builder<'a> {
     }
     /// Bevelled upholstery with an octagonal plan and two bevels.
     pub fn soft(&mut self, at: Vec3, size: Vec3, r: f32, c: Paint) {
+        if self.distant {
+            return self.block(at, size, c);
+        }
         let r = r.min(size.min_element() * 0.32);
         let [w, h, d] = (size * 0.5).to_array();
         let ring = |y: f32, inset: f32| {
@@ -123,6 +128,7 @@ impl<'a> Builder<'a> {
         sides: usize,
         c: Paint,
     ) {
+        let sides = if self.distant { sides.min(8) } else { sides };
         let top_center = at + Vec3::Y * height * 0.5;
         let base = at - Vec3::Y * height * 0.5;
         let ring = |i: usize| {
@@ -152,11 +158,12 @@ impl<'a> Builder<'a> {
             .normalize_or_zero()
             * r;
         let v = n.cross(u);
+        let sides = if self.distant { 4 } else { 6 };
         let ray = |i: usize| {
-            let t = std::f32::consts::TAU * i as f32 / 6.;
+            let t = std::f32::consts::TAU * i as f32 / sides as f32;
             u * t.cos() + v * t.sin()
         };
-        for i in 0..6 {
+        for i in 0..sides {
             let x = ray(i);
             let y = ray(i + 1);
             self.quad([a + x, a + y, b + y, b + x], c)

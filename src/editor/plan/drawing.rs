@@ -221,19 +221,48 @@ impl Editor {
         if !l.layers[1].hidden {
             let mut items: Vec<_> = l.items.iter().collect();
             items.sort_by(|a, b| (a.elevation + a.height).total_cmp(&(b.elevation + b.height)));
+            // At overview scale a single mesh avoids tessellating thousands of
+            // tiny outlines every time the pointer moves. Restore details on zoom.
+            let mut footprints = egui::Mesh::default();
+            let flush = |mesh: &mut egui::Mesh| {
+                if !mesh.indices.is_empty() {
+                    p.add(Shape::mesh(std::mem::take(mesh)));
+                }
+            };
             for item in items {
                 let points = item.points().map(|v| map.to_px(v));
                 if !r.intersects(Rect::from_points(&points)) {
                     continue;
                 }
                 let width = map.k * item.width as f32;
-                if width < 8. || l.items.len() > 600 && !selected(item.id) {
-                    p.add(Shape::convex_polygon(
-                        points.to_vec(),
-                        rgb(item.surface.color),
-                        Stroke::new(0.8_f32, MUTED),
-                    ));
+                if (width < 8. || l.items.len() > 600 && width < 24.) && !selected(item.id) {
+                    let base = footprints.vertices.len() as u32;
+                    let outline = rgb(scene::shade(item.surface.color, 0.65));
+                    let u = (points[1] - points[0]).normalized() * 0.72;
+                    let v = (points[3] - points[0]).normalized() * 0.72;
+                    let inset = [u + v, v - u, -u - v, u - v];
+                    let detailed = width > 3. && item.depth as f32 * map.k > 3.;
+                    for point in points {
+                        footprints.colored_vertex(point, outline);
+                    }
+                    footprints
+                        .indices
+                        .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+                    if detailed {
+                        for (point, offset) in points.into_iter().zip(inset) {
+                            footprints.colored_vertex(point + offset, rgb(item.surface.color));
+                        }
+                        footprints.indices.extend([
+                            base + 4,
+                            base + 5,
+                            base + 6,
+                            base + 4,
+                            base + 6,
+                            base + 7,
+                        ]);
+                    }
                 } else {
+                    flush(&mut footprints);
                     let texture = icon_texture(p.ctx(), &mut self.cache, home, item, true);
                     let mut mesh = egui::Mesh::with_texture(texture);
                     for (pos, uv) in points.into_iter().zip([
@@ -252,6 +281,7 @@ impl Editor {
                     p.add(Shape::mesh(mesh));
                 }
             }
+            flush(&mut footprints);
         }
         if !l.layers[0].hidden {
             for w in &l.walls {

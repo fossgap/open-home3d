@@ -96,6 +96,13 @@ struct Shape {
     id: Id,
     generation: u64,
     materials: [Handle<StandardMaterial>; 2],
+    detail: Option<Detail>,
+}
+struct Detail {
+    full: Handle<Mesh>,
+    far: Handle<Mesh>,
+    center: Vec3,
+    extent: f32,
 }
 #[derive(Component)]
 struct Lamp;
@@ -216,6 +223,7 @@ fn draw(
             &Shape,
             &mut Visibility,
             &mut MeshMaterial3d<StandardMaterial>,
+            &mut Mesh3d,
         ),
         Without<Avatar>,
     >,
@@ -234,6 +242,10 @@ fn draw(
     }
     // The target stays available to egui when only the plan or inspector changes.
     // Avoid repeatedly shading an unchanged apartment on the software adapter.
+    if e.pending_mesh {
+        cam.is_active = false;
+        return;
+    }
     let pose = e.pose();
     cam.is_active = cache.needs_frame(&e, pose);
     if !cam.is_active {
@@ -285,7 +297,8 @@ fn draw(
     if changed {
         new_parts.extend(e.scene.parts.iter().map(|p| p.generation))
     }
-    for (entity, shape, mut visible, mut mat) in &mut objects {
+    let focal_px = height as f32 / (2. * (pose.fov / 2.).tan());
+    for (entity, shape, mut visible, mut mat, mut model) in &mut objects {
         if changed && !new_parts.remove(&shape.generation) {
             commands.entity(entity).despawn();
             continue;
@@ -300,7 +313,21 @@ fn draw(
         if *visible != v {
             *visible = v
         }
-        let desired = &shape.materials[e.selection.contains(&shape.id) as usize];
+        let selected = e.selection.contains(&shape.id);
+        if let Some(detail) = &shape.detail {
+            // The crossover is in screen pixels and has hysteresis to avoid
+            // repeated mesh swaps when the camera sits near the threshold.
+            let px = detail.extent * focal_px;
+            let limit = if model.0 == detail.far { 38. } else { 32. };
+            let distant = e.speed
+                && !selected
+                && px * px < limit * limit * detail.center.distance_squared(pose.eye);
+            let desired = if distant { &detail.far } else { &detail.full };
+            if model.0 != *desired {
+                model.0 = desired.clone()
+            }
+        }
+        let desired = &shape.materials[selected as usize];
         if mat.0 != *desired {
             mat.0 = desired.clone()
         }
@@ -323,7 +350,7 @@ fn draw(
             let item = items
                 .get(&part.id)
                 .map(|&(i, h)| (i, if e.all_levels { h } else { 0. }));
-            let (handle, transform) = cache.model(&mut meshes, part, item);
+            let (handle, transform, detail) = cache.model(&mut meshes, part, item, e.project());
             let materials = cache.materials(&e, part, &mut images, &mut surfaces);
             let mat = materials[e.selection.contains(&part.id) as usize].clone();
             let mut ent = commands.spawn((
@@ -332,6 +359,7 @@ fn draw(
                     id: part.id,
                     generation: part.generation,
                     materials,
+                    detail,
                 },
                 Mesh3d(handle),
                 transform,

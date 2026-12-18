@@ -208,3 +208,24 @@ fn lights_respect_dimming_colours_hidden_layers_and_offsets() {
     p.levels[0].items[0].lamp = Some(settings);
     assert!(Scene::build(&p, 0).lights.is_empty());
 }
+
+#[test]
+fn distant_models_preserve_origin_and_scale_without_touching_exports() {
+    let p = Project::blank();
+    for kind in ["chair", "dining", "desk", "stool", "coffee", "bed"] {
+        let mut item = make(kind, 1, pt(1300., 2700.)).unwrap();
+        item.elevation = 173.;
+        item.angle = 90.;
+        let full = furniture_mesh(&item, &p).0;
+        let small = distant_furniture(&item, &p).unwrap();
+        assert!(small.triangle_count() < full.triangle_count(), "{kind}");
+        let (lo, hi) = full.bounds();
+        let (a, b) = small.bounds();
+        assert!(
+            a.distance(lo) < 0.02 && b.distance(hi) < 0.02,
+            "{kind} {a:?} {b:?} {lo:?} {hi:?}"
+        );
+        assert_eq!(small.id, item.id);
+        assert_eq!(full.vertices, furniture_mesh(&item, &p).0.vertices);
+    }
+}

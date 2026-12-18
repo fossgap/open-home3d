@@ -10,12 +10,21 @@ pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
         .model
         .as_ref()
         .map(|key| imports::load(p, key, imports::MAX_DETAIL));
-    build(i, p, model.as_ref())
+    build(i, p, model.as_ref(), false)
+}
+/// Reduced-detail shape for a distant built-in. Keep the same dimensions,
+/// pivot and individual components, eliminating small bevels and extra sides.
+pub fn distant_furniture(i: &Item, p: &Project) -> Option<Part> {
+    if i.model.is_some() || i.kind.starts_with("photo-") {
+        return None;
+    }
+    Some(build(i, p, None, true).0)
 }
 pub(super) fn build(
     i: &Item,
     p: &Project,
     loaded: Option<&Result<Vec<crate::exchange::ModelVertex>>>,
+    distant: bool,
 ) -> (Part, Option<String>) {
     let mut part = Part::new(i.id, &i.surface);
     if i.kind == "roof" {
@@ -26,6 +35,7 @@ pub(super) fn build(
         xyz(i.pos, i.elevation),
         i.angle.to_radians() as f32,
     );
+    b.distant = distant;
     let [w, d, h] = [i.width, i.depth, i.height].map(|v| v as f32 * 0.001);
     let c = i.surface.color;
     let mut warning = None;

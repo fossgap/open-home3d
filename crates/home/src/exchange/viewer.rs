@@ -72,27 +72,7 @@ pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
         })
         .collect();
     let (a, b) = l.bounds();
-    let start = walk_start(l);
-    // Look towards an internal doorway when possible.
-    let target = l
-        .walls
-        .iter()
-        .filter(|w| {
-            l.rooms
-                .iter()
-                .filter(|r| r.boundary.contains(&w.id))
-                .count()
-                > 1
-        })
-        .flat_map(|w| {
-            w.openings
-                .iter()
-                .filter(|o| o.kind != OpeningKind::Window)
-                .map(|o| w.point(o.offset))
-        })
-        .min_by(|a, b| a.distance(start).total_cmp(&b.distance(start)))
-        .unwrap_or(start - Point::Y);
-    let heading = (target.x - start.x).atan2(start.y - target.y);
+    let (start, heading) = visit_start(l);
     let rooms: Vec<_> = l
         .rooms
         .iter()
