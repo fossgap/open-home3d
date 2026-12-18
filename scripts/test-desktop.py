@@ -24,7 +24,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -308,6 +308,56 @@ def exercise_agent(root):
         verify_project(path, 0)
 
 
+def exercise_live(root):
+    """Check the editor's unsaved revision over the real stdio client bridge."""
+    path = prototype(root, "live")
+    original = path.read_bytes()
+    with editor("live", path) as window:
+        window.click(1171, 26)
+        window.shot("live-start")
+        window.click(67, 828)
+        window.shot("live-enabled")
+        sock, = root.glob("home3d-*/live.sock")
+
+        def call(name, **args):
+            messages = [
+                {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25",
+                 "capabilities": {}, "clientInfo": {"name": "desktop-test", "version": "1"}}},
+                {"method": "notifications/initialized"},
+                {"id": 2, "method": "tools/call", "params": {"name": name, "arguments": args}}
+            ]
+            data = "".join(json.dumps({"jsonrpc": "2.0", **msg})+"\n" for msg in messages)
+            lines = sp.check_output([binary, "mcp", "--live", sock], input=data, text=True, timeout=12)
+            result = json.loads(lines.splitlines()[-1])["result"]
+            assert not result.get("isError"), result
+            return json.loads(result["content"][0]["text"])
+
+        start = call("get_project")
+        assert start["live"]
+        call("propose_edits", revision=start["revision"], level=1,
+             commands=[{"op":"move", "id":8, "delta":[250,0]}],
+             message="Move the partition 25 cm east.")
+        time.sleep(.65)
+        window.shot("live-inbox")
+        window.click(47, 261)
+        window.shot("live-preview")
+        assert call("get_project")["revision"] == start["revision"]
+        window.click(52, 230)
+        window.shot("live-applied")
+        updated = call("get_project", level=1)
+        assert updated["revision"] != start["revision"] and path.read_bytes() == original
+        def area(points):
+            return abs(sum(x*v-y*u for (x,y),(u,v) in zip(points, points[1:]+points[:1]))) / 2e6
+        assert sorted(area(r["points"]) for r in updated["floor"]["rooms"]) == [8.25, 12.75]
+        assert call("proposal_status")["state"] == "none"
+        window.key("ctrl+z")
+        assert call("get_project")["revision"] == start["revision"]
+        window.shot("live-undone")
+        window.click(158, 290)
+        assert not sock.exists()
+        assert path.read_bytes() == original
+
+
 def exercise_recovery(root):
     file = prototype(root, "recovery")
     journal = Path(str(file)+".autosave")
@@ -560,7 +610,7 @@ def exercise_layouts(root):
     plan = (355, 390, 630, 620)
     with editor("layouts", path) as window:
         window.click(1171, 26)
-        window.click(92, 563)  # Furnish the living room
+        window.click(92, 579)  # Furnish the living room
         time.sleep(1)
         window.move(1, 150)
         first = window.shot("layout-choices")

@@ -166,6 +166,8 @@ impl Editor {
                             "Assistant",
                             if self.tools.waiting() {
                                 "Assistant  •"
+                            } else if self.tools.live() {
+                                "Assistant · Live"
                             } else {
                                 "Assistant"
                             },

@@ -78,9 +78,21 @@ open-home3d apply target/tutorial/guide.oh3d target/tutorial/move.json target/tu
 open-home3d plugin target/tutorial/guide.oh3d examples/plugins/reading-corner.json rotation=30
 ```
 
+## Connect to a live window
+
+Choose **Assistant → Live MCP → Start live session**. Use **Copy settings** to configure your local MCP client. The copied command runs `open-home3d mcp --live SOCKET` with a private Unix socket for this window. The desktop creates a random directory readable only by the user. Anyone running as the same user with access to the socket can read design data and submit proposals while sharing is on. Connect only trusted clients. A hosted client may pass the data to a service.
+
+The connection shares each committed edit, including unsaved edits, new blank homes, undo and redo. **Assistant · Live** shows when sharing is enabled. Transient drag positions, pending proposals and asset bytes stay private. A client sees `live: true` in `get_project`. A stale proposal cannot be accepted until the designer returns to that exact revision. Decline it to make room for an updated one. Use **Disconnect** to end sharing and discard the in-memory proposal. Closing the window or switching to a different home also ends the session. A new session gets a new socket. There is no network listener. The original file-based inbox resumes after disconnect.
+
+For example, replace the quoted socket path below with the one from the Assistant panel.
+
+```sh
+python3 examples/mcp_client.py --live "/run/user/1000/home3d-example/live.sock" "Add a plant to the bedroom" --queue
+```
+
 ## Connect a Model Context Protocol client
 
-Save a copy of the home you intend to expose. Start the server with the path to **one** regular `.oh3d` file. Example client configuration, with absolute paths replaced for your machine, follows.
+For file-based access, save a copy of the home you intend to expose. Start the server with the path to **one** regular `.oh3d` file. Example client configuration, with absolute paths replaced for your machine, follows.
 
 ```json
 {

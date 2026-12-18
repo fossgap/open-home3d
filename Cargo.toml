@@ -18,6 +18,7 @@ gles = ["desktop", "dep:bevy_render"]
 desktop = ["dep:bevy", "dep:bevy_egui"]
 
 [dependencies]
+tempfile = "3"
 home-model = { path = "crates/home" }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", features = ["derive"] }
@@ -40,9 +41,6 @@ opt-level = 1
 [profile.release]
 opt-level = 2
 strip = "debuginfo"
-
-[dev-dependencies]
-tempfile = "3"
 
 [profile.dev.package.home-model]
 opt-level = 2

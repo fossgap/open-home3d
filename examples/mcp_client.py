@@ -10,6 +10,7 @@ from pathlib import Path
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
+    parser.add_argument("--live", action="store_true", help="Use a live session socket as the project argument")
     parser.add_argument("request", help="English request to the built-in assistant")
     parser.add_argument("--binary", default="open-home3d")
     parser.add_argument("--level-id", type=int, help="Defaults to the first saved floor")
@@ -18,7 +19,7 @@ def main():
     args = parser.parse_args()
     ids = itertools.count(1)
 
-    with subprocess.Popen([args.binary, "mcp", args.project], stdin=subprocess.PIPE,
+    with subprocess.Popen([args.binary, "mcp", *(["--live"] if args.live else []), args.project], stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
         def send(method, params, notify=False):
             message = {"jsonrpc": "2.0", "method": method, "params": params}

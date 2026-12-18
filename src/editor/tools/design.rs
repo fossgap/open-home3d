@@ -8,6 +8,7 @@ pub(super) struct Panel {
     pub review: bool,
     coach: coach::Coach,
     pub inbox: Option<Proposal>,
+    pub(super) live: Option<crate::mcp::live::Session>,
     issue: String,
     request: String,
     source: Source,
@@ -32,7 +33,9 @@ impl Editor {
         if self.tools.reviewing() {
             return;
         }
-        let result = if let Some(path) = &self.path {
+        let result = if let Some(live) = &self.tools.design.live {
+            live.read()
+        } else if let Some(path) = &self.path {
             Proposal::read(path)
         } else {
             Ok(None)
@@ -121,7 +124,11 @@ impl Editor {
             .inbox
             .as_ref()
             .ok_or("Proposal was removed.")?;
-        proposal.dismiss(self.path.as_ref().ok_or("No active saved file.")?)?;
+        if let Some(live) = &self.tools.design.live {
+            live.dismiss(proposal)?;
+        } else {
+            proposal.dismiss(self.path.as_ref().ok_or("No active saved file.")?)?;
+        }
         self.tools.design.inbox = None;
         Ok(())
     }
@@ -148,8 +155,10 @@ impl Editor {
                     .inbox
                     .as_ref()
                     .ok_or("Proposal has expired.")?;
-                let disk = storage::load(self.path.as_ref().ok_or("Save first.")?)?;
-                q.preview(&disk)?;
+                if self.tools.design.live.is_none() {
+                    let disk = storage::load(self.path.as_ref().ok_or("Save first.")?)?;
+                    q.preview(&disk)?;
+                }
                 q.preview(self.history.project())?;
                 self.dismiss_agent()
             })();
@@ -175,6 +184,74 @@ impl Editor {
             self.draft = None;
             self.refresh();
             self.message("Preview closed. The design is unchanged.")
+        }
+    }
+    pub(in crate::editor) fn sync_live(&mut self, ctx: &egui::Context) {
+        let Some(live) = &self.tools.design.live else {
+            return;
+        };
+        match live.sync(self.history.project(), self.history.revision()) {
+            Ok(pending) if pending != self.tools.waiting() => self.poll_proposal(),
+            Ok(_) => {}
+            Err(e) => {
+                self.tools.design.live = None;
+                self.tools.design.inbox = None;
+                self.fail(e);
+                return;
+            }
+        }
+        ctx.request_repaint_after(Duration::from_millis(150));
+    }
+    fn connection_panel(&mut self, ui: &mut Ui) {
+        ui.separator();
+        ui.label(title("Live MCP"));
+        if let Some(session) = &self.tools.design.live {
+            ui.label(sub(
+                "Sharing this window’s edits. Changing homes disconnects the session.",
+            ));
+            let path = session.path.clone();
+            ui.horizontal_wrapped(|ui|{
+                if ui.button(tr("Copy settings")).clicked(){
+                    let exe=std::env::current_exe().unwrap_or_else(|_|"open-home3d".into());
+                    let config=serde_json::json!({"mcpServers":{"home":{"command":exe,"args":["mcp","--live",path]}}});
+                    ui.ctx().copy_text(config.to_string());
+                    self.message("Live MCP settings copied.");
+                }
+                if ui.button(tr("Disconnect")).clicked(){
+                    self.tools.design.live=None;
+                    self.tools.design.inbox=None;
+                    self.poll_proposal();
+                    self.message("Live MCP disconnected.");
+                }
+            });
+            if let Some(live) = &self.tools.design.live {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(live.path.display().to_string())
+                            .monospace()
+                            .size(11.),
+                    )
+                    .selectable(true)
+                    .wrap(),
+                );
+            }
+        } else {
+            ui.label(sub("Share unsaved geometry, names and prices with a trusted local client. Edits require your review."));
+            if ui
+                .add_enabled(
+                    !self.tools.waiting(),
+                    egui::Button::new(tr("Start live session")),
+                )
+                .clicked()
+            {
+                match crate::mcp::live::Session::start(
+                    self.history.project(),
+                    self.history.revision(),
+                ) {
+                    Ok(session) => self.tools.design.live = Some(session),
+                    Err(e) => self.fail(e),
+                }
+            }
         }
     }
     pub(in crate::editor) fn assistant(&mut self, ui: &mut Ui) {
@@ -205,6 +282,9 @@ impl Editor {
         if !self.tools.design.issue.is_empty() {
             ui.colored_label(RED, &self.tools.design.issue);
         }
+        if self.tools.design.live.is_some() {
+            self.connection_panel(ui);
+        }
         ui.label(sub("Local suggestions for this floor. Describe an edit in English or paste a JSON command list."));
         if let Some(&id) = self.selection.first() {
             ui.label(sub(format!("Selected object   #{id}")));
@@ -213,7 +293,7 @@ impl Editor {
         ui.add(
             egui::TextEdit::multiline(&mut panel.request)
                 .hint_text("Add a plant to the bedroom")
-                .desired_rows(4)
+                .desired_rows(3)
                 .desired_width(f32::INFINITY),
         );
         let enabled = !panel.request.trim().is_empty();
@@ -238,15 +318,13 @@ impl Editor {
         }
         ui.separator();
         self.plugin_menu(ui);
+        if self.tools.design.live.is_none() {
+            self.connection_panel(ui);
+        }
         ui.separator();
         ui.label(sub(
             "Select a piece before using “it”. Each accepted proposal is a single undo step.",
         ));
-        if self.path.is_none() {
-            ui.label(sub(
-                "Save this home to receive proposals from an MCP client.",
-            ));
-        }
     }
     pub(in crate::editor) fn review_panel(&mut self, ui: &mut Ui) {
         let source = self.tools.design.source;

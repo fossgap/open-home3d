@@ -750,6 +750,7 @@ impl Editor {
         self.find_window(ctx);
         self.tool_windows(ctx);
         self.progress_window(ctx);
+        self.sync_live(ctx);
         self.poll();
     }
 }

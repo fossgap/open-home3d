@@ -51,6 +51,9 @@ impl Tools {
     pub fn reviewing(&self) -> bool {
         self.design.review
     }
+    pub fn live(&self) -> bool {
+        self.design.live.is_some()
+    }
     pub fn waiting(&self) -> bool {
         self.design.inbox.is_some()
     }

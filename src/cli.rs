@@ -15,6 +15,7 @@ const HELP:&str="Open Home 3D
   open-home3d consult PROJECT \"design question\" [--level N]
   open-home3d interpret PROJECT \"design request\" [--level N]
   open-home3d mcp PROJECT.oh3d
+  open-home3d mcp --live SOCKET
   open-home3d plugin PROJECT PLUGIN.json [--level N] [--selected ID] [key=value ...]
   open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
   open-home3d apply PROJECT COMMANDS.json OUT.oh3d [--level N]
@@ -175,6 +176,9 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         "render" => {
             let p = load_home(Path::new(arg(1)?))?;
             render_file(&p, arg(2)?, &args[3..])?
+        }
+        "mcp" if args.len() == 3 && arg(1)? == "--live" => {
+            crate::mcp::serve_live(Path::new(arg(2)?))?
         }
         "mcp" => {
             if args.len() != 2 {
