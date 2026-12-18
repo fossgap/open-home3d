@@ -104,7 +104,7 @@ impl Project {
         let l = source.levels.get(idx).ok_or("No such template level.")?;
         let mut keys = vec![];
         for w in &l.walls {
-            keys.extend(w.surface.texture.iter())
+            keys.extend(w.surfaces().filter_map(|s| s.texture.as_ref()))
         }
         for r in &l.rooms {
             keys.extend(r.surface.texture.iter());
@@ -167,7 +167,7 @@ impl Project {
         let mut used = BTreeSet::new();
         for l in &self.levels {
             for w in &l.walls {
-                used.extend(w.surface.texture.as_deref())
+                used.extend(w.surfaces().filter_map(|s| s.texture.as_deref()))
             }
             for r in &l.rooms {
                 used.extend(r.surface.texture.as_deref());

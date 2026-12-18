@@ -21,6 +21,16 @@ fn choose<'a>(l: &'a Level, text: &str, selected: Option<Id>) -> Result<&'a Room
         .or_else(|| l.rooms.iter().max_by(|a, b| a.area().total_cmp(&b.area())))
         .ok_or("Draw a room or choose a floor outline first.".into())
 }
+fn wall_paint(w: &Wall, room: Option<&Room>, color: Paint) -> Command {
+    match room {
+        Some(r) => Command::PaintSide {
+            id: w.id,
+            side: w.room_side(r),
+            color,
+        },
+        None => Command::Paint { id: w.id, color },
+    }
+}
 fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<Command>> {
     let (floor, wall, wood, fabric, accent) = if text.contains("industrial") {
         (
@@ -61,10 +71,7 @@ fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<Command>> {
     }
     for w in &l.walls {
         if chosen.is_none_or(|x| x.boundary.contains(&w.id)) && l.editable(w.id).is_ok() {
-            result.push(Command::Paint {
-                id: w.id,
-                color: wall,
-            })
+            result.push(wall_paint(w, chosen, wall))
         }
     }
     for i in &l.items {
@@ -165,7 +172,7 @@ fn phrase(
                     .walls
                     .iter()
                     .filter(|w| r.is_none_or(|r| r.boundary.contains(&w.id)))
-                    .map(|w| Command::Paint { id: w.id, color })
+                    .map(|w| wall_paint(w, r, color))
                     .collect());
             }
             Command::Paint {

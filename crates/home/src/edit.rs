@@ -52,6 +52,11 @@ pub enum Command {
         id: Id,
         color: Paint,
     },
+    PaintSide {
+        id: Id,
+        side: WallSide,
+        color: Paint,
+    },
     Rename {
         id: Id,
         name: String,
@@ -74,6 +79,7 @@ impl Command {
             | Self::Rotate { id, .. }
             | Self::Resize { id, .. }
             | Self::Paint { id, .. }
+            | Self::PaintSide { id, .. }
             | Self::Delete { id }
             | Self::Rename { id, .. } => Some(*id),
             _ => None,
@@ -224,6 +230,21 @@ impl Command {
                 let l = &mut p.levels[level];
                 let surface = l.surface_mut(*id).ok_or("Choose a paintable object")?;
                 surface.color = *color;
+                if let Some(w) = l.walls.iter_mut().find(|w| w.id == *id) {
+                    for face in w.left.iter_mut().chain(&mut w.right) {
+                        face.color = *color;
+                    }
+                }
+            }
+            Self::PaintSide { id, side, color } => {
+                let wall = p.levels[level]
+                    .walls
+                    .iter_mut()
+                    .find(|w| w.id == *id)
+                    .ok_or("Select a wall to paint its side.")?;
+                let mut surface = wall.face(*side).clone();
+                surface.color = *color;
+                wall.set_face(*side, Some(surface));
             }
             Self::Rename { id, name } => {
                 let l = &mut p.levels[level];
@@ -510,7 +531,7 @@ impl History {
             Command::Resize { .. } => "Resize",
             Command::Rotate { .. } => "Rotate",
             Command::Delete { .. } => "Delete",
-            Command::Paint { .. } => "Paint",
+            Command::Paint { .. } | Command::PaintSide { .. } => "Paint",
             Command::Rename { .. } => "Rename",
             Command::Note { .. } => "Annotate",
         };

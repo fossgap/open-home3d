@@ -60,7 +60,7 @@ fn outward(w: &Wall, l: &Level) -> Role {
         if !r.boundary.contains(&w.id) {
             continue;
         }
-        if normal.dot(r.center() - w.a) > 0. {
+        if w.room_side(r) == WallSide::Right {
             pos = true
         } else {
             neg = true
@@ -76,6 +76,13 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
     let role = outward(w, l);
     let mut body = Part::new(w.id, &w.surface);
     body.role = role;
+    let side_part = |surface: &Surface| {
+        let mut p = Part::new(w.id, surface);
+        p.role = role;
+        p
+    };
+    let mut left = w.left.as_ref().map(side_part);
+    let mut right = w.right.as_ref().map(side_part);
     let mut trim = Part::new(w.id, &Surface::new(PLASTER, Finish::Matte));
     trim.role = role;
     let half = w.thickness * 0.5;
@@ -112,7 +119,35 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
             xyz(a + n, h1),
         ];
         let mut builder = Builder::new(&mut body, Vec3::ZERO, 0.);
-        builder.prism(q, w.surface.color);
+        // Leave the cap, underside and jambs on the base material. Long
+        // faces use distance along the arc for continuous texture coordinates.
+        for face in [[0, 1, 2, 3], [4, 7, 6, 5], [1, 5, 6, 2], [3, 7, 4, 0]] {
+            builder.quad(face.map(|i| q[i]), w.surface.color);
+        }
+        let start = (cell.left - a.distance(w.point(cell.left))) as f32 * 0.001;
+        let end = (cell.right + b.distance(w.point(cell.right))) as f32 * 0.001;
+        for (face, side) in [([0, 4, 5, 1], &mut left), ([2, 6, 7, 3], &mut right)] {
+            let part = side.as_mut().unwrap_or(&mut body);
+            let tint = part.surface.color;
+            let mut wall = Builder::new(part, Vec3::ZERO, 0.);
+            let [v0, v1, v2, v3] = face.map(|i| q[i]);
+            let normal = (v1 - v0).cross(v2 - v0).normalize_or_zero();
+            if normal == Vec3::ZERO {
+                continue;
+            }
+            let [t0, t1, t2, t3] = face.map(|i| {
+                vec2(
+                    if matches!(i, 0 | 3 | 4 | 7) {
+                        start
+                    } else {
+                        end
+                    },
+                    -q[i].y,
+                )
+            });
+            wall.tri_uv([v0, v1, v2], normal, tint, [t0, t1, t2]);
+            wall.tri_uv([v0, v2, v3], normal, tint, [t0, t2, t3]);
+        }
         if cell.bottom == 0. {
             let mut rail = Builder::new(&mut trim, xyz((a + b) * 0.5, 42.), unit.to_angle() as f32);
             for side in [-1., 1.] {
@@ -124,7 +159,12 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
             }
         }
     }
-    s.parts.extend([body, trim]);
+    s.parts.extend(
+        [Some(body), Some(trim), left, right]
+            .into_iter()
+            .flatten()
+            .filter(|part| !part.vertices.is_empty()),
+    );
     for o in &w.openings {
         let mut frame = Part::new(o.id, &Surface::new(PLASTER, Finish::Matte));
         frame.role = role;

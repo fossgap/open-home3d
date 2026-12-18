@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "measured", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "locale"]
+tests = ["example", "measured", "finishes", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -395,6 +395,35 @@ def exercise_navigation(root):
         window.click(953, 124)  # Orbit
         window.click(1301, 123)  # Switch cutaway off
         assert difference(initial, window.shot("exterior")) > 6
+
+
+def exercise_finishes(root):
+    path = root / "finishes.oh3d"
+    sp.run([binary, "example", path, "--prototype"], check=True)
+
+    def partition():
+        return next(w for w in read(path)["walls"] if w["id"] == 8)
+
+    before = partition()
+    with editor("finishes", path) as window:
+        window.click(581, 445)
+        window.click(89, 632)  # Left viewed from the start of this wall
+        window.click(111, 786)
+        window.key("ctrl+s")
+        blue = {**before, "left": {"color": [64, 102, 155], "finish": "matte"}}
+        assert partition() == blue, partition()
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert partition() == before
+        window.key("ctrl+y")
+        window.click(142, 633)
+        window.click(141, 748)
+        window.shot("partition")
+        window.key("ctrl+s")
+        both = partition()
+        assert "right" in both and both["right"] != both["left"], both
+        assert {k: v for k, v in both.items() if k != "right"} == blue
+        verify_project(path, 0)
 
 
 def exercise_locale(root):

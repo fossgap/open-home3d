@@ -381,6 +381,9 @@ impl Editor {
         self.reset_camera()
     }
     fn select(&mut self, id: Option<Id>, extend: bool) {
+        if id != self.selection.first().copied() {
+            self.tools.wall_side = None;
+        }
         if !extend {
             self.selection.clear()
         }

@@ -63,7 +63,8 @@ fn finish(ui: &mut Ui, s: &mut Surface) {
                         .selectable_value(&mut s.finish, entry, tr(&format!("{entry:?}")))
                         .clicked()
                     {
-                        s.texture = None
+                        s.texture = None;
+                        s.repeat = None;
                     }
                 }
             });
@@ -84,6 +85,22 @@ fn finish(ui: &mut Ui, s: &mut Surface) {
                 }
             }
         });
+    }
+}
+fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool) {
+    finish(ui, surface);
+    if surface.texture.is_some() {
+        let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
+        let (mut width, mut height) = (w as f64, h as f64);
+        let x = value(ui, "Tile width", &mut width, 1.0..=100_000., imp);
+        let y = value(ui, "Tile height", &mut height, 1.0..=100_000., imp);
+        if x || y {
+            surface.repeat = Some([width as f32, height as f32]);
+        }
+        if ui.button(tr("Remove texture")).clicked() {
+            surface.texture = None;
+            surface.repeat = None;
+        }
     }
 }
 impl Editor {
@@ -330,7 +347,42 @@ impl Editor {
                 value(ui, "Start Y", &mut w.a.y, -1e6..=1e6, imp);
                 value(ui, "End X", &mut w.b.x, -1e6..=1e6, imp);
                 value(ui, "End Y", &mut w.b.y, -1e6..=1e6, imp);
-                finish(ui, &mut w.surface);
+                ui.separator();
+                ui.label(RichText::new(tr("Wall finish")).font(bold(14.)));
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.tools.wall_side, None, tr("Both"));
+                    ui.selectable_value(
+                        &mut self.tools.wall_side,
+                        Some(WallSide::Left),
+                        tr("Left"),
+                    );
+                    ui.selectable_value(
+                        &mut self.tools.wall_side,
+                        Some(WallSide::Right),
+                        tr("Right"),
+                    );
+                });
+                if let Some(side) = self.tools.wall_side {
+                    ui.label(sub("Looking from start to end."));
+                    let mut paint = w.face(side).clone();
+                    architectural_finish(ui, &mut paint, imp);
+                    if &paint != w.face(side) {
+                        w.set_face(side, Some(paint))
+                    }
+                    if w.override_for(side).is_some() && ui.button(tr("Use base finish")).clicked()
+                    {
+                        w.set_face(side, None)
+                    }
+                } else {
+                    if w.left.is_some() || w.right.is_some() {
+                        ui.label(sub("Editing both replaces the separate finishes."));
+                    }
+                    architectural_finish(ui, &mut w.surface, imp);
+                    if before.surface != w.surface {
+                        w.left = None;
+                        w.right = None;
+                    }
+                }
             });
             surface = !w.locked;
             if w != before {
@@ -376,7 +428,7 @@ impl Editor {
                 }
                 return;
             }
-            finish(ui, &mut r.surface);
+            architectural_finish(ui, &mut r.surface, imp);
             let mut top = r.ceiling.is_some();
             if ui
                 .checkbox(&mut top, tr("Show ceiling on visits"))
@@ -459,7 +511,8 @@ impl Editor {
             }
         }
         if surface && ui.button(tr("Load texture…")).clicked() {
-            self.file(FileOp::Texture(id))
+            let face = self.floor().wall(id).and(self.tools.wall_side);
+            self.file(FileOp::Texture(id, face))
         }
         if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {
             ui.separator();

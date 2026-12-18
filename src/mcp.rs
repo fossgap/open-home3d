@@ -42,6 +42,10 @@ fn command_schema() -> Value {
             "paint",
             json!({"id":id,"color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
         ),
+        (
+            "paint_side",
+            json!({"id":id,"side":{"enum":["left","right"]},"color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
+        ),
         ("rename", json!({"id":id,"name":text})),
         ("delete", json!({"id":id})),
         ("note", json!({"at":point,"text":text,"end":point})),

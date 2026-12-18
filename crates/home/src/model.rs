@@ -41,6 +41,9 @@ pub struct Surface {
     pub finish: Finish,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
+    /// Physical width and height in mm of one texture tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<[f32; 2]>,
 }
 impl Surface {
     pub fn new(color: Paint, finish: Finish) -> Self {
@@ -48,6 +51,7 @@ impl Surface {
             color,
             finish,
             texture: None,
+            repeat: None,
         }
     }
 }
@@ -99,6 +103,14 @@ impl Opening {
         (self.offset - self.width / 2., self.offset + self.width / 2.)
     }
 }
+/// As seen from the start of the wall looking toward its end on the plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallSide {
+    Left,
+    Right,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Wall {
     pub id: Id,
@@ -110,6 +122,10 @@ pub struct Wall {
     /// Signed circular sweep in degrees, zero for a straight segment.
     pub arc: f64,
     pub surface: Surface,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Surface>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<Surface>,
     pub openings: Vec<Opening>,
     pub locked: bool,
 }
@@ -124,8 +140,53 @@ impl Wall {
             end_height: HEIGHT,
             arc: 0.,
             surface: Surface::new(PLASTER, Finish::Matte),
+            left: None,
+            right: None,
             openings: vec![],
             locked: false,
+        }
+    }
+    pub fn face(&self, side: WallSide) -> &Surface {
+        self.override_for(side).unwrap_or(&self.surface)
+    }
+    pub fn override_for(&self, side: WallSide) -> Option<&Surface> {
+        match side {
+            WallSide::Left => self.left.as_ref(),
+            WallSide::Right => self.right.as_ref(),
+        }
+    }
+    pub fn set_face(&mut self, side: WallSide, surface: Option<Surface>) {
+        match side {
+            WallSide::Left => self.left = surface,
+            WallSide::Right => self.right = surface,
+        }
+    }
+    pub fn surfaces(&self) -> impl Iterator<Item = &Surface> {
+        std::iter::once(&self.surface)
+            .chain(&self.left)
+            .chain(&self.right)
+    }
+    pub fn room_side(&self, r: &Room) -> WallSide {
+        // A concave room's centroid can be outside the room. Sample the wall
+        // face itself using the closest edge midpoint of the inset outline.
+        let mut closest = (f64::INFINITY, r.center(), self.length() / 2.);
+        for (a, b) in edges(&r.points) {
+            let at = (a + b) * 0.5;
+            let (s, d) = self.project(at);
+            let error = (d - self.thickness / 2.).abs();
+            if error < closest.0 {
+                closest = (error, at, s);
+            }
+            if error < 0.01 {
+                break;
+            }
+        }
+        let (_, point, s) = closest;
+        let tangent = self.point(s + 0.5) - self.point(s - 0.5);
+        if tangent.perp_dot(point - self.point(s)) > 0. {
+            WallSide::Right
+        } else {
+            WallSide::Left
         }
     }
     pub fn length(&self) -> f64 {
@@ -689,6 +750,11 @@ impl Project {
         }
         let asset_ok =
             |id: &Option<String>| id.as_ref().is_none_or(|key| self.assets.contains_key(key));
+        let surface_ok = |s: &Surface| {
+            asset_ok(&s.texture)
+                && s.repeat
+                    .is_none_or(|size| size.iter().all(|v| (1.0..=100_000.).contains(v)))
+        };
         for l in &self.levels {
             if l.walls.len() > 4096
                 || l.items.len() > 20000
@@ -725,7 +791,7 @@ impl Project {
             }
             for w in &l.walls {
                 w.validate()?;
-                if !asset_ok(&w.surface.texture) {
+                if !w.surfaces().all(surface_ok) {
                     return Err("Missing wall texture".into());
                 }
             }
@@ -735,8 +801,8 @@ impl Project {
                     || !simple_polygon(&r.points)
                     || !r.slope.is_finite()
                     || r.slope.abs() > 50_000.
-                    || !asset_ok(&r.surface.texture)
-                    || r.ceiling.as_ref().is_some_and(|c| !asset_ok(&c.texture))
+                    || !surface_ok(&r.surface)
+                    || r.ceiling.as_ref().is_some_and(|c| !surface_ok(c))
                     || r.boundary.iter().any(|&id| l.wall(id).is_none())
                 {
                     return Err(format!("Invalid room or missing surface in {}", r.name));
@@ -774,7 +840,7 @@ impl Project {
             .flat_map(|l| &l.items)
             .chain(&self.custom)
         {
-            if !i.valid() || !asset_ok(&i.model) || !asset_ok(&i.surface.texture) {
+            if !i.valid() || !asset_ok(&i.model) || !surface_ok(&i.surface) {
                 return Err(format!(
                     "Invalid dimensions or missing asset for {}",
                     i.name

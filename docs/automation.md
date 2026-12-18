@@ -36,6 +36,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
 | `resize` | `id`, `width`, `depth`, `height` | Replace a furniture item's dimensions |
 | `paint` | `id`, `color` | Wall, floor or item, using three integer sRGB channels from 0 to 255 |
+| `paint_side` | `id`, `side`, `color` | Paint only the `left` or `right` face, seen from the start toward the end of the wall |
 | `rename` | `id`, `name` | Furniture, room or note text |
 | `note` | `at`, `text`, optional `end` | Place a label, or a dimension if a second point is provided |
 | `delete` | `id` | Delete an editable object. Open a detected room by removing a boundary wall |

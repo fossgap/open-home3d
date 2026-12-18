@@ -288,6 +288,7 @@ pub fn import_photo(
         color: [255; 3],
         finish: Finish::Matte,
         texture: Some(key),
+        repeat: None,
     };
     if !item.valid() {
         return Err("Check the measured furniture dimensions".into());
@@ -306,9 +307,10 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
         .to_ascii_lowercase();
     let mime = match ext.as_str() {
         "obj" => "model/obj",
+        "zip" => super::mesh::wavefront::BUNDLE,
         "gltf" => "model/gltf+json",
         "glb" => "model/gltf-binary",
-        _ => return Err("Choose OBJ, GLB or embedded glTF".into()),
+        _ => return Err("Choose OBJ, ZIP with OBJ, GLB or embedded glTF".into()),
     };
     let data = super::mesh::read_model(mime, &bytes)?;
     let mut item = make("block", 0, Point::ZERO).unwrap();

@@ -69,6 +69,13 @@ impl Project {
             return Err("Asset must be between 1 byte and 48 MiB".into());
         }
         let hash = digest(&bytes);
+        if !self.assets.contains_key(&hash)
+            && (self.assets.len() >= 4096
+                || bytes.len() + self.assets.values().map(|a| a.bytes.len()).sum::<usize>()
+                    > PROJECT_LIMIT)
+        {
+            return Err("The project asset budget is 4,096 files and 256 MiB".into());
+        }
         self.assets.entry(hash.clone()).or_insert_with(|| Asset {
             source: name.clone(),
             name,

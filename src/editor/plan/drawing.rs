@@ -501,6 +501,49 @@ impl Editor {
                 );
             }
         }
+        if self.tool == Tool::Select
+            && !l.layers[0].hidden
+            && let Some(w) = self.selection.first().and_then(|id| l.wall(*id))
+        {
+            let mid = w.length() * 0.5;
+            // Keep the side labels away from a door or window at midspan.
+            let mid = if w
+                .openings
+                .iter()
+                .any(|o| (o.offset - mid).abs() <= o.width * 0.5)
+            {
+                let mut gaps = vec![(0., 0.)];
+                gaps.extend(w.openings.iter().map(Opening::range));
+                gaps.push((w.length(), w.length()));
+                gaps.sort_by(|a, b| a.0.total_cmp(&b.0));
+                gaps.windows(2)
+                    .map(|p| (p[1].0 - p[0].1, (p[1].0 + p[0].1) / 2.))
+                    .max_by(|a, b| a.0.total_cmp(&b.0))
+                    .unwrap()
+                    .1
+            } else {
+                mid
+            };
+            let position = map.to_px(w.point(mid));
+            let right = -(map.to_px(w.point(mid + 1.)) - map.to_px(w.point(mid - 1.)))
+                .rot90()
+                .normalized();
+            for (sign, side, label) in [
+                (1., WallSide::Right, "Right"),
+                (-1., WallSide::Left, "Left"),
+            ] {
+                let face = position + right * (sign * (w.thickness as f32 * map.k * 0.5 + 43.));
+                let active = self.tools.wall_side.is_none_or(|value| value == side);
+                let paint = rgb(w.face(side).color);
+                p.circle(
+                    face,
+                    6.,
+                    paint,
+                    Stroke::new(1.5_f32, if active { BLUE } else { MUTED }),
+                );
+                badge(p, face + vec2(0., 18.), tr(label), active);
+            }
+        }
         if let Some(cursor) = self.plan.cursor {
             let x = map.to_px(cursor);
             if let Some(a) = self.anchor {

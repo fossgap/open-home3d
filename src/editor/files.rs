@@ -12,7 +12,7 @@ pub(super) enum FileOp {
     SaveLibrary,
     Template,
     Blueprint,
-    Texture(Id),
+    Texture(Id, Option<WallSide>),
     Photo,
     Model,
     Plugin,
@@ -29,7 +29,7 @@ impl FileOp {
             Self::Template => "Add the first floor of a template",
             Self::Save => "Save project",
             Self::Blueprint => "Import blueprint",
-            Self::Texture(_) => "Import texture",
+            Self::Texture(..) => "Import texture",
             Self::Photo => "Model furniture from a photo",
             Self::Model => "Import a 3D model",
             Self::Output(_) => "Export design",
@@ -42,8 +42,8 @@ impl FileOp {
             Self::Open | Self::LoadLibrary | Self::Template => &["oh3d", "sh3d"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
-            Self::Photo | Self::Texture(_) => &["png", "jpg", "jpeg", "webp"],
-            Self::Model => &["obj", "glb", "gltf"],
+            Self::Photo | Self::Texture(..) => &["png", "jpg", "jpeg", "webp"],
+            Self::Model => &["obj", "zip", "glb", "gltf"],
             Self::Output(o) => o.ext(),
             Self::Capture(render::Media::Movie) => &["mp4"],
             Self::Capture(_) => &["png"],
@@ -215,7 +215,7 @@ impl Editor {
                 self.request(Pending::Open(path));
                 return;
             }
-            "glb" | "gltf" | "obj" => FileOp::Model,
+            "glb" | "gltf" | "obj" | "zip" => FileOp::Model,
             "svg" | "pdf" => FileOp::Blueprint,
             "png" | "jpeg" | "jpg" | "webp" => FileOp::Photo,
             _ => {
@@ -326,15 +326,28 @@ impl Editor {
                 self.plan = PlanState::default();
                 self.refresh();
             }
-            FileOp::Texture(id) => {
+            FileOp::Texture(id, side) => {
                 self.history.change("Change texture", |p| {
                     p.levels[idx].editable(id)?;
                     let key = exchange::load_texture(p, &path)?;
-                    let s = p.levels[idx]
-                        .surface_mut(id)
-                        .ok_or("Select a wall, room or furnishing first")?;
-                    s.texture = Some(key);
-                    s.color = [255; 3];
+                    let mut paint = Surface::new([255; 3], Finish::Matte);
+                    paint.texture = Some(key);
+                    if let Some(w) = p.levels[idx].walls.iter_mut().find(|w| w.id == id) {
+                        if let Some(side) = side {
+                            w.set_face(side, Some(paint));
+                        } else {
+                            w.surface = paint;
+                            w.left = None;
+                            w.right = None;
+                        }
+                    } else {
+                        let surface = p.levels[idx]
+                            .surface_mut(id)
+                            .ok_or("Select a wall, room or furnishing first")?;
+                        surface.texture = paint.texture;
+                        surface.repeat = None;
+                        surface.color = paint.color;
+                    }
                     Ok(())
                 })?;
                 self.refresh()

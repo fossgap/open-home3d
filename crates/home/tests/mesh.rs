@@ -175,3 +175,92 @@ fn dense_models_are_reduced_for_editing_and_keep_the_original() {
     assert_eq!(scene.parts[0].generation, before);
     assert!((scene.parts[1].bounds().0.z - 0.5).abs() < 0.01);
 }
+
+fn wavefront_bundle(materials: &str, model: &str, other: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
+    for (name, data) in [
+        ("interior/test.obj", model.as_bytes()),
+        ("interior/paint.mtl", materials.as_bytes()),
+    ]
+    .into_iter()
+    .chain(other.iter().map(|(key, bytes)| (*key, bytes.as_slice())))
+    {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(data).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn obj_material_library_and_maps_stay_portable_through_the_catalogue() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Seat.zip");
+    let obj = "mtllib paint.mtl\nv -1 0 0\nv 1 0 0\nv 0 2 0\nv 0 1 1\nvt 0 0\nvt 1 0\nvt .5 1\nusemtl weave\nf 1/1 2/2 3/3\nusemtl base\nf 1 2 4";
+    let mtl = "newmtl weave\nKd 1 1 1\nmap_Kd tex/linen.png\nnewmtl base\nKd 1 0 0";
+    let pic = png(&RgbaImage::from_pixel(8, 8, Rgba([20, 99, 51, 255]))).unwrap();
+    let data = wavefront_bundle(mtl, obj, &[("interior/tex/linen.png", pic)]);
+    fs::write(&path, &data).unwrap();
+    let mut source = Project::blank();
+    let key = import_mesh(&mut source, &path, [600., 500., 800.]).unwrap();
+    let mut other = Project::blank();
+    other.import_catalogue(&source).unwrap();
+    assert_eq!(other.assets.len(), 2);
+    let id = other
+        .add_item(
+            0,
+            other.custom[0].library_key().to_string().as_str(),
+            Point::ZERO,
+        )
+        .unwrap();
+    assert_eq!(source.custom[0].kind, key);
+    let archive = storage::bytes(&other).unwrap();
+    fs::remove_file(path).unwrap();
+    let reopened = storage::decode(Cursor::new(archive)).unwrap();
+    let item = reopened.levels[0].item(id).unwrap();
+    assert_eq!(
+        reopened.assets[item.model.as_ref().unwrap()]
+            .bytes
+            .as_slice(),
+        data.as_slice()
+    );
+    let part = furniture_mesh(item, &reopened).0;
+    assert_eq!(part.vertices.len(), 6);
+    let image = image_for(&reopened, &part.surface).unwrap();
+    for (idx, v) in part.vertices.iter().enumerate() {
+        let x = (v.uv.x * image.width() as f32) as u32;
+        let y = (v.uv.y * image.height() as f32) as u32;
+        if idx < 3 {
+            assert_eq!(image[(x, y)].0, [20, 99, 51, 255]);
+            assert_eq!(v.color, [255; 3]);
+        } else {
+            assert_eq!(image[(x, y)].0, [255; 4]);
+            assert_eq!(v.color, [255, 0, 0]);
+        }
+    }
+}
+
+#[test]
+fn obj_zip_ignores_external_files_and_rejects_ambiguous_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("local.zip");
+    let obj = "mtllib ../outside.mtl\nv 0 0 0\nv 0 1 0\nv 1 0 0\nusemtl wood\nf 1 2 3";
+    let mtl = "newmtl wood\nKd 0 0 1";
+    let data = wavefront_bundle("", obj, &[("outside.mtl", mtl.as_bytes().to_vec())]);
+    fs::write(&path, data).unwrap();
+    let mut p = Project::blank();
+    import_mesh(&mut p, &path, [1000.; 3]).unwrap();
+    let vertices = model_vertices(&p.assets[p.custom[0].model.as_ref().unwrap()]).unwrap();
+    assert!(vertices.iter().all(|v| v.color == [255; 3]));
+    fs::write(
+        &path,
+        wavefront_bundle(mtl, obj, &[("Second.OBJ", obj.as_bytes().to_vec())]),
+    )
+    .unwrap();
+    assert!(
+        import_mesh(&mut p, &path, [1000.; 3])
+            .unwrap_err()
+            .contains("exactly one")
+    );
+}

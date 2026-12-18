@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
 
+pub(super) mod wavefront;
 const MAX_VERTICES: usize = 600_000;
 
 #[derive(Clone, Copy, Debug)]
@@ -38,10 +39,8 @@ pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
         mut vertices,
         texture,
     } = match media {
-        "model/obj" => Imported {
-            vertices: obj_vertices(bytes)?,
-            texture: None,
-        },
+        "model/obj" => obj_vertices(bytes, &BTreeMap::new(), BTreeMap::new())?,
+        wavefront::BUNDLE => wavefront::read(bytes)?,
         "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
         _ => return Err("Unsupported mesh".into()),
     };
@@ -81,7 +80,13 @@ fn obj_index(value: &str, count: usize) -> Result<usize> {
     }
     Ok(index as usize)
 }
-fn obj_vertices(data: &[u8]) -> Result<Vec<ModelVertex>> {
+fn obj_vertices(
+    data: &[u8],
+    materials: &BTreeMap<String, wavefront::Material>,
+    images: BTreeMap<usize, RgbaImage>,
+) -> Result<Imported> {
+    let mut material = wavefront::Material::default();
+    let mut spans: Vec<(std::ops::Range<usize>, Option<usize>)> = vec![];
     let text = String::from_utf8_lossy(data);
     let mut points = vec![];
     let mut uv = vec![];
@@ -128,6 +133,23 @@ fn obj_vertices(data: &[u8]) -> Result<Vec<ModelVertex>> {
                     return Err("Too many OBJ vertices".into());
                 }
             }
+            Some("usemtl") => {
+                let name = line
+                    .split('#')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .strip_prefix("usemtl")
+                    .unwrap_or("")
+                    .trim();
+                if name.len() > 512 {
+                    return Err("OBJ material name is too long.".into());
+                }
+                material = materials
+                    .get(name)
+                    .copied()
+                    .unwrap_or_else(|| wavefront::Material::named(name));
+            }
             Some("vt") => {
                 let u = tokens
                     .next()
@@ -148,10 +170,22 @@ fn obj_vertices(data: &[u8]) -> Result<Vec<ModelVertex>> {
                     if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
                         vertex.uv = Some(uv[obj_index(t, uv.len())?])
                     }
+                    vertex.color = std::array::from_fn(|i| {
+                        (vertex.color[i] as u16 * material.color[i] as u16 / 255) as u8
+                    });
                     face.push(vertex);
                     if face.len() > 8192 {
                         return Err("Oversized OBJ polygon".into());
                     }
+                }
+                if face.len() < 3 {
+                    continue;
+                }
+                let map = material
+                    .image
+                    .filter(|_| face.iter().all(|v| v.uv.is_some()));
+                if spans.last().is_none_or(|(_, entry)| *entry != map) {
+                    spans.push((out.len()..out.len(), map));
                 }
                 for j in 2..face.len() {
                     out.extend([face[0], face[j - 1], face[j]]);
@@ -159,11 +193,12 @@ fn obj_vertices(data: &[u8]) -> Result<Vec<ModelVertex>> {
                         return Err("Use a mesh with at most 200,000 triangles".into());
                     }
                 }
+                spans.last_mut().unwrap().0.end = out.len();
             }
             _ => (),
         }
     }
-    Ok(out)
+    Ok(pack(out, spans, images))
 }
 
 fn embedded_image(source: gltf::image::Source<'_>, buffers: &[Vec<u8>]) -> Result<RgbaImage> {
@@ -381,6 +416,13 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
             spans.push((start..out.len(), key));
         }
     }
+    Ok(pack(out, spans, images))
+}
+fn pack(
+    mut out: Vec<ModelVertex>,
+    spans: Vec<(std::ops::Range<usize>, Option<usize>)>,
+    mut images: BTreeMap<usize, RgbaImage>,
+) -> Imported {
     let texture = if images.is_empty() {
         None
     } else if images.len() == 1 && spans.iter().all(|(_, key)| key.is_some()) {
@@ -388,10 +430,10 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
     } else {
         Some(atlas(&mut out, &spans, &images))
     };
-    Ok(Imported {
+    Imported {
         vertices: out,
         texture,
-    })
+    }
 }
 
 // Items have one paintable finish. Pack distinct embedded colour maps in stable

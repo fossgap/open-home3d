@@ -292,7 +292,14 @@ impl Drawing {
                             pt(b.x, -cell.top[1]),
                             pt(b.x, -cell.bottom),
                         ],
-                        Some(w.surface.color),
+                        Some(
+                            w.face(if b.x >= a.x {
+                                WallSide::Right
+                            } else {
+                                WallSide::Left
+                            })
+                            .color,
+                        ),
                         INK,
                         0.22,
                     )

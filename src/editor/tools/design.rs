@@ -328,6 +328,10 @@ impl Editor {
                             "Paint #{id}   #{:02x}{:02x}{:02x}",
                             color[0], color[1], color[2]
                         ),
+                        Command::PaintSide { id, side, color } => format!(
+                            "Paint wall #{id} · {side:?} · #{:02x}{:02x}{:02x}",
+                            color[0], color[1], color[2]
+                        ),
                         Command::Rotate { id, degrees } => format!("Rotate #{id}   {degrees:.0}°"),
                         Command::Resize { id, .. } => format!("Resize #{id}"),
                         Command::Delete { id } => format!("Delete #{id}"),

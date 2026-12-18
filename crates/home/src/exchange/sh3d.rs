@@ -4,6 +4,7 @@ use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::Path;
+mod interiors;
 
 pub struct Migration {
     pub project: Project,
@@ -59,7 +60,7 @@ fn kind(name: &str) -> &'static str {
 }
 pub fn import_sh3d(path: &Path) -> Result<Migration> {
     let bytes = read_bytes(path, PROJECT_LIMIT)?;
-    let mut zip = zip::ZipArchive::new(Cursor::new(&bytes)).map_err(err)?;
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(err)?;
     let xml = member(&mut zip, "Home.xml", JSON_LIMIT).map_err(
         |_| "This .sh3d needs a Home.xml member. Re-save it with XML enabled in Sweet Home 3D.",
     )?;
@@ -83,6 +84,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         .trim_end_matches(".sh3d")
         .to_owned();
     let mut warnings = vec![];
+    let mut contents = interiors::Contents::new(zip, xml.len());
     let mut level_ids = HashMap::new();
     for (index, n) in root
         .children()
@@ -115,9 +117,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         w.end_height = attr(n, "heightAtEnd", w.height / 10.)? * 10.;
         w.thickness = attr(n, "thickness", 12.)? * 10.;
         w.arc = attr(n, "arcExtent", 0.)?.to_degrees();
-        if let Some(c) = color(n, "leftSideColor").or_else(|| color(n, "rightSideColor")) {
-            w.surface.color = c
-        }
+        contents.wall(n, &mut p, &mut w);
         w.validate()?;
         p.levels[level(n)].walls.push(w);
     }
@@ -170,22 +170,43 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             p.levels[index].rooms.push(r);
             p.levels[index].rooms.len() - 1
         };
+        let floor_texture = contents.texture(n, "floorTexture", &mut p);
+        let ceiling_texture = contents.texture(n, "ceilingTexture", &mut p);
         let room = &mut p.levels[index].rooms[j];
         matched.insert(room.id);
         room.name = name.into();
-        if let Some(c) = color(n, "floorColor") {
-            room.surface.color = c
+        if let Some(surface) = floor_texture {
+            room.surface = surface;
+        } else if let Some(c) = color(n, "floorColor") {
+            room.surface = Surface::new(c, Finish::Matte);
         }
-        if let Some(c) = color(n, "ceilingColor") {
-            room.ceiling = Some(Surface::new(c, Finish::Matte))
+        if n.attribute("ceilingVisible") == Some("false") {
+            room.ceiling = None;
+        } else if let Some(surface) = ceiling_texture {
+            room.ceiling = Some(surface);
+        } else if let Some(c) = color(n, "ceilingColor") {
+            room.ceiling = Some(Surface::new(c, Finish::Matte));
         }
     }
     let mut groups = HashMap::new();
-    let mut models: HashMap<&str, Option<String>> = HashMap::new();
-    let mut budget = PROJECT_LIMIT;
+    let mut models: HashMap<&str, Option<(String, Option<String>, bool)>> = HashMap::new();
+
     for n in root.descendants().filter(Node::is_element) {
         let t = n.tag_name().name();
         let index = level(n);
+        match t {
+            "backgroundImage" => contents.blueprint(n, &mut p, index)?,
+            "compass" => interiors::compass(n, &mut p)?,
+            "observerCamera"
+                if matches!(
+                    n.attribute("attribute"),
+                    Some("cameraPath" | "storedCamera")
+                ) =>
+            {
+                interiors::viewpoint(n, &mut p)?
+            }
+            _ => (),
+        }
         if t == "dimensionLine" || t == "label" {
             let id = p.id();
             let dim = t == "dimensionLine";
@@ -193,7 +214,14 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
                 id,
                 pos: pos(n, if dim { "Start" } else { "" })?,
                 end: if dim { Some(pos(n, "End")?) } else { None },
-                text: n.text().unwrap_or("").trim().to_owned(),
+                text: n
+                    .children()
+                    .find(|c| c.has_tag_name("text"))
+                    .and_then(|c| c.text())
+                    .or_else(|| n.text())
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned(),
             });
         }
         if !matches!(t, "pieceOfFurniture" | "doorOrWindow" | "light") {
@@ -282,29 +310,55 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         {
             if !models.contains_key(model) {
                 let mut key = None;
-                if let Ok(data) = member(&mut zip, model, budget.min(ASSET_LIMIT)) {
-                    budget -= data.len();
+                if let Ok(data) = contents.take(model, ASSET_LIMIT) {
+                    let (mime, bytes) =
+                        super::mesh::wavefront::bundle(model, data, |file, limit| {
+                            contents.take(file, limit)
+                        })?;
+                    let result = super::mesh::read_model(mime, &bytes);
                     let hash = p.asset(
-                        data,
-                        model.to_owned(),
-                        "model/obj",
+                        bytes,
+                        model.into(),
+                        mime,
                         "Imported model",
                         "Check source licence",
                     )?;
-                    if super::model_triangles(&p.assets[&hash]).is_ok() {
-                        key = Some(hash)
+                    if let Ok(geometry) = result {
+                        let map = geometry
+                            .texture
+                            .map(|image| {
+                                p.asset(
+                                    super::png(&image)?,
+                                    format!("{model} · colour map"),
+                                    "image/png",
+                                    "Imported colour map",
+                                    "Check source licence",
+                                )
+                            })
+                            .transpose()?;
+                        let colored =
+                            map.is_some() || geometry.vertices.iter().any(|v| v.color != [255; 3]);
+                        key = Some((hash, map, colored));
                     } else {
-                        warnings.push(format!("Using dimensions for unsupported mesh {name}"))
+                        warnings.push(format!("Using dimensions for unsupported mesh {name}"));
                     }
                 } else {
                     warnings.push(format!("Using dimensions for missing mesh {name}"))
                 }
                 models.insert(model, key);
             }
-            i.model = models[model].clone()
+            if let Some((hash, map, colored)) = models[model].clone() {
+                i.model = Some(hash);
+                if colored && n.attribute("color").is_none() {
+                    i.surface.color = [255; 3];
+                }
+                i.surface.finish = Finish::Matte;
+                i.surface.texture = map;
+            }
         }
         p.levels[index].items.push(i)
     }
+    warnings.extend(contents.warnings);
     p.validate()?;
     Ok(Migration {
         project: p,

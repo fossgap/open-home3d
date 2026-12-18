@@ -254,3 +254,51 @@ fn glass_and_frame_have_one_cutaway_rule() {
     }
     assert!(checked >= 3);
 }
+
+#[test]
+fn shared_wall_takes_room_specific_paint_without_filling_the_doorway() {
+    let home = Project::prototype();
+    let w = &home.levels[0].walls[6];
+    let room = home.levels[0]
+        .rooms
+        .iter()
+        .find(|r| r.name == "Bedroom")
+        .unwrap();
+    assert_eq!(w.room_side(room), WallSide::Left);
+    let palette = assistant::suggest(&home, 0, "Paint the bedroom walls blue", 0, None).unwrap();
+    let split = home.preview(0, &palette).unwrap();
+    let wall = split.levels[0].wall(w.id).unwrap();
+    let changed = wall.face(WallSide::Left);
+    assert_ne!(changed.color, w.surface.color);
+    assert_eq!(wall.face(WallSide::Right), &w.surface);
+    let scene = Scene::build(&split, 0);
+    let panels: Vec<_> = scene.parts.iter().filter(|part| part.id == w.id).collect();
+    let paint = panels
+        .iter()
+        .find(|part| part.surface.color == changed.color)
+        .unwrap();
+    assert!(paint.vertices.iter().all(|v| v.normal.x > 0.99));
+    assert!(panels.iter().all(|p| {
+        p.intersect(glam::vec3(3.2, 1.6, 1.56), glam::Vec3::X)
+            .is_none()
+    }));
+    let file = storage::bytes(&split).unwrap();
+    let roundtrip = storage::decode(std::io::Cursor::new(file)).unwrap();
+    assert_eq!(roundtrip, split);
+    let common = roundtrip
+        .preview(
+            0,
+            &[Command::Paint {
+                id: w.id,
+                color: [33, 66, 99],
+            }],
+        )
+        .unwrap();
+    assert!(
+        common.levels[0]
+            .wall(w.id)
+            .unwrap()
+            .surfaces()
+            .all(|s| s.color == [33, 66, 99])
+    );
+}

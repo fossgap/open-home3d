@@ -71,7 +71,7 @@ fn official_example_when_available() {
     let migrated = import_sh3d(std::path::Path::new(&path)).unwrap();
     let l = &migrated.project.levels[0];
     eprintln!(
-        "{} rooms, {} walls, {} furnishings, {} imported meshes, warnings {:?}",
+        "{} rooms, {} walls, {} furnishings, {} imported assets, warnings {:?}",
         l.rooms.len(),
         l.walls.len(),
         l.items.len(),
@@ -79,6 +79,31 @@ fn official_example_when_available() {
         migrated.warnings
     );
     assert_eq!(l.walls.len(), 19);
+    assert!(l.notes.iter().any(|label| label.text == "My home"));
+    assert!(
+        l.blueprint
+            .as_ref()
+            .is_some_and(|b| b.width > 4800. && b.origin.x < 0.)
+    );
+    assert_eq!(l.shots.len(), 9);
+    assert!((migrated.project.sun.north - 179.).abs() < 0.01);
+    assert!((migrated.project.sun.latitude - 48.867).abs() < 0.01);
+    assert_eq!(
+        l.walls[0].right.as_ref().unwrap().repeat,
+        Some([315., 315.])
+    );
+    assert_eq!(
+        l.rooms
+            .iter()
+            .filter(|r| r.surface.texture.is_some())
+            .count(),
+        2
+    );
+    assert!(
+        l.walls
+            .iter()
+            .any(|w| w.left.as_ref().is_some_and(|s| s.texture.is_some()))
+    );
     assert_eq!(l.notes.len(), 7);
     assert_eq!(l.items.len(), 73);
     assert_eq!(l.walls.iter().map(|w| w.openings.len()).sum::<usize>(), 7);

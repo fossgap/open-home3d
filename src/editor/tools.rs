@@ -6,6 +6,7 @@ mod design;
 mod plugins;
 mod printing;
 pub(super) struct Tools {
+    pub wall_side: Option<WallSide>,
     pub capture: bool,
     pub output: render::Settings,
     paper: exchange::Paper,
@@ -27,6 +28,7 @@ impl Default for Tools {
     fn default() -> Self {
         Self {
             capture: false,
+            wall_side: None,
             output: Default::default(),
             paper: Default::default(),
             sheet: None,

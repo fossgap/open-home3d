@@ -17,7 +17,7 @@ Use the [command interface](automation.md) to create another revision. It update
 - Plan positions are two-element arrays `[x,y]` in millimetres. X increases right and Y increases down. Values are finite double precision. The plan origin can be anywhere. Each coordinate is limited to ±1,000,000 mm. `imperial` changes display and input conversion.
 - Plan angles are clockwise degrees. North points toward decreasing Y at zero compass rotation. The 3D coordinate corresponding to plan (x,y) at height h is `[x,h,y] / 1000` in metres, with Y up.
 - Level, wall, opening, room, placed item, group and note IDs are positive integers unique across a project, less than `next_id`. Members of the same group share the group ID. Object IDs survive edits and saving. New copies get new IDs. Catalogue definitions use ID zero. A level's array index, persistent ID and displayed name are separate concepts.
-- Colours are `[red,green,blue]` in 8-bit sRGB. A surface has `color`, `finish` and optionally `texture`. Finishes are `matte`, `oak`, `tile`, `linen`, `metal`, `gloss` and `stone`. A texture reference is a content hash, and its pixels are multiplied by the colour.
+- Colours are `[red,green,blue]` in 8-bit sRGB. A surface has `color`, `finish` and optionally `texture`. Finishes are `matte`, `oak`, `tile`, `linen`, `metal`, `gloss` and `stone`. A texture reference is a content hash, and its pixels are multiplied by the colour. Optional `repeat` is the physical width and height in mm of one texture tile.
 
 ## Manifest
 
@@ -47,11 +47,13 @@ A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`,
 }
 ```
 
-Endpoints `a` and `b` are on the wall centreline. `arc` is a signed circular sweep. The two faces are offset by half the thickness on each side. Height varies linearly over centreline distance. An opening belongs to exactly one wall. Its offset is the centre's distance along the wall from `a`. A `door`, `passage` or `window` removes the interval from `sill` to `sill + height`. The opening must fit the wall at both jambs and cannot overlap another opening. `flip` reverses the swing.
+Endpoints `a` and `b` are on the wall centreline. Optional `left` and `right` surfaces override the wall's base surface on one face, looking from `a` toward `b`. A wall running horizontally to the right has its left face on the upper side of the plan. `arc` is a signed circular sweep. The two faces are offset by half the thickness on each side. Height varies linearly over centreline distance. An opening belongs to exactly one wall. Its offset is the centre's distance along the wall from `a`. A `door`, `passage` or `window` removes the interval from `sill` to `sill + height`. The opening must fit the wall at both jambs and cannot overlap another opening. `flip` reverses the swing.
 
 The room detector splits centrelines at crossings and junctions in a temporary graph. It joins points within 0.5 mm and approximates arcs with chords at most 6° apart. It walks the bounded faces, removes dangling excursions, offsets by each wall's half-thickness and intersects adjacent inside lines. Very long mitres use a midpoint fallback. Invalid or collapsed polygons are excluded. Unchanged boundary sets keep their identities. Split and merged faces reuse the best available match by shared walls and centre containment.
 
 Rooms contain `id`, `name`, inside `points`, sorted wall IDs in `boundary`, floor `surface`, optional `ceiling` and `slope`, the ceiling rise from minimum to maximum X in mm. Empty boundary means a manually drawn floor. Floor area is the absolute signed polygon area divided by one million. Door thresholds are excluded. Separate custom polygons can overlap other floors and are counted separately.
+
+A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can include MTL libraries and diffuse maps. Relative dependencies resolve inside the archive. No external files or links are fetched. A packed display map travels as the item's texture, which is also carried by the furniture clipboard.
 
 ### Contents and views
 
