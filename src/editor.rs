@@ -90,7 +90,9 @@ pub struct Editor {
     rendered_floor: Option<Level>,
     pub scene: Scene,
     pub generation: u64,
+    pub(crate) shortcuts: Vec<(char, bool)>,
     pub adapter: String,
+    pub driver: String,
     pub software: bool,
     pub texture: Option<egui::TextureId>,
     pub speed: bool,
@@ -166,7 +168,9 @@ impl Editor {
             path,
             scene,
             generation: 1,
+            shortcuts: vec![],
             adapter: String::new(),
+            driver: String::new(),
             software: false,
             speed: false,
             texture: None,
@@ -540,39 +544,25 @@ impl Editor {
             self.select(None, false);
             return;
         }
-        if cmd {
-            if key(Key::N) {
-                self.request(Pending::New(Project::blank()))
-            }
-            if key(Key::O) {
-                self.file(FileOp::Open)
-            }
-            if key(Key::S) {
-                self.save(shift)
-            }
-            if key(Key::Z) {
-                self.travel(shift)
-            }
-            if key(Key::Y) {
-                self.travel(true)
-            }
-            if key(Key::D) {
-                self.duplicate()
-            }
-            if key(Key::C) {
-                self.copy()
-            }
-            if key(Key::V) {
-                self.paste()
-            }
-            if key(Key::G) {
-                self.group(!shift)
-            }
-            if key(Key::P) {
-                self.tools.print = true
-            }
-            if key(Key::F) {
-                self.find_object()
+        if cmd || !self.shortcuts.is_empty() {
+            for (key, shift) in std::mem::take(&mut self.shortcuts) {
+                if self.modal() {
+                    break;
+                }
+                match key {
+                    'n' => self.request(Pending::New(Project::blank())),
+                    'o' => self.file(FileOp::Open),
+                    's' => self.save(shift),
+                    'z' => self.travel(shift),
+                    'y' => self.travel(true),
+                    'd' => self.duplicate(),
+                    'c' => self.copy(),
+                    'v' => self.paste(),
+                    'g' => self.group(!shift),
+                    'p' => self.tools.print = true,
+                    'f' => self.find_object(),
+                    _ => (),
+                }
             }
             return;
         }

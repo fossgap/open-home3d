@@ -1,6 +1,7 @@
 use crate::editor::{Editor, View};
 mod avatar;
 mod resources;
+mod shortcuts;
 use avatar::Avatar;
 use bevy::{
     asset::RenderAssetUsages,
@@ -48,6 +49,7 @@ pub fn launch(editor: Editor) {
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Open Home 3D".into(),
+                        name: Some("org.openhome3d.OpenHome3D".into()),
                         resolution: WindowResolution::new(size.0, size.1),
                         desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
                         present_mode: if std::env::var("OH3D_VSYNC").is_ok_and(|s| s == "0") {
@@ -69,7 +71,21 @@ pub fn launch(editor: Editor) {
         )
         .add_plugins(EguiPlugin::default())
         .add_systems(Startup, setup)
-        .add_systems(EguiPrimaryContextPass, (controls, draw).chain())
+        .add_systems(
+            PreUpdate,
+            shortcuts::collect.before(bevy_egui::EguiInputSet::InitReading),
+        )
+        .add_systems(EguiPrimaryContextPass, controls)
+        // The egui pass can run more than once. Apply its final viewport once,
+        // before Bevy computes the active camera list and shadow cascades.
+        // Toggling Camera::is_active later leaves a shadow view without a cascade.
+        .add_systems(
+            PostUpdate,
+            draw.after(bevy_egui::EguiPostUpdateSet::EndPass)
+                .before(bevy::camera::CameraUpdateSystems)
+                .before(bevy::transform::TransformSystems::Propagate)
+                .before(bevy::camera::visibility::VisibilitySystems::CalculateBounds),
+        )
         .run();
 }
 #[derive(Component)]
@@ -97,6 +113,7 @@ fn setup(
 ) {
     settings.auto_create_primary_context = false;
     editor.adapter = format!("{:?} · {}", info.backend, info.name);
+    editor.driver = format!("{} {}", info.driver, info.driver_info);
     editor.software = format!("{:?}", info.device_type) == "Cpu";
     editor.speed = std::env::var("OH3D_DRAFT").map_or(editor.software, |s| s == "1");
     cache.target = images.add(Image::new_target_texture(

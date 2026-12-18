@@ -76,7 +76,7 @@ impl Editor {
                 println!(
                     "{}",
                     json!({
-                        "cpu":cpu(),"adapter":self.adapter,"software":self.software,
+                        "cpu":cpu(),"adapter":self.adapter,"driver":self.driver,"software":self.software,
                         "viewport":[v.x as u32,v.y as u32],"shadows":self.render_shadows(),"render_size":self.render_size(),"draft":self.speed,
                         "objects":self.floor().items.len(),"triangles":self.scene.triangles(),
                         "startup_to_ui_ms":stats.first_ms,"frames":n,"warmup_frames":stats.warmup,

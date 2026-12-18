@@ -15,13 +15,13 @@ import tempfile
 import time
 import zipfile
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageStat
 
 
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "editing", "agent", "recovery", "model", "photo"]
+tests = ["example", "editing", "agent", "recovery", "model", "photo", "navigation", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -47,8 +47,18 @@ def xdo(*commands):
 class Window:
     def __init__(self, process):
         self.process = process
-        self.id = xdo("search", "--onlyvisible", "--sync", "--all", "--pid", process.pid,
-                      "--name", "^Open Home 3D").splitlines()[0]
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"Editor exited before mapping the window ({process.returncode})")
+            try:
+                self.id = xdo("search", "--onlyvisible", "--all", "--pid", process.pid,
+                              "--name", "^Open Home 3D").splitlines()[0]
+                break
+            except (sp.CalledProcessError, IndexError):
+                time.sleep(.15)
+        else:
+            raise TimeoutError("Editor did not open a window in 25 seconds")
         xdo("windowfocus", self.id)
         self.move(1, 150)
         time.sleep(float(os.environ.get("OH3D_SETTLE", "4")))
@@ -237,7 +247,9 @@ def exercise_model(root):
         assert len(changed) == 1, changed
         before, after = changed[0]
         assert before["kind"] == "sofa" and before["pos"] != after["pos"], changed
-        window.key("ctrl+z")
+        # The press and Ctrl release can arrive in the same display frame.
+        xdo("key", "--delay", "5", "ctrl+z")
+        time.sleep(.65)
         window.shot("model-undo")
         window.key("ctrl+s")
         restored = read(file)
@@ -272,6 +284,61 @@ def exercise_photo(root):
         assert 960 < table["width"] < 1040 and 475 < table["height"] < 525, table
         assert table["depth"] == 600
         sp.run([binary, "check", file], stdout=sp.DEVNULL, check=True)
+
+
+def exercise_navigation(root):
+    # Wake the paused camera and exercise the shadow update when reopening it.
+    def difference(a, b):
+        region = (870, 170, 1400, 815)
+        return sum(ImageStat.Stat(ImageChops.difference(a.crop(region), b.crop(region))).mean)
+
+    with editor("navigation") as window:
+        initial = window.shot("orbit-idle")
+        for _ in range(3):
+            window.click(1259, 77)  # Plan
+            window.click(1330, 77)  # Split
+        time.sleep(2.4)
+        window.click(1008, 124)  # Walk
+        walk = window.shot("walk")
+        assert difference(initial, walk) > 24
+        xdo("keydown", "w")
+        time.sleep(.55)
+        xdo("keyup", "w")
+        time.sleep(.35)
+        moved = window.shot("walk-forward")
+        assert difference(walk, moved) > 4
+        window.click(1069, 124)  # Follow
+        follow = window.shot("follow")
+        assert difference(moved, follow) > 4
+        window.click(953, 124)  # Orbit
+        window.click(1301, 123)  # Switch cutaway off
+        assert difference(initial, window.shot("exterior")) > 6
+
+
+def exercise_locale(root):
+    path = root / "french.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = read(path)
+    lang = os.environ.get("OH3D_LANG", "en")
+    os.environ["OH3D_LANG"] = "fr"
+    try:
+        with editor("locale", path) as window:
+            window.key("ctrl+f")
+            xdo("type", "--delay", "60", "canap")
+            window.key("Return")
+            window.shot("french-inspect")
+            window.key("Right")
+            window.key("ctrl+s")
+            after = read(path)
+            edit, = [(a,b) for a,b in zip(before["items"],after["items"]) if a != b]
+            sofa, moved = edit
+            assert sofa["kind"] == "sofa" and sofa["name"] == moved["name"]
+            assert sofa["pos"][0] + 10 == moved["pos"][0]
+            xdo("windowsize", window.id, 860, 550)
+            time.sleep(.75)
+            assert window.shot("french-compact").size == (860, 550)
+    finally:
+        os.environ["OH3D_LANG"] = lang
 
 
 with tempfile.TemporaryDirectory() as tmp:
