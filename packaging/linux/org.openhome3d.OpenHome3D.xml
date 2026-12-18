@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/vnd.openhome3d.project">
+    <comment>Open Home 3D project</comment>
+    <comment xml:lang="fr">Projet Open Home 3D</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.oh3d"/>
+    <icon name="org.openhome3d.OpenHome3D"/>
+  </mime-type>
+</mime-info>

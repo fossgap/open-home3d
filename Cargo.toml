@@ -6,6 +6,8 @@ default-members = [".", "crates/home"]
 [package]
 name = "open-home3d"
 version = "0.1.0"
+description = "A Linux floor plan editor and 3D home designer"
+license = "MIT"
 edition = "2024"
 rust-version = "1.89"
 default-run = "open-home3d"
@@ -41,7 +43,6 @@ strip = "debuginfo"
 
 [dev-dependencies]
 tempfile = "3"
-
 
 [profile.dev.package.home-model]
 opt-level = 2

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Open Home 3D
+GenericName=Home designer
+GenericName[fr]=Aménagement intérieur
+Comment=Draw a floor plan, furnish a room and walk through your home
+Comment[fr]=Dessinez un plan, meublez vos pièces et visitez votre intérieur
+Exec=open-home3d %f
+Terminal=false
+Icon=org.openhome3d.OpenHome3D
+Categories=Graphics;3DGraphics;Engineering;
+Keywords=architecture;house;design;plan;furniture;CAD;interior;
+Keywords[fr]=architecture;maison;plan;meubles;CAO;intérieur;
+MimeType=application/vnd.openhome3d.project;
+StartupWMClass=org.openhome3d.OpenHome3D

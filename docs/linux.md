@@ -1,0 +1,61 @@
+# Linux distribution
+
+The builds target desktop Linux. The main executable contains the furniture catalogue, default fonts, shaders, translation table, HTML viewer and WebAssembly module. Projects are ordinary files. There is no account, installer service, network permission requirement or update daemon.
+
+## Install from a local build
+
+Choose a package in `dist/`. Run `sha256sum --check SHA256SUMS` in that directory before installing. The checksums describe local build outputs. They are unsigned.
+
+| Package | How to start | File and driver access |
+| --- | --- | --- |
+| `.tar.gz` | Extract it and run `bin/open-home3d` from the extracted directory | The host's files and graphics drivers. No system installation needed. |
+| `.deb` | Run `sudo apt install ./open-home3d_0.1.0_amd64.deb` on a compatible Debian system | Installs the binary, desktop entry, MIME type and documentation under `/usr`. |
+| `.AppImage` | Mark executable with `chmod +x` and run the file directly. Add `--appimage-extract-and-run` when FUSE is unavailable. | Uses the host's Linux libraries and drivers. See [the AppImage runtime](https://github.com/AppImage/type2-runtime). |
+| `.flatpak` | Install the Freedesktop Platform 25.08 runtime and matching GL extension, then run `flatpak install --user ./open-home3d-0.1.0-x86_64.flatpak` and `flatpak run org.openhome3d.OpenHome3D`. | Read and write in Documents, read-only Pictures and Downloads. Includes the DRI, Wayland and fallback X11 permissions. Network access is disabled. |
+
+Install only one desktop entry with this application ID at a time. The tarball and AppImage can run without registration. The packaged documentation directory contains **Alder.oh3d**, **Two rooms.oh3d**, example plugins and the licence inventory. Copy an installed example to a writable directory to work on it.
+
+The [Flatpak single-file bundle](https://docs.flatpak.org/en/latest/single-file-bundles.html) carries the application. Runtime installation can require a network connection. After the runtime is present, editing, project saving, rendering and HTML export work offline. In the file chooser, open **Home** and your Documents directory, or type the absolute path. A path outside the [sandbox permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html) may be inaccessible. For an additional project directory, grant a single launch access with `flatpak run --filesystem="$HOME/Plans" org.openhome3d.OpenHome3D`.
+
+For PDF or SVG **import**, install `mupdf-tools` for the `mutool` executable. For MP4 export, provide `ffmpeg` with the libx264 encoder. These programs are optional and are looked up on the application's own PATH. Installing them on the host does not make them visible inside Flatpak. The bundle does not supply these tools. PDF, SVG, PNG and HTML exports and PNG, JPEG and WebP imports are implemented internally.
+
+## Graphics
+
+Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend.
+
+```sh
+WGPU_BACKEND=vulkan open-home3d
+WGPU_BACKEND=gl open-home3d
+OH3D_SIZE=1280x720 OH3D_LANG=fr open-home3d
+OH3D_DRAFT=0 open-home3d --stress 200
+```
+
+Use the sun button and **Faster preview** to trade interactive rendering quality for speed. The default is on for a CPU renderer. `OH3D_DRAFT=1` forces this setting on. `OH3D_VSYNC=0` requests unsynchronised presentation for diagnosis. The raster export size, ray tracer and print scale are independent of these settings. See [the test report](testing.md) for measurements and platform coverage.
+
+## Build the packages
+
+Use Python 3.12 or later, Rust, Cargo, GNU binutils and the native dependencies from the [README](../README.md). The optional formats also use `dpkg-deb`, `mksquashfs` with Zstandard, or the `flatpak` CLI and its icon validator. The packager works from the repository root and stages everything in a private temporary directory. It only publishes the files to the output directory after every requested package has built.
+
+```sh
+cargo fetch --locked --target x86_64-unknown-linux-gnu
+python3 scripts/package-linux.py --deb
+python3 scripts/test-packages.py dist
+```
+
+The tarball is always built. The package test checks hashes, extracts into temporary locations, checks the launchers and notices, opens the included examples and exports an offline tour. For Flatpak it uses an isolated user installation without downloading dependencies. It separately exercises the extracted payload under the host loader. To test the actual sandbox, install the runtime and start the application using the instructions above.
+
+A build on a recent rolling distribution can require a much newer glibc than its users have. The following optional x86-64 procedure stages libraries from the signed Debian 12 package index under `target/` for the final link. It needs `gpgv`, `debian-archive-keyring`, `dpkg-deb` and `curl`. No library is installed into the host. The generated Debian dependency uses the highest glibc symbol version in the resulting executable.
+
+```sh
+python3 scripts/bookworm-libs.py
+cargo rustc --release --offline --locked -j2 -p open-home3d --bin open-home3d -- \
+    -L native="$PWD/target/bookworm/links"
+
+curl -fsSL --proto '=https' -o target/runtime-x86_64 \
+    https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+python3 scripts/package-linux.py --binary target/release/open-home3d \
+    --appimage target/runtime-x86_64 --flatpak --deb
+python3 scripts/test-packages.py dist
+```
+
+The script verifies the SHA-256 digest of the pinned [AppImage runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108) before assembly. The runtime has a separate MIT notice. The AppDir structure follows the [AppImage reference](https://docs.appimage.org/reference/appdir.html). Flatpak uses the [Freedesktop 25.08 runtime](https://docs.flatpak.org/en/latest/first-build.html). When using `--binary`, provide a release build from the same checkout and lockfile. The packager checks its reported version and builds third-party notices from the locally cached Cargo sources.

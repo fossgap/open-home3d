@@ -1,0 +1,69 @@
+"""Collect notices from the exact Cargo dependency graph of the Linux build."""
+import json
+from pathlib import Path
+import subprocess as sp
+import sys
+
+
+def collect_notices(target):
+    command = ["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
+               "--filter-platform", target]
+    graph = json.loads(sp.check_output(command))
+    packages = [p for p in graph["packages"] if p["source"]]
+    roots = {p["name"]: Path(p["manifest_path"]).parent for p in packages}
+    paths = {
+        "Apache-2.0": roots["bevy"] / "LICENSE-APACHE",
+        "MIT-0": roots["encase"] / "LICENSE",
+        "CC0-1.0": roots["constant_time_eq"] / "LICENSE-CC0",
+    }
+    texts = {}
+
+    def add(text):
+        return texts.setdefault(text.rstrip(), len(texts) + 1)
+
+    index = [
+        "Open Home 3D · Third-party notices",
+        "The following packages are in the locked Linux build graph.",
+        "This inventory also includes build dependencies and test utilities.",
+        "Numbers in brackets point to the notice texts below.",
+        "",
+        "Rust standard library · The Rust Project Developers",
+        "https://github.com/rust-lang/rust · Apache-2.0 OR MIT",
+        f"  Apache-2.0 [{add(paths['Apache-2.0'].read_text())}]",
+    ]
+    for p in sorted(packages, key=lambda p: (p["name"], p["version"])):
+        root = Path(p["manifest_path"]).parent
+        names = ("license", "licence", "copying", "copyright", "notice", "unlicense")
+        files = [f for f in root.iterdir() if f.name.lower().startswith(names) and f.is_file()]
+        if p["license_file"]:
+            files.append(root / p["license_file"])
+        if p["name"] == "epaint_default_fonts":
+            files.extend((root / "fonts").glob("*.txt"))
+            files.append(paths["Apache-2.0"])
+        license = p["license"] or "See package notice"
+        if not files:
+            common = next((name for name in paths if name in license), None)
+            if common is None:
+                raise RuntimeError(f"No notice for {p['name']} {p['version']}")
+            files.append(paths[common])
+        index.extend(["", f"{p['name']} {p['version']} · {license}",
+                      f"https://crates.io/crates/{p['name']}/{p['version']}"])
+        if p["authors"]:
+            index.append(", ".join(p["authors"]))
+        for file in sorted(set(files)):
+            number = add(file.read_text(encoding="utf-8", errors="replace"))
+            index.append(f"  {file.name} [{number}]")
+        if p["name"] == "bevy_mikktspace":
+            docs = (root / "src/lib.rs").read_text()
+            lines = [line[5:].lstrip(" ") for line in docs.splitlines() if line.startswith("//! >")]
+            if not any("Morten" in line for line in lines):
+                raise RuntimeError("Review updated MikkTSpace notices")
+            index.append(f"  MikkTSpace [{add(chr(10).join(lines))}]")
+    for content, number in texts.items():
+        index.extend(["", f"--- Notice [{number}] ---", "", content])
+    return "\n".join(index) + "\n"
+
+
+if __name__ == "__main__":
+    target = sys.argv[1] if len(sys.argv) > 1 else "x86_64-unknown-linux-gnu"
+    sys.stdout.write(collect_notices(target))

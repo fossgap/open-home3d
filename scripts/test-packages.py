@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Check only local packages, using a disposable prefix and Flatpak user installation."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tarfile
+import tempfile
+
+ID = "org.openhome3d.OpenHome3D"
+
+
+def run(*args, **kwargs):
+    return sp.check_output(args, timeout=100, **kwargs).decode().strip()
+
+
+def check(prefix, name, root):
+    binary = prefix / "bin/open-home3d"
+    desktop = prefix / "share/applications" / f"{ID}.desktop"
+    if shutil.which("desktop-file-validate"):
+        run("desktop-file-validate", desktop)
+    assert (prefix / "share/icons/hicolor/scalable/apps" / f"{ID}.svg").is_file()
+    assert (prefix / "share/mime/packages" / f"{ID}.xml").is_file()
+    docs = prefix / "share/doc/open-home3d"
+    assert "OFL-1.1" in (docs / "LICENSE-Lato.txt").read_text()
+    assert "epaint_default_fonts" in (docs / "copyright").read_text()
+    home = root / (name + " example.oh3d")
+    run(binary, "example", home)
+    info = json.loads(run(binary, "check", home))
+    assert info["levels"][0]["items"] == 29
+    assert info == json.loads(run(binary, "check", docs / "examples/Alder.oh3d"))
+    tour = root / (name + ".html")
+    run(binary, "export", docs / "examples/Two rooms.oh3d", tour)
+    assert "WebAssembly.instantiate" in tour.read_text()
+    print(name, run(binary, "--version"), info["project"], flush=True)
+
+
+def check_flatpak(package, root):
+    flatpak = os.environ.get("FLATPAK", "flatpak")
+    env = os.environ.copy()
+    for key in ["FLATPAK_USER_DIR", "FLATPAK_SYSTEM_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+                "XDG_CACHE_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME", "HOME"]:
+        path = root / key
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+    # No remotes or dependency downloads. Verify the bundle's sandbox permissions
+    # and run its payload under the host loader independently of the runtime.
+    run(flatpak, "--user", "install", "--bundle", "--no-deps", "--noninteractive", package, env=env)
+    location = Path(run(flatpak, "--user", "info", "--show-location", ID, env=env))
+    assert location.resolve().is_relative_to(root.resolve())
+    metadata = run(flatpak, "--user", "info", "--show-metadata", ID, env=env)
+    assert "network;" not in metadata and "host;" not in metadata
+    for permission in ["dri", "xdg-documents", "wayland", "fallback-x11"]:
+        assert permission in metadata
+    check(location / "files", "flatpak", root)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("dist", type=Path, default=Path("dist"), nargs="?")
+    dist = parser.parse_args().dist.resolve()
+    run("sha256sum", "--check", "SHA256SUMS", cwd=dist)
+    with tempfile.TemporaryDirectory(dir=dist) as temp:
+        root = Path(temp)
+        for line in (dist / "SHA256SUMS").read_text().splitlines():
+            file = dist / line.split(maxsplit=1)[1]
+            assert file.parent == dist
+            if file.name.endswith(".tar.gz"):
+                with tarfile.open(file) as package:
+                    package.extractall(path=root, filter="data")
+                check(root / file.name.removesuffix(".tar.gz"), "tar", root)
+            elif file.suffix == ".deb":
+                run("dpkg-deb", "--extract", file, root / "deb")
+                check(root / "deb/usr", "deb", root)
+            elif file.suffix == ".AppImage":
+                run(file, "--appimage-extract", cwd=root)
+                check(root / "squashfs-root/usr", "AppImage", root)
+                version = run(file, "--appimage-extract-and-run", "--version",
+                              env={**os.environ, "TMPDIR": str(root)}, cwd=root)
+                assert "Open Home 3D" in version
+            elif file.suffix == ".flatpak":
+                check_flatpak(file, root)
+            else:
+                raise ValueError(f"Unknown distribution {file}")
+
+
+if __name__ == "__main__":
+    main()
