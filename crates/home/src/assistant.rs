@@ -213,32 +213,42 @@ fn phrase(
         Intent::Move => {
             let dir = against.ok_or("Specify east, west, north or south.")?;
             if has("kitchen") && kind.is_none() {
-                return placement::kitchen(l, choose(l, text, selected)?, dir);
+                return placement::kitchen(p, idx, choose(l, text, selected)?, dir, variant);
             }
             let id = target(p, l, text, selected)?;
-            let delta = if has("against") {
+            if has("against") {
                 let item = l
                     .item(id)
                     .ok_or("Select furniture to place against a wall.")?;
-                let (a, b) = bounds(choose(l, text, Some(id))?.points.iter().copied()).unwrap();
-                let range = if dir.x != 0. {
-                    (b.x - a.x) / 2.
-                } else {
-                    (b.y - a.y) / 2.
-                };
-                let distance = item
-                    .points()
-                    .iter()
-                    .map(|q| (*q - (a + b) * 0.5).dot(dir))
-                    .fold(f64::NEG_INFINITY, f64::max);
-                dir * (range - distance - 20.)
-            } else {
-                let amount = numbers(&words, 1.)
+                let r = choose(l, text, Some(id))?;
+                let mut empty = l.clone();
+                empty.items.retain(|i| i.id != id);
+                let (at, angle) = placement::find_slot(
+                    &empty,
+                    r,
+                    item.clone(),
+                    variant,
+                    Some(dir),
+                    idx,
+                    &p.stair_links(false),
+                )?;
+                let mut changes = vec![Command::Move {
+                    id,
+                    delta: at - item.pos,
+                }];
+                if (angle - item.angle).abs() > 0.01 {
+                    changes.push(Command::Rotate {
+                        id,
+                        degrees: angle - item.angle,
+                    });
+                }
+                return Ok(changes);
+            }
+            let delta = dir
+                * numbers(&words, 1.)
                     .first()
                     .copied()
                     .ok_or("Give a distance, for example “Move it 50 cm east”.")?;
-                dir * amount
-            };
             Command::Move { id, delta }
         }
     };
@@ -273,7 +283,18 @@ pub fn suggest(
         draft = draft.preview(level, &next)?;
         result.extend(next)
     }
+    check_placement(p, &draft, level)?;
     Ok(result)
+}
+/// AI suggestions must leave room for every changed piece. Manual commands
+/// remain available for intentional combinations such as overlapping desks.
+pub fn check_placement(before: &Project, after: &Project, level: usize) -> Result<()> {
+    if let Some(first) = warnings(before, after, level).first() {
+        return Err(format!(
+            "No clear placement. {first}. Try another location or a smaller piece."
+        ));
+    }
+    Ok(())
 }
 pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> {
     let l = &after.levels[level];
@@ -282,7 +303,12 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
         .iter()
         .filter(|i| {
             before.levels[level].item(i.id).is_none_or(|a| {
-                a.pos != i.pos || a.angle != i.angle || a.width != i.width || a.depth != i.depth
+                a.pos != i.pos
+                    || a.angle != i.angle
+                    || a.width != i.width
+                    || a.depth != i.depth
+                    || a.height != i.height
+                    || a.elevation != i.elevation
             })
         })
         .flat_map(|i| {

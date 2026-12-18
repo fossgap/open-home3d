@@ -1,5 +1,7 @@
 use super::*;
 mod access;
+mod run;
+pub(super) use run::kitchen;
 
 /// A preferential sample is cheaper than an exhaustive walk over very large
 /// houses. Always try wall-adjacent slots and exact anchors first.
@@ -118,6 +120,9 @@ pub(super) fn find_slot(
         for &x in &xs {
             for &y in &ys {
                 let at = pt(x, y);
+                if against.is_some() && (at - target).dot(wall).abs() > item.depth * 0.5 + 21. {
+                    continue;
+                }
                 let mut score = at.distance(target) + if rotation != 0. { 160. } else { 0. };
                 if score >= best_score {
                     continue;
@@ -243,49 +248,6 @@ pub(super) fn set_up(
         return Err(
             "No change for this layout. Choose a different variation or more space.".into(),
         );
-    }
-    Ok(result)
-}
-pub(super) fn kitchen(l: &Level, room: &Room, wall: Point) -> Result<Vec<Command>> {
-    let mut appliances: Vec<_> = l
-        .items
-        .iter()
-        .filter(|i| {
-            matches!(
-                i.kind.as_str(),
-                "counter" | "sink" | "stove" | "fridge" | "washer"
-            ) && inside(i.pos, &room.points)
-        })
-        .collect();
-    if appliances.is_empty() {
-        return Err("Add some kitchen cabinets or a sink first.".into());
-    }
-    let (a, b) = bounds(room.points.iter().copied()).ok_or("Room has no interior")?;
-    let center = (a + b) * 0.5;
-    appliances.sort_by(|a, b| a.pos.dot(wall.perp()).total_cmp(&b.pos.dot(wall.perp())));
-    let line: f64 = appliances.iter().map(|i| i.width).sum();
-    let space = (b - a).dot(wall.perp()).abs() - 40.;
-    if line > space {
-        return Err("This wall is too short for the kitchen run.".into());
-    }
-    if appliances.iter().any(|i| i.group.is_some()) {
-        return Err("Ungroup the cabinets before rearranging them.".into());
-    }
-    let mut result = vec![];
-    let mut cursor = -line / 2.;
-    for i in appliances {
-        let at = center
-            + wall * ((b - a).dot(wall).abs() * 0.5 - i.depth / 2. - 20.)
-            + wall.perp() * (cursor + i.width / 2.);
-        cursor += i.width;
-        result.push(Command::Move {
-            id: i.id,
-            delta: at - i.pos,
-        });
-        result.push(Command::Rotate {
-            id: i.id,
-            degrees: facing(wall) - i.angle,
-        });
     }
     Ok(result)
 }

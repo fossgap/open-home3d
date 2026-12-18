@@ -29,7 +29,6 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
     if candidate.walkable() {
         return true;
     }
-    let shape = candidate.points();
     if seat(candidate)
         && !inside(
             candidate.pos
@@ -45,10 +44,12 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
     l.items
         .iter()
         .filter(|i| i.id != candidate.id && !i.walkable())
-        .all(|i| {
-            !front(i, candidate).is_some_and(|zone| overlap(&shape, &zone))
-                && !front(candidate, i).is_some_and(|zone| overlap(&i.points(), &zone))
-        })
+        .all(|i| compatible(i, candidate))
+}
+
+pub(super) fn compatible(i: &Item, candidate: &Item) -> bool {
+    !front(i, candidate).is_some_and(|zone| overlap(&candidate.points(), &zone))
+        && !front(candidate, i).is_some_and(|zone| overlap(&i.points(), &zone))
 }
 
 // A 125 mm grid and conservative 195 mm radius leave some leeway for the
@@ -197,24 +198,32 @@ impl Routes {
         reached
     }
     pub(super) fn preserves(&self, i: &Item) -> bool {
-        if i.walkable() || self.destinations.is_empty() && !seat(i) {
+        self.preserves_all(std::slice::from_ref(i))
+    }
+    pub(super) fn preserves_all(&self, items: &[Item]) -> bool {
+        if self.destinations.is_empty() && !items.iter().any(seat) {
             return true;
         }
-        let u = rotate(Point::X, i.angle.to_radians());
-        let half = pt(i.width, i.depth) * 0.5;
         let mut clear = self.free.clone();
-        for (&q, open) in self.grid.iter().zip(&mut clear) {
-            if *open {
-                let v = q - i.pos;
-                let offset = (pt(v.dot(u), v.dot(u.perp())).abs() - half).max(Point::ZERO);
-                *open = offset.length_squared() >= RADIUS * RADIUS;
+        for i in items.iter().filter(|i| !i.walkable()) {
+            let u = rotate(Point::X, i.angle.to_radians());
+            let half = pt(i.width, i.depth) * 0.5;
+            for (&q, open) in self.grid.iter().zip(&mut clear) {
+                if *open {
+                    let v = q - i.pos;
+                    let offset = (pt(v.dot(u), v.dot(u.perp())).abs() - half).max(Point::ZERO);
+                    *open = offset.length_squared() >= RADIUS * RADIUS;
+                }
             }
         }
         let reached = self.reach(clear);
         self.destinations
             .iter()
             .all(|spots| spots.iter().any(|&spot| reached[spot]))
-            && (!seat(i) || !self.seat_access(i, &reached).is_empty())
+            && items
+                .iter()
+                .filter(|i| seat(i))
+                .all(|i| !self.seat_access(i, &reached).is_empty())
     }
 }
 

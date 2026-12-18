@@ -121,3 +121,69 @@ fn proposals_are_exclusive_and_bound_to_the_saved_revision() {
     storage::save(&file, &p).unwrap();
     assert!(a.publish(&file).is_err())
 }
+
+#[test]
+fn alder_kitchen_keeps_all_pieces_and_the_entire_run_clear() {
+    let mut p = Project::example();
+    let request = "Move the kitchen against the north wall and add an island";
+    let proposal = ask(&p, request);
+    let next = p.preview(0, &proposal).unwrap();
+    let l = &next.levels[0];
+    assert_eq!(l.items.len(), p.levels[0].items.len() + 1);
+    assert_eq!(l.items.iter().filter(|i| i.kind == "island").count(), 1);
+    for old in &p.levels[0].items {
+        let i = l.item(old.id).unwrap();
+        assert_eq!(i.surface, old.surface);
+        assert!(
+            collisions(l, i).is_empty(),
+            "{} {:?}",
+            i.name,
+            collisions(l, i)
+        );
+        match i.kind.as_str() {
+            "counter" | "sink" | "stove" => {
+                assert!(i.pos.y < 440.);
+                assert_eq!(i.angle, 0.);
+            }
+            "chair" | "plant" | "lamp" => {}
+            _ => assert_eq!(i, old),
+        }
+    }
+    assert!(warnings(&p, &next, 0).is_empty());
+    let mut history = History::new(p.clone());
+    history.commit("Kitchen", next).unwrap();
+    assert!(history.undo());
+    assert_eq!(history.project(), &p);
+    p.levels[0]
+        .items
+        .iter_mut()
+        .find(|i| i.kind == "chair")
+        .unwrap()
+        .locked = true;
+    assert!(suggest(&p, 0, request, 0, None).is_err());
+}
+
+#[test]
+fn conflicting_language_is_rejected_and_explicit_json_stays_reviewable() {
+    let p = Project::example();
+    let sofa = p.levels[0].items.iter().find(|i| i.kind == "sofa").unwrap();
+    assert!(suggest(&p, 0, "Move the sofa 100 cm east", 0, None).is_err());
+    let json = serde_json::to_string(&[Command::Move {
+        id: sofa.id,
+        delta: pt(1000., 0.),
+    }])
+    .unwrap();
+    let q = p.preview(0, &ask(&p, &json)).unwrap();
+    assert!(!warnings(&p, &q, 0).is_empty());
+    assert!(suggest(&p, 0, "Move the armchair against the east wall", 0, None).is_err());
+    let q = p
+        .preview(0, &ask(&p, "Move the armchair against the north wall"))
+        .unwrap();
+    let chair = q.levels[0]
+        .items
+        .iter()
+        .find(|i| i.kind == "chair")
+        .unwrap();
+    assert!(chair.pos.y < 530.);
+    assert!(warnings(&p, &q, 0).is_empty());
+}
