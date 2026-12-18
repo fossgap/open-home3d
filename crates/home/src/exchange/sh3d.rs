@@ -1,10 +1,11 @@
-//! Read the portable XML member only. No Java object deserialization or external URLs.
+//! Prefer Home.xml and fall back to a bounded, inert reader for older Home records.
 use crate::{storage::*, *};
 use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::Path;
 mod interiors;
+mod java;
 
 pub struct Migration {
     pub project: Project,
@@ -61,9 +62,16 @@ fn kind(name: &str) -> &'static str {
 pub fn import_sh3d(path: &Path) -> Result<Migration> {
     let bytes = read_bytes(path, PROJECT_LIMIT)?;
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes.as_slice())).map_err(err)?;
-    let xml = member(&mut zip, "Home.xml", JSON_LIMIT).map_err(
-        |_| "This .sh3d needs a Home.xml member. Re-save it with XML enabled in Sweet Home 3D.",
-    )?;
+    if zip.len() > 16384 {
+        return Err("Too many entries in the Sweet Home 3D project.".into());
+    }
+    let xml = if zip.index_for_name("Home.xml").is_some() {
+        member(&mut zip, "Home.xml", JSON_LIMIT)?
+    } else {
+        let home = member(&mut zip, "Home", JSON_LIMIT)
+            .map_err(|e| format!("Expected Home.xml or a readable Home record. {e}"))?;
+        java::translate(&home)?
+    };
     let text = std::str::from_utf8(&xml).map_err(err)?;
     let doc = roxmltree::Document::parse_with_options(
         text,
@@ -199,7 +207,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         match t {
             "backgroundImage" => contents.blueprint(n, &mut p, index)?,
             "compass" => interiors::compass(n, &mut p)?,
-            "observerCamera"
+            "observerCamera" | "camera"
                 if matches!(
                     n.attribute("attribute"),
                     Some("cameraPath" | "storedCamera")

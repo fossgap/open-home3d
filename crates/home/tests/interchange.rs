@@ -187,3 +187,83 @@ fn studio_coordinates_face_assignments_and_truncated_data() {
         assert!(imported("bad.3ds", &three[..end]).is_err());
     }
 }
+
+fn legacy_record() -> Vec<u8> {
+    fn utf(out: &mut Vec<u8>, name: &str) {
+        out.extend((name.len() as u16).to_be_bytes());
+        out.extend(name.as_bytes());
+    }
+    fn descriptor(out: &mut Vec<u8>, name: &str, fields: &[(&str, &str)]) {
+        out.push(0x72);
+        utf(out, name);
+        out.extend(1u64.to_be_bytes());
+        out.push(2);
+        out.extend((fields.len() as u16).to_be_bytes());
+        for (f, ty) in fields {
+            out.push(ty.as_bytes()[0]);
+            utf(out, f);
+            if ty.len() > 1 {
+                out.push(0x74);
+                utf(out, ty);
+            }
+        }
+        out.extend([0x78, 0x70]);
+    }
+    let mut out = vec![0xac, 0xed, 0, 5, 0x73];
+    descriptor(
+        &mut out,
+        "com.eteks.sweethome3d.model.Home",
+        &[
+            ("wallHeight", "F"),
+            ("name", "Ljava/lang/String;"),
+            ("walls", "Ljava/util/List;"),
+        ],
+    );
+    out.extend(265f32.to_be_bytes());
+    out.push(0x74);
+    utf(&mut out, "Fenêtre & \"cour\" <A>.sh3d");
+    out.push(0x75);
+    descriptor(&mut out, "[Lcom.eteks.sweethome3d.model.Wall;", &[]);
+    out.extend(1u32.to_be_bytes());
+    out.push(0x73);
+    descriptor(
+        &mut out,
+        "com.eteks.sweethome3d.model.Wall",
+        &[
+            ("thickness", "F"),
+            ("xEnd", "F"),
+            ("xStart", "F"),
+            ("yEnd", "F"),
+            ("yStart", "F"),
+        ],
+    );
+    for value in [16f32, 386., 20., 10., 10.] {
+        out.extend(value.to_be_bytes());
+    }
+    out
+}
+#[test]
+fn legacy_home_uses_centimetres_and_never_treats_names_as_markup() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("archive.sh3d");
+    let data = legacy_record();
+    std::fs::write(&path, archive(&[("Home", &data)])).unwrap();
+    let m = import_sh3d(&path).unwrap();
+    assert_eq!(m.project.name, "Fenêtre & \"cour\" <A>");
+    assert_eq!(m.project.levels[0].walls.len(), 1);
+    let w = &m.project.levels[0].walls[0];
+    assert_eq!((w.length(), w.thickness, w.height), (3660., 160., 2650.));
+    for len in [0, 5, 24, 80, data.len() - 1] {
+        std::fs::write(&path, archive(&[("Home", &data[..len])])).unwrap();
+        assert!(import_sh3d(&path).is_err());
+    }
+    std::fs::write(
+        &path,
+        archive(&[
+            ("Home.xml", b"<home name=\"Preferred\"/>"),
+            ("Home", b"ignored"),
+        ]),
+    )
+    .unwrap();
+    assert_eq!(import_sh3d(&path).unwrap().project.name, "Preferred");
+}

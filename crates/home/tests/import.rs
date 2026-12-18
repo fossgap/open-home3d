@@ -69,6 +69,36 @@ fn official_example_when_available() {
     let path =
         std::env::var_os("SH3D_TEST_FILE").expect("Pass the official example via SH3D_TEST_FILE");
     let migrated = import_sh3d(std::path::Path::new(&path)).unwrap();
+    verify_guide(&migrated);
+
+    // Check an older, binary-only archive without distributing the example.
+    let mut source = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let legacy = dir.path().join("legacy.sh3d");
+    let mut dest = zip::ZipWriter::new(std::fs::File::create(&legacy).unwrap());
+    for i in 0..source.len() {
+        let file = source.by_index(i).unwrap();
+        if file.name() != "Home.xml" {
+            dest.raw_copy_file(file).unwrap();
+        }
+    }
+    dest.finish().unwrap();
+    let old = import_sh3d(&legacy).unwrap();
+    verify_guide(&old);
+    assert_eq!(
+        migrated.project.assets.keys().collect::<Vec<_>>(),
+        old.project.assets.keys().collect::<Vec<_>>()
+    );
+    let l = &migrated.project.levels[0];
+    let other = &old.project.levels[0];
+    for (a, b) in l.items.iter().zip(&other.items) {
+        assert_eq!(a.name, b.name);
+        assert_eq!(a.model, b.model);
+        assert_eq!(a.lamp, b.lamp);
+        assert!((a.width - b.width).abs() < 0.01);
+    }
+}
+fn verify_guide(migrated: &Migration) {
     let l = &migrated.project.levels[0];
     eprintln!(
         "{} rooms, {} walls, {} furnishings, {} imported assets, warnings {:?}",
