@@ -41,6 +41,10 @@ To reproduce the first two rows, use the [editing guide](editing.md) or the `mea
 
 The [Alder image](images/alder.png) in the README is a native 1440 × 900 capture from the desktop navigation case, with the pointer away from the work area. The [Willow interior](images/willow.png) is the supplied two-storey home rendered with `--shot 1 --width 1440 --samples 32`. The app generated both scenes with the local catalogue. No reference application interface or furniture artwork is embedded.
 
+## Cold panorama startup
+
+The [startup check](../scripts/test-cold-render.py) launches a new process for each upstairs panorama. It bounds each run and compares the encoded pixels across Rayon thread counts. A previous run stalled when a worker initialized the sky texture through the pool that was waiting for it. The [sky builder](../crates/home/src/scene/scenery.rs) now uses scoped threads independent of the ray tracer. A 128-process run with 32 launches each at 8, 4, 2 and 1 Rayon threads produced identical PNGs.
+
 ## Reproduce the checks
 
 Use a release build for graphics tests. All output paths below are disposable. The Rust suite includes a reference import that is normally skipped. To include it, download the [guide example](https://www.sweethome3d.com/examples/userGuideExample.sh3d), verify the digest in [the reference notes](reference.md) and set `SH3D_TEST_FILE` to its path. The full optional suite also needs `mutool` and `ffmpeg` with libx264.
@@ -52,6 +56,7 @@ SH3D_TEST_FILE=/absolute/path/to/userGuideExample.sh3d \
     cargo test --locked --workspace -j2 -- --include-ignored
 cargo build --release --locked -j2
 app=target/release/open-home3d
+python3 scripts/test-cold-render.py "$app" --rounds 32
 python3 scripts/test-desktop.py "$app"
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test navigation

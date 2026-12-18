@@ -78,21 +78,34 @@ fn daylight(u: f32, height: f32) -> Vec3 {
     color.lerp(leaf, smooth((near - y) * 480.))
 }
 
+fn paint_rows(bytes: &mut [u8], start: usize) {
+    for (offset, row) in bytes.chunks_exact_mut(W as usize * 4).enumerate() {
+        let elevation = (((start + offset) as f32 + 0.5) / H as f32 * PI).cos();
+        for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
+            let c = daylight((x as f32 + 0.5) / W as f32, elevation);
+            pixel[..3].copy_from_slice(&c.to_array().map(|n| n.round() as u8));
+            pixel[3] = 255;
+        }
+    }
+}
+
 pub fn scenery() -> &'static RgbaImage {
     static SKY: OnceLock<RgbaImage> = OnceLock::new();
     SKY.get_or_init(|| {
+        // Several render workers can arrive here on their first sky ray.
+        // Never enqueue work on their Rayon pool while holding the OnceLock:
+        // a worker could steal another ray and wait on its own initializer.
         let mut bytes = vec![0u8; (W * H * 4) as usize];
-        bytes
-            .par_chunks_mut(W as usize * 4)
-            .enumerate()
-            .for_each(|(y, row)| {
-                let elevation = ((y as f32 + 0.5) / H as f32 * PI).cos();
-                for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
-                    let c = daylight((x as f32 + 0.5) / W as f32, elevation);
-                    pixel[..3].copy_from_slice(&c.to_array().map(|n| n.round() as u8));
-                    pixel[3] = 255;
-                }
-            });
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+        let rows = (H as usize).div_ceil(workers);
+        std::thread::scope(|scope| {
+            let mut chunks = bytes.chunks_mut(rows * W as usize * 4).enumerate();
+            let (_, first) = chunks.next().unwrap();
+            for (index, chunk) in chunks {
+                scope.spawn(move || paint_rows(chunk, index * rows));
+            }
+            paint_rows(first, 0);
+        });
         RgbaImage::from_raw(W, H, bytes).unwrap()
     })
 }
