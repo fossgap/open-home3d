@@ -303,16 +303,14 @@ impl Editor {
                 )
             }
         } else {
-            let mut pose = CameraPose::walk(
+            CameraPose::walk(
                 self.walker,
                 self.heading,
                 self.look,
                 self.view == View::Follow,
                 self.floor(),
-            );
-            pose.eye.y += self.feet as f32 * 0.001;
-            pose.target.y += self.feet as f32 * 0.001;
-            pose
+            )
+            .raised(self.feet)
         }
     }
     // Walking may need adjoining storeys for a stairwell. Keep this temporary

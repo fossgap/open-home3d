@@ -166,3 +166,36 @@ fn mcp_real_stdio_rejects_stale_untrusted_and_out_of_scope_edits() {
     assert_eq!(storage::load(&path).unwrap(), p);
     assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2);
 }
+
+#[test]
+fn cli_render_includes_the_building_from_an_upstairs_view() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("house.oh3d");
+    let p = Project::duplex();
+    storage::save(&file, &p).unwrap();
+    let output = tmp.path().join("view.png");
+    let render = |args: &[&str]| {
+        let cmd = app()
+            .arg("render")
+            .arg(&file)
+            .arg(&output)
+            .args(["--width", "160", "--samples", "1", "--force"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            cmd.status.success(),
+            "{}",
+            String::from_utf8_lossy(&cmd.stderr)
+        );
+        std::fs::read(&output).unwrap()
+    };
+    let upstairs = render(&["--all", "--panorama", "--level", "2", "--shot", "1"]);
+    assert_ne!(
+        upstairs,
+        render(&["--all", "--panorama", "--level", "1", "--shot", "1"])
+    );
+    let orbit = render(&["--all"]);
+    assert_ne!(orbit, render(&[]));
+    assert_ne!(orbit, render(&["--level", "2"]));
+}

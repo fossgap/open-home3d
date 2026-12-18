@@ -126,7 +126,7 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
     let mut scene = Scene::default();
     for (index, l) in p.levels.iter().enumerate() {
         let (s, y) = if all_levels {
-            (Scene::storey(p, index, &links), l.elevation / 1000.)
+            (Scene::storey(p, index, &links, 0.), l.elevation / 1000.)
         } else if index == level {
             (Scene::build(p, index), 0.)
         } else {

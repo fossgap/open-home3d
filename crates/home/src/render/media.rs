@@ -1,6 +1,6 @@
 use super::trace::{Path as LightPath, Rng, World, srgb};
 use crate::{
-    Point, Project, Result, exchange,
+    Level, Point, Project, Result, exchange,
     scene::{CameraPose, Scene, Shot},
     storage,
 };
@@ -31,6 +31,7 @@ pub struct Settings {
     pub samples: u32,
     pub seconds: u32,
     pub fps: u32,
+    pub all_levels: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -41,6 +42,7 @@ impl Default for Settings {
             samples: 4,
             seconds: 6,
             fps: 24,
+            all_levels: false,
         }
     }
 }
@@ -71,15 +73,41 @@ impl Settings {
     pub fn aspect(&self) -> f32 {
         self.width as f32 / self.height as f32
     }
-    pub fn default_shot(&self, l: &crate::Level) -> Shot {
+    /// Camera poses in the editor and project file are relative to one level.
+    pub fn orbit(
+        &self,
+        p: &Project,
+        l: &Level,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        shift: Point,
+    ) -> CameraPose {
+        if self.all_levels {
+            CameraPose::building(p, self.aspect(), yaw, pitch, zoom, shift).raised(-l.elevation)
+        } else {
+            CameraPose::orbit(l, self.aspect(), yaw, pitch, zoom, shift)
+        }
+    }
+    pub fn entrance(&self, p: &Project, l: &Level) -> CameraPose {
+        if self.all_levels
+            && let Some(index) = p.levels.iter().position(|f| f.id == l.id)
+        {
+            let (at, yaw) = crate::Stairway::entrance(l, index, &p.stairways());
+            CameraPose::walk(at, yaw, -0.14, false, l)
+        } else {
+            CameraPose::entrance(l)
+        }
+    }
+    pub fn default_shot(&self, p: &Project, l: &Level) -> Shot {
         if self.media == Media::Panorama {
             Shot {
-                pose: CameraPose::entrance(l),
+                pose: self.entrance(p, l),
                 cutaway: false,
             }
         } else {
             Shot {
-                pose: CameraPose::orbit(l, self.aspect(), 0.46, 0.93, 1., Point::ZERO),
+                pose: self.orbit(p, l, 0.46, 0.93, 1., Point::ZERO),
                 cutaway: true,
             }
         }
@@ -196,10 +224,10 @@ pub fn tween(a: Shot, b: Shot, t: f32) -> Shot {
         cutaway: if t < 0.5 { a.cutaway } else { b.cutaway },
     }
 }
-fn motion(level: &crate::Level, cfg: Settings, t: f32) -> Shot {
+fn motion(p: &Project, level: &Level, cfg: Settings, t: f32) -> Shot {
     if level.shots.len() < 2 {
         return Shot {
-            pose: CameraPose::orbit(level, cfg.aspect(), 0.46 + t * TAU, 0.87, 1., Point::ZERO),
+            pose: cfg.orbit(p, level, 0.46 + t * TAU, 0.87, 1., Point::ZERO),
             cutaway: true,
         };
     }
@@ -213,7 +241,8 @@ fn motion(level: &crate::Level, cfg: Settings, t: f32) -> Shot {
 }
 fn movie(
     w: &World<'_>,
-    l: &crate::Level,
+    p: &Project,
+    l: &Level,
     cfg: Settings,
     path: &Path,
     progress: &Progress,
@@ -266,7 +295,7 @@ fn movie(
             .ok_or("Cannot open the encoder input.")?;
         for i in 0..frames {
             let time = i as f32 / (frames - 1).max(1) as f32;
-            let image = frame(w, motion(l, cfg, time), cfg, progress)?;
+            let image = frame(w, motion(p, l, cfg, time), cfg, progress)?;
             input.write_all(image.as_raw()).map_err(storage::err)?;
         }
         Ok(())
@@ -321,10 +350,14 @@ pub fn capture_checked(
     progress
         .total
         .store((cfg.height * frames) as usize, Ordering::Relaxed);
-    let s = Scene::build(p, idx);
+    let s = if cfg.all_levels {
+        Scene::levels_relative_to(p, l.elevation)
+    } else {
+        Scene::build(p, idx)
+    };
     let world = World::new(p, &s)?;
     if cfg.media == Media::Movie {
-        return movie(&world, l, cfg, path, progress, replace);
+        return movie(&world, p, l, cfg, path, progress, replace);
     }
     let image = frame(&world, shot, cfg, progress)?;
     progress.check()?;

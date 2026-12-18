@@ -44,6 +44,8 @@ Follow the [two-room exercise](docs/editing.md#draw-two-rooms-with-a-shared-door
 
 Choose **Export → Save walkthrough**. Send the resulting HTML file to a recipient who can open it directly in Firefox or Chromium. It embeds the model, materials, viewer, navigation module and credits. There is no server to run. The default shares one floor. Choose **Include all levels** to share the building, switch floors or use connecting stairs. See [tour controls and privacy](docs/editing.md#walk-between-floors-and-share-a-tour).
 
+For a still, panorama or MP4, open **Export → Still image / Panorama / Video**. Turn on **Include all levels** to see through connecting stairwells. A saved viewpoint keeps its position on its own floor.
+
 The same exports work from a terminal. Try this in a fresh temporary directory from the project root.
 
 ```sh
@@ -54,7 +56,7 @@ demo=$(mktemp -d)
 "$app" export "$demo/Willow.oh3d" "$demo/tour.html" --all
 "$app" export "$demo/Willow.oh3d" "$demo/upstairs.pdf" --level 2 --scale 50
 "$app" export "$demo/Willow.oh3d" "$demo/house.glb" --all
-"$app" render "$demo/Willow.oh3d" "$demo/lounge.png" --shot 1 --width 1280 --samples 8
+"$app" render "$demo/Willow.oh3d" "$demo/lounge.png" --shot 1 --all --width 1280 --samples 8
 printf 'Files saved in %s\n' "$demo"
 ```
 

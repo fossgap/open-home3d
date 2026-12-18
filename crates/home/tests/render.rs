@@ -12,7 +12,7 @@ fn ambient_day_light_night_panorama_and_cancellation() {
         samples: 3,
         ..Settings::default()
     };
-    let shot = cfg.default_shot(&p.levels[0]);
+    let shot = cfg.default_shot(&p, &p.levels[0]);
     let progress = Progress::default();
     capture(&p, 0, shot, cfg, &file, &progress).unwrap();
     assert_eq!(progress.fraction(), 1.);
@@ -37,7 +37,7 @@ fn ambient_day_light_night_panorama_and_cancellation() {
     capture(
         &p,
         0,
-        pano.default_shot(&p.levels[0]),
+        pano.default_shot(&p, &p.levels[0]),
         pano,
         &file,
         &progress,
@@ -112,6 +112,7 @@ fn movie_through_a_door() {
         samples: 1,
         seconds: 2,
         fps: 12,
+        all_levels: false,
     };
     capture(
         &p,
@@ -381,4 +382,55 @@ fn indirect_daylight_changes_a_wall_outside_the_sun_beam() {
     p.sun.hour = 0.;
     let night = render_wall(&p);
     assert!(night + 40. < day);
+}
+
+#[test]
+fn connected_stairwell_changes_the_view_from_both_landings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stairs.png");
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(5500., 6000.)).unwrap();
+    p.add_level("Landing", 2800., Some(0)).unwrap();
+    p.add_item(0, "stairs", pt(2400., 3000.)).unwrap();
+    // Look up through the bottom ceiling, then down through the top floor.
+    for (level, z, pitch) in [(0, 4800., 0.65), (1, 1200., -0.85)] {
+        let shot = Shot {
+            pose: CameraPose::walk(
+                pt(2400., z),
+                if level == 0 { 0. } else { std::f32::consts::PI },
+                pitch,
+                false,
+                &p.levels[level],
+            ),
+            cutaway: false,
+        };
+        let draw = |p: &Project, all_levels| {
+            let cfg = Settings {
+                width: 144,
+                height: 80,
+                samples: 1,
+                all_levels,
+                ..Settings::default()
+            };
+            capture(p, level, shot, cfg, &path, &Progress::default()).unwrap();
+            image::open(&path).unwrap().to_rgb8()
+        };
+        let closed = draw(&p, false);
+        let connected = draw(&p, true);
+        let changed = closed
+            .pixels()
+            .zip(connected.pixels())
+            .filter(|(left, right)| left != right)
+            .count();
+        assert!(
+            changed > 150,
+            "only {changed} pixels on level {level} changed"
+        );
+        // Viewpoints and lights use local coordinates, even in a basement.
+        let mut shifted = p.clone();
+        for l in &mut shifted.levels {
+            l.elevation -= 2800.;
+        }
+        assert_eq!(draw(&shifted, true), connected);
+    }
 }

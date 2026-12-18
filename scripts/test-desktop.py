@@ -493,6 +493,28 @@ def exercise_duplex(root):
         flight, = tour["flights"]
         assert (flight["lower"], flight["upper"]) == (0, 1)
 
+        # Orbit at the default angle. The interactive render dialog and CLI
+        # must agree on camera framing, floor scope, lighting and settings.
+        window.click(1357, 27)
+        window.click(600, 421)
+        window.click(515, 391)  # Include all levels for the still, too.
+        window.shot("duplex-render")
+        window.click(550, 626)
+        window.click(630, 592)
+        window.key("ctrl+a")
+        image = root / "both-floors.png"
+        xdo("type", "--delay", "32", str(image))
+        window.key("Return")
+        deadline = time.monotonic() + 30
+        while not image.exists() and time.monotonic() < deadline:
+            time.sleep(.15)
+        window.shot("duplex-rendered")
+        project = root / "duplex.oh3d"
+        expected = root / "reference.png"
+        sp.run([binary, "example", project, "--duplex"], check=True)
+        sp.run([binary, "render", project, expected, "--all"], check=True)
+        assert image.read_bytes() == expected.read_bytes(), "Desktop and CLI render disagree"
+
 
 def exercise_finishes(root):
     path = root / "finishes.oh3d"

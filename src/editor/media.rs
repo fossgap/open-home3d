@@ -35,12 +35,12 @@ impl Editor {
     fn capture_shot(&self, cfg: Settings) -> Shot {
         if self.view == View::Orbit {
             if cfg.media == Media::Panorama {
-                return cfg.default_shot(self.floor());
+                return cfg.default_shot(self.project(), self.floor());
             }
             Shot {
-                pose: CameraPose::orbit(
+                pose: cfg.orbit(
+                    self.project(),
                     self.floor(),
-                    cfg.aspect(),
                     self.yaw,
                     self.pitch,
                     self.distance,
@@ -49,8 +49,16 @@ impl Editor {
                 cutaway: self.cutaway,
             }
         } else {
+            // The navigation controller tracks absolute height on a flight
+            // of stairs, but the renderer expects a level-relative camera.
+            let rise = if self.show_building() {
+                self.feet - self.floor().elevation
+            } else {
+                0.
+            };
             Shot {
-                pose: CameraPose::walk(self.walker, self.heading, self.look, false, self.floor()),
+                pose: CameraPose::walk(self.walker, self.heading, self.look, false, self.floor())
+                    .raised(rise),
                 cutaway: false,
             }
         }
@@ -225,73 +233,179 @@ impl Editor {
         }
         ctx.request_repaint_after(Duration::from_millis(100));
     }
-    pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
-        let mut open = true;
-        dialog(ctx,"Render the current floor",580.).open(&mut open).collapsible(false).resizable(false)
-            .anchor(Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{
-            ui.set_width(425.);
-            let mut cfg=self.tools.output;
-            ui.horizontal(|ui|{
-                for (value,name) in [(Media::Still,"Still image"),(Media::Panorama,"360° panorama"),(Media::Movie,"Video tour")]{
-                    if ui.selectable_value(&mut cfg.media,value,tr(name)).clicked()&&value==Media::Movie{cfg.samples=1}
+    fn output_controls(&self, ui: &mut Ui, cfg: &mut Settings) {
+        ui.horizontal(|ui| {
+            for (value, name) in [
+                (Media::Still, "Still image"),
+                (Media::Panorama, "360° panorama"),
+                (Media::Movie, "Video tour"),
+            ] {
+                if ui
+                    .selectable_value(&mut cfg.media, value, tr(name))
+                    .changed()
+                    && value == Media::Movie
+                {
+                    cfg.samples = 1;
                 }
-            });
-            let note=match cfg.media{
-                Media::Still=>"Save this camera angle as a 16∶9 PNG. The render uses your daylight and lamps.",
-                Media::Panorama if self.view==View::Orbit=>"From the first clear spot in a room. To choose another position, switch to Walk before exporting.",
-                Media::Panorama=>"Full spherical view from your walking position. Save as a 2∶1 PNG.",
-                Media::Movie if self.floor().shots.len()<2=>"The video will orbit the floor. Save at least two viewpoints below for a custom path. Requires FFmpeg.",
-                Media::Movie=>"The camera travels between your saved viewpoints. Add intermediate views to steer around walls. Requires FFmpeg.",
-            };
-            ui.label(sub(tr(note)));
-            ui.horizontal(|ui|{
-                ui.label(tr("Width"));
-                egui::ComboBox::from_id_salt("render_width").width(94.).selected_text(format!("{} px",cfg.width)).show_ui(ui,|ui|{
-                    for size in [640,960,1280,1920,2560,3840,4096]{ui.selectable_value(&mut cfg.width,size,format!("{size} px"));}
-                });
-                ui.label(tr("Samples"));
-                egui::ComboBox::from_id_salt("samples").width(110.).selected_text(cfg.samples.to_string()).show_ui(ui,|ui|{
-                    for (n,label) in [(1,"1   Draft"),(4,"4   Standard"),(16,"16   Fine"),(64,"64   High")]{ui.selectable_value(&mut cfg.samples,n,label);}
-                });
-            });
-            cfg.height=if cfg.media==Media::Panorama{cfg.width/2}else{(cfg.width*9/16)&!1};
-            if cfg.media==Media::Movie{
-                ui.horizontal(|ui|{
-                    ui.label(tr("Duration"));ui.add(egui::DragValue::new(&mut cfg.seconds).range(1..=120).suffix(" s"));
-                    ui.label("Rate");ui.add(egui::DragValue::new(&mut cfg.fps).range(1..=60).suffix(" fps"));
-                });
             }
-            self.tools.output=cfg;
-            ui.separator();ui.label(title("Saved viewpoints"));
-            let level=self.level;
-            let shots=self.floor().shots.clone();
-            if !shots.is_empty(){
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-466.).clamp(68.,185.)).show(ui,|ui|{
-                    for (idx,shot) in shots.iter().enumerate(){
-                        ui.horizontal(|ui|{
-                            let name=if shot.pose.fov>0.9{"Walk"}else{"Orbit"};
-                            ui.label(format!("{}    {name}    {:.1}, {:.1} m",idx+1,shot.pose.eye.x,shot.pose.eye.z));
-                            if ui.button(tr("Visit")).clicked(){self.recall(*shot)}
-                            if ui.button(tr("Remove")).clicked(){self.change("Remove view",|p|{p.levels[level].shots.remove(idx);Ok(())});}
-                        });
+        });
+        let note = match cfg.media {
+            Media::Still => {
+                "Save a 16∶9 PNG with daylight and lamps. Follow uses the walker’s eye level."
+            }
+            Media::Panorama if self.view == View::Orbit => {
+                "Start from a clear spot in a room. To set the camera position, switch to Walk before exporting."
+            }
+            Media::Panorama => "Save a 2∶1 panorama from your walking position.",
+            Media::Movie if self.floor().shots.len() < 2 => {
+                "The camera will orbit the model. Save two or more views for a custom path. Requires FFmpeg."
+            }
+            Media::Movie => {
+                "The camera follows this floor’s saved views in order. Add views to steer around walls. Requires FFmpeg."
+            }
+        };
+        ui.label(sub(note));
+        if self.project().levels.len() > 1 {
+            ui.checkbox(&mut cfg.all_levels, tr("Include all levels"))
+                .on_hover_text(tr("Show the other floors through the stairwell. Camera positions use this floor as their reference."));
+        } else {
+            cfg.all_levels = false;
+        }
+        ui.horizontal(|ui| {
+            ui.label(tr("Width"));
+            egui::ComboBox::from_id_salt("render_width")
+                .width(94.)
+                .selected_text(format!("{} px", cfg.width))
+                .show_ui(ui, |ui| {
+                    for size in [640, 960, 1280, 1920, 2560, 3840, 4096] {
+                        ui.selectable_value(&mut cfg.width, size, format!("{size} px"));
                     }
                 });
-            }
-            if ui.button(tr("Save current view")).clicked(){
-                let shot=self.capture_shot(Settings{media:Media::Still,..cfg});
-                if self.change("Save viewpoint",|p|{p.levels[level].shots.push(shot);Ok(())}).is_some(){
-                    self.message("View saved. Move the camera to add another one.");self.tools.capture=false
-                }
-            }
-            ui.separator();
-            ui.horizontal(|ui|{
-                let label=if cfg.media==Media::Movie{"Render MP4"}else{"Render PNG"};
-                if ui.add_enabled_ui(self.job.is_none(),|ui|primary(ui,label)).inner.clicked(){
-                    self.tools.capture=false;self.file(FileOp::Capture(cfg.media))
-                }
-                ui.label(sub(format!("{} × {} px   ·   CPU ray tracing",cfg.width,cfg.height)));
-            });
+            ui.label(tr("Samples"));
+            egui::ComboBox::from_id_salt("samples")
+                .width(110.)
+                .selected_text(cfg.samples.to_string())
+                .show_ui(ui, |ui| {
+                    for (n, label) in [
+                        (1, "1   Draft"),
+                        (4, "4   Standard"),
+                        (16, "16   Fine"),
+                        (64, "64   High"),
+                    ] {
+                        ui.selectable_value(&mut cfg.samples, n, tr(label));
+                    }
+                });
         });
+        cfg.height = if cfg.media == Media::Panorama {
+            cfg.width / 2
+        } else {
+            (cfg.width * 9 / 16) & !1
+        };
+        if cfg.media == Media::Movie {
+            ui.horizontal(|ui| {
+                ui.label(tr("Duration"));
+                ui.add(
+                    egui::DragValue::new(&mut cfg.seconds)
+                        .range(1..=120)
+                        .suffix(" s"),
+                );
+                ui.label(tr("Rate"));
+                ui.add(
+                    egui::DragValue::new(&mut cfg.fps)
+                        .range(1..=60)
+                        .suffix(" fps"),
+                );
+            });
+        }
+    }
+
+    fn viewpoints(&mut self, ui: &mut Ui) {
+        ui.label(title("Saved viewpoints"));
+        let level = self.level;
+        let shots = self.floor().shots.clone();
+        if !shots.is_empty() {
+            let max = (ui.ctx().content_rect().height() - 478.).clamp(72., 185.);
+            egui::ScrollArea::vertical().max_height(max).show(ui, |ui| {
+                for (idx, shot) in shots.iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let name = tr(if shot.pose.fov > 0.9 { "Walk" } else { "Orbit" });
+                        ui.label(format!(
+                            "{}    {name}    {:.1}, {:.1} m",
+                            idx + 1,
+                            shot.pose.eye.x,
+                            shot.pose.eye.z
+                        ));
+                        if ui.button(tr("Visit")).clicked() {
+                            self.recall(*shot);
+                        }
+                        if ui.button(tr("Remove")).clicked() {
+                            self.change("Remove view", |p| {
+                                p.levels[level].shots.remove(idx);
+                                Ok(())
+                            });
+                        }
+                    });
+                }
+            });
+        }
+        if ui.button(tr("Save current view")).clicked() {
+            let cfg = self.tools.output;
+            let shot = self.capture_shot(Settings {
+                media: Media::Still,
+                all_levels: false,
+                height: (cfg.width * 9 / 16) & !1,
+                ..cfg
+            });
+            if self
+                .change("Save viewpoint", |p| {
+                    p.levels[level].shots.push(shot);
+                    Ok(())
+                })
+                .is_some()
+            {
+                self.message(tr("View saved. Move the camera to add another one."));
+                self.tools.capture = false;
+            }
+        }
+    }
+
+    pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        dialog(ctx, "Render a view", 620.)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_CENTER, [0., 0.])
+            .show(ctx, |ui| {
+                ui.set_width(425.);
+                let mut cfg = self.tools.output;
+                self.output_controls(ui, &mut cfg);
+                self.tools.output = cfg;
+                ui.separator();
+                self.viewpoints(ui);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    let label = if cfg.media == Media::Movie {
+                        "Render MP4"
+                    } else {
+                        "Render PNG"
+                    };
+                    if ui
+                        .add_enabled_ui(self.job.is_none(), |ui| primary(ui, label))
+                        .inner
+                        .clicked()
+                    {
+                        self.tools.capture = false;
+                        self.file(FileOp::Capture(cfg.media));
+                    }
+                    ui.label(sub(format!(
+                        "{} × {} px   ·   {}",
+                        cfg.width,
+                        cfg.height,
+                        tr("CPU ray tracing")
+                    )));
+                });
+            });
         self.tools.capture &= open && !ctx.input(|i| i.key_pressed(Key::Escape));
     }
 }
@@ -299,6 +413,38 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn viewpoint_height_follows_the_walker_on_the_stairs() {
+        let mut p = Project::duplex();
+        for l in &mut p.levels {
+            l.elevation -= 2800.;
+        }
+        let flight = &p.stairways()[0];
+        let center = flight.corners.iter().copied().sum::<Point>() / 4.;
+        let mut editor = Editor::from_project(p, None);
+        editor.view = View::Walk;
+        editor.walker = center;
+        editor.refresh();
+        let cfg = Settings {
+            media: Media::Panorama,
+            all_levels: true,
+            ..Settings::default()
+        };
+        let local = editor.capture_shot(cfg);
+        assert!(local.pose.eye.y > 2.9 && local.pose.eye.y < 3.1);
+        let world = local.pose.raised(editor.floor().elevation);
+        let desktop = editor.pose();
+        assert!(world.eye.distance(desktop.eye) < 0.00001);
+        assert!(world.target.distance(desktop.target) < 0.00001);
+        editor.level = 1;
+        editor.refresh();
+        let from_above = editor
+            .capture_shot(cfg)
+            .pose
+            .raised(editor.floor().elevation);
+        assert!(world.eye.distance(from_above.eye) < 0.00001);
+    }
 
     #[test]
     fn background_export_keeps_its_snapshot_and_guards_quit() {

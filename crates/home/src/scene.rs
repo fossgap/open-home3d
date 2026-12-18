@@ -233,19 +233,24 @@ impl Scene {
         scene
     }
     pub fn all_levels(p: &Project) -> Self {
+        Self::levels_relative_to(p, 0.)
+    }
+    /// Build in a selected floor's coordinate frame. Keeping nearby geometry
+    /// close to the camera also retains precision when elevations are large.
+    pub(crate) fn levels_relative_to(p: &Project, base_mm: f64) -> Self {
         let mut scene = Self::default();
         let links = p.stairways();
         for index in 0..p.levels.len() {
-            let s = Self::storey(p, index, &links);
+            let s = Self::storey(p, index, &links, base_mm);
             scene.parts.extend(s.parts);
             scene.lights.extend(s.lights);
             scene.warnings.extend(s.warnings);
         }
         scene
     }
-    pub(crate) fn storey(p: &Project, index: usize, links: &[Stairway]) -> Self {
+    pub(crate) fn storey(p: &Project, index: usize, links: &[Stairway], base_mm: f64) -> Self {
         let mut s = Self::update_with_links(p, index, None, links);
-        let dy = p.levels[index].elevation as f32 / 1000.;
+        let dy = (p.levels[index].elevation - base_mm) as f32 / 1000.;
         for part in &mut s.parts {
             for v in &mut part.vertices {
                 v.position.y += dy
@@ -295,6 +300,12 @@ pub struct Shot {
     pub cutaway: bool,
 }
 impl CameraPose {
+    pub fn raised(mut self, mm: f64) -> Self {
+        let rise = mm as f32 * 0.001;
+        self.eye.y += rise;
+        self.target.y += rise;
+        self
+    }
     pub fn valid(self) -> bool {
         self.eye.is_finite()
             && self.target.is_finite()

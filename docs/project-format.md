@@ -60,7 +60,7 @@ A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can includ
 - An item stores `id`, `kind`, `name`, `pos`, `width`, `depth`, `height`, `elevation`, `angle`, `surface`, `price`, `locked`, optional `group` and optional `model` hash. The pivot is the centre of its bottom face. Width is along local X, depth along local plan Y. Dimensions are 0.1–100,000 mm. `sections` is 1–20. Optional `preset` identifies a reusable item. A lamp may store `lamp.color` and `lamp.power`, a percentage from 0 to 300.
 - A photo item's `photo_mask` stores a background sample, a tolerance of 0–765 and up to 256 outline vertices. Coordinates are fractions of the source image scaled to 0–10,000. The original picture remains embedded.
 - Notes have `id`, `pos`, `text` and optional `end`. A second point makes a dimension. A blueprint stores a display `asset`, optional `original` hash, upper-left `origin`, `width` in mm and `opacity` between zero and one.
-- Up to 256 saved `shots` per level contain `cutaway` and a `pose`. Camera `eye` and `target` are three-element vectors in metres and the vertical field of view `fov` is in radians. Runtime meshes, camera motion, selection and undo stacks are regenerated or session-local.
+- Up to 256 saved `shots` per level contain `cutaway` and a `pose`. Camera `eye` and `target` are three-element vectors in metres, relative to the owning floor. Their Y coordinates include any rise from standing on stairs. The vertical field of view `fov` is in radians. Runtime meshes, camera motion, selection and undo stacks are regenerated or session-local.
 
 ## Reading, saving and recovery
 

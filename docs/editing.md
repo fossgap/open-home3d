@@ -60,7 +60,18 @@ Drawings, tours, models, project JSON, shopping lists and renders use a snapshot
 
 Choose **Cancel export** or **Cancel render** in the progress window to stop. Building a large scene can take a moment to finish the current step. Closing the editor during export lets you keep editing or stop the export and quit. The editor still checks for unsaved changes.
 
-For images, choose **Still image** to render the current angle or **360° panorama** from Walk. For an interior view, choose four samples or more to include diffuse light from the sky and nearby surfaces. The single-sample option is quicker for checking a camera path. Cutaways use studio lighting. Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. With fewer than two viewpoints, the camera orbits the floor. MP4 requires FFmpeg with libx264.
+Choose **Export → Still image / Panorama / Video**. Choose **Still image** to render the current angle or **360° panorama** from Walk. Follow captures a first-person view at eye level. From Orbit, a panorama starts at a clear position in a room. For interiors, choose four samples or more to include diffuse light from the sky and nearby surfaces. One sample is quicker for checking a camera path. Cutaways use studio lighting.
+
+By default, the output contains only the active floor. Select **Include all levels** to show the rest of the house and any connecting stairwells. In Orbit this frames the building. In Walk, the camera follows the height of the step where you are standing.
+
+Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. A video uses the selected floor’s viewpoints even when other floors are visible. With fewer than two viewpoints the camera orbits the whole model in the chosen scope. MP4 requires FFmpeg with libx264.
+
+For example, these commands use an existing Willow project to render the first saved view upstairs as a panorama, then record a five-second video along the downstairs path. Both include the stair opening.
+
+```sh
+open-home3d render Willow.oh3d landing.png --panorama --all --level 2 --shot 1 --width 2560 --samples 16
+open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960 --samples 4
+```
 
 ## Keyboard and view controls
 

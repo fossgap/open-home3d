@@ -11,7 +11,7 @@ const HELP:&str="Open Home 3D
   open-home3d convert IN.sh3d OUT.oh3d
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
-  open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama | --walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N]
+  open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
   open-home3d mcp PROJECT.oh3d
   open-home3d plugin PROJECT PLUGIN.json [--level N] [--selected ID] [key=value ...]
   open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
@@ -26,7 +26,7 @@ Export by extension
 
 Options
   --level N   One-based floor number (default 1)
-  --all       Include all levels in a 3D model or HTML tour
+  --all       Include all levels in a 3D model, render or HTML tour
   --scale N   Paper scale denominator (default 50)
   --paper a4|a3|letter   --portrait
   --view plan|south|section   --section 0.0..1.0
@@ -289,6 +289,7 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
                 viewpoint = Some(number()?.checked_sub(1).ok_or("Views start at 1")? as usize)
             }
             "--panorama" => cfg.media = Media::Panorama,
+            "--all" => cfg.all_levels = true,
             "--walk" => walk = true,
             "--force" => force = true,
             "--width" => cfg.width = number()?,
@@ -297,6 +298,9 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
             "--fps" => cfg.fps = number()?,
             _ => return Err(format!("Unknown render option {k}")),
         }
+    }
+    if walk && viewpoint.is_some() {
+        return Err("Choose --walk or --shot for the camera position.".into());
     }
     let level = p.levels.get(idx).ok_or("Unknown level")?;
     let path = output(name, force, false)?;
@@ -321,11 +325,11 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
     let mut shot = if let Some(i) = viewpoint {
         *level.shots.get(i).ok_or("No such saved viewpoint.")?
     } else {
-        cfg.default_shot(level)
+        cfg.default_shot(p, level)
     };
     if walk {
         shot = scene::Shot {
-            pose: scene::CameraPose::entrance(level),
+            pose: cfg.entrance(p, level),
             cutaway: false,
         }
     }

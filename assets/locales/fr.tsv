@@ -283,7 +283,22 @@ Unsaved changes	Modifications non enregistrées
 Discard	Abandonner
 Interactive walkthrough	Visite interactive
 Save walkthrough	Enregistrer la visite
-Render the current floor	Rendu du niveau actuel
+Render a view	Rendu d’une vue
+Save a 16∶9 PNG with daylight and lamps. Follow uses the walker’s eye level.	Enregistrez une image PNG 16∶9 avec éclairage naturel et lampes. En mode Suivi, la vue est à hauteur des yeux.
+Start from a clear spot in a room. To set the camera position, switch to Walk before exporting.	Le panorama part d’une zone dégagée. Pour choisir le point de vue, passez en mode Visite avant l’export.
+Save a 2∶1 panorama from your walking position.	Enregistrez un panorama 2∶1 à partir de votre position.
+The camera will orbit the model. Save two or more views for a custom path. Requires FFmpeg.	La caméra tournera autour de la maquette. Ajoutez au moins deux vues pour définir son trajet. Nécessite FFmpeg.
+The camera follows this floor’s saved views in order. Add views to steer around walls. Requires FFmpeg.	La caméra suit les vues de ce niveau dans l’ordre. Ajoutez des vues pour contourner les murs. Nécessite FFmpeg.
+Show the other floors through the stairwell. Camera positions use this floor as their reference.	Montrez les autres niveaux par la cage d’escalier. La position de la caméra se réfère au niveau actuel.
+Rate	Fréquence
+1   Draft	1   Brouillon
+4   Standard	4   Standard
+16   Fine	16   Fin
+64   High	64   Élevé
+Render MP4	Créer le MP4
+Render PNG	Créer le PNG
+CPU ray tracing	Lancer de rayons sur processeur
+View saved. Move the camera to add another one.	Vue mémorisée. Déplacez la caméra pour en ajouter une autre.
 Still image  /  Panorama  /  Video	Image  /  Panorama  /  Vidéo
 Scale drawing	Dessin à l’échelle
 Plan, elevation or section on a measured sheet.	Plan, élévation ou coupe sur une feuille à l’échelle.

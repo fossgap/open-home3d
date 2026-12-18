@@ -37,7 +37,7 @@ impl Editor {
                     self.export_file(Output::Html)
                 }
                 ui.separator();
-                ui.label(title("Render the current floor"));
+                ui.label(title("Render a view"));
                 if ui
                     .button(tr("Still image  /  Panorama  /  Video"))
                     .clicked()
