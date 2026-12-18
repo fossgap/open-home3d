@@ -1,0 +1,8 @@
+/target/
+/.work/
+/dist/
+*.oh3d.autosave
+*.oh3d.proposal
+*.oh3d.history/
+__pycache__/
+.open-home3d-*
