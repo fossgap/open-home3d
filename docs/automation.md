@@ -22,6 +22,8 @@ The local assistant uses a small [English intent classifier](../crates/home/src/
 
 **Compare layouts** appears for single-room furniture proposals. Click a thumbnail to see its plan and 3D view. Hover for an enlarged view and the room’s furniture total. **Current** shows the unchanged room and disables **Apply**. The editor omits duplicate or unavailable options. If you edit commands, the new text becomes your custom option. Refresh it before applying.
 
+When suggesting furniture, the placement search checks footprints, swings, entry space and working space in front of seating and appliances. For rooms with doors it samples a 125 mm grid to check existing connections between doors and access to seats. The route check skips regions above 6,400 cells or 1.2 million cell/object pairs to bound work. Irregular outlines, narrow passages and furniture clearances still need inspection. The checks are layout aids and provide no certification of accessibility or building-code compliance.
+
 ## Command arrays
 
 Supply 1–512 commands, executed in order on a draft of one level. Unrecognised fields, missing IDs, invalid numbers and protected layers are rejected. A failure discards the draft. Geometry validation is separate from advisory clearance warnings. In CLI commands, `--level 1` means the first floor in the saved list. **MCP uses the persistent level ID**, which need not equal that position.

@@ -357,34 +357,8 @@ impl Editor {
                     ui.colored_label(RED, warning);
                 }
                 for cmd in panel.commands.iter().take(16) {
-                    let label = match cmd {
-                        Command::Place { kind, .. } => format!("Place {kind}"),
-                        Command::Move { id, delta } => {
-                            format!("Move #{id}   {:.0}, {:.0} mm", delta.x, delta.y)
-                        }
-                        Command::Paint { id, color } => format!(
-                            "Paint #{id}   #{:02x}{:02x}{:02x}",
-                            color[0], color[1], color[2]
-                        ),
-                        Command::PaintSide { id, side, color } => format!(
-                            "Paint wall #{id} · {side:?} · #{:02x}{:02x}{:02x}",
-                            color[0], color[1], color[2]
-                        ),
-                        Command::Rotate { id, degrees } => format!("Rotate #{id}   {degrees:.0}°"),
-                        Command::Resize { id, .. } => format!("Resize #{id}"),
-                        Command::Delete { id } => format!("Delete #{id}"),
-                        Command::Note { .. } => "Add a note".into(),
-                        Command::Rename { id, name } => format!("Rename #{id} to {name}"),
-                        Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => {
-                            "Draw a room".into()
-                        }
-                        Command::AddWall { a, b, .. } => {
-                            format!("Draw a {:.2} m wall", a.distance(*b) / 1000.)
-                        }
-                        Command::AddFloor { .. } => "Draw a floor".into(),
-                        Command::Open { wall, kind, .. } => format!("Add {kind:?} to wall #{wall}"),
-                    };
-                    ui.label(tr(&label));
+                    let label = description(cmd, self.history.project(), self.level);
+                    ui.label(&label);
                 }
                 if panel.commands.len() > 16 {
                     ui.label(sub(format!("{} more edits", panel.commands.len() - 16)));
@@ -407,5 +381,125 @@ impl Editor {
                     self.refresh()
                 }
             });
+    }
+}
+
+fn description(cmd: &Command, project: &Project, index: usize) -> String {
+    let l = &project.levels[index];
+    let length = |mm| length_text(mm, project.imperial);
+    let name = |id: Id| {
+        let text = if let Some(i) = l.item(id) {
+            tr(&i.name).to_string()
+        } else if let Some(r) = l.room(id) {
+            r.name.clone()
+        } else if let Some((_, o)) = l.opening(id) {
+            tr(&format!("{:?}", o.kind)).to_string()
+        } else if l.wall(id).is_some() {
+            tr("Wall").to_string()
+        } else if let Some(n) = l.notes.iter().find(|n| n.id == id) {
+            n.text.clone()
+        } else {
+            String::new()
+        };
+        format!("{text} #{id}")
+    };
+    let paint = |color: &Paint| format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2]);
+    match cmd {
+        Command::Place { kind, .. } => {
+            let label = CATALOG
+                .iter()
+                .find(|q| q.key == kind)
+                .map(|q| tr(q.name))
+                .or_else(|| {
+                    project
+                        .custom
+                        .iter()
+                        .find(|i| i.library_key() == kind)
+                        .map(|i| i.name.as_str())
+                })
+                .unwrap_or(kind);
+            format!("{} {label}", tr("Place"))
+        }
+        Command::Move { id, delta } => {
+            let mut label = format!("{} {}", tr("Move"), name(*id));
+            for (shift, negative, positive) in [(delta.x, "Left", "Right"), (delta.y, "Up", "Down")]
+            {
+                if shift.abs() > 0.01 {
+                    let distance = if project.imperial {
+                        length(shift.abs())
+                    } else {
+                        format!("{:.0} mm", shift.abs())
+                    };
+                    label.push_str(&format!(
+                        "   ·   {} {distance}",
+                        tr(if shift > 0. { positive } else { negative })
+                    ))
+                }
+            }
+            label
+        }
+        Command::Paint { id, color } => format!("{} {}   {}", tr("Paint"), name(*id), paint(color)),
+        Command::PaintSide { id, side, color } => format!(
+            "{} {} · {}   {}",
+            tr("Paint"),
+            name(*id),
+            tr(&format!("{side:?}")),
+            paint(color)
+        ),
+        Command::Rotate { id, degrees } => {
+            format!("{} {}   {degrees:.0}°", tr("Rotate"), name(*id))
+        }
+        Command::Resize {
+            id,
+            width,
+            depth,
+            height,
+        } => format!(
+            "{} {}   {} × {} × {}",
+            tr("Resize"),
+            name(*id),
+            length(*width),
+            length(*depth),
+            length(*height)
+        ),
+        Command::Delete { id } => format!("{} {}", tr("Delete"), name(*id)),
+        Command::Note { text, .. } => format!("{}   {text}", tr("Add a note")),
+        Command::Rename { id, name: new_name } => {
+            format!("{} {} → {new_name}", tr("Rename"), name(*id))
+        }
+        Command::AddRoom { .. } => tr("Draw a room").into(),
+        Command::AddMeasuredRoom { clear, .. } => format!(
+            "{}   {} × {}",
+            tr("Draw a room"),
+            length(clear.x.abs()),
+            length(clear.y.abs())
+        ),
+        Command::AddWall {
+            a,
+            b,
+            thickness,
+            openings,
+        } => format!(
+            "{}   {} × {:.0} mm   ·   {} {}",
+            tr("Wall"),
+            length(a.distance(*b)),
+            thickness.unwrap_or(THICKNESS),
+            openings.len(),
+            tr(if openings.len() == 1 {
+                "opening"
+            } else {
+                "openings"
+            })
+        ),
+        Command::AddFloor { name, .. } => format!("{}   {name}", tr("Draw a floor")),
+        Command::Open {
+            wall, kind, width, ..
+        } => format!(
+            "{} {}   {} · {}",
+            tr("Add"),
+            tr(&format!("{kind:?}")),
+            length(*width),
+            name(*wall)
+        ),
     }
 }

@@ -1,4 +1,5 @@
 use super::*;
+mod access;
 
 /// A preferential sample is cheaper than an exhaustive walk over very large
 /// houses. Always try wall-adjacent slots and exact anchors first.
@@ -35,7 +36,7 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
             .all(|o| {
                 let a = w.point(o.range().0);
                 let b = w.point(o.range().1);
-                let zone = rectangle((a + b) * 0.5, pt(o.width, 1400.), (b - a).to_angle());
+                let zone = rectangle((a + b) * 0.5, pt(o.width, 1700.), (b - a).to_angle());
                 !overlap(&shape, &zone)
             })
     })
@@ -95,6 +96,7 @@ pub(super) fn find_slot(
         }
         _ => (),
     }
+    let routes = access::Routes::new(l, room);
     let mut best = None;
     let mut best_score = f64::INFINITY;
     for rotation in [0., 90., -90., 180.] {
@@ -125,7 +127,7 @@ pub(super) fn find_slot(
                     continue;
                 }
                 // Reject footprints and swings before ranking remaining options.
-                if !collisions(l, &item).is_empty() {
+                if !access::usable(l, room, &item) || !collisions(l, &item).is_empty() {
                     continue;
                 }
                 if !item.walkable() {
@@ -138,7 +140,7 @@ pub(super) fn find_slot(
                         score += (430. - gap).max(0.) * 0.42;
                     }
                 }
-                if score < best_score {
+                if score < best_score && routes.as_ref().is_none_or(|r| r.preserves(&item)) {
                     best = Some((at, item.angle));
                     best_score = score
                 }

@@ -78,6 +78,18 @@ fn five_different_layouts_respect_the_door() {
         let l = &q.levels[0];
         assert!(l.items.len() >= 3);
         assert!(warnings(&p, &q, 0).is_empty());
+        let sofa = l.items.iter().find(|i| i.kind == "sofa").unwrap();
+        let access = rectangle(
+            sofa.pos + rotate(pt(0., sofa.depth * 0.5 + 310.), sofa.angle.to_radians()),
+            pt(sofa.width * 0.9, 620.),
+            sofa.angle.to_radians(),
+        );
+        assert!(
+            !l.items
+                .iter()
+                .filter(|i| matches!(i.kind.as_str(), "lamp" | "plant"))
+                .any(|i| overlap(&access, &i.points()))
+        );
         assert_eq!(walk(l, pt(3660., 1560.), pt(900., 0.)), pt(4560., 1560.));
         results.insert(storage::fingerprint(&q).unwrap());
     }
