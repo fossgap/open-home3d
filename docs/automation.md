@@ -70,13 +70,35 @@ For example, the following array moves the partition in the **Adjoining rooms** 
 
 ### Parameterised plugins
 
-[Reading corner](../examples/plugins/reading-corner.json) and [Move selected partition](../examples/plugins/partition.json) are self-contained examples. A plugin is a version 1 JSON object with `name`, optional `description`, optional `parameters` and `commands`. Each parameter declares a label, minimum `min`, maximum `max` and numeric `default`. A placeholder such as `$dx` substitutes a whole numeric value. `$selection` supplies the current ID. No plugin code, shell or network is executed. The file limit is 256 KiB with up to 32 parameters and 512 commands.
+[Reading corner](../examples/plugins/reading-corner.json) and [Move selected partition](../examples/plugins/partition.json) are self-contained examples. A template is a version 1 JSON object with `name`, optional `description`, optional `parameters` and `commands`. Each parameter declares a label, minimum `min`, maximum `max` and numeric `default`. A placeholder such as `$dx` substitutes a whole numeric value. `$selection` supplies the current ID. Templates perform substitution only. The file limit is 256 KiB with up to 32 parameters and 512 commands.
 
 ```sh
 open-home3d plugin target/tutorial/guide.oh3d examples/plugins/partition.json --selected 8 dx=250 > target/tutorial/move.json
 open-home3d apply target/tutorial/guide.oh3d target/tutorial/move.json target/tutorial/wider.oh3d
 open-home3d plugin target/tutorial/guide.oh3d examples/plugins/reading-corner.json rotation=30
 ```
+
+## Scripted plugins
+
+Use **Assistant → Design plugins → Open design plugin** or `open-home3d plugin home.oh3d script.rhai`. The editor accepts a UTF-8 [Rhai](https://rhai.rs/book/) script or a version 2 JSON file. Version 2 uses the same parameter declarations as a template, with a `script` array of source lines in place of `commands`. The [bookcase row](../examples/plugins/shelf-row.json) centres a run along the north edge of the selected room. [Room area notes](../examples/plugins/room-areas.json) filters the current rooms by a configurable area.
+
+The script returns an array of 1–512 edit maps. Its inputs are `params`, the numeric `selection` ID or unit when absent, the built-in `catalog` with keys, dimensions and prices, and a read-only `floor` snapshot. The floor includes `name`, `id`, `elevation`, `bounds`, `area`, `rooms`, `walls` and `items`. Distances use millimetres and areas use square metres. This example moves every second unlocked tabletop plant 200 mm to the right.
+
+```rhai
+let commands = [];
+let count = 0;
+for item in floor.items {
+    if item.kind == "pot" && !item.locked {
+        count += 1;
+        if count % 2 == 0 {
+            commands.push(#{op: "move", id: item.id, delta: [200, 0]});
+        }
+    }
+}
+commands
+```
+
+A script has no API to read files, open a network connection, run another program or commit a change. Module loading and dynamic evaluation are disabled. The host [bounds execution](https://rhai.rs/book/safety/max-operations.html) to 100,000 operations, 12 call levels and a two-second evaluation budget. Scripts are limited to 32 KiB and results to 1 MiB. Use trusted plugins. Review the result for overlaps, unintended changes and any deletions before applying the preview. The CLI writes commands to standard output for separate review.
 
 ## Connect to a live window
 

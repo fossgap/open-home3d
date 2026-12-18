@@ -21,3 +21,4 @@ gltf = { version = "1.4", default-features = false, features = ["utils", "names"
 tempfile = "3"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 ttf-parser = "0.25"
+rhai = { version = "1.25", default-features = false, features = ["std", "sync", "only_i64", "serde", "no_module", "no_time", "no_custom_syntax"] }

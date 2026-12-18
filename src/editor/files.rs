@@ -40,7 +40,7 @@ impl FileOp {
     }
     fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::Plugin => &["json"],
+            Self::Plugin => &["json", "rhai"],
             Self::Open | Self::LoadLibrary | Self::Template => &["oh3d", "sh3d"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],

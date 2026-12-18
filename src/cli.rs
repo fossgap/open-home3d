@@ -16,7 +16,7 @@ const HELP:&str="Open Home 3D
   open-home3d interpret PROJECT \"design request\" [--level N]
   open-home3d mcp PROJECT.oh3d
   open-home3d mcp --live SOCKET
-  open-home3d plugin PROJECT PLUGIN.json [--level N] [--selected ID] [key=value ...]
+  open-home3d plugin PROJECT PLUGIN.json|SCRIPT.rhai [--level N] [--selected ID] [key=value ...]
   open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
   open-home3d apply PROJECT COMMANDS.json OUT.oh3d [--level N]
 
@@ -216,7 +216,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     }
                 }
             }
-            let edits = spec.expand(&values, selected)?;
+            let edits = spec.run(&p, level, &values, selected)?;
             let result = p.preview(level, &edits)?;
             for w in assistant::warnings(&p, &result, level) {
                 eprintln!("{w}")

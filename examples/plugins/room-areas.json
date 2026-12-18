@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "name": "Room area notes",
+  "description": "Label each large room with its area in square metres. Only the current floor is included.",
+  "parameters": {
+    "minimum": {"label": "Minimum area (m²)", "min": 0, "max": 1000, "default": 4}
+  },
+  "script": [
+    "let edits = [];",
+    "for room in floor.rooms {",
+    "    if room.area >= params.minimum {",
+    "        let area = (room.area * 10.0).round() / 10.0;",
+    "        let pos = [room.center[0], room.center[1] + 480];",
+    "        edits.push(#{op: \"note\", at: pos, text: room.name + \" · \" + area + \" m²\"});",
+    "    }",
+    "}",
+    "edits"
+  ]
+}

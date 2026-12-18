@@ -30,7 +30,7 @@ impl Editor {
     }
     pub(super) fn plugin_menu(&mut self, ui: &mut Ui) {
         ui.menu_button(tr("Design plugins"), |ui| {
-            if ui.button(tr("Open JSON plugin…")).clicked() {
+            if ui.button(tr("Open design plugin…")).clicked() {
                 ui.close();
                 self.file(FileOp::Plugin)
             }
@@ -38,6 +38,8 @@ impl Editor {
             for bytes in [
                 include_bytes!("../../../examples/plugins/reading-corner.json").as_slice(),
                 include_bytes!("../../../examples/plugins/partition.json").as_slice(),
+                include_bytes!("../../../examples/plugins/shelf-row.json").as_slice(),
+                include_bytes!("../../../examples/plugins/room-areas.json").as_slice(),
             ] {
                 if let Ok(spec) = Plugin::parse(bytes)
                     && ui.button(&spec.name).clicked()
@@ -53,7 +55,9 @@ impl Editor {
                     .flatten()
                     .map(|e| e.path())
                     .filter(|p| {
-                        p.extension().is_some_and(|s| s == "json") && !p.is_symlink() && p.is_file()
+                        p.extension().is_some_and(|s| s == "json" || s == "rhai")
+                            && !p.is_symlink()
+                            && p.is_file()
                     })
                     .take(100)
                     .collect();
@@ -116,7 +120,12 @@ impl Editor {
         if review {
             let result = f
                 .spec
-                .expand(&f.values, self.selection.first().copied())
+                .run(
+                    self.project(),
+                    self.level,
+                    &f.values,
+                    self.selection.first().copied(),
+                )
                 .and_then(|commands| {
                     self.project()
                         .preview(self.level, &commands)

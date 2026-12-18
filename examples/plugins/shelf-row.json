@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "name": "Bookcase row",
+  "description": "Place a centred row along the north edge of the selected room or the first room. Review clearances before applying.",
+  "parameters": {
+    "count": {"label": "Bookcases", "min": 1, "max": 12, "default": 3},
+    "spacing": {"label": "Gap (mm)", "min": 0, "max": 500, "default": 40}
+  },
+  "script": [
+    "let room = floor.rooms[0];",
+    "for r in floor.rooms { if r.id == selection { room = r; } }",
+    "let left = room.center[0]; let right = left; let top = room.center[1];",
+    "for p in room.points { left = min(left, p[0]); right = max(right, p[0]); top = min(top, p[1]); }",
+    "let dims = [];",
+    "for entry in catalog { if entry.kind == \"bookcase\" { dims = entry.size; break; } }",
+    "let step = dims[0] + params.spacing;",
+    "let length = params.count * step - params.spacing;",
+    "if length + 40 > right - left { throw \"Reduce count or spacing to fit this room.\"; }",
+    "let x = (left + right - length + dims[0]) / 2.0;",
+    "let edits = [];",
+    "for i in 0..params.count {",
+    "    edits.push(#{op: \"place\", kind: \"bookcase\", at: [x + i*step, top + dims[1]/2.0 + 20]});",
+    "}",
+    "edits"
+  ]
+}

@@ -40,3 +40,53 @@ fn bad_plugins_and_undeclared_commands_are_rejected() {
     }
     assert!(Plugin::parse(&vec![1; 300000]).is_err())
 }
+
+#[test]
+fn scripts_query_room_geometry_expand_loops_and_cannot_override_history() {
+    let p = Project::prototype();
+    let rooms = Plugin::parse(include_bytes!("../../../examples/plugins/room-areas.json")).unwrap();
+    let labels = rooms
+        .run(&p, 0, &Arguments::from([("minimum".into(), 10.)]), None)
+        .unwrap();
+    assert_eq!(labels.len(), 1);
+    let next = p.preview(0, &labels).unwrap();
+    assert!(next.levels[0].notes[0].text.contains("12"));
+    assert!(p.levels[0].notes.is_empty());
+    let row = Plugin::parse(include_bytes!("../../../examples/plugins/shelf-row.json")).unwrap();
+    let room = p.levels[0].rooms.iter().find(|r| r.area() == 12.).unwrap();
+    let changes = row.run(&p, 0, &row.defaults(), Some(room.id)).unwrap();
+    assert_eq!(changes.len(), 3);
+    let design = p.preview(0, &changes).unwrap();
+    for piece in &design.levels[0].items {
+        assert!(inside(piece.pos, &room.points));
+        assert!(collisions(&design.levels[0], piece).is_empty());
+    }
+    assert!(
+        row.run(&p, 0, &Arguments::from([("count".into(), 12.)]), None)
+            .is_err()
+    );
+}
+#[test]
+fn script_limits_and_invalid_edits_are_enforced() {
+    let p = Project::prototype();
+    for code in [
+        "loop { }",
+        "import \"file\" as bad;",
+        "eval(\"loop {}\")",
+        "read_file(\"test\")",
+        "42",
+        "[#{op:\"delete\", id:99999}]",
+        "[#{op:\"write\", path:\"test\"}]",
+        "let a=[]; for n in 0..700 {a.push(#{op:\"delete\",id:9});} a",
+    ] {
+        let bytes =
+            serde_json::to_vec(&serde_json::json!({"version":2,"name":"reject","script":[code]}))
+                .unwrap();
+        assert!(
+            Plugin::parse(&bytes)
+                .and_then(|spec| spec.run(&p, 0, &Arguments::new(), None))
+                .is_err(),
+            "{code}"
+        );
+    }
+}
