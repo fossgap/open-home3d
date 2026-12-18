@@ -5,6 +5,7 @@ Save as…	Enregistrer sous…
 New blank home    Ctrl+N	Nouveau logement    Ctrl+N
 Furnished example	Exemple meublé
 Adjoining rooms	Pièces adjacentes
+Two-storey house	Maison à étage
 Open…    Ctrl+O	Ouvrir…    Ctrl+O
 Save    Ctrl+S	Enregistrer    Ctrl+S
 Save as…    Ctrl+Shift+S	Enregistrer sous…    Ctrl+Maj+S
@@ -371,3 +372,5 @@ Both	Les deux
 Looking from start to end.	En regardant du début vers la fin.
 Use base finish	Utiliser la finition de base
 Editing both replaces the separate finishes.	Modifier les deux côtés remplace les finitions distinctes.
+One offline HTML file with saved viewpoints.	Un fichier HTML hors ligne avec les points de vue enregistrés.
+Current floor	Niveau actuel

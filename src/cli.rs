@@ -5,9 +5,9 @@ use home_model::{
 };
 use std::path::Path;
 const HELP:&str="Open Home 3D
-  open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --stress COUNT]
+  open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --duplex | --stress COUNT]
   open-home3d --benchmark COUNT [FRAMES]
-  open-home3d example OUT.oh3d [--blank | --prototype | --stress COUNT]
+  open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --stress COUNT]
   open-home3d convert IN.sh3d OUT.oh3d
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
@@ -18,7 +18,7 @@ const HELP:&str="Open Home 3D
   open-home3d apply PROJECT COMMANDS.json OUT.oh3d [--level N]
 
 Export by extension
-  .html   Interactive offline tour of one level
+  .html   Offline tour with saved viewpoints
   .pdf .png .svg   Paper drawing
   .obj .glb .gltf  3D model
   .csv    Shopping list and estimates
@@ -26,7 +26,7 @@ Export by extension
 
 Options
   --level N   One-based floor number (default 1)
-  --all       Include all levels in a 3D model
+  --all       Include all levels in a 3D model or HTML tour
   --scale N   Paper scale denominator (default 50)
   --paper a4|a3|letter   --portrait
   --view plan|south|section   --section 0.0..1.0
@@ -156,6 +156,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let p = match opts.as_slice() {
                 [] => Project::example(),
                 ["--prototype"] => Project::prototype(),
+                ["--duplex"] => Project::duplex(),
                 ["--blank"] => Project::blank(),
                 ["--stress", n] => Project::stress(count(Some(&n.to_string()))?),
                 _ => return Err("See --help for supported examples".into()),

@@ -23,10 +23,17 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(390.);
                 ui.label(title("Interactive walkthrough"));
-                ui.label(sub(format!(
-                    "{} in a single HTML file. Opens offline in a browser.",
-                    self.floor().name
-                )));
+                ui.label(sub("One offline HTML file with saved viewpoints."));
+                if self.project().levels.len() > 1 {
+                    ui.checkbox(&mut self.tools.tour_all, tr("Include all levels"));
+                }
+                if !self.tools.tour_all {
+                    ui.label(sub(format!(
+                        "{} · {}",
+                        tr("Current floor"),
+                        self.floor().name
+                    )));
+                }
                 if primary(ui, "Save walkthrough").clicked() {
                     self.export_file(Output::Html)
                 }

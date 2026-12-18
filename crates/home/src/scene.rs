@@ -228,22 +228,26 @@ impl Scene {
     pub fn all_levels(p: &Project) -> Self {
         let mut scene = Self::default();
         let links = p.stairways();
-        for (index, l) in p.levels.iter().enumerate() {
-            let mut s = Self::update_with_links(p, index, None, &links);
-            let dy = l.elevation as f32 / 1000.;
-            for part in &mut s.parts {
-                for v in &mut part.vertices {
-                    v.position.y += dy
-                }
-            }
-            for light in &mut s.lights {
-                light.position.y += dy
-            }
+        for index in 0..p.levels.len() {
+            let s = Self::storey(p, index, &links);
             scene.parts.extend(s.parts);
             scene.lights.extend(s.lights);
             scene.warnings.extend(s.warnings);
         }
         scene
+    }
+    pub(crate) fn storey(p: &Project, index: usize, links: &[Stairway]) -> Self {
+        let mut s = Self::update_with_links(p, index, None, links);
+        let dy = p.levels[index].elevation as f32 / 1000.;
+        for part in &mut s.parts {
+            for v in &mut part.vertices {
+                v.position.y += dy
+            }
+        }
+        for light in &mut s.lights {
+            light.position.y += dy
+        }
+        s
     }
     pub fn triangles(&self) -> usize {
         self.parts.iter().map(Part::triangle_count).sum()

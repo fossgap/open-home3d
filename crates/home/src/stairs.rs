@@ -1,6 +1,8 @@
 //! A staircase links floors only when it ends at a landing and fits entirely
 //! inside both room outlines. Moving the stairs recomputes both slab cutouts.
 use crate::*;
+mod step;
+use step::Landing;
 
 #[derive(Clone, Debug)]
 pub struct Stairway {
@@ -22,9 +24,32 @@ impl Stairway {
     fn progress(&self, p: Point) -> f64 {
         (0.5 - self.local(p).y / self.depth).clamp(0., 1.)
     }
-    fn contains(&self, p: Point) -> bool {
+    pub fn contains(&self, p: Point) -> bool {
         let d = self.local(p).abs();
         d.x <= self.width / 2. && d.y <= self.depth / 2.
+    }
+    /// A valid arrival point should be on a landing, away from the floor opening.
+    pub fn entrance(l: &Level, level: usize, links: &[Self]) -> (Point, f32) {
+        let start = visit_start(l);
+        let Some(flight) = links
+            .iter()
+            .find(|f| f.connects(level) && f.contains(start.0))
+        else {
+            return start;
+        };
+        let sign = if flight.lower == level { 1. } else { -1. };
+        for space in [650., 350., 175.] {
+            let at =
+                flight.center + rotate(pt(0., sign * (flight.depth / 2. + space)), flight.angle);
+            if l.rooms.iter().any(|r| inside(at, &r.points))
+                && can_walk(l, at, 160.)
+                && !links.iter().any(|f| f.connects(level) && f.contains(at))
+            {
+                let d = flight.center - at;
+                return (at, d.x.atan2(-d.y) as f32);
+            }
+        }
+        start
     }
     pub fn connects(&self, level: usize) -> bool {
         self.lower == level || self.upper == level
@@ -125,28 +150,19 @@ impl Project {
                 let mut dest = level;
                 let mut clear = true;
                 for link in links.iter().filter(|s| s.connects(level)) {
-                    let before = link.contains(pos);
-                    let after = link.contains(to);
-                    if !before && !after {
-                        continue;
-                    }
-                    if after {
-                        let t = link.progress(to);
-                        let allowed = if level == link.lower {
-                            t < 0.13
-                        } else {
-                            t > 0.87
-                        };
-                        clear =
-                            (before || allowed) && link.local(to).x.abs() <= link.width / 2. - 150.;
-                        dest = if t < 0.5 { link.lower } else { link.upper };
-                    } else {
-                        clear = link.local(to).y.abs() >= link.depth / 2.;
-                        dest = if link.local(to).y > 0. {
-                            link.lower
-                        } else {
-                            link.upper
-                        };
+                    let start = (link.local(pos) * 0.001).to_array();
+                    let end = (link.local(to) * 0.001).to_array();
+                    match step::landing(
+                        start,
+                        end,
+                        link.width / 2000.,
+                        link.depth / 2000.,
+                        level == link.upper,
+                    ) {
+                        Landing::Outside => continue,
+                        Landing::Blocked => clear = false,
+                        Landing::Lower => dest = link.lower,
+                        Landing::Upper => dest = link.upper,
                     }
                     break;
                 }

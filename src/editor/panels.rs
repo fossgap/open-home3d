@@ -27,6 +27,7 @@ impl Editor {
                                 ("New blank home    Ctrl+N", 0),
                                 ("Furnished example", 1),
                                 ("Adjoining rooms", 2),
+                                ("Two-storey house", 12),
                                 ("Open…    Ctrl+O", 3),
                                 ("Save    Ctrl+S", 4),
                                 ("Save as…    Ctrl+Shift+S", 5),
@@ -46,6 +47,7 @@ impl Editor {
                                         0 => self.request(Pending::New(Project::blank())),
                                         1 => self.request(Pending::New(Project::example())),
                                         2 => self.request(Pending::New(Project::prototype())),
+                                        12 => self.request(Pending::New(Project::duplex())),
                                         3 => self.file(FileOp::Open),
                                         4 => self.save(false),
                                         5 => self.save(true),
@@ -145,6 +147,7 @@ impl Editor {
                             self.show_help = true
                         }
                         if control(ui, "Export", "Export", true, true).clicked() {
+                            self.tools.tour_all = false;
                             self.tools.export = true
                         }
                         if control(ui, "Save", "Save", false, true)

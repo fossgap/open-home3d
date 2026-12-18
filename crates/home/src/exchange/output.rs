@@ -104,7 +104,7 @@ impl Output {
         match self {
             Self::Json => serde_json::to_vec_pretty(p).map_err(storage::err),
             Self::List => Ok(shopping(p).into_bytes()),
-            Self::Html => super::html(p, level),
+            Self::Html => super::tour(p, level, all_levels),
             Self::Glb | Self::Gltf | Self::Obj => {
                 let scene = if all_levels {
                     scene::Scene::all_levels(p)

@@ -104,3 +104,60 @@ fn offline_page_is_self_contained_and_does_not_inject_names() {
     assert!(!page.contains("@MODEL@") && !page.contains("@SKY@") && !page.contains("https://"));
     assert!(!page.contains("fetch("))
 }
+
+#[test]
+fn tours_are_scoped_to_the_active_floor_unless_sharing_all() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    fn tour_data(data: Vec<u8>) -> serde_json::Value {
+        let page = String::from_utf8(data).unwrap();
+        let data = page
+            .split_once("const tour=parse(decode('")
+            .unwrap()
+            .1
+            .split_once("'")
+            .unwrap()
+            .0;
+        serde_json::from_slice(&STANDARD.decode(data).unwrap()).unwrap()
+    }
+    let mut p = Project::duplex();
+    p.add_level("Private attic", 5800., None).unwrap();
+    let single = tour_data(html(&p, 1).unwrap());
+    assert_eq!(single["floors"].as_array().unwrap().len(), 1);
+    let floor = &single["floors"][0];
+    assert_eq!(floor["level"], "Upstairs");
+    assert_eq!(floor["shots"].as_array().unwrap().len(), 2);
+    assert_eq!(floor["y"], 0.);
+    assert_eq!(single["flights"], serde_json::json!([]));
+    assert!(
+        single["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|role| role[0] == 1)
+    );
+    let full = tour_data(
+        Output::Html
+            .bytes(&p, 1, Paper::default(), 600, true)
+            .unwrap(),
+    );
+    assert_eq!(full["floors"].as_array().unwrap().len(), 2);
+    assert_eq!(full["initial"], 1);
+    assert_eq!(full["flights"][0]["upper"], 1);
+    assert_eq!(full["floors"][1]["y"], 2.8);
+    assert_eq!(
+        full["roles"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|role| role[2] == 1)
+            .count(),
+        1
+    );
+    assert!(!full.to_string().contains("Private attic"));
+    p.levels[1].layers[0].hidden = true;
+    let private = tour_data(tour(&p, 1, true).unwrap());
+    assert_eq!(private["flights"], serde_json::json!([]));
+    assert_eq!(private["floors"][1]["rooms"], serde_json::json!([]));
+    assert_eq!(private["floors"][1]["area"], 0.);
+    assert!(!private.to_string().contains("Bedroom"));
+}

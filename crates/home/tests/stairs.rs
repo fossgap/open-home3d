@@ -83,3 +83,38 @@ fn orbit_all_covers_each_floor_in_narrow_and_wide_views() {
         }
     }
 }
+
+#[test]
+fn duplex_has_a_clear_route_from_the_door_to_the_landing() {
+    let p = Project::duplex();
+    p.validate().unwrap();
+    let links = p.stairways();
+    assert_eq!(links.len(), 1);
+    assert_eq!(p.levels[1].rooms.len(), 3);
+    for l in &p.levels {
+        let warnings: Vec<_> = l
+            .items
+            .iter()
+            .flat_map(|i| {
+                collisions(l, i)
+                    .into_iter()
+                    .map(|message| (i.id, i.name.clone(), message))
+            })
+            .collect();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_eq!(l.shots.len(), 2);
+        for shot in &l.shots {
+            assert!(can_walk(l, on_plan(shot.pose.eye), 160.));
+        }
+    }
+    let (a, yaw) = Stairway::entrance(&p.levels[0], 0, &links);
+    assert!(yaw.abs() < 0.001 && a.y > 5000., "{a}, {yaw}");
+    let (level, b, h) = p.walk_levels(&links, 0, a, pt(0., -4700.));
+    assert_eq!(level, 1);
+    assert!(b.y < 1000.);
+    assert_eq!(h, 2800.);
+    let (level, back, h) = p.walk_levels(&links, 1, b, pt(0., 4700.));
+    assert_eq!(level, 0);
+    assert!(a.distance(back) < 1e-6);
+    assert_eq!(h, 0.);
+}

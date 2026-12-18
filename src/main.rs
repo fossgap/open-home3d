@@ -38,6 +38,7 @@ fn run() -> Result<()> {
     let project = match args.first().map(String::as_str) {
         Some("--blank") => Project::blank(),
         Some("--prototype") => Project::prototype(),
+        Some("--duplex") => Project::duplex(),
         Some("--stress" | "--benchmark") => Project::stress(cli::count(args.get(1))?),
         Some(file) => {
             let file = Path::new(file);

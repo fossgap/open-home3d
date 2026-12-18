@@ -783,15 +783,19 @@ impl Editor {
                     .on_hover_text(tr(hint))
                     .clicked()
                 {
+                    let from_orbit = self.view == View::Orbit;
                     self.view = mode;
                     if mode != View::Orbit {
-                        self.all_levels = self
-                            .project()
-                            .stairways()
-                            .iter()
-                            .any(|s| s.connects(self.level));
-                        if !can_walk(self.floor(), self.walker, 160.) {
-                            (self.walker, self.heading) = visit_start(self.floor())
+                        let flights = self.project().stairways();
+                        self.all_levels = flights.iter().any(|s| s.connects(self.level));
+                        if !can_walk(self.floor(), self.walker, 160.)
+                            || (from_orbit
+                                && flights
+                                    .iter()
+                                    .any(|s| s.connects(self.level) && s.contains(self.walker)))
+                        {
+                            (self.walker, self.heading) =
+                                Stairway::entrance(self.floor(), self.level, &flights)
                         }
                         self.set_tool(Tool::Select);
                         self.refresh()

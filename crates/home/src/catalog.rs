@@ -2,6 +2,7 @@ use crate::{
     Finish, Id, Item, Opening, OpeningKind, Paint, Point, Project, Surface, THICKNESS, pt,
 };
 use Finish::*;
+mod duplex;
 #[derive(Debug, Clone, Copy)]
 pub struct Product {
     pub key: &'static str,

@@ -12,6 +12,7 @@ pub(super) struct Tools {
     paper: exchange::Paper,
     sheet: Option<printing::Preview>,
     export_all: bool,
+    pub tour_all: bool,
     pub light: bool,
     pub print: bool,
     pub export: bool,
@@ -33,6 +34,7 @@ impl Default for Tools {
             paper: Default::default(),
             sheet: None,
             export_all: false,
+            tour_all: false,
             light: false,
             print: false,
             export: false,
@@ -72,7 +74,11 @@ impl Editor {
             self.level,
             self.tools.paper,
             2400,
-            self.tools.export_all,
+            if kind == Output::Html {
+                self.tools.tour_all
+            } else {
+                self.tools.export_all
+            },
         )?;
         storage::atomic_write(path, &data)?;
         self.message(format!("Exported {}", path.display()));

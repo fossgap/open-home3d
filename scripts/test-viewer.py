@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise exported HTML with real browsers, no web server or network.
 
-Requires Python Playwright, Chromium and Firefox. Pass directory with the two
+Requires Python Playwright, Chromium and Firefox. Pass a directory with the three
 fixtures, or let this script create them using the specified executable.
 """
 from pathlib import Path
@@ -21,11 +21,12 @@ args = parser.parse_args()
 root = args.directory.resolve()
 root.mkdir(parents=True, exist_ok=True)
 if args.binary:
-    for name in ("alder", "rooms"):
+    for name in ("alder", "rooms", "duplex"):
         fixture = root / (name + ".oh3d")
-        subprocess.run([args.binary, "example", fixture,
-                        *(["--prototype"] if name == "rooms" else []), "--force"], check=True)
-        subprocess.run([args.binary, "export", fixture, root / (name + ".html"), "--force"], check=True)
+        flags = {"alder": [], "rooms": ["--prototype"], "duplex": ["--duplex"]}[name]
+        subprocess.run([args.binary, "example", fixture, *flags, "--force"], check=True)
+        levels = ["--all"] if name == "duplex" else []
+        subprocess.run([args.binary, "export", fixture, root / (name + ".html"), *levels, "--force"], check=True)
 
 
 def test(browser, kind):
@@ -40,7 +41,7 @@ def test(browser, kind):
             HTMLCanvasElement.prototype.getContext = function(kind,...args) {
               return kind === 'webgl2' ? null : real.call(this,kind,...args);
             }""")
-    for name in ("alder", "rooms"):
+    for name in ("alder", "rooms", "duplex"):
         page.goto((root / (name + ".html")).as_uri())
         try:
             page.locator("#view[data-renderer]").wait_for(timeout=18000)
@@ -75,9 +76,43 @@ def test(browser, kind):
             page.locator("#reset").click()
             page.wait_for_timeout(400)
             assert x() < 3.9
+        if name == "duplex":
+            floor = page.locator("#floors")
+            shots = page.locator("#shots")
+            assert floor.input_value() == "0" and shots.locator("option").count() == 3
+            page.keyboard.down("w")
+            page.locator("#view[data-elevation='2.800']").wait_for(timeout=25000)
+            page.keyboard.up("w")
+            assert floor.input_value() == "1"
+            page.screenshot(path=root / f"{name}-{kind}-upstairs.png")
+            page.keyboard.down("s")
+            page.locator("#view[data-elevation='0.000']").wait_for(timeout=25000)
+            page.keyboard.up("s")
+            assert floor.input_value() == "0"
+            print("Walked upstairs and downstairs", flush=True)
+            floor.select_option("1")
+            shots.select_option("0")
+            assert page.locator("#map").is_hidden()
+            page.wait_for_timeout(300)
+            page.screenshot(path=root / f"{name}-{kind}-view.png")
+            assert shots.input_value() == "0"
+            page.locator("#walk").click()
+            assert shots.input_value() == ""
+            assert floor.input_value() == "1"
+            floor.select_option("0")
+        else:
+            assert page.locator("#floors").is_hidden()
         page.screenshot(path=root / f"{name}-{kind}-walk.png")
         page.set_viewport_size({"width": 390, "height": 680})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        if name == "duplex":
+            page.wait_for_timeout(200)
+            page.screenshot(path=root / f"{name}-{kind}-phone.png")
+            for width in (320, 720, 880):
+                page.set_viewport_size({"width": width, "height": 640})
+                assert page.evaluate("document.body.scrollWidth <= innerWidth")
+                assert floor.bounding_box()["width"] > 85
+                assert shots.bounding_box()["width"] > 85
         page.set_viewport_size({"width": 1240, "height": 780})
         page.locator("#orbit").click()
         assert page.locator("#map").is_hidden()

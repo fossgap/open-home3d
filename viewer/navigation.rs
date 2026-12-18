@@ -2,6 +2,9 @@
 //! Build with scripts/build-viewer.sh. No imports, host calls or allocation.
 #![no_std]
 
+#[path = "../crates/home/src/stairs/step.rs"]
+mod step;
+
 const MAX: usize = 65536;
 static mut BARRIERS: [[f32; 6]; MAX] = [[0.; 6]; MAX];
 
@@ -33,4 +36,10 @@ pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
         }
     }
     true
+}
+
+/// Identical side clearance and landing rules to the native editor.
+#[unsafe(no_mangle)]
+pub extern "C" fn landing(x0: f64, z0: f64, x1: f64, z1: f64, w: f64, d: f64, upper: bool) -> i32 {
+    step::landing([x0, z0], [x1, z1], w, d, upper) as i32
 }

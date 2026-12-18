@@ -34,6 +34,14 @@ Use **Project** to add a storey, copy a floor or create a basement. Set elevatio
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
+## Walk between floors and share a tour
+
+Open **File → Two-storey house** for Willow house. Choose **Walk** and hold W to walk up the central flight. The plan follows you to the top floor. Release W and hold S to go back down. On this route the walls stay in place and the floor and ceiling have a matching stairwell. In **Orbit**, select one floor to work on its furniture and room layout.
+
+Choose **Export → Save walkthrough**. The default HTML file includes the active floor, visible surfaces, room names, saved viewpoints, lighting and credits. Select **Include all levels** in the walkthrough section to include every floor with visible geometry. This option is separate from the model export. The file contains a copy of the scene and can be inspected or forwarded by a recipient. Check the names, viewpoints, materials and credits before sharing it.
+
+Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
+
 ## Keyboard and view controls
 
 | Action | Shortcut |

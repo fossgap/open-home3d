@@ -48,26 +48,33 @@ fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
     }
     Ok(boxes)
 }
-/// The exported page contains visible geometry and attribution only. The project,
-/// source photos, blueprint, edit history and prices stay on the author's machine.
-pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
-    let l = p.levels.get(level).ok_or("Unknown floor")?;
-    let scene = Scene::build(p, level);
-    let glb = super::gltf(p, &scene, true)?;
-    let roles: Vec<_> = scene
+fn floor_data(
+    p: &Project,
+    index: usize,
+    scene: &Scene,
+    links: &[Stairway],
+    y: f64,
+) -> Result<serde_json::Value> {
+    // Omit notes and hidden layers from the framing and arrival point too.
+    let mut l = p.levels[index].clone();
+    l.notes.clear();
+    if l.layers[0].hidden {
+        l.walls.clear();
+        l.rooms.clear();
+    }
+    if l.layers[1].hidden {
+        l.items.clear();
+    }
+    let top = scene
         .parts
         .iter()
-        .map(|part| match part.role {
-            Role::Ceiling => json!("ceiling"),
-            role => json!(role.exterior()),
-        })
-        .collect();
+        .map(|part| part.bounds().1.y as f64 - y)
+        .fold(2.7, f64::max);
     let (a, b) = l.bounds();
-    let (start, heading) = visit_start(l);
+    let (start, heading) = Stairway::entrance(&l, index, links);
     let rooms: Vec<_> = l
         .rooms
         .iter()
-        .filter(|_| !l.layers[0].hidden)
         .map(|r| {
             json!([
                 r.name,
@@ -75,12 +82,65 @@ pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
             ])
         })
         .collect();
-    let meta = json!({
-        "name":p.name,"level":l.name,"area":if l.layers[0].hidden{0.}else{l.area()},"bounds":[a*0.001,b*0.001],
-        "start":start*0.001,"heading":heading,"boxes":obstacles(l)?,"roles":roles,"rooms":rooms,
-        "skyTint":scene::sky_tint(glam::Vec3::from_array(p.sun.direction())),
-        "sun":p.sun.direction(),"lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
+    Ok(json!({
+        "index":index,"level":l.name,"area":l.area(),"bounds":[a*0.001,b*0.001],
+        "start":start*0.001,"heading":heading,"boxes":obstacles(&l)?,"rooms":rooms,
+        "y": y, "top": top, "shots": l.shots,
+        "lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
         "lightColors":scene.lights.iter().take(8).map(|l|l.radiance()).collect::<Vec<_>>(),
+    }))
+}
+
+/// By default the tour shares only the selected level, including its viewpoints.
+pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
+    tour(p, level, false)
+}
+
+/// The exported page contains visible geometry, navigation data and attribution.
+/// Original files, blueprint, edit history and prices stay on the author's machine.
+pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
+    if level >= p.levels.len() {
+        return Err("Unknown floor".into());
+    }
+    let links = if all_levels { p.stairways() } else { vec![] };
+    let mut flights = vec![];
+    let mut landings = std::collections::HashMap::new();
+    for flight in &links {
+        let i = p.levels[flight.lower]
+            .item(flight.item)
+            .ok_or("Missing stairs")?;
+        landings.insert(i.id, flight.upper);
+        flights.push(json!({
+            "lower":flight.lower,"upper":flight.upper,
+            "box":barrier(i.pos,i.angle.to_radians(),i.width,i.depth)
+        }));
+    }
+    let mut floors = vec![];
+    let mut roles = vec![];
+    let mut scene = Scene::default();
+    for (index, l) in p.levels.iter().enumerate() {
+        let (s, y) = if all_levels {
+            (Scene::storey(p, index, &links), l.elevation / 1000.)
+        } else if index == level {
+            (Scene::build(p, index), 0.)
+        } else {
+            continue;
+        };
+        if s.parts.is_empty() {
+            continue;
+        }
+        floors.push(floor_data(p, index, &s, &links, y)?);
+        roles.extend(s.parts.iter().map(|part| match part.role {
+            Role::Ceiling => json!([index, "ceiling"]),
+            role => json!([index, role.exterior(), landings.get(&part.id)]),
+        }));
+        scene.parts.extend(s.parts);
+    }
+    let glb = super::gltf(p, &scene, true)?;
+    let meta = json!({
+        "name":p.name,"initial":level,"floors":floors,"roles":roles,"flights":flights,
+        "skyTint":scene::sky_tint(glam::Vec3::from_array(p.sun.direction())),
+        "sun":p.sun.direction(),
     });
     let meta = serde_json::to_vec(&meta).map_err(storage::err)?;
     // Base64 is deliberate. No user-controlled text is interpolated into markup or JS.
