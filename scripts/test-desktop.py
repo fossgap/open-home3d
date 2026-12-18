@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "measured", "finishes", "blueprint", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -456,6 +456,41 @@ def exercise_finishes(root):
         assert "right" in both and both["right"] != both["left"], both
         assert {k: v for k, v in both.items() if k != "right"} == blue
         verify_project(path, 0)
+
+
+def exercise_layouts(root):
+    """Choose one of five local alternatives, switch back to current, then commit."""
+    path = prototype(root, "layouts")
+    original = read(path)
+    plan = (355, 390, 630, 620)
+    with editor("layouts", path) as window:
+        window.click(1171, 26)
+        window.click(92, 563)  # Furnish the living room
+        time.sleep(1)
+        window.move(1, 150)
+        first = window.shot("layout-choices")
+        window.click(81, 368)  # Current
+        window.move(1, 150)
+        current = window.shot("layout-current")
+        assert sum(ImageStat.Stat(ImageChops.difference(first, current).crop(plan)).mean) > 10
+        window.click(43, 220)  # Disabled while viewing the original
+        window.click(225, 604)  # Option 5
+        window.move(1, 150)
+        fifth = window.shot("layout-chosen")
+        assert sum(ImageStat.Stat(ImageChops.difference(first, fifth).crop(plan)).mean) > 10
+        assert read(path) == original
+        window.click(43, 222)
+        window.key("ctrl+s")
+        chosen = read(path)
+        assert len(chosen["items"]) >= 3
+        assert chosen["walls"] == original["walls"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == original
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path) == chosen
+    verify_project(path, 0)
 
 
 def exercise_blueprint(root):

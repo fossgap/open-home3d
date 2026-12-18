@@ -1,4 +1,5 @@
 use super::*;
+mod comparison;
 mod trace;
 use home_model::assistant::{self, Proposal};
 #[derive(Default)]
@@ -8,7 +9,7 @@ pub(super) struct Panel {
     issue: String,
     request: String,
     source: Source,
-    variant: usize,
+    comparison: Option<comparison::Comparison>,
     proposal: String,
     commands: Vec<Command>,
     problem: String,
@@ -89,18 +90,26 @@ impl Editor {
     pub(in crate::editor) fn propose(&mut self, result: Result<Vec<Command>>) {
         self.show_proposal(result, Source::Plugin)
     }
-    fn suggest(&mut self, variant: usize) {
+    fn suggest(&mut self) {
+        let target = self.selection.first().copied();
         let command = assistant::suggest(
             self.history.project(),
             self.level,
             &self.tools.design.request,
-            variant,
-            self.selection.first().copied(),
+            0,
+            target,
         );
-        if command.is_ok() {
-            self.tools.design.variant = variant
+        self.show_proposal(command, Source::Suggestion);
+        if let Some(after) = &self.draft {
+            self.tools.design.comparison = comparison::Comparison::start(
+                self.history.project(),
+                after,
+                self.level,
+                &self.tools.design.request,
+                &self.tools.design.commands,
+                target,
+            );
         }
-        self.show_proposal(command, Source::Suggestion)
     }
     fn dismiss_agent(&mut self) -> Result<()> {
         let proposal = self
@@ -149,6 +158,7 @@ impl Editor {
         let panel = &mut self.tools.design;
         panel.review = false;
         panel.trace = None;
+        panel.comparison = None;
         panel.problem.clear();
         panel.proposal.clear();
         panel.commands.clear();
@@ -209,7 +219,7 @@ impl Editor {
             .inner
             .clicked();
         if launch {
-            self.suggest(0)
+            self.suggest()
         }
         if !self.tools.design.problem.is_empty() {
             ui.colored_label(RED, &self.tools.design.problem);
@@ -219,7 +229,7 @@ impl Editor {
         for &s in assistant::EXAMPLES {
             if ui.button(s).clicked() {
                 self.tools.design.request = s.into();
-                self.suggest(0)
+                self.suggest()
             }
         }
         ui.separator();
@@ -244,31 +254,13 @@ impl Editor {
         }));
         if source == Source::Suggestion {
             ui.add(egui::Label::new(sub(&self.tools.design.request)).truncate());
-            if self
-                .tools
-                .design
-                .commands
-                .iter()
-                .any(|c| matches!(c, Command::Place { .. } | Command::Move { .. }))
-                && [
-                    "add", "furnish", "place", "design", "arrange", "layout", "decorate",
-                ]
-                .iter()
-                .any(|w| self.tools.design.request.to_lowercase().contains(w))
-            {
-                ui.horizontal(|ui| {
-                    ui.label("Option");
-                    for i in 0..5 {
-                        if ui
-                            .selectable_label(i == self.tools.design.variant, (i + 1).to_string())
-                            .clicked()
-                        {
-                            self.suggest(i)
-                        }
-                    }
-                });
-            }
         }
+        let original = self
+            .tools
+            .design
+            .comparison
+            .as_ref()
+            .is_some_and(|c| c.original());
         if source == Source::Agent
             && let Some(q) = &self.tools.design.inbox
         {
@@ -311,6 +303,8 @@ impl Editor {
             ui.label(sub(
                 "Hover over a wall to locate it. Clear its box to leave it out.",
             ));
+        } else if original {
+            ui.label(sub("Current layout. Choose an option to preview."));
         } else if self.draft.is_some() {
             ui.label(sub("The plan and model show your preview."));
         } else {
@@ -335,7 +329,7 @@ impl Editor {
             self.review_trace(ui);
             return;
         }
-        if ui.button(tr("Refresh preview")).clicked() {
+        if self.tools.design.comparison.is_none() && ui.button(tr("Refresh preview")).clicked() {
             self.show_proposal(
                 serde_json::from_str(&self.tools.design.proposal).map_err(storage::err),
                 source,
@@ -345,6 +339,16 @@ impl Editor {
         egui::ScrollArea::vertical()
             .id_salt("proposal")
             .show(ui, |ui| {
+                self.layout_options(ui);
+                if self
+                    .tools
+                    .design
+                    .comparison
+                    .as_ref()
+                    .is_some_and(|c| c.original())
+                {
+                    return;
+                }
                 let panel = &mut self.tools.design;
                 if !panel.problem.is_empty() {
                     ui.colored_label(RED, &panel.problem);
@@ -399,6 +403,7 @@ impl Editor {
                     .body_returned
                     .unwrap_or(false);
                 if edited && self.draft.take().is_some() {
+                    panel.comparison = None;
                     self.refresh()
                 }
             });

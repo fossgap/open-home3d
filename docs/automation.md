@@ -20,6 +20,8 @@ In the editor choose **Assistant**, type a request or paste a JSON command array
 
 The local assistant uses a small [English intent classifier](../crates/home/src/assistant/language.rs) trained from labelled phrases, checks dimensions, colours and targets, and searches candidate placements. It runs offline. Useful requests include “Draw a room 4 x 3 m”, “Furnish the living room”, “Add a plant to the bedroom” and “Apply Scandinavian style”. Select an object in the editor before using “it”. Layout requests support up to five variants. For example, append `--variant 2` to a CLI suggestion. A layout can fail in a crowded room. Review door clearances and navigation before applying. This is a limited design vocabulary. It can misinterpret an ambiguous instruction. There is no remote model or upload option.
 
+**Compare layouts** appears for single-room furniture proposals. Click a thumbnail to see its plan and 3D view. Hover for an enlarged view and the room’s furniture total. **Current** shows the unchanged room and disables **Apply**. The editor omits duplicate or unavailable options. If you edit commands, the new text becomes your custom option. Refresh it before applying.
+
 ## Command arrays
 
 Supply 1–512 commands, executed in order on a draft of one level. Unrecognised fields, missing IDs, invalid numbers and protected layers are rejected. A failure discards the draft. Geometry validation is separate from advisory clearance warnings. In CLI commands, `--level 1` means the first floor in the saved list. **MCP uses the persistent level ID**, which need not equal that position.

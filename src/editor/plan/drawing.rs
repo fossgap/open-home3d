@@ -48,6 +48,23 @@ pub(in crate::editor) fn icon_texture(
         })
         .id()
 }
+fn textured_item(p: &Painter, points: [Pos2; 4], texture: TextureId) {
+    let mut mesh = egui::Mesh::with_texture(texture);
+    for (pos, uv) in points.into_iter().zip([
+        UV.left_top(),
+        UV.right_top(),
+        UV.right_bottom(),
+        UV.left_bottom(),
+    ]) {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos,
+            uv,
+            color: WHITE,
+        });
+    }
+    mesh.indices = vec![0, 1, 2, 0, 2, 3];
+    p.add(Shape::mesh(mesh));
+}
 fn line(p: &Painter, a: Pos2, b: Pos2, width: f32, c: Color) {
     p.line_segment([a, b], Stroke::new(width, c));
 }
@@ -321,21 +338,7 @@ impl Editor {
                 } else {
                     flush(&mut footprints);
                     let texture = icon_texture(p.ctx(), &mut self.cache, home, item, true);
-                    let mut mesh = egui::Mesh::with_texture(texture);
-                    for (pos, uv) in points.into_iter().zip([
-                        UV.left_top(),
-                        UV.right_top(),
-                        UV.right_bottom(),
-                        UV.left_bottom(),
-                    ]) {
-                        mesh.vertices.push(egui::epaint::Vertex {
-                            pos,
-                            uv,
-                            color: WHITE,
-                        });
-                    }
-                    mesh.indices = vec![0, 1, 2, 0, 2, 3];
-                    p.add(Shape::mesh(mesh));
+                    textured_item(p, points, texture);
                 }
             }
             flush(&mut footprints);
@@ -681,5 +684,57 @@ impl Editor {
             FontId::proportional(12.),
             MUTED,
         );
+    }
+}
+
+/// Draw the same floor finish, wall cuts and plan symbols in every comparison
+/// at a common scale. The full editor's labels are intentionally left out.
+pub(in crate::editor) fn room_preview(
+    p: &Painter,
+    r: Rect,
+    home: &Project,
+    level: usize,
+    room: &Room,
+    items: &[Item],
+    cache: &mut HashMap<String, egui::TextureHandle>,
+) {
+    let Some((a, b)) = bounds(room.points.iter().copied()) else {
+        return;
+    };
+    let size = (b - a).as_vec2().max(bevy::math::Vec2::ONE);
+    let scale = ((r.width() - 14.) / size.x).min((r.height() - 14.) / size.y);
+    let map = Map {
+        focus: (a + b) * 0.5,
+        screen: r.center(),
+        k: scale,
+    };
+    let floor = &home.levels[level];
+    let canvas = p.with_clip_rect(r);
+    polygon(
+        &canvas,
+        room.points.iter().map(|q| map.to_px(*q)).collect(),
+        rgb(scene::tint(room.surface.color, [255; 3], 0.50)),
+        Stroke::new(1.0_f32, DIVIDER),
+    );
+    for item in items {
+        let points = item.points().map(|v| map.to_px(v));
+        if scale * (item.width as f32) < 3. || items.len() > 120 {
+            canvas.add(Shape::convex_polygon(
+                points.into(),
+                rgb(item.surface.color),
+                Stroke::NONE,
+            ));
+        } else {
+            let texture = icon_texture(p.ctx(), cache, home, item, true);
+            textured_item(&canvas, points, texture);
+        }
+    }
+    for &id in &room.boundary {
+        if let Some(w) = floor.wall(id) {
+            wall_line(&canvas, map, w, false);
+            for o in &w.openings {
+                opening(&canvas, map, w, o, false);
+            }
+        }
     }
 }
