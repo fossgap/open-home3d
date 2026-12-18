@@ -159,10 +159,15 @@ pub struct Editor {
 }
 impl Editor {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
+        let mut editor = Self::from_project(project, path);
+        editor.check_recovery();
+        editor
+    }
+    fn from_project(project: Project, path: Option<PathBuf>) -> Self {
         let scene = Scene::build(&project, 0);
         let (walker, heading) = visit_start(&project.levels[0]);
         let now = Instant::now();
-        let mut e = Self {
+        Self {
             rendered_floor: Some(project.levels[0].clone()),
             history: History::new(project),
             level: 0,
@@ -235,9 +240,7 @@ impl Editor {
             settings: locale::Settings::load(),
             preferences: None,
             finder: None,
-        };
-        e.check_recovery();
-        e
+        }
     }
     pub fn project(&self) -> &Project {
         self.draft
@@ -520,6 +523,12 @@ impl Editor {
         }
     }
     fn request(&mut self, action: Pending) {
+        if matches!(action, Pending::Quit)
+            && let Some(job) = self.job.as_mut()
+        {
+            job.confirm_close = true;
+            return;
+        }
         if self.history.dirty() {
             self.pending = Some(action)
         } else {

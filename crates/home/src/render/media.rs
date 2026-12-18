@@ -95,11 +95,14 @@ impl Progress {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed)
     }
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
     pub fn fraction(&self) -> f32 {
         self.rows.load(Ordering::Relaxed) as f32 / self.total.load(Ordering::Relaxed).max(1) as f32
     }
     pub(super) fn check(&self) -> Result<()> {
-        if self.cancel.load(Ordering::Relaxed) {
+        if self.is_cancelled() {
             Err("Render cancelled".into())
         } else {
             Ok(())
@@ -207,6 +210,7 @@ fn movie(
     cfg: Settings,
     path: &Path,
     progress: &Progress,
+    replace: bool,
 ) -> Result<()> {
     let dir = storage::parent(path);
     let file = tempfile::Builder::new()
@@ -272,8 +276,8 @@ fn movie(
         ));
     }
     file.as_file().sync_all().map_err(storage::err)?;
-    file.persist(path).map_err(storage::err)?;
-    Ok(())
+    progress.check()?;
+    storage::finish_output(file, path, replace)
 }
 pub fn capture(
     p: &Project,
@@ -282,6 +286,17 @@ pub fn capture(
     cfg: Settings,
     path: &Path,
     progress: &Progress,
+) -> Result<()> {
+    capture_checked(p, idx, shot, cfg, path, progress, true)
+}
+pub fn capture_checked(
+    p: &Project,
+    idx: usize,
+    shot: Shot,
+    cfg: Settings,
+    path: &Path,
+    progress: &Progress,
+    replace: bool,
 ) -> Result<()> {
     cfg.validate()?;
     p.validate()?;
@@ -302,11 +317,11 @@ pub fn capture(
     let s = Scene::build(p, idx);
     let world = World::new(p, &s)?;
     if cfg.media == Media::Movie {
-        return movie(&world, l, cfg, path, progress);
+        return movie(&world, l, cfg, path, progress, replace);
     }
     let image = frame(&world, shot, cfg, progress)?;
     progress.check()?;
     let data = exchange::png(&image)?;
     progress.check()?;
-    storage::atomic_write(path, &data)
+    storage::write_output(path, &data, replace)
 }

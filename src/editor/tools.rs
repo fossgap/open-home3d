@@ -66,21 +66,13 @@ impl Tools {
     }
 }
 impl Editor {
-    pub(super) fn export(&mut self, kind: Output, path: &Path) -> Result<()> {
-        let data = kind.bytes(
-            self.project(),
-            self.level,
-            self.tools.paper,
-            2400,
-            if kind == Output::Html {
-                self.tools.tour_all
-            } else {
-                self.tools.export_all
-            },
-        )?;
-        storage::atomic_write(path, &data)?;
-        self.message(format!("Exported {}", path.display()));
-        Ok(())
+    pub(super) fn export(&mut self, kind: Output, path: PathBuf, replace: bool) -> Result<()> {
+        let all = if kind == Output::Html {
+            self.tools.tour_all
+        } else {
+            self.tools.export_all
+        };
+        self.start_export(kind, path, self.tools.paper, all, replace)
     }
     pub(super) fn tool_windows(&mut self, ctx: &egui::Context) {
         self.asset_window(ctx);

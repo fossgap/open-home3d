@@ -4,10 +4,24 @@ use scene::Shot;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Render,
+    Export,
+}
+
 pub(super) struct Job {
     path: PathBuf,
+    kind: Kind,
+    pub(super) confirm_close: bool,
+    quit_on_cancel: bool,
     progress: Arc<Progress>,
     thread: Option<JoinHandle<Result<()>>>,
+}
+impl Job {
+    pub(super) fn closing(&self) -> bool {
+        self.confirm_close || self.quit_on_cancel
+    }
 }
 impl Drop for Job {
     fn drop(&mut self) {
@@ -73,32 +87,66 @@ impl Editor {
         self.refresh();
         self.tools.capture = false
     }
-    pub(super) fn start_render(&mut self, kind: Media, path: PathBuf) -> Result<()> {
+    fn start_job(
+        &mut self,
+        kind: Kind,
+        path: PathBuf,
+        run: impl FnOnce(&std::path::Path, &Progress) -> Result<()> + Send + 'static,
+    ) -> Result<()> {
         if self.job.is_some() {
-            return Err("A render is already running.".into());
+            return Err(tr("Finish or cancel the current export first.").into());
         }
+        let progress = Arc::new(Progress::default());
+        let target = path.clone();
+        let reporter = progress.clone();
+        let thread = std::thread::Builder::new()
+            .name("home-output".into())
+            .spawn(move || run(&target, &reporter))
+            .map_err(storage::err)?;
+        self.job = Some(Job {
+            path,
+            kind,
+            thread: Some(thread),
+            progress,
+            confirm_close: false,
+            quit_on_cancel: false,
+        });
+        Ok(())
+    }
+    pub(super) fn start_render(&mut self, kind: Media, path: PathBuf, replace: bool) -> Result<()> {
         let mut settings = self.tools.output;
         settings.media = kind;
         settings.validate()?;
         let shot = self.capture_shot(settings);
         let p = self.project().clone();
         let index = self.level;
-        let progress = Arc::new(Progress::default());
-        let target = path.clone();
-        let reporter = progress.clone();
-        let thread = std::thread::Builder::new()
-            .name("home-render".into())
-            .spawn(move || render::capture(&p, index, shot, settings, &target, &reporter))
-            .map_err(storage::err)?;
-        self.job = Some(Job {
-            path,
-            thread: Some(thread),
-            progress,
-        });
-        Ok(())
+        self.start_job(Kind::Render, path, move |target, progress| {
+            render::capture_checked(&p, index, shot, settings, target, progress, replace)
+        })
+    }
+    pub(super) fn start_export(
+        &mut self,
+        kind: Output,
+        path: PathBuf,
+        paper: exchange::Paper,
+        all_levels: bool,
+        replace: bool,
+    ) -> Result<()> {
+        // A snapshot shares immutable asset bytes. Edits and camera changes
+        // made while we build a large tour cannot alter the requested file.
+        let p = self.project().clone();
+        let index = self.level;
+        self.start_job(Kind::Export, path, move |target, progress| {
+            let bytes = kind.bytes(&p, index, paper, 2400, all_levels)?;
+            if progress.is_cancelled() {
+                return Err("Export cancelled".into());
+            }
+            storage::write_output(target, &bytes, replace)
+        })
     }
     pub(super) fn progress_window(&mut self, ctx: &egui::Context) {
         let Some(job) = self.job.as_mut() else { return };
+        let render = job.kind == Kind::Render;
         if job
             .thread
             .as_ref()
@@ -109,28 +157,73 @@ impl Editor {
                 .take()
                 .unwrap()
                 .join()
-                .unwrap_or_else(|_| Err("The renderer stopped unexpectedly.".to_string()));
+                .unwrap_or_else(|_| Err("The export stopped unexpectedly.".to_string()));
             let output = job.path.display().to_string();
+            let quit = job.quit_on_cancel;
+            let cancelled = job.progress.is_cancelled();
             self.job = None;
             match result {
-                Ok(()) => self.message(format!("Rendered {output}")),
+                Ok(()) => self.message(format!(
+                    "{} {output}",
+                    tr(if render { "Rendered" } else { "Exported" })
+                )),
+                Err(_) if cancelled => self.message(tr("Export cancelled")),
                 Err(e) => self.fail(e),
             }
+            if quit {
+                self.request(Pending::Quit);
+            }
+            return;
+        }
+        if job.confirm_close {
+            egui::Window::new(tr("Export in progress"))
+                .collapsible(false)
+                .resizable(false)
+                .anchor(Align2::CENTER_CENTER, [0., 0.])
+                .show(ctx, |ui| {
+                    ui.set_max_width(405.);
+                    ui.label(exchange::asset_name(&job.path));
+                    ui.horizontal(|ui| {
+                        if primary(ui, "Keep editing").clicked()
+                            || ctx.input(|i| i.key_pressed(Key::Escape))
+                        {
+                            job.confirm_close = false;
+                        }
+                        if ui.button(tr("Stop export and quit")).clicked() {
+                            job.progress.cancel();
+                            job.confirm_close = false;
+                            job.quit_on_cancel = true;
+                        }
+                    });
+                });
         } else {
-            egui::Window::new(tr("Rendering"))
+            egui::Window::new(tr(if render { "Rendering" } else { "Exporting" }))
                 .resizable(false)
                 .collapsible(false)
                 .anchor(Align2::RIGHT_BOTTOM, [-14., -50.])
                 .show(ctx, |ui| {
                     ui.set_width(230.);
                     ui.add(egui::Label::new(exchange::asset_name(&job.path)).truncate());
-                    ui.add(egui::ProgressBar::new(job.progress.fraction()).show_percentage());
-                    if ui.button(tr("Cancel render")).clicked() {
+                    if render {
+                        ui.add(egui::ProgressBar::new(job.progress.fraction()).show_percentage());
+                    } else {
+                        ui.spinner();
+                    }
+                    if job.progress.is_cancelled() {
+                        ui.label(sub("Stopping…"));
+                    } else if ui
+                        .button(tr(if render {
+                            "Cancel render"
+                        } else {
+                            "Cancel export"
+                        }))
+                        .clicked()
+                    {
                         job.progress.cancel()
                     }
                 });
-            ctx.request_repaint_after(Duration::from_millis(100));
         }
+        ctx.request_repaint_after(Duration::from_millis(100));
     }
     pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
         let mut open = true;
@@ -200,5 +293,45 @@ impl Editor {
             });
         });
         self.tools.capture &= open && !ctx.input(|i| i.key_pressed(Key::Escape));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn background_export_keeps_its_snapshot_and_guards_quit() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("design.json");
+        let p = Project::prototype();
+        let mut editor = Editor::from_project(p.clone(), None);
+        editor
+            .start_export(Output::Json, file.clone(), Default::default(), false, false)
+            .unwrap();
+        assert!(!editor.modal());
+        editor
+            .change("Rename", |home| {
+                home.name = "Changed after export".into();
+                Ok(())
+            })
+            .unwrap();
+        assert!(
+            editor
+                .start_export(Output::Json, file.clone(), Default::default(), false, false)
+                .is_err()
+        );
+        editor.request_close();
+        assert!(editor.modal());
+        assert!(!editor.exit);
+        let job = editor.job.as_mut().unwrap();
+        assert!(job.confirm_close);
+        job.confirm_close = false;
+        job.quit_on_cancel = true;
+        assert!(job.closing());
+        job.thread.take().unwrap().join().unwrap().unwrap();
+        let saved: Project = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        assert_eq!(saved, p);
+        assert_ne!(saved.name, editor.project().name);
     }
 }

@@ -52,6 +52,14 @@ Choose **Export → Save walkthrough**. The default HTML file includes the activ
 
 Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
 
+## Export while you edit
+
+Drawings, tours, models, project JSON, shopping lists and renders use a snapshot of the home when you confirm the file name. You can continue editing while the file is prepared. Those later changes appear in the next export. One export runs at a time.
+
+Choose **Cancel export** or **Cancel render** in the progress window to stop. Building a large scene can take a moment to finish the current step. Closing the editor during export lets you keep editing or stop the export and quit. The editor still checks for unsaved changes.
+
+For images, choose **Still image** to render the current angle or **360° panorama** from Walk. Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. With fewer than two viewpoints, the camera orbits the floor. MP4 requires FFmpeg with libx264.
+
 ## Keyboard and view controls
 
 | Action | Shortcut |

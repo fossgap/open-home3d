@@ -147,7 +147,8 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         "--version" | "-V" => println!("Open Home 3D {}", env!("CARGO_PKG_VERSION")),
         "--help" | "-h" | "help" => println!("{HELP}"),
         "example" => {
-            let out = output(arg(1)?, args.iter().any(|a| a == "--force"), true)?;
+            let force = args.iter().any(|a| a == "--force");
+            let out = output(arg(1)?, force, true)?;
             let opts: Vec<_> = args[2..]
                 .iter()
                 .filter(|s| *s != "--force")
@@ -161,7 +162,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 ["--stress", n] => Project::stress(count(Some(&n.to_string()))?),
                 _ => return Err("See --help for supported examples".into()),
             };
-            storage::save_versioned(out, &p)?;
+            storage::create_project(out, &p, force)?;
         }
         "render" => {
             let p = load_home(Path::new(arg(1)?))?;
@@ -249,18 +250,18 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 return Err("Unknown floor".into());
             }
             match command.as_str() {
-                "convert" => storage::save_versioned(out, &p)?,
+                "convert" => storage::create_project(out, &p, o.force)?,
                 "apply" => {
                     let bytes = storage::read_bytes(Path::new(arg(2)?), 1024 * 1024)?;
                     let commands: Vec<Command> =
                         serde_json::from_slice(&bytes).map_err(storage::err)?;
                     let q = p.preview(o.level, &commands)?;
-                    storage::save_versioned(out, &q)?;
+                    storage::create_project(out, &q, o.force)?;
                 }
                 _ => {
                     let kind = Output::from_extension(extension(out))?;
                     let bytes = kind.bytes(&p, o.level, o.paper, o.width, o.all)?;
-                    storage::atomic_write(out, &bytes)?
+                    storage::write_output(out, &bytes, o.force)?
                 }
             }
         }
@@ -331,5 +332,5 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
     if cfg.media == Media::Panorama {
         shot.cutaway = false
     }
-    render::capture(p, idx, shot, cfg, path, &render::Progress::default())
+    render::capture_checked(p, idx, shot, cfg, path, &render::Progress::default(), force)
 }

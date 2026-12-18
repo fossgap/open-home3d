@@ -198,17 +198,53 @@ fn publish_mode(
     temp.as_file_mut().flush().map_err(err)?;
     temp.as_file().sync_all().map_err(err)?;
     check(temp.path())?;
+    finish_output(temp, path, replace)
+}
+
+/// Check the overwrite policy at the instant a complete, synced file is installed.
+/// A second exporter can take a name after the user chose it, even minutes later.
+pub(crate) fn finish_output(
+    temp: tempfile::NamedTempFile,
+    path: &Path,
+    replace: bool,
+) -> Result<()> {
     if replace {
         temp.persist(path)
     } else {
         temp.persist_noclobber(path)
     }
-    .map_err(err)?;
-    File::open(dir).and_then(|f| f.sync_all()).map_err(err)?;
+    .map_err(|e| {
+        if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "{} already exists. Choose a new name or confirm replacement.",
+                path.display()
+            )
+        } else {
+            err(e)
+        }
+    })?;
+    File::open(parent(path))
+        .and_then(|f| f.sync_all())
+        .map_err(err)?;
     Ok(())
 }
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
-    publish(path, |f| f.write_all(data).map_err(err), |_| Ok(()))
+    write_output(path, data, true)
+}
+pub fn write_output(path: &Path, data: &[u8], replace: bool) -> Result<()> {
+    publish_mode(
+        path,
+        |f| f.write_all(data).map_err(err),
+        |_| Ok(()),
+        replace,
+    )
+}
+pub fn create_project(path: &Path, p: &Project, replace: bool) -> Result<()> {
+    if replace {
+        save_versioned(path, p)
+    } else {
+        publish_mode(path, |f| encode(p, f), |file| check_saved(file, p), false)
+    }
 }
 fn check_saved(file: &Path, p: &Project) -> Result<()> {
     if &load(file)? == p {

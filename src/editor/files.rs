@@ -169,6 +169,7 @@ impl Editor {
     }
     pub(super) fn modal(&self) -> bool {
         self.files.op.is_some()
+            || self.job.as_ref().is_some_and(media::Job::closing)
             || self.pending.is_some()
             || self.files.recovery.is_some()
             || self.tools.blocking()
@@ -246,7 +247,11 @@ impl Editor {
         } else {
             None
         };
-        storage::save_checked(&path, self.history.project(), expected)?;
+        if same {
+            storage::save_checked(&path, self.history.project(), expected)?;
+        } else {
+            storage::create_project(&path, self.history.project(), self.files.overwrite)?;
+        }
         self.history.mark_saved();
         self.message(format!("Saved {}", path.display()));
         self.clear_checkpoint();
@@ -295,7 +300,7 @@ impl Editor {
                 {
                     return Err("Use a separate file for the furniture library.".into());
                 }
-                storage::save_versioned(&path, &self.project().catalogue()?)?;
+                storage::create_project(&path, &self.project().catalogue()?, self.files.overwrite)?;
                 self.message(format!("Saved library to {}", path.display()))
             }
             FileOp::Template => {
@@ -382,8 +387,8 @@ impl Editor {
                 self.refresh();
                 self.set_tool(Tool::Place(key));
             }
-            FileOp::Output(kind) => self.export(kind, &path)?,
-            FileOp::Capture(kind) => self.start_render(kind, path)?,
+            FileOp::Output(kind) => self.export(kind, path, self.files.overwrite)?,
+            FileOp::Capture(kind) => self.start_render(kind, path, self.files.overwrite)?,
         }
         Ok(())
     }

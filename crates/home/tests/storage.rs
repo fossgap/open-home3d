@@ -118,3 +118,38 @@ fn aliases_and_concurrent_save_attempts_are_detected() {
     assert_eq!(load(&path).unwrap(), p);
     assert_ne!(load(&alias).unwrap(), p);
 }
+
+#[test]
+fn two_new_exports_never_clobber_each_other_even_with_the_same_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("walkthrough.html");
+    let start = std::sync::Barrier::new(2);
+    let winner = std::thread::scope(|scope| {
+        let (start, dest) = (&start, &dest);
+        let run = |content: &'static [u8]| {
+            scope.spawn(move || {
+                start.wait();
+                write_output(dest, content, false).map(|()| content)
+            })
+        };
+        let (a, b) = (run(b"Alder"), run(b"Willow"));
+        let outcomes = [a.join().unwrap(), b.join().unwrap()];
+        assert_eq!(outcomes.iter().filter(|r| r.is_ok()).count(), 1);
+        assert!(
+            outcomes
+                .iter()
+                .any(|r| r.as_ref().is_err_and(|e| e.contains("already exists")))
+        );
+        outcomes.into_iter().find_map(Result::ok).unwrap()
+    });
+    assert_eq!(std::fs::read(&dest).unwrap(), winner);
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    write_output(&dest, b"revised", true).unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), b"revised");
+    let dest = dir.path().join("house.oh3d");
+    let p = Project::duplex();
+    create_project(&dest, &p, false).unwrap();
+    assert!(create_project(&dest, &Project::example(), false).is_err());
+    assert_eq!(load(&dest).unwrap(), p);
+    assert!(versions(&dest).is_empty());
+}

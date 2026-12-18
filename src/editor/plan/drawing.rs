@@ -11,13 +11,13 @@ pub(in crate::editor) fn icon_texture(
         "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}",
         if plan { "top" } else { "tile" },
         i.library_key(),
-        i.surface.color,
+        i.surface,
         i.sections,
         i.width,
         i.depth,
         i.height,
         i.model,
-        i.surface.texture,
+        i.lamp,
         i.photo_mask
     );
     cache

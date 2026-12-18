@@ -16,6 +16,9 @@ fn ambient_day_light_night_panorama_and_cancellation() {
     let progress = Progress::default();
     capture(&p, 0, shot, cfg, &file, &progress).unwrap();
     assert_eq!(progress.fraction(), 1.);
+    let original = fs::read(&file).unwrap();
+    assert!(capture_checked(&p, 0, shot, cfg, &file, &progress, false).is_err());
+    assert_eq!(original, fs::read(&file).unwrap());
     let day = image::open(&file).unwrap().to_rgb8();
     assert_eq!(day.dimensions(), (192, 108));
     assert_ne!(day[(72, 48)], day[(0, 0)]);

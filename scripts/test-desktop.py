@@ -5,6 +5,7 @@ Requires Pillow, xdotool, ImageMagick import, mutool, Xvfb and xauth.
 Only sends events to the window of a process this test started.
 """
 import argparse
+import base64
 import contextlib
 import json
 import os
@@ -426,7 +427,25 @@ def exercise_duplex(root):
         restored = window.shot("duplex-return").crop(viewport)
         assert difference(orbit, restored) < 5, "Orbit did not return to the ground floor"
         window.click(1357, 27)
+        window.click(532, 284)  # Include all levels
         window.shot("duplex-export")
+        window.click(586, 344)
+        window.click(630, 592)
+        window.key("ctrl+a")
+        path = root / "tour.html"
+        xdo("type", "--delay", "28", str(path))
+        window.key("Return")
+        deadline = time.monotonic() + 15
+        while not path.exists() and time.monotonic() < deadline:
+            time.sleep(.15)
+        window.shot("duplex-saved")
+        data = path.read_text().split("const tour=parse(decode('", 1)[1].split("'", 1)[0]
+        tour = json.loads(base64.b64decode(data))
+        assert tour["name"] == "Willow house"
+        assert [f["level"] for f in tour["floors"]] == ["Ground floor", "Upstairs"]
+        assert sum(len(f["shots"]) for f in tour["floors"]) == 4
+        flight, = tour["flights"]
+        assert (flight["lower"], flight["upper"]) == (0, 1)
 
 
 def exercise_finishes(root):
