@@ -198,10 +198,13 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
         .to_ascii_lowercase();
     let mime = match ext.as_str() {
         "obj" => "model/obj",
-        "zip" => super::mesh::wavefront::BUNDLE,
+        "zip" => super::mesh::legacy::ARCHIVE,
+        "dae" => super::mesh::legacy::DAE,
+        "3ds" => super::mesh::legacy::STUDIO,
+        "kmz" => super::mesh::legacy::KMZ,
         "gltf" => "model/gltf+json",
         "glb" => "model/gltf-binary",
-        _ => return Err("Choose OBJ, ZIP with OBJ, GLB or embedded glTF".into()),
+        _ => return Err("Choose OBJ, DAE, 3DS, KMZ, model ZIP, GLB or embedded glTF".into()),
     };
     let data = super::mesh::read_model(mime, &bytes)?;
     let mut item = make("block", 0, Point::ZERO).unwrap();

@@ -24,6 +24,7 @@ Export by extension
   .html   Offline tour with saved viewpoints
   .pdf .png .svg   Paper drawing
   .obj .glb .gltf  3D model
+  .zip             Wavefront OBJ, MTL and textures
   .csv    Shopping list and estimates
   .json   Editable design data without binary assets
 

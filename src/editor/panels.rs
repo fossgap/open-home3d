@@ -411,7 +411,7 @@ impl Editor {
                         ui.close();
                         self.file(FileOp::Photo)
                     }
-                    if ui.button(tr("OBJ, GLB or glTF…")).clicked() {
+                    if ui.button(tr("Import a 3D model…")).clicked() {
                         ui.close();
                         self.file(FileOp::Model)
                     }

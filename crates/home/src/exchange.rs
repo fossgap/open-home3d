@@ -6,6 +6,8 @@ pub use photo::*;
 mod drawing;
 mod mesh;
 mod models;
+mod wavefront_export;
+pub use wavefront_export::obj_bundle;
 mod sh3d;
 mod viewer;
 pub use assets::*;

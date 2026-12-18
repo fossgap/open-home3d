@@ -313,10 +313,9 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             if !models.contains_key(model) {
                 let mut key = None;
                 if let Ok(data) = contents.take(model, ASSET_LIMIT) {
-                    let (mime, bytes) =
-                        super::mesh::wavefront::bundle(model, data, |file, limit| {
-                            contents.take(file, limit)
-                        })?;
+                    let (mime, bytes) = super::mesh::legacy::bundle(model, data, |file, limit| {
+                        contents.take(file, limit)
+                    })?;
                     let result = super::mesh::read_model(mime, &bytes);
                     let hash = p.asset(
                         bytes,

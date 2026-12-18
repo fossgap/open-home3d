@@ -45,7 +45,7 @@ impl FileOp {
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
             Self::Photo | Self::Texture(..) => &["png", "jpg", "jpeg", "webp"],
-            Self::Model => &["obj", "zip", "glb", "gltf"],
+            Self::Model => &["obj", "zip", "glb", "gltf", "dae", "3ds", "kmz"],
             Self::Output(o) => o.ext(),
             Self::Capture(render::Media::Movie) => &["mp4"],
             Self::Capture(_) => &["png"],
@@ -273,7 +273,7 @@ impl Editor {
                 self.request(Pending::Open(path));
                 return;
             }
-            "glb" | "gltf" | "obj" | "zip" => FileOp::Model,
+            "glb" | "gltf" | "obj" | "zip" | "dae" | "3ds" | "kmz" => FileOp::Model,
             "svg" | "pdf" => FileOp::Blueprint,
             "png" | "jpeg" | "jpg" | "webp" => FileOp::Photo,
             _ => {

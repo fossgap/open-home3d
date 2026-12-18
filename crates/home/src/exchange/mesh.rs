@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
 
+pub(super) mod legacy;
 pub(super) mod wavefront;
 const MAX_VERTICES: usize = 600_000;
 
@@ -41,6 +42,7 @@ pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
     } = match media {
         "model/obj" => obj_vertices(bytes, &BTreeMap::new(), BTreeMap::new())?,
         wavefront::BUNDLE => wavefront::read(bytes)?,
+        legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => legacy::read(media, bytes)?,
         "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
         _ => return Err("Unsupported mesh".into()),
     };

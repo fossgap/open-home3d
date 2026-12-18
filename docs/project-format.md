@@ -55,6 +55,8 @@ Rooms contain `id`, `name`, inside `points`, sorted wall IDs in `boundary`, floo
 
 A connected straight stair generates the corresponding opening, landing guard, plan arrows and tread lines. These are derived when the project is opened. Room labels give the full inside polygon area. The shopping estimate deducts each linked stair opening from the upper flooring quantity once, including when a drawing layer is temporarily hidden. The area deducted is the stair width times the depth divided by one million.
 
+The model reader accepts `model/vnd.collada+xml`, `model/3ds`, `application/vnd.google-earth.kmz` and `model/vnd.openhome3d.scene+zip` for static scenes, in addition to OBJ and self-contained glTF. A scene ZIP normally has one model. For [KMZ](https://developers.google.com/kml/documentation/kmzarchives), the KML model link selects the local file. The [COLLADA](https://www.khronos.org/collada/) reader applies scene transforms, material bindings and up-axis conversion. The [3DS chunk IDs](https://github.com/assimp/assimp/blob/master/code/AssetLib/3DS/3DSHelper.h) identify static meshes, face assignments and colour maps. Skinning, animations, geolocation and external files are outside the furniture format.
+
 A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can include MTL libraries and diffuse maps. Relative dependencies resolve inside the archive. No external files or links are fetched. A packed display map travels as the item's texture, which is also carried by the furniture clipboard.
 
 ### Contents and views

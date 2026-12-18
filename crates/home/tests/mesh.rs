@@ -83,9 +83,17 @@ fn textile_fixture() -> (Project, Scene) {
 fn multiple_embedded_materials_share_a_portable_atlas() {
     let dir = tempfile::tempdir().unwrap();
     let (source, scene) = textile_fixture();
-    for (binary, name) in [(true, "panels.glb"), (false, "panels.gltf")] {
+    for (binary, name) in [
+        (true, "panels.glb"),
+        (false, "panels.gltf"),
+        (false, "panels.zip"),
+    ] {
         let path = dir.path().join(name);
-        let data = gltf(&source, &scene, binary).unwrap();
+        let data = if name.ends_with(".zip") {
+            obj_bundle(&source, &scene).unwrap()
+        } else {
+            gltf(&source, &scene, binary).unwrap()
+        };
         fs::write(&path, &data).unwrap();
         let mut p = Project::blank();
         let key = import_mesh(&mut p, &path, [3000., 300., 1000.]).unwrap();

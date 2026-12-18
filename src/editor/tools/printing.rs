@@ -65,6 +65,7 @@ impl Editor {
                         ("GLB", Output::Glb),
                         ("glTF", Output::Gltf),
                         ("OBJ", Output::Obj),
+                        ("OBJ + MTL · ZIP", Output::ObjBundle),
                     ] {
                         if ui.button(name).clicked() {
                             self.export_file(output)

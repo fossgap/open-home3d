@@ -70,6 +70,7 @@ pub enum Output {
     Glb,
     Gltf,
     Obj,
+    ObjBundle,
     Pdf,
     Svg,
     Png,
@@ -83,6 +84,7 @@ impl Output {
             Self::Glb => &["glb"],
             Self::Gltf => &["gltf"],
             Self::Obj => &["obj"],
+            Self::ObjBundle => &["zip"],
             Self::Pdf => &["pdf"],
             Self::Svg => &["svg"],
             Self::Png => &["png"],
@@ -90,10 +92,10 @@ impl Output {
     }
     pub fn from_extension(name: &str) -> Result<Self> {
         use Output::*;
-        [List, Json, Html, Glb, Gltf, Obj, Pdf, Svg, Png]
+        [List, Json, Html, Glb, Gltf, Obj, ObjBundle, Pdf, Svg, Png]
             .into_iter()
             .find(|f| f.ext().contains(&name.to_lowercase().as_str()))
-            .ok_or("Use .pdf, .svg, .png, .glb, .gltf, .obj, .html, .csv or .json".into())
+            .ok_or("Use .pdf, .svg, .png, .glb, .gltf, .obj, .zip, .html, .csv or .json".into())
     }
     pub fn bytes(
         self,
@@ -111,13 +113,15 @@ impl Output {
             Self::Json => serde_json::to_vec_pretty(p).map_err(storage::err),
             Self::List => Ok(shopping(p).into_bytes()),
             Self::Html => super::tour(p, level, all_levels),
-            Self::Glb | Self::Gltf | Self::Obj => {
+            Self::Glb | Self::Gltf | Self::Obj | Self::ObjBundle => {
                 let scene = if all_levels {
                     scene::Scene::all_levels(p)
                 } else {
                     scene::Scene::build(p, level)
                 };
-                if self == Self::Obj {
+                if self == Self::ObjBundle {
+                    super::obj_bundle(p, &scene)
+                } else if self == Self::Obj {
                     Ok(super::obj(p, &scene).into_bytes())
                 } else {
                     super::gltf(p, &scene, self == Self::Glb)
