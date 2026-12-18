@@ -1,0 +1,386 @@
+//! Triangle generation is independent of the window, graphics adapter and file format.
+//! World coordinates are metres, with Y up and plan north along negative Z.
+use crate::*;
+use glam::{Mat3, Vec2, Vec3, vec2, vec3};
+use rayon::prelude::*;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+mod architecture;
+mod furnishings;
+mod materials;
+mod primitives;
+pub use architecture::wall_cells;
+pub use furnishings::furniture_mesh;
+pub use materials::{image_for, pattern};
+use primitives::*;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Vertex {
+    pub position: Vec3,
+    pub normal: Vec3,
+    pub color: Paint,
+    pub uv: Vec2,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Role {
+    #[default]
+    Solid,
+    /// Exterior wall normal facing outwards in plan space.
+    Exterior(Vec2),
+    Ceiling,
+    Glass,
+}
+#[derive(Clone, Debug)]
+pub struct Part {
+    /// Runtime identity of this mesh build, separate from persistent object IDs.
+    pub generation: u64,
+    pub id: Id,
+    pub role: Role,
+    pub surface: Surface,
+    pub vertices: Vec<Vertex>,
+}
+impl Part {
+    pub fn new(id: Id, surface: &Surface) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self {
+            generation: NEXT.fetch_add(1, Ordering::Relaxed),
+            id,
+            role: Role::Solid,
+            surface: surface.clone(),
+            vertices: vec![],
+        }
+    }
+    pub fn visible(&self, to_eye: Vec3, cutaway: bool) -> bool {
+        !cutaway
+            || match self.role {
+                Role::Ceiling => false,
+                Role::Exterior(dir) => dir.dot(vec2(to_eye.x, to_eye.z)) < 0.08,
+                _ => true,
+            }
+    }
+    pub fn triangle_count(&self) -> usize {
+        self.vertices.len() / 3
+    }
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        self.vertices.iter().fold(
+            (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)),
+            |(lo, hi), v| (lo.min(v.position), hi.max(v.position)),
+        )
+    }
+    pub fn intersect(&self, eye: Vec3, dir: Vec3) -> Option<f32> {
+        let (a, b) = self.bounds();
+        let lo = (a - eye) / dir;
+        let hi = (b - eye) / dir;
+        if lo.min(hi).max_element() > lo.max(hi).min_element() {
+            return None;
+        }
+        self.vertices
+            .chunks_exact(3)
+            .filter_map(|t| ray_triangle(eye, dir, t))
+            .min_by(f32::total_cmp)
+    }
+}
+pub fn ray_triangle(o: Vec3, d: Vec3, tri: &[Vertex]) -> Option<f32> {
+    let a = tri[0].position;
+    let e1 = tri[1].position - a;
+    let e2 = tri[2].position - a;
+    let cross = d.cross(e2);
+    let det = e1.dot(cross);
+    if det.abs() < 1e-8 {
+        return None;
+    }
+    let offset = o - a;
+    let u = offset.dot(cross) / det;
+    if !(0.0..=1.).contains(&u) {
+        return None;
+    }
+    let q = offset.cross(e1);
+    let v = d.dot(q) / det;
+    if v < 0. || u + v > 1. {
+        return None;
+    }
+    let t = e2.dot(q) / det;
+    (t > 1e-4).then_some(t)
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    pub position: Vec3,
+    pub settings: LampSettings,
+}
+impl Light {
+    pub fn radiance(self) -> Vec3 {
+        Vec3::from_array(self.settings.color.map(|n| n as f32 / 255.)) * self.settings.power as f32
+            / 100.
+    }
+}
+#[derive(Default, Debug)]
+pub struct Scene {
+    pub parts: Vec<Part>,
+    pub lights: Vec<Light>,
+    pub warnings: Vec<String>,
+}
+impl Scene {
+    pub fn build(p: &Project, level: usize) -> Self {
+        Self::update(p, level, None)
+    }
+    /// Reuse unchanged mesh buffers when the user edits another object.
+    /// The caller supplies the previous floor and its associated scene together.
+    pub fn update(p: &Project, level: usize, previous: Option<(Level, Self)>) -> Self {
+        Self::update_with_links(p, level, previous, &[])
+    }
+    fn update_with_links(
+        p: &Project,
+        level: usize,
+        previous: Option<(Level, Self)>,
+        links: &[Stairway],
+    ) -> Self {
+        let l = &p.levels[level];
+        let mut scene = Self::default();
+        let mut reusable = HashMap::new();
+        let mut architecture = false;
+        if let Some((before, old)) = previous
+            && before.id == l.id
+            && old.warnings.is_empty()
+        {
+            architecture = !l.layers[0].hidden
+                && !before.layers[0].hidden
+                && l.walls == before.walls
+                && l.rooms == before.rooms;
+            let mut placed: HashMap<_, _> = before.items.into_iter().map(|i| (i.id, i)).collect();
+            for part in old.parts {
+                if let Some(i) = placed.remove(&part.id) {
+                    reusable.insert(part.id, (i, part));
+                } else if architecture {
+                    scene.parts.push(part)
+                }
+            }
+        }
+        if !architecture && !l.layers[0].hidden {
+            for room in &l.rooms {
+                architecture::floor(&mut scene, room, l, links)
+            }
+            for wall in &l.walls {
+                architecture::wall(&mut scene, wall, l)
+            }
+        }
+        if !l.layers[1].hidden {
+            let pending: Vec<_> = l
+                .items
+                .iter()
+                .filter(|i| reusable.get(&i.id).is_none_or(|(old, _)| old != *i))
+                .collect();
+            let built: Vec<_> = if pending.len() < 8 {
+                pending.iter().map(|i| furniture_mesh(i, p)).collect()
+            } else {
+                pending.par_iter().map(|i| furniture_mesh(i, p)).collect()
+            };
+            let mut changed: HashMap<_, _> = built
+                .into_iter()
+                .map(|(part, warning)| (part.id, (part, warning)))
+                .collect();
+            for i in &l.items {
+                let part = if let Some((part, warning)) = changed.remove(&i.id) {
+                    if let Some(w) = warning {
+                        scene.warnings.push(w)
+                    }
+                    part
+                } else {
+                    reusable.remove(&i.id).expect("unchanged item").1
+                };
+                if let Some(settings) = i.lighting()
+                    && settings.power > 0
+                {
+                    scene.lights.push(Light {
+                        position: xyz(i.pos, i.elevation + i.height * 0.84),
+                        settings,
+                    })
+                }
+                scene.parts.push(part);
+            }
+        }
+        scene.parts.retain(|p| !p.vertices.is_empty());
+        scene
+    }
+    pub fn all_levels(p: &Project) -> Self {
+        let mut scene = Self::default();
+        let links = p.stairways();
+        for (index, l) in p.levels.iter().enumerate() {
+            let mut s = Self::update_with_links(p, index, None, &links);
+            let dy = l.elevation as f32 / 1000.;
+            for part in &mut s.parts {
+                for v in &mut part.vertices {
+                    v.position.y += dy
+                }
+            }
+            for light in &mut s.lights {
+                light.position.y += dy
+            }
+            scene.parts.extend(s.parts);
+            scene.lights.extend(s.lights);
+            scene.warnings.extend(s.warnings);
+        }
+        scene
+    }
+    pub fn triangles(&self) -> usize {
+        self.parts.iter().map(Part::triangle_count).sum()
+    }
+}
+pub fn xyz(p: Point, h: f64) -> Vec3 {
+    vec3(p.x as f32, h as f32, p.y as f32) * 0.001
+}
+pub fn on_plan(p: Vec3) -> Point {
+    pt(p.x as f64, p.z as f64) * 1000.
+}
+pub fn shade(c: Paint, amount: f32) -> Paint {
+    c.map(|v| (v as f32 * amount).round().clamp(0., 255.) as u8)
+}
+pub fn tint(c: Paint, b: Paint, k: f32) -> Paint {
+    std::array::from_fn(|i| (c[i] as f32 * (1. - k) + b[i] as f32 * k) as u8)
+}
+pub fn linear(c: Paint) -> [f32; 4] {
+    let [r, g, b] = c.map(|x| {
+        let v = x as f32 / 255.;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    [r, g, b, 1.]
+}
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CameraPose {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub fov: f32,
+}
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Shot {
+    pub pose: CameraPose,
+    pub cutaway: bool,
+}
+impl CameraPose {
+    pub fn valid(self) -> bool {
+        self.eye.is_finite()
+            && self.target.is_finite()
+            && self.eye.abs().max_element() <= 1e6
+            && self.target.abs().max_element() <= 1e6
+            && (0.01..3.13).contains(&self.fov)
+            && (self.target - self.eye).cross(Vec3::Y).length() > 1e-5
+    }
+    pub fn orbit(l: &Level, aspect: f32, yaw: f32, pitch: f32, zoom: f32, shift: Point) -> Self {
+        let (a, b) = l.bounds();
+        let top = l
+            .items
+            .iter()
+            .map(|i| i.elevation + i.height)
+            .chain(l.walls.iter().map(|w| w.height.max(w.end_height)))
+            .fold(2700., f64::max);
+        Self::orbit_volume(xyz(a, -150.), xyz(b, top), aspect, yaw, pitch, zoom, shift)
+    }
+    pub fn building(
+        p: &Project,
+        aspect: f32,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        shift: Point,
+    ) -> Self {
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        for l in &p.levels {
+            let (a, b) = l.bounds();
+            let top = l
+                .items
+                .iter()
+                .map(|i| i.elevation + i.height)
+                .chain(l.walls.iter().map(|w| w.height.max(w.end_height)))
+                .fold(2700., f64::max);
+            low = low.min(xyz(a, l.elevation - 150.));
+            high = high.max(xyz(b, l.elevation + top));
+        }
+        Self::orbit_volume(low, high, aspect, yaw, pitch, zoom, shift)
+    }
+    fn orbit_volume(
+        low: Vec3,
+        high: Vec3,
+        aspect: f32,
+        yaw: f32,
+        pitch: f32,
+        zoom: f32,
+        shift: Point,
+    ) -> Self {
+        let size = (high - low).max(Vec3::ONE);
+        let target = (low + high) * 0.5 + xyz(shift, -425.);
+        let dir = vec3(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            yaw.cos() * pitch.cos(),
+        );
+        let fov = 36_f32.to_radians();
+        let tan = (fov / 2.).tan();
+        let right = Vec3::Y.cross(dir).normalize_or_zero();
+        let up = dir.cross(right);
+        let mut distance = 2_f32;
+        for x in [-size.x / 2., size.x / 2.] {
+            for z in [-size.z / 2., size.z / 2.] {
+                for y in [low.y - target.y, high.y - target.y] {
+                    let corner = vec3(x, y, z);
+                    distance = distance.max(
+                        corner.dot(dir)
+                            + (right.dot(corner).abs() / aspect.max(0.15))
+                                .max(up.dot(corner).abs())
+                                / tan,
+                    );
+                }
+            }
+        }
+        Self {
+            eye: target + dir * distance * 1.08 / zoom,
+            target,
+            fov,
+        }
+    }
+    pub fn walk(p: Point, yaw: f32, pitch: f32, third: bool, l: &Level) -> Self {
+        let dir = vec3(
+            yaw.sin() * pitch.cos(),
+            pitch.sin(),
+            -yaw.cos() * pitch.cos(),
+        );
+        let anchor = xyz(p, 1600.);
+        let eye = if third {
+            let back = vec3(-yaw.sin(), 0.29, yaw.cos());
+            let mut q = anchor;
+            for step in 1..=24 {
+                let v = anchor + back * step as f32 * 0.1;
+                if l.walls.iter().any(|w| {
+                    let (s, d) = w.project(on_plan(v));
+                    d < w.thickness / 2. + 75.
+                        && !w.openings.iter().any(|o| {
+                            (s - o.offset).abs() + 75. < o.width / 2.
+                                && o.sill + o.height > v.y as f64 * 1000.
+                        })
+                }) {
+                    break;
+                }
+                q = v
+            }
+            q
+        } else {
+            anchor
+        };
+        Self {
+            eye,
+            target: anchor + dir * if third { 1.7 } else { 1. },
+            fov: 67_f32.to_radians(),
+        }
+    }
+    pub fn ray(self, ndc: Vec2, aspect: f32) -> Vec3 {
+        let forward = (self.target - self.eye).normalize_or_zero();
+        let right = forward.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(forward);
+        (forward + (right * ndc.x * aspect + up * ndc.y) * (self.fov * 0.5).tan())
+            .normalize_or_zero()
+    }
+}

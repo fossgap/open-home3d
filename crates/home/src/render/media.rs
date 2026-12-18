@@ -1,0 +1,311 @@
+use super::trace::{Rng, World, srgb};
+use crate::{
+    Point, Project, Result, exchange,
+    scene::{CameraPose, Scene, Shot},
+    storage, walk_start,
+};
+use glam::{Vec3, vec3};
+use image::RgbaImage;
+use rayon::prelude::*;
+use std::f32::consts::{PI, TAU};
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Media {
+    Still,
+    Panorama,
+    Movie,
+}
+impl Media {
+    pub fn extension(self) -> &'static str {
+        if self == Self::Movie { "mp4" } else { "png" }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Settings {
+    pub media: Media,
+    pub width: u32,
+    pub height: u32,
+    pub samples: u32,
+    pub seconds: u32,
+    pub fps: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            media: Media::Still,
+            width: 1280,
+            height: 720,
+            samples: 4,
+            seconds: 6,
+            fps: 24,
+        }
+    }
+}
+impl Settings {
+    pub fn validate(self) -> Result<()> {
+        if !(64..=8192).contains(&self.width)
+            || !(32..=8192).contains(&self.height)
+            || self.width * self.height > 34_000_000
+            || !(1..=128).contains(&self.samples)
+        {
+            return Err("Use 64–8192 pixels wide, 32–8192 high and 1–128 samples.".into());
+        }
+        if self.media == Media::Panorama && self.width != self.height * 2 {
+            return Err("Panoramas must be twice as wide as they are high.".into());
+        }
+        if self.media == Media::Movie
+            && (!(1..=120).contains(&self.seconds)
+                || !(1..=60).contains(&self.fps)
+                || self.width % 2 != 0
+                || self.height % 2 != 0)
+        {
+            return Err(
+                "Movies need even dimensions, 1–120 seconds and 1–60 frames per second.".into(),
+            );
+        }
+        Ok(())
+    }
+    pub fn aspect(&self) -> f32 {
+        self.width as f32 / self.height as f32
+    }
+    pub fn default_shot(&self, l: &crate::Level) -> Shot {
+        if self.media == Media::Panorama {
+            Shot {
+                pose: CameraPose::walk(walk_start(l), 0., 0., false, l),
+                cutaway: false,
+            }
+        } else {
+            Shot {
+                pose: CameraPose::orbit(l, self.aspect(), 0.46, 0.93, 1., Point::ZERO),
+                cutaway: true,
+            }
+        }
+    }
+}
+#[derive(Default)]
+pub struct Progress {
+    cancel: AtomicBool,
+    rows: AtomicUsize,
+    total: AtomicUsize,
+}
+impl Progress {
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::Relaxed)
+    }
+    pub fn fraction(&self) -> f32 {
+        self.rows.load(Ordering::Relaxed) as f32 / self.total.load(Ordering::Relaxed).max(1) as f32
+    }
+    fn check(&self) -> Result<()> {
+        if self.cancel.load(Ordering::Relaxed) {
+            Err("Render cancelled".into())
+        } else {
+            Ok(())
+        }
+    }
+}
+fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> Result<RgbaImage> {
+    let view = world.view(shot, cfg.samples > 1);
+    let pose = shot.pose;
+    let forward = (pose.target - pose.eye).normalize();
+    let right = forward.cross(Vec3::Y).normalize();
+    let up = right.cross(forward);
+    let f = (pose.fov / 2.).tan();
+    let heading = forward.x.atan2(-forward.z);
+    let (width, height) = (cfg.width as usize, cfg.height as usize);
+    let mut buffer = vec![0u8; width * height * 4];
+    let count = cfg.samples;
+    buffer
+        .par_chunks_exact_mut(width * 4)
+        .enumerate()
+        .try_for_each(|(y, row)| -> Result<()> {
+            progress.check()?;
+            for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
+                let mut rng = Rng(((y * width + x) as u32).wrapping_mul(0x9e3779b9) ^ 0x81d0a6ce);
+                let mut radiance = Vec3::ZERO;
+                for k in 0..count {
+                    // Low discrepancy pixel samples with deterministic per-pixel jitter.
+                    let (dx, dy) = if count == 1 {
+                        (0.5, 0.5)
+                    } else {
+                        (
+                            (k as f32 + rng.next()) / count as f32,
+                            (k as f32 * 0.618034 + rng.next() * 0.32).fract(),
+                        )
+                    };
+                    let u = (x as f32 + dx) / width as f32;
+                    let v = (y as f32 + dy) / height as f32;
+                    let ray = if cfg.media == Media::Panorama {
+                        let (s, c) = ((u - 0.5) * TAU + heading).sin_cos();
+                        let (z, q) = ((0.5 - v) * PI).sin_cos();
+                        vec3(s * q, z, -c * q)
+                    } else {
+                        (forward
+                            + right * ((2. * u - 1.) * cfg.aspect() * f)
+                            + up * ((1. - 2. * v) * f))
+                            .normalize()
+                    };
+                    radiance += view.sample(pose.eye, ray, &mut rng, 0)
+                }
+                let [r, g, b] = (radiance / count as f32).to_array().map(srgb);
+                pixel.copy_from_slice(&[r, g, b, 255]);
+            }
+            progress.rows.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        })?;
+    RgbaImage::from_raw(cfg.width, cfg.height, buffer)
+        .ok_or("Could not allocate output image.".into())
+}
+/// Avoid a zero-length direction and take the short way around the compass
+/// when two cameras look in opposite directions.
+pub fn tween(a: Shot, b: Shot, t: f32) -> Shot {
+    let t = t.clamp(0., 1.);
+    let eye = a.pose.eye.lerp(b.pose.eye, t);
+    let angles = |s: Shot| {
+        let v = (s.pose.target - s.pose.eye).normalize();
+        (v.x.atan2(-v.z), v.y.clamp(-1., 1.).asin())
+    };
+    let (x, y) = angles(a);
+    let (u, v) = angles(b);
+    let yaw = x + ((u - x + PI).rem_euclid(TAU) - PI) * t;
+    let pitch = y + (v - y) * t;
+    let dir = vec3(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        -yaw.cos() * pitch.cos(),
+    );
+    Shot {
+        pose: CameraPose {
+            eye,
+            target: eye + dir,
+            fov: a.pose.fov + (b.pose.fov - a.pose.fov) * t,
+        },
+        cutaway: if t < 0.5 { a.cutaway } else { b.cutaway },
+    }
+}
+fn motion(level: &crate::Level, cfg: Settings, t: f32) -> Shot {
+    if level.shots.len() < 2 {
+        return Shot {
+            pose: CameraPose::orbit(level, cfg.aspect(), 0.46 + t * TAU, 0.87, 1., Point::ZERO),
+            cutaway: true,
+        };
+    }
+    let position = t * (level.shots.len() - 1) as f32;
+    let start = (position as usize).min(level.shots.len() - 2);
+    tween(
+        level.shots[start],
+        level.shots[start + 1],
+        position - start as f32,
+    )
+}
+fn movie(
+    w: &World<'_>,
+    l: &crate::Level,
+    cfg: Settings,
+    path: &Path,
+    progress: &Progress,
+) -> Result<()> {
+    let dir = storage::parent(path);
+    let file = tempfile::Builder::new()
+        .prefix(".open-home3d-")
+        .suffix(".mp4")
+        .tempfile_in(dir)
+        .map_err(storage::err)?;
+    let mut process = Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-s",
+            &format!("{}x{}", cfg.width, cfg.height),
+            "-r",
+            &cfg.fps.to_string(),
+            "-i",
+            "pipe:0",
+            "-an",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "fast",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(file.path())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Video export needs FFmpeg with libx264. {e}"))?;
+    let frames = cfg.seconds * cfg.fps;
+    let result = (|| -> Result<()> {
+        let mut input = process
+            .stdin
+            .take()
+            .ok_or("Cannot open the encoder input.")?;
+        for i in 0..frames {
+            let time = i as f32 / (frames - 1).max(1) as f32;
+            let image = frame(w, motion(l, cfg, time), cfg, progress)?;
+            input.write_all(image.as_raw()).map_err(storage::err)?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = process.kill();
+    }
+    let status = process.wait().map_err(storage::err)?;
+    result?;
+    progress.check()?;
+    if !status.success() {
+        return Err(format!(
+            "Video encoding failed ({status}). Check FFmpeg and available storage."
+        ));
+    }
+    file.as_file().sync_all().map_err(storage::err)?;
+    file.persist(path).map_err(storage::err)?;
+    Ok(())
+}
+pub fn capture(
+    p: &Project,
+    idx: usize,
+    shot: Shot,
+    cfg: Settings,
+    path: &Path,
+    progress: &Progress,
+) -> Result<()> {
+    cfg.validate()?;
+    p.validate()?;
+    let l = p.levels.get(idx).ok_or("Unknown level")?;
+    if !shot.pose.valid() {
+        return Err("Choose a valid camera view.".into());
+    }
+    progress.check()?;
+    let frames = if cfg.media == Media::Movie {
+        cfg.seconds * cfg.fps
+    } else {
+        1
+    };
+    progress.rows.store(0, Ordering::Relaxed);
+    progress
+        .total
+        .store((cfg.height * frames) as usize, Ordering::Relaxed);
+    let s = Scene::build(p, idx);
+    let world = World::new(p, &s)?;
+    if cfg.media == Media::Movie {
+        return movie(&world, l, cfg, path, progress);
+    }
+    let image = frame(&world, shot, cfg, progress)?;
+    progress.check()?;
+    let data = exchange::png(&image)?;
+    progress.check()?;
+    storage::atomic_write(path, &data)
+}

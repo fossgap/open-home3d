@@ -1,0 +1,476 @@
+use super::*;
+use egui::{ColorImage, TextureId, TextureOptions};
+pub(in crate::editor) fn icon_texture(
+    ctx: &egui::Context,
+    cache: &mut HashMap<String, egui::TextureHandle>,
+    p: &Project,
+    i: &Item,
+    plan: bool,
+) -> TextureId {
+    let key = format!(
+        "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}",
+        if plan { "top" } else { "tile" },
+        i.library_key(),
+        i.surface.color,
+        i.sections,
+        i.width,
+        i.depth,
+        i.height,
+        i.model,
+        i.surface.texture,
+        i.photo_mask
+    );
+    cache
+        .entry(key.clone())
+        .or_insert_with(|| {
+            let mut item = i.clone();
+            item.angle = 0.;
+            item.pos = Point::ZERO;
+            let (part, _) = scene::furniture_mesh(&item, p);
+            let (w, h) = if plan {
+                let k = 180. / item.width.max(item.depth);
+                (
+                    (item.width * k).ceil().max(2.) as u32,
+                    (item.depth * k).ceil().max(2.) as u32,
+                )
+            } else {
+                (200, 145)
+            };
+            let texture = i
+                .surface
+                .texture
+                .as_ref()
+                .and_then(|_| scene::image_for(p, &i.surface));
+            let image = render::thumbnail_textured(&part, w, h, plan, texture.as_ref());
+            let color =
+                ColorImage::from_rgba_unmultiplied([w as usize, h as usize], image.as_raw());
+            ctx.load_texture(key, color, TextureOptions::LINEAR)
+        })
+        .id()
+}
+fn line(p: &Painter, a: Pos2, b: Pos2, width: f32, c: Color) {
+    p.line_segment([a, b], Stroke::new(width, c));
+}
+fn disc(p: &Painter, v: Pos2, size: f32) {
+    p.circle(v, size, WHITE, Stroke::new(1.7_f32, BLUE));
+}
+fn polygon(p: &Painter, pts: Vec<Pos2>, fill: Color, stroke: Stroke) {
+    let flat: Vec<_> = pts.iter().flat_map(|v| [v.x as f64, v.y as f64]).collect();
+    if let Ok(index) = earcutr_poly(&flat) {
+        let mut mesh = egui::Mesh::default();
+        for v in &pts {
+            mesh.colored_vertex(*v, fill)
+        }
+        mesh.indices = index;
+        p.add(Shape::mesh(mesh));
+    }
+    p.add(Shape::closed_line(pts, stroke));
+}
+fn badge(p: &Painter, at: Pos2, text: &str, accent: bool) {
+    let galley = p.layout_no_wrap(text.into(), bold(12.5), if accent { WHITE } else { MUTED });
+    let r = Rect::from_center_size(at, galley.size() + vec2(9., 3.));
+    p.rect_filled(r, 4, if accent { BLUE } else { WHITE });
+    p.galley(at - galley.size() * 0.5, galley, INK);
+}
+pub(in crate::editor) fn dimension(p: &Painter, a: Pos2, b: Pos2, text: &str, active: bool) {
+    let c = if active { BLUE } else { MUTED };
+    let vec = (b - a).normalized();
+    let tick = (vec + vec.rot90()) * 3.;
+    line(p, a, b, 1., c);
+    for v in [a, b] {
+        line(p, v - tick, v + tick, 1.35, c)
+    }
+    badge(p, a + (b - a) * 0.5, text, active)
+}
+fn wall_line(p: &Painter, map: Map, w: &Wall, selected: bool) {
+    let thickness = (map.k * w.thickness as f32).max(3.2);
+    let color = if selected { BLUE } else { INK };
+    for (a, b) in w.spans() {
+        let a = map.to_px(a);
+        let b = map.to_px(b);
+        let v = (b - a).normalized() * thickness / 2.;
+        let t = v.rot90();
+        p.add(Shape::convex_polygon(
+            vec![a - v + t, a - v - t, b + v - t, b + v + t],
+            color,
+            Stroke::NONE,
+        ));
+    }
+}
+fn opening(p: &Painter, map: Map, w: &Wall, o: &Opening, selected: bool) {
+    let (left, right) = o.range();
+    let a = map.to_px(w.point(left));
+    let b = map.to_px(w.point(right));
+    let axis = b - a;
+    let n = vec2(-axis.y, axis.x).normalized();
+    let t = n * (map.k * w.thickness as f32 / 2. + 1.2).max(2.5);
+    let color = if selected { BLUE } else { MUTED };
+    p.add(Shape::convex_polygon(
+        vec![a + t, a - t, b - t, b + t],
+        WHITE,
+        Stroke::NONE,
+    ));
+    for v in [a, b] {
+        line(p, v - t, v + t, 1.6, color)
+    }
+    if o.kind == OpeningKind::Window {
+        let offset = t * 0.48;
+        p.add(Shape::convex_polygon(
+            vec![a + offset, a - offset, b - offset, b + offset],
+            Color::from_rgb(181, 222, 239),
+            Stroke::new(1.0_f32, color),
+        ));
+        line(p, a + axis / 2. - offset, a + axis / 2. + offset, 1., color);
+    } else if o.kind == OpeningKind::Door {
+        let side = if o.flip { -1. } else { 1. };
+        let arc: Vec<_> = (0..=20)
+            .map(|k| {
+                let angle = k as f32 * std::f32::consts::FRAC_PI_2 / 20.;
+                a + axis * angle.cos() + n * axis.length() * angle.sin() * side
+            })
+            .collect();
+        p.add(Shape::line(arc, Stroke::new(1.05_f32, color)));
+        line(p, a, a + n * axis.length() * side, 2., color)
+    }
+    if selected {
+        disc(p, a + axis / 2., 4.)
+    }
+}
+fn draw_grid(p: &Painter, map: Map, rect: Rect) {
+    let spacing = [
+        50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000., 50000., 100000.,
+    ]
+    .into_iter()
+    .find(|v| *v * map.k > 10.)
+    .unwrap_or(100000.);
+    let origin = map.to_px(Point::ZERO);
+    let step = spacing * map.k;
+    for (a, b, base, horizontal) in [
+        (rect.left(), rect.right(), origin.x, false),
+        (rect.top(), rect.bottom(), origin.y, true),
+    ] {
+        let first = ((a - base) / step).floor() as i32;
+        for i in first..=first + ((b - a) / step).ceil().min(500.) as i32 + 1 {
+            let x = (base + i as f32 * step).round() + 0.5;
+            let c = if i % 5 == 0 {
+                Color::from_rgb(220, 228, 237)
+            } else {
+                Color::from_rgb(240, 244, 249)
+            };
+            if horizontal {
+                p.hline(rect.x_range(), x, Stroke::new(1.0_f32, c));
+            } else {
+                p.vline(x, rect.y_range(), Stroke::new(1.0_f32, c));
+            }
+        }
+    }
+}
+impl Editor {
+    pub(super) fn draw_plan(&mut self, p: &Painter, r: Rect, map: Map) {
+        let home = self
+            .draft
+            .as_ref()
+            .unwrap_or_else(|| self.history.project());
+        let l = &home.levels[self.level];
+        if self.show_grid {
+            draw_grid(p, map, r)
+        }
+        if !l.layers[3].hidden
+            && let Some(b) = &l.blueprint
+            && let Some(asset) = home.assets.get(&b.asset)
+        {
+            let h = self.cache.entry(b.asset.clone()).or_insert_with(|| {
+                let image = exchange::decode_image(&asset.bytes).unwrap_or_default();
+                if image.is_empty() {
+                    return p.ctx().load_texture(
+                        "missing",
+                        ColorImage::filled([1, 1], Color::TRANSPARENT),
+                        TextureOptions::LINEAR,
+                    );
+                }
+                let img = ColorImage::from_rgba_unmultiplied(
+                    [image.width() as usize, image.height() as usize],
+                    image.as_raw(),
+                );
+                p.ctx().load_texture(&b.asset, img, TextureOptions::LINEAR)
+            });
+            let width = map.k * b.width as f32;
+            p.image(
+                h.id(),
+                Rect::from_min_size(map.to_px(b.origin), vec2(width, width / h.aspect_ratio())),
+                UV,
+                Color::from_white_alpha((b.opacity * 255.) as u8),
+            );
+        }
+        let selected = |id| self.selection.contains(&id);
+        if !l.layers[0].hidden {
+            for room in &l.rooms {
+                let c = if selected(room.id) {
+                    LIGHT
+                } else {
+                    rgb(scene::tint(room.surface.color, [255; 3], 0.62))
+                };
+                polygon(
+                    p,
+                    room.points.iter().map(|q| map.to_px(*q)).collect(),
+                    c,
+                    Stroke::new(1.0_f32, DIVIDER),
+                );
+            }
+        }
+        if !l.layers[1].hidden {
+            let mut items: Vec<_> = l.items.iter().collect();
+            items.sort_by(|a, b| (a.elevation + a.height).total_cmp(&(b.elevation + b.height)));
+            for item in items {
+                let points = item.points().map(|v| map.to_px(v));
+                if !r.intersects(Rect::from_points(&points)) {
+                    continue;
+                }
+                let width = map.k * item.width as f32;
+                if width < 8. || l.items.len() > 600 && !selected(item.id) {
+                    p.add(Shape::convex_polygon(
+                        points.to_vec(),
+                        rgb(item.surface.color),
+                        Stroke::new(0.8_f32, MUTED),
+                    ));
+                } else {
+                    let texture = icon_texture(p.ctx(), &mut self.cache, home, item, true);
+                    let mut mesh = egui::Mesh::with_texture(texture);
+                    for (pos, uv) in points.into_iter().zip([
+                        UV.left_top(),
+                        UV.right_top(),
+                        UV.right_bottom(),
+                        UV.left_bottom(),
+                    ]) {
+                        mesh.vertices.push(egui::epaint::Vertex {
+                            pos,
+                            uv,
+                            color: WHITE,
+                        });
+                    }
+                    mesh.indices = vec![0, 1, 2, 0, 2, 3];
+                    p.add(Shape::mesh(mesh));
+                }
+            }
+        }
+        if !l.layers[0].hidden {
+            for w in &l.walls {
+                wall_line(p, map, w, selected(w.id))
+            }
+            for w in &l.walls {
+                for o in &w.openings {
+                    opening(p, map, w, o, selected(o.id))
+                }
+                if selected(w.id) {
+                    disc(p, map.to_px(w.a), 5.);
+                    disc(p, map.to_px(w.b), 5.);
+                    badge(
+                        p,
+                        map.to_px(w.point(w.length() / 2.)) - vec2(0., 19.),
+                        &length_text(w.length(), home.imperial),
+                        true,
+                    )
+                }
+            }
+            if self.labels {
+                for room in &l.rooms {
+                    let center = map.to_px(room.center());
+                    let (lo, hi) = bounds(room.points.iter().copied()).unwrap();
+                    let width = (hi.x - lo.x) as f32 * map.k;
+                    if width < 62. || !inside(room.center(), &room.points) {
+                        continue;
+                    }
+                    let label = p.layout_no_wrap(room.name.clone(), bold(13.5), INK);
+                    let area_text = area_text(room.area(), home.imperial);
+                    let show_name = width > label.size().x + 10.;
+                    let height = if show_name { 40. } else { 21. };
+                    let size = vec2(
+                        if show_name {
+                            (label.size().x + 16.).max(78.)
+                        } else {
+                            65.
+                        },
+                        height,
+                    );
+                    let rect = Rect::from_center_size(center, size);
+                    p.rect_filled(rect, 4, Color::from_white_alpha(231));
+                    if show_name {
+                        p.galley(center - vec2(label.size().x / 2., 16.8), label, INK);
+                    }
+                    p.text(
+                        center + vec2(0., if show_name { 8. } else { 0. }),
+                        Align2::CENTER_CENTER,
+                        area_text,
+                        FontId::proportional(12.5),
+                        MUTED,
+                    );
+                }
+            }
+            if self.dimensions && !l.walls.is_empty() {
+                let (lo, hi) = bounds(l.rooms.iter().flat_map(|room| room.points.iter().copied()))
+                    .or_else(|| bounds(l.walls.iter().flat_map(|w| [w.a, w.b])))
+                    .unwrap();
+                for (a, b, v) in [
+                    (lo, pt(hi.x, lo.y), vec2(0., -27.)),
+                    (lo, pt(lo.x, hi.y), vec2(-27., 0.)),
+                ] {
+                    let x = map.to_px(a);
+                    let y = map.to_px(b);
+                    if x.distance(y) < 40. {
+                        continue;
+                    }
+                    for q in [x, y] {
+                        line(p, q + v * 0.34, q + v * 1.25, 1., DIVIDER)
+                    }
+                    dimension(
+                        p,
+                        x + v,
+                        y + v,
+                        &length_text(a.distance(b), home.imperial),
+                        false,
+                    )
+                }
+            }
+        }
+        if !l.layers[2].hidden {
+            for note in &l.notes {
+                let pos = map.to_px(note.pos);
+                if let Some(end) = note.end {
+                    dimension(
+                        p,
+                        pos,
+                        map.to_px(end),
+                        &length_text(note.pos.distance(end), home.imperial),
+                        selected(note.id),
+                    )
+                } else {
+                    badge(p, pos, &note.text, selected(note.id))
+                }
+            }
+        }
+        for &id in &self.selection {
+            if let Some(i) = l.item(id) {
+                let pts = i.points().map(|v| map.to_px(v));
+                p.add(Shape::closed_line(pts.to_vec(), Stroke::new(2.0_f32, BLUE)));
+                let a = pts[0].lerp(pts[1], 0.5);
+                let b = a + (a - map.to_px(i.pos)).normalized() * 25.;
+                line(p, a, b, 1.4, BLUE);
+                disc(p, b, 5.);
+                disc(p, pts[2], 4.);
+            }
+        }
+        if self.view != View::Orbit {
+            let q = map.to_px(self.walker);
+            let dir = vec2(self.heading.sin(), -self.heading.cos());
+            p.circle(q, 6., BLUE, Stroke::new(1.5_f32, WHITE));
+            p.arrow(q, dir * 27., Stroke::new(2.0_f32, BLUE));
+        }
+        if let Some(cursor) = self.plan.cursor {
+            let x = map.to_px(cursor);
+            if let Some(a) = self.anchor {
+                let start = map.to_px(a);
+                if self.tool == Tool::Room {
+                    let rect = Rect::from_two_pos(start, x);
+                    outline(p, rect, 1, Stroke::new(2.5_f32, BLUE));
+                    let size = (a - cursor).abs();
+                    badge(
+                        p,
+                        rect.center(),
+                        &format!(
+                            "{} × {}",
+                            length_text(size.x, home.imperial),
+                            length_text(size.y, home.imperial)
+                        ),
+                        true,
+                    );
+                } else {
+                    dimension(
+                        p,
+                        start,
+                        x,
+                        &length_text(a.distance(cursor), home.imperial),
+                        true,
+                    )
+                }
+            }
+            if !self.polygon.is_empty() {
+                let mut pts: Vec<_> = self.polygon.iter().map(|p| map.to_px(*p)).collect();
+                disc(p, pts[0], 5.);
+                pts.push(x);
+                p.add(Shape::line(pts, Stroke::new(2.0_f32, BLUE)));
+            }
+            if let Some(key) = self.drag_key.as_ref().or_else(|| {
+                if let Tool::Place(k) = &self.tool {
+                    Some(k)
+                } else {
+                    None
+                }
+            }) {
+                if let Some(item) = make(key, 0, cursor)
+                    .or_else(|| home.custom.iter().find(|i| i.library_key() == key).cloned())
+                {
+                    let size = vec2(item.width as f32, item.depth as f32) * map.k;
+                    let rect = Rect::from_center_size(x, size);
+                    p.rect_filled(rect, 2, Color::from_rgba_unmultiplied(25, 92, 190, 43));
+                    outline(p, rect, 2, Stroke::new(2.0_f32, BLUE));
+                }
+            } else if self.tool != Tool::Select {
+                disc(p, x, 4.)
+            }
+        }
+        if l.walls.is_empty()
+            && l.items.is_empty()
+            && l.rooms.is_empty()
+            && l.blueprint.is_none()
+            && self.tool == Tool::Select
+        {
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                "Choose Room or Wall to start drawing",
+                bold(16.),
+                MUTED,
+            );
+        }
+        let compass = r.right_top() + vec2(-29., 42.);
+        let north = home.sun.north.to_radians() as f32;
+        let n = vec2(north.sin(), -north.cos());
+        p.circle_filled(compass, 16., Color::from_white_alpha(214));
+        p.add(Shape::convex_polygon(
+            vec![
+                compass + n * 13.,
+                compass - n * 8. + n.rot90() * 5.,
+                compass - n * 4.,
+                compass - n * 8. - n.rot90() * 5.,
+            ],
+            INK,
+            Stroke::NONE,
+        ));
+        p.text(
+            compass + n * 23.,
+            Align2::CENTER_CENTER,
+            "N",
+            bold(12.),
+            INK,
+        );
+        let start = r.left_bottom() + vec2(19., -18.);
+        let size = [
+            100., 200., 500., 1000., 2000., 5000., 10000., 20000., 50000.,
+        ]
+        .into_iter()
+        .find(|mm| mm * map.k > 56.)
+        .unwrap_or(50000.);
+        let end = start + vec2(size * map.k, 0.);
+        line(p, start, end, 1.7, INK);
+        for at in [start, end] {
+            line(p, at - vec2(0., 5.), at, 1.7, INK)
+        }
+        p.text(
+            start + vec2(0., -7.),
+            Align2::LEFT_BOTTOM,
+            length_text(size as f64, home.imperial),
+            FontId::proportional(12.),
+            MUTED,
+        );
+    }
+}

@@ -1,0 +1,56 @@
+[workspace]
+members = ["crates/home"]
+resolver = "2"
+default-members = [".", "crates/home"]
+
+[package]
+name = "open-home3d"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+default-run = "open-home3d"
+
+[features]
+default = ["gles"]
+gles = ["desktop", "dep:bevy_render"]
+desktop = ["dep:bevy", "dep:bevy_egui"]
+
+[dependencies]
+home-model = { path = "crates/home" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde = { version = "1", features = ["derive"] }
+bevy = { version = "0.17.3", optional = true, default-features = false, features = [
+  "std", "async_executor", "bevy_asset", "bevy_camera", "bevy_color", "bevy_core_pipeline",
+  "bevy_image", "bevy_light", "bevy_log", "bevy_mesh", "bevy_pbr", "bevy_render", "bevy_shader",
+  "bevy_window", "bevy_winit", "multi_threaded", "png", "jpeg", "x11", "wayland",
+  "tonemapping_luts", "zstd_rust", "accesskit_unix"
+] }
+bevy_render = { version = "0.17.3", optional = true, default-features = false, features = ["gles"] }
+bevy_egui = { version = "0.38.1", optional = true, default-features = false, features = ["default_fonts", "render", "manage_clipboard", "accesskit"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+opt-level = 2
+strip = "debuginfo"
+
+[dev-dependencies]
+tempfile = "3"
+
+
+[profile.dev.package.home-model]
+opt-level = 2
+
+# Keep peak compiler memory reasonable on laptops while optimizing the hot renderer.
+[profile.release.package.bevy_light]
+codegen-units = 256
+opt-level = 1
+
+[profile.release.package.bevy_pbr]
+codegen-units = 256
+opt-level = 1

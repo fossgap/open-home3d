@@ -1,0 +1,20 @@
+//! The same millimetre model drives the desktop, exports and reviewed commands.
+pub mod catalog;
+pub mod geometry;
+mod library;
+pub mod model;
+mod stairs;
+pub use stairs::Stairway;
+pub mod assistant;
+pub mod edit;
+pub mod exchange;
+pub mod plugin;
+pub mod render;
+pub mod scene;
+pub mod storage;
+pub use catalog::*;
+pub use edit::*;
+pub use geometry::*;
+pub use glam::{DVec2 as Point, dvec2 as pt};
+pub use model::*;
+pub type Result<T> = std::result::Result<T, String>;

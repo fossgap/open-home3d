@@ -1,0 +1,423 @@
+use super::*;
+use egui::{FontData, FontDefinitions, FontFamily, StrokeKind, TextStyle};
+pub const INK: Color = Color::from_rgb(28, 44, 63);
+pub const NAVY: Color = Color::from_rgb(24, 43, 69);
+pub const MUTED: Color = Color::from_rgb(83, 101, 121);
+pub const DIVIDER: Color = Color::from_rgb(210, 219, 229);
+pub const BLUE: Color = Color::from_rgb(30, 93, 196);
+pub const LIGHT: Color = Color::from_rgb(231, 241, 255);
+pub const PAPER: Color = Color::from_rgb(247, 249, 252);
+pub const WHITE: Color = Color::WHITE;
+pub const RED: Color = Color::from_rgb(171, 53, 32);
+pub const UV: Rect = Rect {
+    min: Pos2::ZERO,
+    max: Pos2 { x: 1., y: 1. },
+};
+pub fn rgb([r, g, b]: Paint) -> Color {
+    Color::from_rgb(r, g, b)
+}
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("Lato bold".into()))
+}
+pub fn title(s: impl Into<String>) -> RichText {
+    RichText::new(tr(&s.into())).font(bold(17.)).color(INK)
+}
+pub fn sub(s: impl Into<String>) -> RichText {
+    RichText::new(tr(&s.into())).size(13.).color(MUTED)
+}
+pub fn configure(ctx: &egui::Context) {
+    let mut fonts = FontDefinitions::default();
+    fonts.font_data.insert(
+        "Lato".into(),
+        FontData::from_static(include_bytes!("../../assets/fonts/Lato-Regular.ttf")).into(),
+    );
+    fonts.font_data.insert(
+        "Lato bold".into(),
+        FontData::from_static(include_bytes!("../../assets/fonts/Lato-Bold.ttf")).into(),
+    );
+    let mut fallback = fonts.families[&FontFamily::Proportional].clone();
+    fallback.insert(0, "Lato bold".into());
+    fonts
+        .families
+        .insert(FontFamily::Name("Lato bold".into()), fallback);
+    fonts
+        .families
+        .get_mut(&FontFamily::Proportional)
+        .unwrap()
+        .insert(0, "Lato".into());
+    ctx.set_fonts(fonts);
+    ctx.set_visuals(egui::Visuals::light());
+    ctx.style_mut(|s| {
+        s.text_styles.insert(TextStyle::Heading, bold(19.));
+        s.text_styles
+            .insert(TextStyle::Body, FontId::proportional(14.5));
+        s.text_styles.insert(TextStyle::Button, bold(14.));
+        s.text_styles
+            .insert(TextStyle::Small, FontId::proportional(13.));
+        s.text_styles
+            .insert(TextStyle::Monospace, FontId::monospace(13.));
+        s.spacing.item_spacing = vec2(7., 7.);
+        s.spacing.interact_size.y = 29.;
+        s.spacing.button_padding = vec2(9., 6.);
+        s.spacing.menu_margin = egui::Margin::same(7);
+        s.spacing.combo_width = 100.;
+        s.spacing.slider_width = 112.;
+        s.visuals.panel_fill = WHITE;
+        s.visuals.window_fill = WHITE;
+        s.visuals.window_corner_radius = egui::CornerRadius::same(9);
+        s.visuals.window_stroke = Stroke::new(1.0_f32, DIVIDER);
+        s.visuals.extreme_bg_color = WHITE;
+        s.visuals.faint_bg_color = PAPER;
+        s.visuals.selection.bg_fill = LIGHT;
+        s.visuals.selection.stroke = Stroke::new(1.0_f32, BLUE);
+        s.visuals.hyperlink_color = BLUE;
+        let w = &mut s.visuals.widgets;
+        for v in [
+            &mut w.noninteractive,
+            &mut w.inactive,
+            &mut w.hovered,
+            &mut w.active,
+            &mut w.open,
+        ] {
+            v.corner_radius = egui::CornerRadius::same(5);
+            v.expansion = 0.;
+            v.fg_stroke = Stroke::new(1.35_f32, INK);
+            v.bg_stroke = Stroke::new(1.0_f32, DIVIDER);
+            v.weak_bg_fill = PAPER;
+            v.bg_fill = WHITE;
+        }
+        w.hovered.weak_bg_fill = LIGHT;
+        w.hovered.bg_stroke = Stroke::new(1.0_f32, BLUE);
+        w.inactive.bg_fill = Color::from_rgb(225, 232, 241);
+        w.hovered.bg_fill = Color::from_rgb(194, 213, 242);
+        w.active.bg_fill = LIGHT;
+        w.active.weak_bg_fill = LIGHT;
+        w.active.bg_stroke = Stroke::new(1.0_f32, BLUE);
+        w.open.weak_bg_fill = LIGHT;
+    })
+}
+pub fn outline(p: &egui::Painter, r: Rect, radius: u8, stroke: Stroke) {
+    p.rect_stroke(r, radius, stroke, StrokeKind::Inside);
+}
+pub fn icon(p: &egui::Painter, rect: Rect, name: &str, color: Color) {
+    let origin = rect.min;
+    let size = rect.size().min_elem() / 24.;
+    let pt = |x: f32, y: f32| origin + vec2(x, y) * size;
+    let s = Stroke::new((1.85 * size).max(1.3), color);
+    let path = |a: &[(f32, f32)]| {
+        p.add(egui::Shape::line(
+            a.iter().map(|&(x, y)| pt(x, y)).collect(),
+            s,
+        ));
+    };
+    let circle = |x: f32, y: f32, r: f32| {
+        p.circle_stroke(pt(x, y), r * size, s);
+    };
+    let line = |x1, y1, x2, y2| {
+        p.line_segment([pt(x1, y1), pt(x2, y2)], s);
+    };
+    match name {
+        "brand" => {
+            path(&[
+                (2., 10.),
+                (12., 2.),
+                (22., 10.),
+                (22., 21.),
+                (14., 21.),
+                (14., 13.),
+                (9., 13.),
+                (9., 21.),
+                (2., 21.),
+                (2., 10.),
+            ]);
+            line(2., 10., 9., 13.);
+            line(14., 13., 22., 10.);
+            line(12., 2., 12., 8.);
+        }
+        "Select" => path(&[
+            (4., 3.),
+            (20., 12.),
+            (13., 13.),
+            (17., 20.),
+            (14., 22.),
+            (10., 15.),
+            (6., 20.),
+            (4., 3.),
+        ]),
+        "Wall" => {
+            path(&[
+                (3., 20.),
+                (3., 4.),
+                (21., 4.),
+                (21., 9.),
+                (8., 9.),
+                (8., 20.),
+                (3., 20.),
+            ]);
+            line(5., 6., 8., 9.)
+        }
+        "Room" => {
+            outline(p, Rect::from_min_max(pt(3., 4.), pt(21., 20.)), 1, s);
+            path(&[(9., 4.), (9., 11.), (3., 11.)]);
+            line(14., 20., 14., 14.)
+        }
+        "Door" => {
+            path(&[(3., 21.), (3., 3.), (17., 3.), (17., 21.)]);
+            line(1., 21., 22., 21.);
+            line(12., 12., 14., 12.);
+            line(8., 3., 8., 21.)
+        }
+        "Window" => {
+            outline(p, Rect::from_min_max(pt(3., 3.), pt(21., 21.)), 1, s);
+            line(12., 4., 12., 20.);
+            line(3., 11., 21., 11.)
+        }
+        "Measure" => {
+            path(&[(2., 16.), (16., 2.), (22., 8.), (8., 22.), (2., 16.)]);
+            for i in [6., 10., 14.] {
+                line(i, 18. - i, i + 2.6, 20.6 - i)
+            }
+        }
+        "Floor" => {
+            path(&[
+                (3., 9.),
+                (11., 3.),
+                (21., 8.),
+                (18., 19.),
+                (6., 21.),
+                (3., 9.),
+            ]);
+            for (x, y) in [(3., 9.), (11., 3.), (21., 8.), (18., 19.), (6., 21.)] {
+                p.circle_filled(pt(x, y), 2.3 * size, color);
+            }
+        }
+        "Text" => {
+            path(&[(4., 8.), (4., 4.), (20., 4.), (20., 8.)]);
+            line(12., 4., 12., 21.);
+            line(8., 21., 16., 21.)
+        }
+        "Save" => {
+            path(&[
+                (4., 3.),
+                (16., 3.),
+                (21., 8.),
+                (21., 21.),
+                (4., 21.),
+                (4., 3.),
+            ]);
+            path(&[(8., 3.), (8., 10.), (16., 10.), (16., 3.)]);
+            path(&[(8., 21.), (8., 14.), (17., 14.), (17., 21.)])
+        }
+        "Export" => {
+            path(&[(4., 14.), (4., 21.), (20., 21.), (20., 14.)]);
+            line(12., 16., 12., 3.);
+            path(&[(6., 9.), (12., 3.), (18., 9.)])
+        }
+        "Undo" | "Redo" => {
+            let sign = if name == "Undo" { 1. } else { -1. };
+            let x = |n: f32| 12. + sign * n;
+            path(&[(x(-3.), 3.), (x(-9.), 9.), (x(-3.), 15.)]);
+            path(&[
+                (x(-9.), 9.),
+                (x(4.), 9.),
+                (x(8.), 12.),
+                (x(8.), 16.),
+                (x(5.), 19.),
+                (x(0.), 19.),
+            ])
+        }
+        "Search" => {
+            circle(10., 10., 6.6);
+            line(15., 15., 21., 21.)
+        }
+        "Fit" => {
+            for i in [-1., 1.] {
+                for j in [-1., 1.] {
+                    path(&[
+                        (12. + i * 3., 12. + j * 9.),
+                        (12. + i * 9., 12. + j * 9.),
+                        (12. + i * 9., 12. + j * 3.),
+                    ])
+                }
+            }
+        }
+        "Add" | "Minus" => {
+            line(4., 12., 20., 12.);
+            if name == "Add" {
+                line(12., 4., 12., 20.)
+            }
+        }
+        "Assistant" => {
+            path(&[
+                (10., 3.),
+                (12.5, 10.),
+                (20., 12.),
+                (12.5, 14.),
+                (10., 21.),
+                (8., 14.),
+                (1., 12.),
+                (8., 10.),
+                (10., 3.),
+            ]);
+            line(19., 2., 19., 8.);
+            line(16., 5., 22., 5.)
+        }
+        "Layers" => {
+            path(&[(2., 8.), (12., 3.), (22., 8.), (12., 13.), (2., 8.)]);
+            for y in [12., 16.] {
+                path(&[(2., y), (12., y + 5.), (22., y)])
+            }
+        }
+        "Plan" | "Split" | "3D" | "Panel" => {
+            if name == "3D" {
+                path(&[
+                    (3., 7.),
+                    (12., 2.),
+                    (21., 7.),
+                    (21., 17.),
+                    (12., 22.),
+                    (3., 17.),
+                    (3., 7.),
+                    (12., 12.),
+                    (21., 7.),
+                ]);
+                line(12., 12., 12., 22.)
+            } else {
+                outline(p, Rect::from_min_max(pt(2., 4.), pt(22., 20.)), 2, s);
+                let x = if name == "Panel" { 8. } else { 12. };
+                line(x, 4., x, 20.);
+                if name == "Plan" {
+                    line(2., 11., 12., 11.);
+                    line(12., 15., 22., 15.)
+                }
+            }
+        }
+        "Sun" => {
+            circle(12., 12., 4.5);
+            for k in 0..8 {
+                let (x, y) = (k as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+                line(12. + x * 7., 12. + y * 7., 12. + x * 11., 12. + y * 11.)
+            }
+        }
+        "Close" => {
+            line(5., 5., 19., 19.);
+            line(5., 19., 19., 5.)
+        }
+        "Help" => {
+            circle(12., 12., 9.);
+            path(&[
+                (9., 9.),
+                (10., 7.),
+                (14., 7.),
+                (15., 9.),
+                (14., 11.),
+                (12., 12.),
+                (12., 14.),
+            ]);
+            p.circle_filled(pt(12., 17.), size * 1.1, color);
+        }
+        _ => (),
+    }
+}
+pub fn control(ui: &mut Ui, name: &str, label: &str, on: bool, dark: bool) -> egui::Response {
+    let label = tr(label);
+    let font = bold(14.);
+    let w = if label.is_empty() {
+        30.
+    } else {
+        let text = ui
+            .painter()
+            .layout_no_wrap(label.to_string(), font.clone(), INK);
+        text.size().x + if name.is_empty() { 20. } else { 41. }
+    };
+    let (r, response) = ui.allocate_exact_size(vec2(w, 31.), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            ui.is_enabled(),
+            on,
+            if label.is_empty() { tr(name) } else { label },
+        )
+    });
+    let focus = response.hovered() || response.has_focus();
+    let (fill, fg) = if dark {
+        if on {
+            (WHITE, NAVY)
+        } else {
+            (
+                if focus {
+                    Color::from_rgb(55, 78, 107)
+                } else {
+                    Color::TRANSPARENT
+                },
+                WHITE,
+            )
+        }
+    } else if on {
+        (BLUE, WHITE)
+    } else if focus {
+        (LIGHT, BLUE)
+    } else {
+        (Color::TRANSPARENT, INK)
+    };
+    ui.painter().rect_filled(r, 5, fill);
+    if response.has_focus() {
+        outline(
+            ui.painter(),
+            r.expand(1.),
+            5,
+            Stroke::new(1.7_f32, if dark { WHITE } else { BLUE }),
+        )
+    }
+    if !name.is_empty() {
+        icon(
+            ui.painter(),
+            Rect::from_center_size(
+                pos2(
+                    r.left() + if label.is_empty() { 15. } else { 17. },
+                    r.center().y,
+                ),
+                Vec2::splat(18.),
+            ),
+            name,
+            fg,
+        )
+    }
+    if !label.is_empty() {
+        ui.painter().text(
+            pos2(r.right() - 10., r.center().y),
+            Align2::RIGHT_CENTER,
+            label,
+            font,
+            fg,
+        );
+    }
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+pub fn primary(ui: &mut Ui, label: &str) -> egui::Response {
+    ui.add(
+        egui::Button::new(RichText::new(tr(label)).font(bold(14.)).color(WHITE))
+            .fill(BLUE)
+            .stroke(Stroke::NONE)
+            .min_size(vec2(68., 32.)),
+    )
+}
+pub fn area(ui: &mut Ui, id: &str, r: Rect) -> Ui {
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(id)
+            .max_rect(r)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(r.intersect(ui.clip_rect()));
+    child
+}
+pub fn note_box(ui: &mut Ui, text: impl AsRef<str>) {
+    egui::Frame::new()
+        .fill(LIGHT)
+        .inner_margin(10)
+        .corner_radius(5)
+        .show(ui, |ui| {
+            ui.label(RichText::new(tr(text.as_ref())).color(INK).size(13.5));
+        });
+}

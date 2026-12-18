@@ -1,0 +1,527 @@
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Command {
+    AddWall {
+        a: Point,
+        b: Point,
+    },
+    AddRoom {
+        a: Point,
+        b: Point,
+    },
+    AddFloor {
+        points: Vec<Point>,
+        name: String,
+    },
+    Open {
+        wall: Id,
+        kind: OpeningKind,
+        offset: f64,
+        width: f64,
+    },
+    Place {
+        kind: String,
+        at: Point,
+        #[serde(default)]
+        angle: f64,
+    },
+    Move {
+        id: Id,
+        delta: Point,
+    },
+    Rotate {
+        id: Id,
+        degrees: f64,
+    },
+    Resize {
+        id: Id,
+        width: f64,
+        depth: f64,
+        height: f64,
+    },
+    Paint {
+        id: Id,
+        color: Paint,
+    },
+    Rename {
+        id: Id,
+        name: String,
+    },
+    Delete {
+        id: Id,
+    },
+    Note {
+        at: Point,
+        text: String,
+        #[serde(default)]
+        end: Option<Point>,
+    },
+}
+impl Command {
+    pub fn target(&self) -> Option<Id> {
+        match self {
+            Self::Open { wall, .. } => Some(*wall),
+            Self::Move { id, .. }
+            | Self::Rotate { id, .. }
+            | Self::Resize { id, .. }
+            | Self::Paint { id, .. }
+            | Self::Delete { id }
+            | Self::Rename { id, .. } => Some(*id),
+            _ => None,
+        }
+    }
+    pub fn apply(&self, p: &mut Project, level: usize) -> Result<Option<Id>> {
+        let l = p.levels.get(level).ok_or("Unknown level")?;
+        if let Some(id) = self.target() {
+            l.editable(id)?
+        } else {
+            let layer = match self {
+                Self::Place { .. } => 1,
+                Self::Note { .. } => 2,
+                _ => 0,
+            };
+            if l.layers[layer].hidden || l.layers[layer].locked {
+                return Err("Show and unlock the destination layer first".into());
+            }
+        }
+        let mut selected = self.target();
+        match self {
+            Self::AddWall { a, b } => {
+                if l.walls
+                    .iter()
+                    .any(|w| w.project(*a).1 < JOIN && w.project(*b).1 < JOIN && w.arc == 0.)
+                {
+                    return Err("There is already a wall here".into());
+                }
+                let id = p.add_wall(level, *a, *b);
+                p.detect_rooms(level)?;
+                selected = Some(id);
+            }
+            Self::AddRoom { a, b } => {
+                p.room_rect(level, *a, *b)?;
+                selected = p.levels[level]
+                    .rooms
+                    .iter()
+                    .find(|r| inside((*a + *b) / 2., &r.points))
+                    .map(|r| r.id);
+            }
+            Self::AddFloor { points, name } => {
+                if points.len() > 4096 || !simple_polygon(points) {
+                    return Err("Use a simple, non-crossing floor outline".into());
+                }
+                let id = p.id();
+                p.levels[level]
+                    .rooms
+                    .push(Room::new(id, name.clone(), points.clone()));
+                selected = Some(id)
+            }
+            Self::Open {
+                wall,
+                kind,
+                offset,
+                width,
+            } => {
+                let id = p.id();
+                let w = p.levels[level]
+                    .walls
+                    .iter_mut()
+                    .find(|w| w.id == *wall)
+                    .ok_or("Choose a wall first")?;
+                let mut o = Opening::new(id, *kind, *offset);
+                o.width = *width;
+                w.openings.push(o);
+                w.validate()?;
+                selected = Some(id)
+            }
+            Self::Place { kind, at, angle } => {
+                let id = p.add_item(level, kind, *at)?;
+                p.levels[level].items.last_mut().unwrap().angle = *angle;
+                selected = Some(id)
+            }
+            Self::Move { id, delta } => {
+                if l.wall(*id).is_some() {
+                    p.move_wall(level, *id, *delta, None)?
+                } else if let Some((w, o)) = l.opening(*id) {
+                    let offset = w.project(w.point(o.offset) + *delta).0;
+                    let (wall_id, width, wall_len) = (w.id, o.width, w.length());
+                    let w = p.levels[level]
+                        .walls
+                        .iter_mut()
+                        .find(|w| w.id == wall_id)
+                        .unwrap();
+                    w.openings.iter_mut().find(|o| o.id == *id).unwrap().offset =
+                        offset.clamp(width / 2., wall_len - width / 2.);
+                    w.validate()?;
+                } else if let Some(item) = l.item(*id) {
+                    let group = item.group;
+                    for i in p.levels[level]
+                        .items
+                        .iter_mut()
+                        .filter(|i| i.id == *id || group.is_some() && group == i.group)
+                    {
+                        if i.locked {
+                            return Err("A group member is locked".into());
+                        }
+                        i.pos += *delta;
+                    }
+                } else if let Some(n) = p.levels[level].notes.iter_mut().find(|n| n.id == *id) {
+                    n.pos += *delta;
+                    if let Some(e) = &mut n.end {
+                        *e += *delta
+                    }
+                } else if let Some(r) = p.levels[level].rooms.iter_mut().find(|r| r.id == *id) {
+                    if !r.boundary.is_empty() {
+                        return Err("Move a boundary wall to resize this room".into());
+                    }
+                    for pt in &mut r.points {
+                        *pt += *delta
+                    }
+                }
+            }
+            Self::Rotate { id, degrees } => {
+                let i = l.item(*id).ok_or("Select a piece of furniture to rotate")?;
+                let (group, center) = (i.group, i.pos);
+                for i in p.levels[level]
+                    .items
+                    .iter_mut()
+                    .filter(|i| i.id == *id || group.is_some() && i.group == group)
+                {
+                    if i.locked {
+                        return Err("A group member is locked".into());
+                    }
+                    i.angle = (i.angle + degrees).rem_euclid(360.);
+                    i.pos = center + rotate(i.pos - center, degrees.to_radians());
+                }
+            }
+            Self::Resize {
+                id,
+                width,
+                depth,
+                height,
+            } => {
+                let item = p.levels[level]
+                    .items
+                    .iter_mut()
+                    .find(|i| i.id == *id)
+                    .ok_or("Select a piece of furniture to resize")?;
+                item.width = *width;
+                item.depth = *depth;
+                item.height = *height;
+            }
+            Self::Paint { id, color } => {
+                let l = &mut p.levels[level];
+                let surface = l.surface_mut(*id).ok_or("Choose a paintable object")?;
+                surface.color = *color;
+            }
+            Self::Rename { id, name } => {
+                let l = &mut p.levels[level];
+                if let Some(i) = l.items.iter_mut().find(|i| i.id == *id) {
+                    i.name = name.clone()
+                } else if let Some(r) = l.rooms.iter_mut().find(|r| r.id == *id) {
+                    r.name = name.clone()
+                } else if let Some(n) = l.notes.iter_mut().find(|n| n.id == *id) {
+                    n.text = name.clone()
+                } else {
+                    return Err("This object has no label".into());
+                }
+            }
+            Self::Delete { id } => {
+                if l.room(*id).is_some_and(|r| !r.boundary.is_empty()) {
+                    return Err("Remove a boundary wall to open this room".into());
+                }
+                let wall = l.wall(*id).is_some();
+                let l = &mut p.levels[level];
+                l.items.retain(|i| i.id != *id);
+                l.walls.retain(|w| w.id != *id);
+                l.notes.retain(|n| n.id != *id);
+                l.rooms.retain(|r| r.id != *id);
+                for w in &mut l.walls {
+                    w.openings.retain(|o| o.id != *id)
+                }
+                if wall {
+                    p.detect_rooms(level)?
+                }
+                selected = None
+            }
+            Self::Note { at, text, end } => {
+                let id = p.id();
+                p.levels[level].notes.push(Note {
+                    id,
+                    pos: *at,
+                    text: text.clone(),
+                    end: *end,
+                });
+                selected = Some(id)
+            }
+        }
+        Ok(selected)
+    }
+}
+impl Level {
+    pub fn surface_mut(&mut self, id: Id) -> Option<&mut Surface> {
+        if let Some(w) = self.walls.iter_mut().find(|w| w.id == id) {
+            Some(&mut w.surface)
+        } else if let Some(r) = self.rooms.iter_mut().find(|w| w.id == id) {
+            Some(&mut r.surface)
+        } else {
+            self.items
+                .iter_mut()
+                .find(|w| w.id == id)
+                .map(|w| &mut w.surface)
+        }
+    }
+}
+impl Project {
+    pub fn preview(&self, level: usize, commands: &[Command]) -> Result<Self> {
+        if commands.is_empty() || commands.len() > 512 {
+            return Err("A proposal must contain 1 to 512 edits".into());
+        }
+        let mut draft = self.clone();
+        for (index, command) in commands.iter().enumerate() {
+            command
+                .apply(&mut draft, level)
+                .map_err(|e| format!("Edit {} failed. {e}", index + 1))?;
+            draft.validate()?;
+        }
+        Ok(draft)
+    }
+    pub fn group(&mut self, level: usize, ids: &[Id], join: bool) -> Result<()> {
+        if ids.is_empty() || join && ids.len() < 2 {
+            return Err("Select two or more furnishings with Shift".into());
+        }
+        let group = join.then(|| self.id());
+        let l = &mut self.levels[level];
+        for &id in ids {
+            l.editable(id)?;
+            l.items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or("Only furniture can be grouped")?
+                .group = group;
+        }
+        Ok(())
+    }
+    pub fn align(&mut self, level: usize, ids: &[Id], column: bool) -> Result<()> {
+        let l = &mut self.levels[level];
+        let anchor = l
+            .item(*ids.first().ok_or("Select furniture first")?)
+            .ok_or("Select furniture first")?
+            .pos;
+        for &id in ids {
+            l.editable(id)?;
+            let i = l
+                .items
+                .iter_mut()
+                .find(|i| i.id == id)
+                .ok_or("Only furniture can be aligned")?;
+            if column {
+                i.pos.x = anchor.x
+            } else {
+                i.pos.y = anchor.y
+            }
+        }
+        Ok(())
+    }
+    pub fn add_level(&mut self, name: &str, elevation: f64, copy: Option<usize>) -> Result<usize> {
+        if let Some(idx) = copy {
+            let l = self.levels.get(idx).ok_or("No such level")?.clone();
+            return self.duplicate_floor(l, name, elevation);
+        }
+        let l = Level::new(self.id(), name, elevation);
+        self.levels.push(l);
+        Ok(self.levels.len() - 1)
+    }
+}
+use std::collections::BTreeMap;
+#[derive(Clone)]
+pub struct Clipboard {
+    items: Vec<Item>,
+    assets: BTreeMap<String, Asset>,
+}
+impl Clipboard {
+    pub fn copy(p: &Project, level: usize, ids: &[Id]) -> Result<Self> {
+        let items: Vec<_> = p.levels[level]
+            .items
+            .iter()
+            .filter(|i| ids.contains(&i.id))
+            .cloned()
+            .collect();
+        if items.is_empty() {
+            return Err("Select furniture to copy".into());
+        }
+        let keys: BTreeSet<_> = items
+            .iter()
+            .flat_map(|i| [i.model.as_ref(), i.surface.texture.as_ref()])
+            .flatten()
+            .collect();
+        let assets = p
+            .assets
+            .iter()
+            .filter(|(k, _)| keys.contains(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        Ok(Self { items, assets })
+    }
+    pub fn paste(&self, p: &mut Project, level: usize, delta: Point) -> Result<Vec<Id>> {
+        if p.levels[level].layers[1].locked || p.levels[level].layers[1].hidden {
+            return Err("Unlock and show furniture first".into());
+        }
+        p.assets.extend(self.assets.clone());
+        let mut groups = BTreeMap::new();
+        let mut result = vec![];
+        for mut i in self.items.clone() {
+            i.id = p.id();
+            i.pos += delta;
+            i.locked = false;
+            if let Some(g) = i.group {
+                i.group = Some(*groups.entry(g).or_insert_with(|| p.id()))
+            }
+            result.push(i.id);
+            p.levels[level].items.push(i);
+        }
+        Ok(result)
+    }
+}
+
+#[derive(Clone)]
+struct Entry {
+    project: Project,
+    label: String,
+    version: u64,
+}
+/// Snapshots share large asset data through Arc. Invalid drafts never reach either stack.
+pub struct History {
+    head: Entry,
+    past: Vec<Entry>,
+    future: Vec<Entry>,
+    saved: Option<u64>,
+    sequence: u64,
+}
+impl History {
+    pub fn new(project: Project) -> Self {
+        Self {
+            head: Entry {
+                project,
+                label: "Opened".into(),
+                version: 0,
+            },
+            past: vec![],
+            future: vec![],
+            saved: Some(0),
+            sequence: 0,
+        }
+    }
+    pub fn project(&self) -> &Project {
+        &self.head.project
+    }
+    pub fn revision(&self) -> u64 {
+        self.head.version
+    }
+    pub fn dirty(&self) -> bool {
+        self.saved != Some(self.revision())
+    }
+    pub fn mark_saved(&mut self) {
+        self.saved = Some(self.revision())
+    }
+    pub fn mark_unsaved(&mut self) {
+        self.saved = None
+    }
+    pub fn can_undo(&self) -> bool {
+        !self.past.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.future.is_empty()
+    }
+    pub fn undo_label(&self) -> &str {
+        &self.head.label
+    }
+    pub fn revisions(&self) -> impl Iterator<Item = (u64, &str)> {
+        self.past
+            .iter()
+            .chain(std::iter::once(&self.head))
+            .map(|e| (e.version, e.label.as_str()))
+            .rev()
+    }
+    pub fn restore(&mut self, revision: u64) -> Result<()> {
+        let entry = self
+            .past
+            .iter()
+            .find(|e| e.version == revision)
+            .ok_or("Unknown revision")?;
+        self.commit("Restore version", entry.project.clone())
+    }
+    pub fn commit(&mut self, label: &str, draft: Project) -> Result<()> {
+        draft.validate()?;
+        if draft == self.head.project {
+            return Ok(());
+        }
+        self.sequence += 1;
+        self.past.push(std::mem::replace(
+            &mut self.head,
+            Entry {
+                project: draft,
+                label: label.into(),
+                version: self.sequence,
+            },
+        ));
+        self.future.clear();
+        Ok(())
+    }
+    pub fn amend(&mut self, label: &str, draft: Project) -> Result<()> {
+        if self.head.label != label || self.saved == Some(self.head.version) || self.can_redo() {
+            return self.commit(label, draft);
+        }
+        draft.validate()?;
+        self.sequence += 1;
+        self.head.project = draft;
+        self.head.version = self.sequence;
+        Ok(())
+    }
+    pub fn change<T>(
+        &mut self,
+        label: &str,
+        edit: impl FnOnce(&mut Project) -> Result<T>,
+    ) -> Result<T> {
+        let mut draft = self.head.project.clone();
+        let result = edit(&mut draft)?;
+        self.commit(label, draft)?;
+        Ok(result)
+    }
+    pub fn execute(&mut self, level: usize, command: Command) -> Result<Option<Id>> {
+        let name = match command {
+            Command::AddWall { .. } => "Draw wall",
+            Command::AddRoom { .. } => "Draw room",
+            Command::AddFloor { .. } => "Draw floor",
+            Command::Place { .. } => "Add furniture",
+            Command::Open { .. } => "Cut opening",
+            Command::Move { .. } => "Move",
+            Command::Resize { .. } => "Resize",
+            Command::Rotate { .. } => "Rotate",
+            Command::Delete { .. } => "Delete",
+            Command::Paint { .. } => "Paint",
+            Command::Rename { .. } => "Rename",
+            Command::Note { .. } => "Annotate",
+        };
+        self.change(name, |p| command.apply(p, level))
+    }
+    pub fn undo(&mut self) -> bool {
+        if let Some(e) = self.past.pop() {
+            self.future.push(std::mem::replace(&mut self.head, e));
+            true
+        } else {
+            false
+        }
+    }
+    pub fn redo(&mut self) -> bool {
+        if let Some(e) = self.future.pop() {
+            self.past.push(std::mem::replace(&mut self.head, e));
+            true
+        } else {
+            false
+        }
+    }
+}

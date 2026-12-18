@@ -1,0 +1,111 @@
+use home_model::{assistant::*, *};
+fn ask(p: &Project, text: &str) -> Vec<Command> {
+    suggest(p, 0, text, 0, None).unwrap_or_else(|e| panic!("{text} · {e}"))
+}
+#[test]
+fn edits_have_measured_units_and_history() {
+    let p = Project::example();
+    let sofa = p.levels[0].items.iter().find(|i| i.kind == "sofa").unwrap();
+    let commands = ask(&p, "Move the sofa 10 cm east and paint the sofa sage");
+    let draft = p.preview(0, &commands).unwrap();
+    let next = draft.levels[0].item(sofa.id).unwrap();
+    assert_eq!(next.pos, sofa.pos + pt(100., 0.));
+    assert_eq!(next.surface.color, [146, 163, 129]);
+    let mut h = History::new(p.clone());
+    h.commit("Apply design", draft).unwrap();
+    assert!(h.undo());
+    assert_eq!(h.project(), &p);
+    for (text, expected) in [
+        ("move the sofa 0.1m east", 100.),
+        ("move the sofa 12 in east", 304.8),
+        ("move the sofa 1 ft east", 304.8),
+    ] {
+        let Command::Move { delta, .. } = ask(&p, text)[0] else {
+            panic!()
+        };
+        assert!((delta.x - expected).abs() < 0.0001)
+    }
+    assert!(matches!(
+        ask(&p, "resize the sofa 200 x 90 x 80 cm")[0],
+        Command::Resize {
+            width: 2000.,
+            depth: 900.,
+            height: 800.,
+            ..
+        }
+    ));
+    assert!(matches!(
+        ask(&p, "rotate the armchair 20 degrees")[0],
+        Command::Rotate { degrees: 20., .. }
+    ));
+    assert!(ask(&p, "Apply Scandinavian style").len() > 15);
+    assert!(
+        ask(
+            &p,
+            "Move the kitchen against the north wall and add an island"
+        )
+        .len()
+            >= 9
+    );
+    for request in EXAMPLES {
+        assert!(!ask(&p, request).is_empty())
+    }
+}
+#[test]
+fn abstains_or_rejects_bad_requests() {
+    let mut p = Project::example();
+    for request in [
+        "do not delete the sofa",
+        "Delete the dining chair",
+        "delete the room",
+        "random words",
+        "turn off the internet",
+        "[{\"op\":\"shell\"}]",
+    ] {
+        assert!(suggest(&p, 0, request, 0, None).is_err(), "{request}")
+    }
+    p.levels[0].layers[1].locked = true;
+    assert!(suggest(&p, 0, "Paint the sofa blue", 0, None).is_err());
+    assert!(suggest(&p, 0, "Add a lamp", 0, None).is_err());
+}
+#[test]
+fn five_different_layouts_respect_the_door() {
+    let p = Project::prototype();
+    let mut results = std::collections::BTreeSet::new();
+    for variant in 0..5 {
+        let ops = suggest(&p, 0, "Furnish the living room", variant, None).unwrap();
+        let q = p.preview(0, &ops).unwrap();
+        let l = &q.levels[0];
+        assert!(l.items.len() >= 3);
+        assert!(warnings(&p, &q, 0).is_empty());
+        assert_eq!(walk(l, pt(3660., 1560.), pt(900., 0.)), pt(4560., 1560.));
+        results.insert(storage::fingerprint(&q).unwrap());
+    }
+    assert_eq!(results.len(), 5);
+    let b = Project::blank();
+    let p = b.preview(0, &ask(&b, "Draw a room 4x3m")).unwrap();
+    assert_eq!(p.levels[0].area(), 12.);
+}
+#[test]
+fn proposals_are_exclusive_and_bound_to_the_saved_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("home.oh3d");
+    let mut p = Project::example();
+    storage::save(&file, &p).unwrap();
+    let a = Proposal::new(&p, 0, "Edit".into(), ask(&p, "Paint the sofa blue")).unwrap();
+    a.publish(&file).unwrap();
+    assert!(a.publish(&file).is_err());
+    assert_eq!(&storage::load(&file).unwrap(), &p);
+    let entry = Proposal::read(&file).unwrap().unwrap();
+    assert_eq!(a, entry);
+    let mut other = entry.clone();
+    other.message.clear();
+    assert!(other.dismiss(&file).is_err());
+    assert!(entry.preview(&p).is_ok());
+    p.name.push('!');
+    assert!(entry.preview(&p).is_err());
+    entry.dismiss(&file).unwrap();
+    assert!(Proposal::read(&file).unwrap().is_none());
+    storage::save(&file, &p).unwrap();
+    assert!(a.publish(&file).is_err())
+}

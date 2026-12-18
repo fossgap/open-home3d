@@ -1,0 +1,276 @@
+//! Files are read in memory with explicit expansion budgets. ZIP names never become disk paths.
+use crate::*;
+use sha2::{Digest, Sha256};
+use std::fs::{self, File};
+use std::io::{Cursor, Read, Seek, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+pub const PROJECT_LIMIT: usize = 256 * 1024 * 1024;
+pub const ASSET_LIMIT: usize = 48 * 1024 * 1024;
+pub const JSON_LIMIT: usize = 16 * 1024 * 1024;
+pub fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+pub fn fingerprint(project: &Project) -> Result<String> {
+    Ok(digest(&serde_json::to_vec(project).map_err(err)?))
+}
+pub fn err(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+pub fn parent(path: &Path) -> &Path {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."))
+}
+pub fn sidecar(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+pub fn read_bytes(path: &Path, max: usize) -> Result<Vec<u8>> {
+    let file = File::open(path).map_err(|e| format!("{} · {e}", path.display()))?;
+    if !file.metadata().map_err(err)?.is_file() {
+        return Err("Expected a regular file".into());
+    }
+    bounded(file, max)
+}
+pub fn bounded(reader: impl Read, max: usize) -> Result<Vec<u8>> {
+    let mut data = vec![];
+    reader
+        .take(max as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(err)?;
+    if data.len() > max {
+        Err(format!("Input exceeds {} MiB", max / 1024 / 1024))
+    } else {
+        Ok(data)
+    }
+}
+pub fn member<R: Read + Seek>(zip: &mut ZipArchive<R>, name: &str, max: usize) -> Result<Vec<u8>> {
+    let file = zip
+        .by_name(name)
+        .map_err(|e| format!("Missing or unreadable {name}. {e}"))?;
+    if file.size() > max as u64 {
+        return Err(format!("Member {name} is too large"));
+    }
+    bounded(file, max)
+}
+impl Project {
+    pub fn asset(
+        &mut self,
+        bytes: Vec<u8>,
+        name: String,
+        media: &str,
+        credit: &str,
+        license: &str,
+    ) -> Result<String> {
+        if bytes.is_empty() || bytes.len() > ASSET_LIMIT {
+            return Err("Asset must be between 1 byte and 48 MiB".into());
+        }
+        let hash = digest(&bytes);
+        self.assets.entry(hash.clone()).or_insert_with(|| Asset {
+            source: name.clone(),
+            name,
+            media: media.into(),
+            credit: credit.into(),
+            license: license.into(),
+            bytes: Arc::new(bytes),
+        });
+        Ok(hash)
+    }
+}
+fn encode<W: Write + Seek>(p: &Project, out: W) -> Result<()> {
+    p.validate()?;
+    let json = serde_json::to_vec_pretty(p).map_err(err)?;
+    if json.len() > JSON_LIMIT || p.assets.len() > 4096 {
+        return Err("Project metadata exceeds the archive budget".into());
+    }
+    let mut zip = ZipWriter::new(out);
+    zip.start_file(
+        "project.json",
+        SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+    )
+    .map_err(err)?;
+    zip.write_all(&json).map_err(err)?;
+    let mut size = json.len();
+    for (key, asset) in &p.assets {
+        size += asset.bytes.len();
+        if key != &digest(&asset.bytes)
+            || asset.bytes.is_empty()
+            || asset.bytes.len() > ASSET_LIMIT
+            || size > PROJECT_LIMIT
+        {
+            return Err(format!("Invalid or oversized asset {}", asset.name));
+        }
+        zip.start_file(
+            format!("assets/{key}"),
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .map_err(err)?;
+        zip.write_all(&asset.bytes).map_err(err)?;
+    }
+    zip.finish().map_err(err)?;
+    Ok(())
+}
+pub fn bytes(project: &Project) -> Result<Vec<u8>> {
+    let mut data = Cursor::new(Vec::new());
+    encode(project, &mut data)?;
+    Ok(data.into_inner())
+}
+pub fn decode<R: Read + Seek>(input: R) -> Result<Project> {
+    let mut zip =
+        ZipArchive::new(input).map_err(|e| format!("Cannot open project archive. {e}"))?;
+    if zip.len() > 4097 {
+        return Err("Too many archive members".into());
+    }
+    let raw = member(&mut zip, "project.json", JSON_LIMIT)?;
+    let mut value: serde_json::Value = serde_json::from_slice(&raw).map_err(err)?;
+    match value.get("version").and_then(|v| v.as_u64()) {
+        Some(0) => {
+            // Early test archives predated units and the daylight settings.
+            value["version"] = FORMAT.into();
+            if value.get("imperial").is_none() {
+                value["imperial"] = false.into()
+            }
+            if value.get("sun").is_none() {
+                value["sun"] = serde_json::to_value(Sun::default()).map_err(err)?
+            }
+        }
+        Some(v) if v == FORMAT as u64 => (),
+        _ => return Err("Unsupported project version. Keep the original file.".into()),
+    }
+    let mut p: Project = serde_json::from_value(value).map_err(err)?;
+    let mut remaining = PROJECT_LIMIT - raw.len();
+    for (key, asset) in &mut p.assets {
+        if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err("Invalid asset reference".into());
+        }
+        let data = member(
+            &mut zip,
+            &format!("assets/{key}"),
+            remaining.min(ASSET_LIMIT),
+        )?;
+        if data.is_empty() || digest(&data) != *key {
+            return Err(format!("Asset checksum mismatch for {}", asset.name));
+        }
+        remaining -= data.len();
+        asset.bytes = Arc::new(data);
+    }
+    p.validate()?;
+    Ok(p)
+}
+pub fn load(path: &Path) -> Result<Project> {
+    let f = File::open(path).map_err(|e| format!("Could not open {}. {e}", path.display()))?;
+    let meta = f.metadata().map_err(err)?;
+    if !meta.is_file() || meta.len() > PROJECT_LIMIT as u64 + 1024 * 1024 {
+        return Err("Expected a project file of at most 257 MiB".into());
+    }
+    decode(f)
+}
+/// The temporary file is on the destination filesystem. No truncate of the original path.
+fn publish(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> Result<()>,
+    check: impl FnOnce(&Path) -> Result<()>,
+) -> Result<()> {
+    let dir = parent(path);
+    let mut temp = tempfile::Builder::new()
+        .prefix(".open-home3d-")
+        .tempfile_in(dir)
+        .map_err(err)?;
+    write(temp.as_file_mut())?;
+    temp.as_file_mut().flush().map_err(err)?;
+    temp.as_file().sync_all().map_err(err)?;
+    check(temp.path())?;
+    temp.persist(path).map_err(err)?;
+    File::open(dir).and_then(|f| f.sync_all()).map_err(err)?;
+    Ok(())
+}
+pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
+    publish(path, |f| f.write_all(data).map_err(err), |_| Ok(()))
+}
+pub fn save(path: &Path, p: &Project) -> Result<()> {
+    publish(
+        path,
+        |f| encode(p, f),
+        |file| {
+            if &load(file)? == p {
+                Ok(())
+            } else {
+                Err("Archive did not survive validation".into())
+            }
+        },
+    )
+}
+pub fn save_versioned(path: &Path, p: &Project) -> Result<()> {
+    if path.exists() {
+        let old = load(path)?;
+        if &old == p {
+            return Ok(());
+        }
+        let dir = sidecar(path, ".history");
+        if !dir.exists() {
+            fs::create_dir(&dir).map_err(err)?
+        }
+        if fs::symlink_metadata(&dir)
+            .map_err(err)?
+            .file_type()
+            .is_symlink()
+        {
+            return Err("History folder must be a regular directory".into());
+        }
+        let file = dir.join(format!("{}.oh3d", fingerprint(&old)?));
+        if !file.exists() {
+            save(&file, &old)?
+        }
+    }
+    save(path, p)
+}
+pub fn versions(path: &Path) -> Vec<PathBuf> {
+    let mut entries: Vec<_> = fs::read_dir(sidecar(path, ".history"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|f| f.extension().is_some_and(|e| e == "oh3d") && f.is_file() && !f.is_symlink())
+        .collect();
+    entries.sort_by_key(|path| std::cmp::Reverse(path.metadata().and_then(|m| m.modified()).ok()));
+    entries
+}
+pub fn newer(journal: &Path, saved: &Path) -> bool {
+    let time = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok();
+    time(journal) > time(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn full_disk_leaves_previous_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("A.oh3d");
+        let p = Project::example();
+        save(&target, &p).unwrap();
+        let failure = publish(
+            &target,
+            |f| {
+                f.write_all(b"interrupted partial write").unwrap();
+                Err(std::io::Error::from_raw_os_error(28).to_string())
+            },
+            |_| Ok(()),
+        );
+        assert!(failure.is_err());
+        assert_eq!(load(&target).unwrap(), p);
+        assert!(
+            publish(
+                &target,
+                |f| f.write_all(b"bad archive").map_err(err),
+                |p| load(p).map(|_| ())
+            )
+            .is_err()
+        );
+        assert_eq!(load(&target).unwrap(), p);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}

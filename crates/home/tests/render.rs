@@ -1,0 +1,210 @@
+use home_model::{render::*, scene::*, *};
+use std::fs;
+
+#[test]
+fn ambient_day_light_night_panorama_and_cancellation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("view.png");
+    let mut p = Project::example();
+    let cfg = Settings {
+        width: 192,
+        height: 108,
+        samples: 3,
+        ..Settings::default()
+    };
+    let shot = cfg.default_shot(&p.levels[0]);
+    let progress = Progress::default();
+    capture(&p, 0, shot, cfg, &file, &progress).unwrap();
+    assert_eq!(progress.fraction(), 1.);
+    let day = image::open(&file).unwrap().to_rgb8();
+    assert_eq!(day.dimensions(), (192, 108));
+    assert_ne!(day[(72, 48)], day[(0, 0)]);
+    let avg = |img: &image::RgbImage| {
+        img.as_raw().iter().map(|&v| v as f64).sum::<f64>() / img.as_raw().len() as f64
+    };
+    p.sun.hour = 0.;
+    capture(&p, 0, shot, cfg, &file, &progress).unwrap();
+    let night = image::open(&file).unwrap().to_rgb8();
+    assert!(avg(&day) > avg(&night) + 40.);
+    let pano = Settings {
+        media: Media::Panorama,
+        height: 96,
+        ..cfg
+    };
+    capture(
+        &p,
+        0,
+        pano.default_shot(&p.levels[0]),
+        pano,
+        &file,
+        &progress,
+    )
+    .unwrap();
+    assert_eq!(
+        image::open(&file).unwrap().to_rgb8().dimensions(),
+        (192, 96)
+    );
+    let before = fs::read(&file).unwrap();
+    progress.cancel();
+    assert!(capture(&p, 0, shot, cfg, &file, &progress).is_err());
+    assert_eq!(fs::read(file).unwrap(), before);
+}
+#[test]
+fn camera_views_persist_and_interpolate() {
+    let mut p = Project::prototype();
+    let a = Shot {
+        pose: CameraPose::walk(pt(1900., 1560.), 1.5708, 0., false, &p.levels[0]),
+        cutaway: false,
+    };
+    let b = Shot {
+        pose: CameraPose::walk(pt(6340., 1560.), -1.5708, 0., false, &p.levels[0]),
+        cutaway: false,
+    };
+    let between = tween(a, b, 0.5);
+    assert!(between.pose.valid());
+    assert!((between.pose.eye.x - 4.12).abs() < 0.00001);
+    p.levels[0].shots = vec![a, b];
+    assert_eq!(
+        storage::decode(std::io::Cursor::new(storage::bytes(&p).unwrap())).unwrap(),
+        p
+    );
+    p.levels[0].shots[0].pose.target = a.pose.eye;
+    assert!(p.validate().is_err())
+}
+#[test]
+#[ignore = "needs local FFmpeg and ffprobe"]
+fn movie_through_a_door() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Walk.mp4");
+    let mut p = Project::prototype();
+    for x in [2200., 4200., 5600.] {
+        let pose = CameraPose::walk(
+            pt(x, 1560.),
+            std::f32::consts::FRAC_PI_2,
+            0.,
+            false,
+            &p.levels[0],
+        );
+        p.levels[0].shots.push(Shot {
+            pose,
+            cutaway: false,
+        })
+    }
+    let cfg = Settings {
+        media: Media::Movie,
+        width: 320,
+        height: 180,
+        samples: 1,
+        seconds: 2,
+        fps: 12,
+    };
+    capture(
+        &p,
+        0,
+        p.levels[0].shots[0],
+        cfg,
+        &path,
+        &Progress::default(),
+    )
+    .unwrap();
+    let probe = std::process::Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=codec_name,nb_frames,width,height",
+            "-of",
+            "json",
+        ])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let info: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+    let stream = &info["streams"][0];
+    assert_eq!(stream["codec_name"], "h264");
+    assert_eq!(stream["nb_frames"], "24");
+    assert_eq!(stream["width"], 320);
+    assert_eq!(stream["height"], 180);
+}
+
+#[test]
+fn edit_reuses_only_unchanged_meshes() {
+    let mut p = Project::example();
+    let before = p.levels[0].clone();
+    let first = Scene::build(&p, 0);
+    let id = before.items[1].id;
+    let generations: std::collections::BTreeSet<_> =
+        first.parts.iter().map(|s| s.generation).collect();
+    Command::Move {
+        id,
+        delta: pt(250., 0.),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let next = Scene::update(&p, 0, Some((before, first)));
+    let full = Scene::build(&p, 0);
+    assert_eq!(next.parts.len(), full.parts.len());
+    for (a, b) in next.parts.iter().zip(full.parts) {
+        assert_eq!(a.id, b.id);
+        assert_eq!(a.vertices, b.vertices);
+        assert_eq!(a.id != id, generations.contains(&a.generation));
+    }
+    let old = p.levels[0].clone();
+    p.levels[0].layers[1].hidden = true;
+    let hidden = Scene::update(&p, 0, Some((old, next)));
+    assert!(
+        hidden
+            .parts
+            .iter()
+            .all(|s| p.levels[0].item(s.id).is_none())
+    );
+}
+#[test]
+fn calendar_sunrise_orientation_and_seasons() {
+    let mut sun = Sun {
+        latitude: 0.,
+        longitude: 0.,
+        hour: 12.,
+        ..Default::default()
+    };
+    sun.set_date(2024, 2, 29);
+    assert_eq!((sun.day, sun.date(), sun.days()), (60, (2, 29), 366));
+    sun.set_date(2100, 2, 29);
+    assert_eq!((sun.day, sun.date(), sun.days()), (59, (2, 28), 365));
+    sun.set_date(2026, 3, 20);
+    assert!(sun.direction()[1] > 0.998);
+    sun.hour = 6.;
+    assert!(sun.direction()[0] > 0.99);
+    sun.north = 90.;
+    assert!(sun.direction()[2] > 0.99);
+    sun.north = 0.;
+    sun.hour = 12.;
+    sun.latitude = 48.86;
+    sun.set_date(2026, 6, 21);
+    let summer = sun.direction()[1].asin().to_degrees();
+    sun.set_date(2026, 12, 21);
+    let winter = sun.direction()[1].asin().to_degrees();
+    assert!((summer - 64.6).abs() < 0.3 && (winter - 17.7).abs() < 0.3);
+    sun.longitude = 180.;
+    assert!(sun.direction()[1] < 0.);
+}
+#[test]
+fn lights_respect_dimming_colours_hidden_layers_and_offsets() {
+    let mut p = Project::blank();
+    p.add_item(0, "lamp", pt(1000., 2000.)).unwrap();
+    let mut settings = LampSettings {
+        color: [255, 0, 0],
+        power: 50,
+    };
+    p.levels[0].items[0].lamp = Some(settings);
+    p.levels[0].elevation = 3000.;
+    let s = Scene::all_levels(&p);
+    assert_eq!(s.lights[0].radiance().to_array(), [0.5, 0., 0.]);
+    assert!(s.lights[0].position.y > 4.);
+    p.levels[0].layers[1].hidden = true;
+    assert!(Scene::all_levels(&p).lights.is_empty());
+    p.levels[0].layers[1].hidden = false;
+    settings.power = 0;
+    p.levels[0].items[0].lamp = Some(settings);
+    assert!(Scene::build(&p, 0).lights.is_empty());
+}

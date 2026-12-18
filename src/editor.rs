@@ -1,0 +1,728 @@
+use bevy::prelude::Resource;
+use bevy_egui::egui::{
+    self, Align2, Color32 as Color, FontId, Key, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2,
+    pos2, vec2,
+};
+use home_model::{
+    exchange,
+    scene::{self, CameraPose, Scene},
+    storage, *,
+};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+mod benchmark;
+mod files;
+mod find;
+mod locale;
+mod media;
+mod panels;
+mod photo;
+mod plan;
+mod style;
+mod tools;
+use exchange::Output;
+use files::*;
+use locale::tr;
+use plan::*;
+use style::*;
+use tools::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum View {
+    Orbit,
+    Walk,
+    Follow,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    Split,
+    Plan,
+    Model,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Side {
+    Catalog,
+    Inspect,
+    House,
+    Assistant,
+}
+#[derive(Clone, PartialEq)]
+enum Tool {
+    Select,
+    Wall,
+    Room,
+    Door,
+    Window,
+    Dimension,
+    Text,
+    Floor,
+    Place(String),
+    Calibrate,
+}
+impl Tool {
+    fn hint(&self) -> &'static str {
+        match self {
+            Self::Select => "Select or drag an object   ·   Shift adds to selection",
+            Self::Wall => {
+                "Click successive endpoints   ·   Shift locks angles   ·   Esc ends the chain"
+            }
+            Self::Room => "Pick opposite corners of the room",
+            Self::Door | Self::Window => "Click a wall to cut an opening",
+            Self::Dimension => "Choose two points to draw a dimension",
+            Self::Text => "Click on the plan to add a label",
+            Self::Floor => "Pick the outline   ·   Click the first point or press Enter to finish",
+            Self::Place(_) => "Click on the plan or 3D floor to place   ·   Esc cancels",
+            Self::Calibrate => "Pick both ends of a known distance",
+        }
+    }
+}
+enum Pending {
+    New(Project),
+    Open(PathBuf),
+    Quit,
+}
+#[derive(Resource)]
+pub struct Editor {
+    history: History,
+    level: usize,
+    path: Option<PathBuf>,
+    rendered_floor: Option<Level>,
+    pub scene: Scene,
+    pub generation: u64,
+    pub adapter: String,
+    pub software: bool,
+    pub texture: Option<egui::TextureId>,
+    pub speed: bool,
+    pub viewport: Rect,
+    pub scale: f32,
+    pub view: View,
+    pub cutaway: bool,
+    pub shadows: bool,
+    pub walker: Point,
+    stairs: Vec<Stairway>,
+    pub feet: f64,
+    yaw: f32,
+    pitch: f32,
+    distance: f32,
+    shift: Point,
+    pub heading: f32,
+    look: f32,
+    pub stride: f32,
+    pub stride_weight: f32,
+    pub selection: Vec<Id>,
+    side: Side,
+    layout: Layout,
+    split: f32,
+    sidebar: bool,
+    tool: Tool,
+    anchor: Option<Point>,
+    polygon: Vec<Point>,
+    draft: Option<Project>,
+    plan: PlanState,
+    model_drag: Option<ModelDrag>,
+    clipboard: Option<Clipboard>,
+    drag_key: Option<String>,
+    grid: f64,
+    snapping: bool,
+    dimensions: bool,
+    labels: bool,
+    show_grid: bool,
+    search: String,
+    category: String,
+    cache: HashMap<String, egui::TextureHandle>,
+    status: String,
+    error: bool,
+    status_time: Instant,
+    initialized: bool,
+    bench: Option<benchmark::Benchmark>,
+    job: Option<media::Job>,
+    pub exit: bool,
+    pending: Option<Pending>,
+    files: Files,
+    tools: Tools,
+    photo: Option<photo::Photo>,
+    undo_key: Option<String>,
+    last_edit: Instant,
+    autosaved: Option<u64>,
+    last_poll: Instant,
+    last_time: Instant,
+    frame_time: f32,
+    show_help: bool,
+    pub(crate) all_levels: bool,
+    settings: locale::Settings,
+    preferences: Option<locale::Settings>,
+    finder: Option<find::Finder>,
+}
+impl Editor {
+    pub fn new(project: Project, path: Option<PathBuf>) -> Self {
+        let scene = Scene::build(&project, 0);
+        let walker = walk_start(&project.levels[0]);
+        let now = Instant::now();
+        let mut e = Self {
+            rendered_floor: Some(project.levels[0].clone()),
+            history: History::new(project),
+            level: 0,
+            path,
+            scene,
+            generation: 1,
+            adapter: String::new(),
+            software: false,
+            speed: false,
+            texture: None,
+            viewport: Rect::NOTHING,
+            scale: 1.,
+            view: View::Orbit,
+            cutaway: true,
+            shadows: true,
+            walker,
+            stairs: vec![],
+            feet: 0.,
+            yaw: 0.46,
+            pitch: 0.93,
+            distance: 1.,
+            shift: Point::ZERO,
+            heading: 0.,
+            look: -0.07,
+            stride: 0.,
+            stride_weight: 0.,
+            selection: vec![],
+            side: Side::Catalog,
+            layout: Layout::Split,
+            split: 0.494,
+            sidebar: true,
+            tool: Tool::Select,
+            anchor: None,
+            polygon: vec![],
+            draft: None,
+            plan: PlanState::default(),
+            model_drag: None,
+            clipboard: None,
+            drag_key: None,
+            grid: 50.,
+            snapping: true,
+            dimensions: true,
+            labels: true,
+            show_grid: true,
+            search: String::new(),
+            category: "All rooms".into(),
+            cache: HashMap::new(),
+            status: String::new(),
+            error: false,
+            status_time: now,
+            initialized: false,
+            bench: None,
+            job: None,
+            exit: false,
+            pending: None,
+            files: Files::default(),
+            tools: Tools::default(),
+            photo: None,
+            undo_key: None,
+            last_edit: now,
+            autosaved: None,
+            last_poll: now,
+            last_time: now,
+            frame_time: 0.,
+            show_help: false,
+            all_levels: false,
+            settings: locale::Settings::load(),
+            preferences: None,
+            finder: None,
+        };
+        e.check_recovery();
+        e
+    }
+    pub fn project(&self) -> &Project {
+        self.draft
+            .as_ref()
+            .unwrap_or_else(|| self.history.project())
+    }
+    pub(crate) fn floor(&self) -> &Level {
+        &self.project().levels[self.level]
+    }
+    pub fn render_size(&self) -> (u32, u32) {
+        let size = self.viewport.size() * self.scale;
+        let limit = if self.speed && (self.view != View::Orbit || self.floor().items.len() >= 120) {
+            896.
+        } else {
+            8192.
+        };
+        let scale = (limit / size.max_elem()).min(1.);
+        (
+            (size.x * scale).round().max(2.) as u32,
+            (size.y * scale).round().max(2.) as u32,
+        )
+    }
+    pub fn render_shadows(&self) -> bool {
+        self.shadows && (!self.speed || self.floor().items.len() < 120)
+    }
+    pub fn throttle_drag(&self) -> bool {
+        self.software && self.speed && self.plan.drag.is_some() && self.floor().items.len() >= 120
+    }
+    pub fn drag_in_motion(&self) -> bool {
+        self.throttle_drag() && self.last_edit.elapsed() < Duration::from_millis(85)
+    }
+    fn paint_model(&self, p: &egui::Painter) {
+        if let Some(texture) = self.texture {
+            p.image(texture, self.viewport, UV, WHITE);
+        }
+    }
+    pub fn pose(&self) -> CameraPose {
+        if let Some(grab) = self.model_drag {
+            return grab.pose;
+        }
+        let aspect = self.viewport.aspect_ratio().max(0.1);
+        if self.view == View::Orbit {
+            if self.all_levels {
+                CameraPose::building(
+                    self.project(),
+                    aspect,
+                    self.yaw,
+                    self.pitch,
+                    self.distance,
+                    self.shift,
+                )
+            } else {
+                CameraPose::orbit(
+                    self.floor(),
+                    aspect,
+                    self.yaw,
+                    self.pitch,
+                    self.distance,
+                    self.shift,
+                )
+            }
+        } else {
+            let mut pose = CameraPose::walk(
+                self.walker,
+                self.heading,
+                self.look,
+                self.view == View::Follow,
+                self.floor(),
+            );
+            pose.eye.y += self.feet as f32 * 0.001;
+            pose.target.y += self.feet as f32 * 0.001;
+            pose
+        }
+    }
+    fn refresh(&mut self) {
+        self.level = self.level.min(self.project().levels.len() - 1);
+        self.generation = self.generation.wrapping_add(1);
+        let previous = self
+            .rendered_floor
+            .take()
+            .map(|l| (l, std::mem::take(&mut self.scene)));
+        self.feet = 0.;
+        if self.all_levels {
+            self.scene = Scene::all_levels(self.project());
+            self.stairs = self.project().stairways();
+            self.feet = self
+                .project()
+                .walk_levels(&self.stairs, self.level, self.walker, Point::ZERO)
+                .2;
+        } else {
+            self.stairs.clear();
+            self.scene = Scene::update(self.project(), self.level, previous);
+            self.rendered_floor = Some(self.floor().clone())
+        }
+        let valid = self.floor().ids().collect::<std::collections::HashSet<_>>();
+        self.selection.retain(|id| valid.contains(id));
+        if self.selection.is_empty() && self.side == Side::Inspect {
+            self.side = Side::Catalog
+        }
+        if self.cache.len() > 320 {
+            self.cache.clear()
+        }
+        self.last_edit = Instant::now();
+    }
+    fn message(&mut self, text: impl Into<String>) {
+        self.status = text.into();
+        self.error = false;
+        self.status_time = Instant::now()
+    }
+    fn fail(&mut self, text: impl Into<String>) {
+        self.message(text);
+        self.error = true
+    }
+    fn set_tool(&mut self, tool: Tool) {
+        self.tool = tool;
+        self.anchor = None;
+        self.polygon.clear();
+        self.drag_key = None;
+        self.plan.drag = None;
+        self.model_drag = None;
+        if self.draft.take().is_some() {
+            self.refresh()
+        }
+        self.status.clear();
+    }
+    fn reset_camera(&mut self) {
+        self.view = View::Orbit;
+        self.yaw = 0.46;
+        self.pitch = 0.93;
+        self.shift = Point::ZERO;
+        self.distance = 1.;
+        self.heading = 0.;
+        self.look = -0.07;
+        self.walker = walk_start(self.floor());
+    }
+    fn reset_views(&mut self) {
+        self.plan = PlanState::default();
+        self.reset_camera()
+    }
+    fn select(&mut self, id: Option<Id>, extend: bool) {
+        if !extend {
+            self.selection.clear()
+        }
+        if let Some(id) = id {
+            let ids = if let Some(group) = self.floor().item(id).and_then(|i| i.group) {
+                self.floor()
+                    .items
+                    .iter()
+                    .filter(|i| i.group == Some(group))
+                    .map(|i| i.id)
+                    .collect()
+            } else {
+                vec![id]
+            };
+            for i in ids {
+                if extend && self.selection.contains(&i) {
+                    self.selection.retain(|x| *x != i)
+                } else if !self.selection.contains(&i) {
+                    self.selection.push(i)
+                }
+            }
+        }
+        if !self.selection.is_empty() {
+            self.side = Side::Inspect;
+            self.sidebar = true
+        } else if self.side == Side::Inspect {
+            self.side = Side::Catalog
+        }
+    }
+    fn choose_level(&mut self, index: usize) {
+        self.set_tool(Tool::Select);
+        self.selection.clear();
+        self.level = index;
+        self.reset_views();
+        self.refresh();
+    }
+    fn edited<T>(&mut self, result: Result<T>) -> Option<T> {
+        match result {
+            Ok(value) => {
+                self.draft = None;
+                self.refresh();
+                self.status.clear();
+                Some(value)
+            }
+            Err(message) => {
+                self.fail(message);
+                None
+            }
+        }
+    }
+    fn change<T>(&mut self, label: &str, f: impl FnOnce(&mut Project) -> Result<T>) -> Option<T> {
+        let result = self.history.change(label, f);
+        self.edited(result)
+    }
+    fn execute(&mut self, c: Command) -> Option<Id> {
+        let result = self.history.execute(self.level, c);
+        self.edited(result).flatten()
+    }
+    fn travel(&mut self, forward: bool) {
+        self.set_tool(Tool::Select);
+        if if forward {
+            self.history.redo()
+        } else {
+            self.history.undo()
+        } {
+            self.refresh();
+            self.message(if forward { "Redone" } else { "Undone" })
+        }
+    }
+    fn remove_selection(&mut self) {
+        let selected = self.selection.clone();
+        let level = self.level;
+        self.change("Delete selection", move |p| {
+            for id in selected {
+                Command::Delete { id }.apply(p, level)?;
+            }
+            Ok(())
+        });
+    }
+    fn copy(&mut self) {
+        match Clipboard::copy(self.project(), self.level, &self.selection) {
+            Ok(clip) => {
+                self.clipboard = Some(clip);
+                self.message("Furniture copied")
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+    fn paste(&mut self) {
+        let Some(clip) = self.clipboard.clone() else {
+            self.fail("Copy furniture first");
+            return;
+        };
+        let index = self.level;
+        if let Some(ids) = self.change("Paste furniture", |p| clip.paste(p, index, pt(300., 300.)))
+        {
+            self.selection = ids;
+            self.side = Side::Inspect
+        }
+    }
+    fn duplicate(&mut self) {
+        if let Ok(clip) = Clipboard::copy(self.project(), self.level, &self.selection) {
+            self.clipboard = Some(clip);
+            self.paste()
+        } else {
+            self.fail("Select furniture to duplicate")
+        }
+    }
+    fn rotate(&mut self, degrees: f64) {
+        if let Some(&id) = self.selection.first() {
+            self.execute(Command::Rotate { id, degrees });
+        }
+    }
+    pub fn request_close(&mut self) {
+        if !self.modal() {
+            self.request(Pending::Quit)
+        }
+    }
+    fn request(&mut self, action: Pending) {
+        if self.history.dirty() {
+            self.pending = Some(action)
+        } else {
+            self.proceed(action)
+        }
+    }
+    fn proceed(&mut self, action: Pending) {
+        match action {
+            Pending::Quit => self.exit = true,
+            Pending::New(p) => self.replace(p, None),
+            Pending::Open(path) => match crate::load_home(&path) {
+                Ok(p) => {
+                    let native = path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("oh3d"));
+                    self.replace(p, native.then_some(path));
+                    if !native {
+                        self.history.mark_unsaved();
+                        self.message("Imported a copy. Save as an Open Home project.")
+                    }
+                }
+                Err(e) => self.fail(e),
+            },
+        }
+    }
+    fn replace(&mut self, p: Project, path: Option<PathBuf>) {
+        self.rendered_floor = None;
+        self.cache.clear();
+        self.history = History::new(p);
+        self.path = path;
+        self.autosaved = None;
+        self.all_levels = false;
+        self.side = Side::Catalog;
+        self.tools = Tools::default();
+        self.files = Files::default();
+        self.choose_level(0);
+        self.check_recovery()
+    }
+    fn keys(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input() || self.modal() {
+            return;
+        }
+        let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+        let key = |key| ctx.input(|i| i.key_pressed(key));
+        if key(Key::Escape) {
+            self.set_tool(Tool::Select);
+            self.select(None, false);
+            return;
+        }
+        if cmd {
+            if key(Key::N) {
+                self.request(Pending::New(Project::blank()))
+            }
+            if key(Key::O) {
+                self.file(FileOp::Open)
+            }
+            if key(Key::S) {
+                self.save(shift)
+            }
+            if key(Key::Z) {
+                self.travel(shift)
+            }
+            if key(Key::Y) {
+                self.travel(true)
+            }
+            if key(Key::D) {
+                self.duplicate()
+            }
+            if key(Key::C) {
+                self.copy()
+            }
+            if key(Key::V) {
+                self.paste()
+            }
+            if key(Key::G) {
+                self.group(!shift)
+            }
+            if key(Key::P) {
+                self.tools.print = true
+            }
+            if key(Key::F) {
+                self.find_object()
+            }
+            return;
+        }
+        if key(Key::Delete) || key(Key::Backspace) {
+            self.remove_selection()
+        }
+        if key(Key::F1) {
+            self.show_help = true
+        }
+        if key(Key::F) {
+            self.reset_views()
+        }
+        if key(Key::V) {
+            self.set_tool(Tool::Select)
+        }
+        if key(Key::R) {
+            self.rotate(if shift { -15. } else { 15. })
+        }
+        if self.view == View::Orbit {
+            if key(Key::W) {
+                self.set_tool(Tool::Wall)
+            }
+            if key(Key::M) {
+                self.set_tool(Tool::Dimension)
+            }
+            if key(Key::T) {
+                self.set_tool(Tool::Text)
+            }
+            if key(Key::Enter) && self.tool == Tool::Floor {
+                self.complete_floor()
+            }
+            let step = if shift { 100. } else { 10. };
+            if let Some(&id) = self.selection.first() {
+                for (k, d) in [
+                    (Key::ArrowUp, -Point::Y),
+                    (Key::ArrowDown, Point::Y),
+                    (Key::ArrowLeft, -Point::X),
+                    (Key::ArrowRight, Point::X),
+                ] {
+                    if key(k) {
+                        self.execute(Command::Move {
+                            id,
+                            delta: d * step,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    fn group(&mut self, join: bool) {
+        let ids = self.selection.clone();
+        let index = self.level;
+        self.change(if join { "Group" } else { "Ungroup" }, move |p| {
+            p.group(index, &ids, join)
+        });
+    }
+    fn protect_workspace(&self, ui: &mut Ui) {
+        if self.modal() {
+            ui.style_mut().visuals.disabled_alpha = 1.;
+            ui.disable()
+        }
+    }
+    pub fn ui(&mut self, ctx: &egui::Context) {
+        if !self.initialized {
+            self.settings.apply(ctx);
+            self.initialized = true;
+            ctx.request_repaint();
+            return;
+        }
+        self.scale = ctx.pixels_per_point();
+        if self.bench.is_some() {
+            self.profile(ctx);
+            return;
+        }
+        let now = Instant::now();
+        let dt = (now - self.last_time).as_secs_f32().min(0.1);
+        self.last_time = now;
+        if dt > 0.0001 {
+            self.frame_time = self.frame_time * 0.9 + dt * 0.1
+        }
+        self.keys(ctx);
+        self.header(ctx);
+        self.toolbar(ctx);
+        self.footer(ctx);
+        if self.sidebar {
+            self.sidebar(ctx)
+        }
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                self.protect_workspace(ui);
+                let bounds = ui.max_rect();
+                let x = (bounds.left() + bounds.width() * self.split).round();
+                self.viewport = Rect::NOTHING;
+                if self.layout != Layout::Model {
+                    let mut area = bounds;
+                    if self.layout == Layout::Split {
+                        area.max.x = x - 2.
+                    }
+                    self.plan_panel(ui, area);
+                }
+                if self.layout != Layout::Plan {
+                    let mut area = bounds;
+                    if self.layout == Layout::Split {
+                        area.min.x = x + 2.
+                    }
+                    self.model_panel(ui, area, dt);
+                }
+                if self.layout == Layout::Split {
+                    let bar = Rect::from_min_max(
+                        pos2(x - 2., bounds.top()),
+                        pos2(x + 2., bounds.bottom()),
+                    );
+                    let r = ui
+                        .interact(bar, ui.id().with("split"), Sense::drag())
+                        .on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
+                    ui.painter().rect_filled(
+                        bar,
+                        0,
+                        if r.hovered() || r.dragged() {
+                            BLUE
+                        } else {
+                            DIVIDER
+                        },
+                    );
+                    if r.dragged() {
+                        self.split =
+                            (self.split + r.drag_delta().x / bounds.width()).clamp(0.31, 0.69)
+                    }
+                }
+            });
+        if ctx.input(|i| i.pointer.any_released()) {
+            self.drag_key = None
+        }
+        if self.drag_in_motion() {
+            ctx.request_repaint_after(Duration::from_millis(90))
+        }
+        if self.modal() && !self.tools.reviewing() {
+            ctx.layer_painter(egui::LayerId::background()).rect_filled(
+                ctx.content_rect(),
+                0,
+                Color::from_rgba_unmultiplied(14, 32, 55, 47),
+            );
+        }
+        self.dialogs(ctx);
+        self.photo_window(ctx);
+        self.preferences_window(ctx);
+        self.find_window(ctx);
+        self.tool_windows(ctx);
+        self.progress_window(ctx);
+        self.poll();
+    }
+}

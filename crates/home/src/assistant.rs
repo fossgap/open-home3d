@@ -1,0 +1,286 @@
+//! Offline intent inference and constrained layout search. Nothing is submitted
+//! on a network. All results pass through the same review path as agent tools.
+use crate::*;
+mod language;
+mod placement;
+mod proposals;
+use language::{Intent, direction, intent, normalize, numbers, paint, product, room, target};
+pub use proposals::*;
+
+pub const EXAMPLES: &[&str] = &[
+    "Add a plant to the bedroom",
+    "Paint the sofa sage",
+    "Move the sofa 10 cm east",
+    "Rotate the armchair 20 degrees",
+    "Furnish the living room",
+    "Apply Scandinavian style",
+    "Draw a room 4 × 3 m",
+];
+fn choose<'a>(l: &'a Level, text: &str, selected: Option<Id>) -> Result<&'a Room> {
+    room(l, text, selected)
+        .or_else(|| l.rooms.iter().max_by(|a, b| a.area().total_cmp(&b.area())))
+        .ok_or("Draw a room or choose a floor outline first.".into())
+}
+fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<Command>> {
+    let (floor, wall, wood, fabric, accent) = if text.contains("industrial") {
+        (
+            [156, 149, 141],
+            [203, 198, 193],
+            [105, 76, 53],
+            [88, 104, 111],
+            [185, 101, 57],
+        )
+    } else if text.contains("scandinavian") {
+        (
+            [219, 191, 156],
+            [245, 242, 235],
+            [195, 157, 116],
+            [135, 165, 162],
+            [193, 119, 76],
+        )
+    } else if text.contains("minimalist") {
+        (
+            [223, 216, 198],
+            [246, 244, 237],
+            [180, 165, 143],
+            [184, 187, 178],
+            [66, 79, 79],
+        )
+    } else {
+        return Err("Choose Scandinavian, industrial or minimalist style.".into());
+    };
+    let mut result = vec![];
+    let chosen = room(l, text, selected);
+    for r in &l.rooms {
+        if chosen.is_none_or(|x| r.id == x.id) && l.editable(r.id).is_ok() {
+            result.push(Command::Paint {
+                id: r.id,
+                color: floor,
+            })
+        }
+    }
+    for w in &l.walls {
+        if chosen.is_none_or(|x| x.boundary.contains(&w.id)) && l.editable(w.id).is_ok() {
+            result.push(Command::Paint {
+                id: w.id,
+                color: wall,
+            })
+        }
+    }
+    for i in &l.items {
+        if chosen.is_some_and(|x| !inside(i.pos, &x.points))
+            || l.editable(i.id).is_err()
+            || i.surface.texture.is_some()
+        {
+            continue;
+        }
+        let color = match i.kind.as_str() {
+            "chair" | "art" | "rug" => accent,
+            "bed" | "sofa" | "single" | "office" | "dining" => fabric,
+            "counter" | "island" | "wardrobe" | "sink" => wood,
+            _ if i.surface.finish == Finish::Oak => wood,
+            _ => continue,
+        };
+        result.push(Command::Paint { id: i.id, color })
+    }
+    Ok(result)
+}
+fn phrase(
+    p: &Project,
+    idx: usize,
+    text: &str,
+    variant: usize,
+    selected: Option<Id>,
+) -> Result<Vec<Command>> {
+    let l = &p.levels[idx];
+    let words: Vec<_> = text.split_whitespace().collect();
+    let has = |s: &str| words.contains(&s);
+    let kind = product(p, text);
+    let against = direction(&words);
+    let cmd = match intent(&words)? {
+        Intent::Add if has("room") && kind.is_none() && !has("door") && !has("window") => {
+            let dims = numbers(&words, 1000.);
+            let [w, d] = dims.as_slice() else {
+                return Err(
+                    "Give clear inside dimensions, for example “Draw a room 4 x 3 m”.".into(),
+                );
+            };
+            if *w < 200. || *d < 200. {
+                return Err("Use positive room dimensions of at least 200 mm.".into());
+            }
+            let a = if l.walls.is_empty() {
+                Point::ZERO
+            } else {
+                let (a, b) = l.bounds();
+                pt(b.x + 800., a.y)
+            };
+            Command::AddRoom {
+                a,
+                b: a + pt(*w, *d) + Point::splat(THICKNESS),
+            }
+        }
+        Intent::Add if has("door") || has("window") => {
+            let wall = selected
+                .and_then(|id| l.wall(id))
+                .ok_or("Select a wall before adding an opening.")?;
+            let kind = if has("door") {
+                OpeningKind::Door
+            } else {
+                OpeningKind::Window
+            };
+            let width = numbers(&words, 1.)
+                .first()
+                .copied()
+                .unwrap_or(Opening::new(0, kind, 0.).width);
+            Command::Open {
+                wall: wall.id,
+                kind,
+                offset: wall.length() / 2.,
+                width,
+            }
+        }
+        Intent::Add => {
+            let key =
+                kind.ok_or("Name a library item, such as a sofa, desk, bed, island or plant.")?;
+            let item = catalog::make(key, 0, Point::ZERO)
+                .or_else(|| p.custom.iter().find(|i| i.library_key() == key).cloned())
+                .ok_or("Missing catalogue entry")?;
+            let r = choose(l, text, selected)?;
+            let (at, angle) = placement::find_slot(l, r, item, variant, against)?;
+            Command::Place {
+                kind: key.into(),
+                at,
+                angle,
+            }
+        }
+        Intent::Design => {
+            return placement::set_up(p, idx, choose(l, text, selected)?, variant, text);
+        }
+        Intent::Style => return style(l, text, selected),
+        Intent::Paint => {
+            let color = paint(&words)?;
+            if has("walls") {
+                let r = room(l, text, selected);
+                return Ok(l
+                    .walls
+                    .iter()
+                    .filter(|w| r.is_none_or(|r| r.boundary.contains(&w.id)))
+                    .map(|w| Command::Paint { id: w.id, color })
+                    .collect());
+            }
+            Command::Paint {
+                id: target(p, l, text, selected)?,
+                color,
+            }
+        }
+        Intent::Rotate => {
+            let id = target(p, l, text, selected)?;
+            let degrees = numbers(&words, 1.).first().copied().unwrap_or(90.)
+                * if has("left") || has("counterclockwise") {
+                    -1.
+                } else {
+                    1.
+                };
+            Command::Rotate { id, degrees }
+        }
+        Intent::Resize => {
+            let id = target(p, l, text, selected)?;
+            let values = numbers(&words, 1.);
+            let [width, depth, height] = values.as_slice() else {
+                return Err(
+                    "Give width, depth and height, for example “Resize the sofa 200 x 90 x 80 cm”."
+                        .into(),
+                );
+            };
+            Command::Resize {
+                id,
+                width: *width,
+                depth: *depth,
+                height: *height,
+            }
+        }
+        Intent::Delete => Command::Delete {
+            id: target(p, l, text, selected)?,
+        },
+        Intent::Move => {
+            let dir = against.ok_or("Specify east, west, north or south.")?;
+            if has("kitchen") && kind.is_none() {
+                return placement::kitchen(l, choose(l, text, selected)?, dir);
+            }
+            let id = target(p, l, text, selected)?;
+            let delta = if has("against") {
+                let item = l
+                    .item(id)
+                    .ok_or("Select furniture to place against a wall.")?;
+                let (a, b) = bounds(choose(l, text, Some(id))?.points.iter().copied()).unwrap();
+                let range = if dir.x != 0. {
+                    (b.x - a.x) / 2.
+                } else {
+                    (b.y - a.y) / 2.
+                };
+                let distance = item
+                    .points()
+                    .iter()
+                    .map(|q| (*q - (a + b) * 0.5).dot(dir))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                dir * (range - distance - 20.)
+            } else {
+                let amount = numbers(&words, 1.)
+                    .first()
+                    .copied()
+                    .ok_or("Give a distance, for example “Move it 50 cm east”.")?;
+                dir * amount
+            };
+            Command::Move { id, delta }
+        }
+    };
+    Ok(vec![cmd])
+}
+pub fn suggest(
+    p: &Project,
+    level: usize,
+    prompt: &str,
+    variant: usize,
+    selected: Option<Id>,
+) -> Result<Vec<Command>> {
+    if level >= p.levels.len() {
+        return Err("Unknown level".into());
+    }
+    if prompt.len() > 64 * 1024 {
+        return Err("Shorten this request to 64 KiB or less.".into());
+    }
+    if prompt.trim_start().starts_with('[') {
+        let commands: Vec<Command> = serde_json::from_str(prompt).map_err(storage::err)?;
+        p.preview(level, &commands)?;
+        return Ok(commands);
+    }
+    let text = normalize(prompt);
+    let mut draft = p.clone();
+    let mut result = vec![];
+    for clause in text.split(" and ").map(|s| s.trim_start_matches("then ")) {
+        let next = phrase(&draft, level, clause, variant, selected)?;
+        if result.len() + next.len() > 512 {
+            return Err("Propose up to 512 edits at a time.".into());
+        }
+        draft = draft.preview(level, &next)?;
+        result.extend(next)
+    }
+    Ok(result)
+}
+pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> {
+    let l = &after.levels[level];
+    l.items
+        .iter()
+        .filter(|i| {
+            before.levels[level].item(i.id).is_none_or(|a| {
+                a.pos != i.pos || a.angle != i.angle || a.width != i.width || a.depth != i.depth
+            })
+        })
+        .flat_map(|i| {
+            collisions(l, i)
+                .into_iter()
+                .map(|issue| format!("{} · {issue}", i.name))
+        })
+        .take(12)
+        .collect()
+}

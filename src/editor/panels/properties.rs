@@ -1,0 +1,604 @@
+use super::*;
+fn value(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    imperial: bool,
+) -> bool {
+    let factor = if imperial { 25.4 } else { 1. };
+    let mut shown = *v / factor;
+    let changed = ui
+        .horizontal(|ui| {
+            ui.label(tr(label));
+            ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                ui.add_sized(
+                    vec2(107., 27.),
+                    egui::DragValue::new(&mut shown)
+                        .speed(if imperial { 0.25 } else { 5. })
+                        .range(*range.start() / factor..=*range.end() / factor)
+                        .max_decimals(if imperial { 2 } else { 1 })
+                        .suffix(if imperial { " in" } else { " mm" }),
+                )
+                .changed()
+            })
+            .inner
+        })
+        .inner;
+    if changed {
+        *v = shown * factor
+    }
+    changed
+}
+fn number(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    suffix: &str,
+) {
+    ui.horizontal(|ui| {
+        ui.label(tr(label));
+        ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+            ui.add_sized(
+                vec2(107., 27.),
+                egui::DragValue::new(v)
+                    .speed(1.)
+                    .range(range)
+                    .suffix(suffix),
+            );
+        });
+    });
+}
+fn finish(ui: &mut Ui, s: &mut Surface) {
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(tr("Material"));
+        egui::ComboBox::from_id_salt("finish")
+            .width(97.)
+            .selected_text(tr(&format!("{:?}", s.finish)).to_string())
+            .show_ui(ui, |ui| {
+                for entry in Finish::ALL {
+                    if ui
+                        .selectable_value(&mut s.finish, entry, tr(&format!("{entry:?}")))
+                        .clicked()
+                    {
+                        s.texture = None
+                    }
+                }
+            });
+        ui.color_edit_button_srgb(&mut s.color);
+    });
+    let side = ((ui.available_width() - 35.) / 8.).floor();
+    for row in PALETTE.chunks(8) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            for (name, c) in row {
+                let (r, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+                ui.painter().rect_filled(r, 4, rgb(*c));
+                if response.hovered() || s.color == *c {
+                    outline(ui.painter(), r.expand(1.5), 5, Stroke::new(1.8_f32, BLUE))
+                }
+                if response.on_hover_text(*name).clicked() {
+                    s.color = *c
+                }
+            }
+        });
+    }
+}
+impl Editor {
+    fn modified(&mut self, ui: &Ui, label: &str, change: impl FnOnce(&mut Project) -> Result<()>) {
+        let key = format!("{}-{:?}-{}", label, self.selection, self.level);
+        let merge = self.undo_key.as_ref() == Some(&key)
+            && self.last_edit.elapsed() < Duration::from_millis(650);
+        let mut project = self.history.project().clone();
+        if let Err(e) = change(&mut project) {
+            self.fail(e);
+            return;
+        }
+        let result = if merge {
+            self.history.amend(label, project)
+        } else {
+            self.history.commit(label, project)
+        };
+        if self.edited(result).is_some() {
+            self.undo_key = (ui.input(|i| i.pointer.primary_down())
+                || ui.ctx().wants_keyboard_input())
+            .then_some(key)
+        }
+    }
+    pub(super) fn properties(&mut self, ui: &mut Ui) {
+        let Some(&id) = self.selection.first() else {
+            ui.label(title("Inspect"));
+            note_box(
+                ui,
+                "Select a wall, room, opening or furnishing in either view to edit it.",
+            );
+            return;
+        };
+        let level = self.level;
+        let imp = self.project().imperial;
+        let l = self.floor();
+        let Some(layer) = l.layer(id) else { return };
+        if l.layers[layer].locked || l.layers[layer].hidden {
+            note_box(
+                ui,
+                "This layer is locked or hidden. Open Project to change it.",
+            );
+            return;
+        }
+        let mut surface = false;
+        if let Some(item) = l.item(id) {
+            let mut item = item.clone();
+            let before = item.clone();
+            let warnings = collisions(l, &item);
+            ui.label(title(if self.selection.len() > 1 {
+                format!("{} selected", self.selection.len())
+            } else {
+                "Furniture".into()
+            }));
+            if self.selection.len() > 1 {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button(tr("Group")).clicked() {
+                        self.group(true)
+                    }
+                    if ui.button(tr("Ungroup")).clicked() {
+                        self.group(false)
+                    }
+                    for (label, column) in [("Align X", true), ("Align Y", false)] {
+                        if ui.button(tr(label)).clicked() {
+                            let ids = self.selection.clone();
+                            self.change("Align", |p| p.align(level, &ids, column));
+                        }
+                    }
+                });
+            }
+            ui.checkbox(&mut item.locked, tr("Lock position and finish"));
+            ui.add_enabled_ui(!item.locked, |ui| {
+                ui.text_edit_singleline(&mut item.name);
+                if let Some(mut lamp) = item.lighting() {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Light"));
+                        ui.add(
+                            egui::DragValue::new(&mut lamp.power)
+                                .range(0..=300)
+                                .suffix(" %"),
+                        )
+                        .on_hover_text(tr("Set to zero to switch off"));
+                        ui.color_edit_button_srgb(&mut lamp.color);
+                    });
+                    if Some(lamp) != item.lighting() {
+                        item.lamp = Some(lamp)
+                    }
+                }
+                ui.separator();
+                value(ui, "Width", &mut item.width, 1.0..=100_000., imp);
+                value(ui, "Depth", &mut item.depth, 1.0..=100_000., imp);
+                value(ui, "Height", &mut item.height, 1.0..=50000., imp);
+                if matches!(
+                    item.kind.as_str(),
+                    "bookcase" | "wardrobe" | "dresser" | "console"
+                ) {
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Sections"));
+                        ui.add(egui::DragValue::new(&mut item.sections).range(1..=20));
+                    });
+                }
+                ui.separator();
+                value(ui, "X", &mut item.pos.x, -1e6..=1e6, imp);
+                value(ui, "Y", &mut item.pos.y, -1e6..=1e6, imp);
+                value(ui, "Elevation", &mut item.elevation, 0.0..=50000., imp);
+                number(ui, "Angle", &mut item.angle, -360.0..=360., "°");
+                number(ui, "Price", &mut item.price, 0.0..=1e9, " €");
+                if item.kind.starts_with("photo-") && item.surface.texture.is_some() {
+                    if ui.button(tr("Refine photo and scale…")).clicked() {
+                        self.photo = Some(photo::Photo::new(
+                            self.history.project().clone(),
+                            item.clone(),
+                        ));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Tint"));
+                        ui.color_edit_button_srgb(&mut item.surface.color);
+                    });
+                } else {
+                    finish(ui, &mut item.surface);
+                }
+            });
+            surface = !item.locked && !item.kind.starts_with("photo-");
+            if item != before {
+                self.modified(ui, "Change furniture", move |p| {
+                    let l = &mut p.levels[level];
+                    let target = l
+                        .items
+                        .iter_mut()
+                        .find(|i| i.id == id)
+                        .ok_or("Select furniture")?;
+                    *target = item;
+                    Ok(())
+                })
+            }
+            if ui.button(tr("Save to custom library")).clicked() {
+                let result = self.change("Save furnishing", |p| {
+                    let selected = p.levels[level]
+                        .item(id)
+                        .ok_or("Select furniture first.")?
+                        .clone();
+                    p.remember(&selected)
+                });
+                if result.is_some() {
+                    self.message("Saved to Library → Custom.")
+                }
+            }
+            if let Some(i) = self.floor().item(id)
+                && let Some(key) = i.model.as_ref().or(i.surface.texture.as_ref())
+                && let Some(asset) = self.project().assets.get(key)
+            {
+                let mut edit = false;
+                let key = key.clone();
+                ui.collapsing(tr("Source & licence"), |ui| {
+                    ui.label(sub(&asset.source));
+                    ui.label(format!("{}  ·  {}", asset.credit, asset.license));
+                    ui.label(sub("Pivot at base centre"));
+                    edit = ui.button(tr("Edit credits…")).clicked();
+                });
+                if edit {
+                    self.edit_assets(Some(&key))
+                }
+            }
+            if let Some(reason) = warnings.first() {
+                ui.colored_label(RED, reason)
+                    .on_hover_text(warnings.join("\n"));
+            }
+            ui.horizontal(|ui| {
+                if ui.button(tr("Duplicate")).clicked() {
+                    self.duplicate()
+                }
+                if ui.button(tr("Rotate 90°")).clicked() {
+                    self.rotate(90.)
+                }
+            });
+        } else if let Some(w) = l.wall(id) {
+            let mut w = w.clone();
+            let before = w.clone();
+            ui.label(title("Wall"));
+            ui.label(sub("Measurements use the centreline."));
+            ui.checkbox(&mut w.locked, tr("Lock wall"));
+            let mut length = w.length();
+            ui.add_enabled_ui(!w.locked, |ui| {
+                if value(ui, "Length", &mut length, 10.0..=1e6, imp) {
+                    w.b = w.a + (w.b - w.a) * (length / w.length())
+                }
+                value(ui, "Thickness", &mut w.thickness, 5.0..=5000., imp);
+                value(ui, "Start height", &mut w.height, 10.0..=50000., imp);
+                value(ui, "End height", &mut w.end_height, 10.0..=50000., imp);
+                number(ui, "Arc", &mut w.arc, -340.0..=340., "°");
+                value(ui, "Start X", &mut w.a.x, -1e6..=1e6, imp);
+                value(ui, "Start Y", &mut w.a.y, -1e6..=1e6, imp);
+                value(ui, "End X", &mut w.b.x, -1e6..=1e6, imp);
+                value(ui, "End Y", &mut w.b.y, -1e6..=1e6, imp);
+                finish(ui, &mut w.surface);
+            });
+            surface = !w.locked;
+            if w != before {
+                self.modified(ui, "Change wall", move |p| {
+                    if w.a != before.a {
+                        p.move_wall(level, id, w.a - before.a, Some(false))?
+                    }
+                    if w.b != before.b {
+                        p.move_wall(level, id, w.b - before.b, Some(true))?
+                    }
+                    let l = &mut p.levels[level];
+                    *l.walls
+                        .iter_mut()
+                        .find(|x| x.id == id)
+                        .ok_or("Unknown wall")? = w;
+                    p.detect_rooms(level)
+                });
+            }
+        } else if let Some(r) = l.room(id) {
+            let mut r = r.clone();
+            let old = r.clone();
+            ui.label(title(if r.boundary.is_empty() {
+                "Floor"
+            } else {
+                "Room"
+            }));
+            ui.text_edit_singleline(&mut r.name);
+            ui.label(
+                RichText::new(area_text(r.area(), imp))
+                    .font(bold(20.))
+                    .color(BLUE),
+            );
+            let (a, b) = bounds(r.points.iter().copied()).unwrap();
+            ui.label(sub(format!(
+                "{} × {} inside bounds",
+                length_text(b.x - a.x, imp),
+                length_text(b.y - a.y, imp)
+            )));
+            finish(ui, &mut r.surface);
+            let mut top = r.ceiling.is_some();
+            if ui
+                .checkbox(&mut top, tr("Show ceiling on visits"))
+                .changed()
+            {
+                r.ceiling = top.then(|| Surface::new(PLASTER, Finish::Matte))
+            }
+            if let Some(c) = &mut r.ceiling {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Ceiling paint"));
+                    ui.color_edit_button_srgb(&mut c.color);
+                });
+                value(ui, "Ceiling rise", &mut r.slope, -2000.0..=10000., imp);
+            }
+            if r != old {
+                self.modified(ui, "Change room", move |p| {
+                    *p.levels[level]
+                        .rooms
+                        .iter_mut()
+                        .find(|r| r.id == id)
+                        .ok_or("Missing room")? = r;
+                    Ok(())
+                })
+            }
+            surface = true;
+        } else if let Some((w, o)) = l.opening(id) {
+            let mut o = o.clone();
+            let before = o.clone();
+            let len = w.length();
+            let parent = w.id;
+            ui.label(title(format!("{:?}", o.kind)));
+            ui.label(sub(format!("Attached to wall {parent}")));
+            if w.locked {
+                ui.label(tr("Unlock this wall to edit the opening."));
+                return;
+            }
+            value(ui, "Centre", &mut o.offset, 0.0..=len, imp);
+            value(ui, "Width", &mut o.width, 10.0..=len, imp);
+            value(ui, "Height", &mut o.height, 10.0..=50000., imp);
+            value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
+            if o.kind == OpeningKind::Door {
+                ui.checkbox(&mut o.flip, tr("Reverse swing"));
+            }
+            if o != before {
+                self.modified(ui, "Change opening", move |p| {
+                    *p.levels[level]
+                        .walls
+                        .iter_mut()
+                        .flat_map(|w| &mut w.openings)
+                        .find(|o| o.id == id)
+                        .ok_or("Unknown opening")? = o;
+                    Ok(())
+                })
+            }
+        } else if let Some(n) = l.notes.iter().find(|n| n.id == id) {
+            let mut n = n.clone();
+            let original = n.clone();
+            ui.label(title(if n.end.is_some() {
+                "Dimension"
+            } else {
+                "Label"
+            }));
+            if let Some(e) = &mut n.end {
+                value(ui, "End X", &mut e.x, -1e6..=1e6, imp);
+                value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
+            } else {
+                ui.text_edit_multiline(&mut n.text);
+            }
+            value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);
+            value(ui, "Y", &mut n.pos.y, -1e6..=1e6, imp);
+            if n != original {
+                self.modified(ui, "Edit note", move |p| {
+                    *p.levels[level]
+                        .notes
+                        .iter_mut()
+                        .find(|n| n.id == id)
+                        .ok_or("Missing note")? = n;
+                    Ok(())
+                })
+            }
+        }
+        if surface && ui.button(tr("Load texture…")).clicked() {
+            self.file(FileOp::Texture(id))
+        }
+        if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {
+            ui.separator();
+            if ui
+                .button(RichText::new(tr("Delete selection")).color(RED))
+                .clicked()
+            {
+                self.remove_selection()
+            }
+        }
+        ui.label(sub(format!("Object {id}")));
+    }
+    pub(super) fn house(&mut self, ui: &mut Ui) {
+        ui.label(title("Project"));
+        let mut name = self.project().name.clone();
+        if ui.text_edit_singleline(&mut name).changed() {
+            self.modified(ui, "Rename project", move |p| {
+                p.name = name;
+                Ok(())
+            })
+        }
+        ui.separator();
+        ui.label(title("Levels"));
+        let level = self.level;
+        let imp = self.project().imperial;
+        egui::ComboBox::from_id_salt("switch level")
+            .selected_text(&self.floor().name)
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                for idx in 0..self.project().levels.len() {
+                    if ui
+                        .selectable_label(level == idx, &self.project().levels[idx].name)
+                        .clicked()
+                    {
+                        self.choose_level(idx)
+                    }
+                }
+            });
+        let mut name = self.floor().name.clone();
+        let mut elevation = self.floor().elevation;
+        if ui.text_edit_singleline(&mut name).changed()
+            || value(ui, "Elevation", &mut elevation, -1e6..=1e6, imp)
+        {
+            self.modified(ui, "Edit level", move |p| {
+                p.levels[level].name = name;
+                p.levels[level].elevation = elevation;
+                Ok(())
+            })
+        }
+        ui.horizontal_wrapped(|ui| {
+            for (label, offset, copy) in [
+                ("Add floor", 2800., false),
+                ("Basement", -2800., false),
+                ("Copy floor", 2800., true),
+            ] {
+                if ui.button(tr(label)).clicked() {
+                    let new_name = if offset < 0. {
+                        "Basement".into()
+                    } else {
+                        format!("Floor {}", self.project().levels.len())
+                    };
+                    if let Some(index) = self.change(label, |p| {
+                        p.add_level(&new_name, elevation + offset, copy.then_some(level))
+                    }) {
+                        self.choose_level(index)
+                    }
+                }
+            }
+            if ui
+                .add_enabled(
+                    self.project().levels.len() > 1,
+                    egui::Button::new(tr("Remove floor")),
+                )
+                .clicked()
+            {
+                self.change("Remove floor", |p| {
+                    p.levels.remove(level);
+                    Ok(())
+                });
+                self.choose_level(0);
+            }
+        });
+        if ui
+            .button(tr("Add floor from template…"))
+            .on_hover_text(tr("Copy the first level of a saved home"))
+            .clicked()
+        {
+            self.file(FileOp::Template)
+        }
+        if ui
+            .checkbox(&mut self.all_levels, tr("Show all levels in 3D"))
+            .changed()
+        {
+            self.view = View::Orbit;
+            self.refresh()
+        }
+        ui.separator();
+        ui.label(title("Layers"));
+        let mut layers = self.floor().layers;
+        for (index, label) in ["Structure", "Furniture", "Notes", "Blueprint"]
+            .iter()
+            .enumerate()
+        {
+            ui.push_id(index, |ui| {
+                ui.horizontal(|ui| {
+                    let mut visible = !layers[index].hidden;
+                    if ui.checkbox(&mut visible, tr(label)).changed() {
+                        layers[index].hidden = !visible
+                    }
+                    ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                        ui.checkbox(&mut layers[index].locked, tr("Lock"));
+                    });
+                })
+            });
+        }
+        if self.floor().layers != layers {
+            self.change("Change layer", |p| {
+                p.levels[level].layers = layers;
+                Ok(())
+            });
+        }
+        ui.checkbox(&mut self.labels, tr("Room labels"));
+        ui.checkbox(&mut self.dimensions, tr("Inside dimensions"));
+        ui.separator();
+        ui.label(title("Blueprint"));
+        if ui.button(tr("Load image, SVG or PDF…")).clicked() {
+            self.file(FileOp::Blueprint)
+        }
+        if let Some(mut bp) = self.floor().blueprint.clone() {
+            ui.add_enabled_ui(!self.floor().layers[3].locked, |ui| {
+                value(ui, "Width", &mut bp.width, 10.0..=1e6, imp);
+                value(ui, "X", &mut bp.origin.x, -1e6..=1e6, imp);
+                value(ui, "Y", &mut bp.origin.y, -1e6..=1e6, imp);
+                ui.add(egui::Slider::new(&mut bp.opacity, 0.05..=1.).text(tr("Opacity")));
+                if ui.button(tr("Calibrate from two points")).clicked() {
+                    self.set_tool(Tool::Calibrate)
+                }
+                if self.plan.reference > 0. {
+                    value(ui, "Known span", &mut self.tools.reference, 10.0..=1e6, imp);
+                    if ui.button(tr("Set scale")).clicked() {
+                        if let Ok(width) =
+                            exchange::calibrate(bp.width, self.plan.reference, self.tools.reference)
+                        {
+                            bp.width = width;
+                            self.plan.reference = 0.;
+                            self.plan = PlanState::default()
+                        }
+                    }
+                }
+                if Some(&bp) != self.floor().blueprint.as_ref() {
+                    self.modified(ui, "Adjust blueprint", move |p| {
+                        p.levels[level].blueprint = Some(bp);
+                        Ok(())
+                    })
+                }
+                ui.add(egui::Slider::new(&mut self.tools.contrast, 10..=230).text(tr("Threshold")));
+                value(
+                    ui,
+                    "Min. wall",
+                    &mut self.tools.min_wall,
+                    150.0..=10000.,
+                    imp,
+                );
+                if ui.button(tr("Preview traced walls")).clicked() {
+                    let r = exchange::trace_blueprint(
+                        self.project(),
+                        level,
+                        self.tools.contrast,
+                        self.tools.min_wall,
+                    );
+                    self.propose(r)
+                }
+                if ui.button(tr("Remove blueprint")).clicked() {
+                    self.change("Remove blueprint", |p| {
+                        p.levels[level].blueprint = None;
+                        Ok(())
+                    });
+                }
+            });
+        }
+        ui.separator();
+        if ui.button(tr("Costs & shopping list")).clicked() {
+            self.tools.budget = true
+        }
+        if ui.button(tr("Design history")).clicked() {
+            self.tools.versions = true
+        }
+        if ui
+            .add_enabled(
+                !self.project().assets.is_empty(),
+                egui::Button::new(tr("Embedded files & credits…")),
+            )
+            .clicked()
+        {
+            self.edit_assets(None)
+        }
+        if ui.button(tr("Daylight & shadows")).clicked() {
+            self.tools.light = true
+        }
+        ui.label(sub(&self.adapter));
+    }
+}

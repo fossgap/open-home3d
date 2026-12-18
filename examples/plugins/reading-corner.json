@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Reading corner",
+  "description": "Place a chair, a reading lamp and a small plant in the west room of the adjoining rooms example. Adjust positions in the preview for your own space.",
+  "parameters": {
+    "rotation": {"label": "Chair rotation in degrees", "min": -180, "max": 180, "default": -20},
+    "x": {"label": "Chair centre X in mm", "min": -100000, "max": 100000, "default": 1400},
+    "y": {"label": "Chair centre Y in mm", "min": -100000, "max": 100000, "default": 1200}
+  },
+  "commands": [
+    {"op": "place", "kind": "chair", "at": ["$x", "$y"], "angle": "$rotation"},
+    {"op": "place", "kind": "lamp", "at": [580, 600]},
+    {"op": "place", "kind": "pot", "at": [2200, 780]}
+  ]
+}

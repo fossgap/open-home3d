@@ -1,0 +1,564 @@
+//! Planar faces are traced on centrelines, then inset to the finished faces.
+use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Wall, pt};
+use std::collections::{BTreeMap, HashSet};
+pub const JOIN: f64 = 0.5;
+pub fn rotate(v: Point, radians: f64) -> Point {
+    Point::from_angle(radians).rotate(v)
+}
+pub fn rectangle(center: Point, size: Point, radians: f64) -> [Point; 4] {
+    [pt(-1., -1.), pt(1., -1.), pt(1., 1.), pt(-1., 1.)]
+        .map(|s| center + rotate(s * size * 0.5, radians))
+}
+pub fn bounds(mut it: impl Iterator<Item = Point>) -> Option<(Point, Point)> {
+    let first = it.next()?;
+    Some(it.fold((first, first), |(a, b), p| (a.min(p), b.max(p))))
+}
+pub fn edges(p: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+    p.iter().copied().zip(p.iter().copied().cycle().skip(1))
+}
+pub fn signed_area(p: &[Point]) -> f64 {
+    edges(p).map(|(a, b)| a.perp_dot(b)).sum::<f64>() * 0.5
+}
+pub fn polygon_center(p: &[Point]) -> Point {
+    let area = signed_area(p);
+    if area.abs() < 1e-6 {
+        return p.first().copied().unwrap_or_default();
+    }
+    edges(p)
+        .map(|(a, b)| (a + b) * a.perp_dot(b))
+        .sum::<Point>()
+        / (6. * area)
+}
+pub fn inside(p: Point, polygon: &[Point]) -> bool {
+    edges(polygon)
+        .filter(|(a, b)| {
+            (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+        })
+        .count()
+        % 2
+        == 1
+}
+pub fn segment_projection(p: Point, a: Point, b: Point) -> (f64, f64) {
+    let t = ((p - a).dot(b - a) / a.distance_squared(b).max(1e-12)).clamp(0., 1.);
+    (t, p.distance(a.lerp(b, t)))
+}
+fn intersection(a: Point, b: Point, c: Point, d: Point) -> Option<(f64, f64)> {
+    let cross = (b - a).perp_dot(d - c);
+    if cross.abs() < 1e-7 {
+        return None;
+    }
+    Some((
+        (c - a).perp_dot(d - c) / cross,
+        (c - a).perp_dot(b - a) / cross,
+    ))
+}
+pub fn simple_polygon(p: &[Point]) -> bool {
+    if p.len() < 3 || !p.iter().copied().all(crate::valid) || signed_area(p).abs() < 100. {
+        return false;
+    }
+    for (i, (a, b)) in edges(p).enumerate() {
+        if a.distance(b) < JOIN {
+            return false;
+        }
+        for (j, (c, d)) in edges(p).enumerate().skip(i + 2) {
+            if i == 0 && j + 1 == p.len() {
+                continue;
+            }
+            if a.x.max(b.x) + JOIN < c.x.min(d.x)
+                || c.x.max(d.x) + JOIN < a.x.min(b.x)
+                || a.y.max(b.y) + JOIN < c.y.min(d.y)
+                || c.y.max(d.y) + JOIN < a.y.min(b.y)
+            {
+                continue;
+            }
+            if intersection(a, b, c, d)
+                .is_some_and(|(t, u)| (0.0..=1.).contains(&t) && (0.0..=1.).contains(&u))
+                || [(a, c, d), (b, c, d), (c, a, b), (d, a, b)]
+                    .iter()
+                    .any(|&(p, v, w)| segment_projection(p, v, w).1 < JOIN)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+pub fn snap(
+    l: &Level,
+    p: Point,
+    from: Option<Point>,
+    grid: f64,
+    tolerance: f64,
+    angle_lock: bool,
+) -> Point {
+    let mut q = if grid > 0. {
+        (p / grid).round() * grid
+    } else {
+        p
+    };
+    if let Some(a) = from {
+        let d = p - a;
+        if angle_lock && d.length() > 0. {
+            let step = std::f64::consts::FRAC_PI_4;
+            let unit = Point::from_angle((d.to_angle() / step).round() * step);
+            q = a + unit * d.length().round();
+        } else {
+            if d.x.abs() <= tolerance {
+                q.x = a.x
+            }
+            if d.y.abs() <= tolerance {
+                q.y = a.y
+            }
+        }
+    }
+    if let Some(q) = l
+        .walls
+        .iter()
+        .flat_map(|w| [w.a, w.b])
+        .filter(|v| v.distance(p) <= tolerance)
+        .min_by(|a, b| a.distance(p).total_cmp(&b.distance(p)))
+    {
+        return q;
+    }
+    if let Some((w, s, d)) = l.nearest_wall(q) {
+        if d <= tolerance {
+            return w.point(s);
+        }
+    }
+    q
+}
+
+#[derive(Clone, Copy)]
+struct Span {
+    a: Point,
+    b: Point,
+    wall: Id,
+    radius: f64,
+}
+#[derive(Clone, Copy)]
+struct Edge {
+    end: usize,
+    id: Id,
+    half: f64,
+}
+#[derive(Default)]
+struct Network {
+    coords: Vec<Point>,
+    out: Vec<Vec<Edge>>,
+    keys: BTreeMap<(i64, i64), Vec<usize>>,
+}
+impl Network {
+    fn node(&mut self, p: Point) -> usize {
+        let key = ((p.x / JOIN).round() as i64, (p.y / JOIN).round() as i64);
+        for x in key.0 - 1..=key.0 + 1 {
+            for y in key.1 - 1..=key.1 + 1 {
+                if let Some(index) = self
+                    .keys
+                    .get(&(x, y))
+                    .and_then(|v| v.iter().find(|&&i| self.coords[i].distance(p) <= JOIN))
+                {
+                    return *index;
+                }
+            }
+        }
+        let i = self.coords.len();
+        self.coords.push(p);
+        self.out.push(vec![]);
+        self.keys.entry(key).or_default().push(i);
+        i
+    }
+    fn build(walls: &[Wall]) -> Result<Self> {
+        let segs: Vec<_> = walls
+            .iter()
+            .flat_map(|w| {
+                w.spans().map(move |(a, b)| Span {
+                    a,
+                    b,
+                    wall: w.id,
+                    radius: w.thickness / 2.,
+                })
+            })
+            .collect();
+        if segs.len() > 12000 {
+            return Err("Too many wall segments to trace in one level".into());
+        }
+        let mut cuts = vec![vec![0., 1.]; segs.len()];
+        // X sweep avoids testing pairs on opposite sides of a large home.
+        let mut order: Vec<_> = (0..segs.len()).collect();
+        order.sort_by(|&a, &b| {
+            segs[a]
+                .a
+                .x
+                .min(segs[a].b.x)
+                .total_cmp(&segs[b].a.x.min(segs[b].b.x))
+        });
+        let mut count = 0;
+        for (idx, &i) in order.iter().enumerate() {
+            let Span { a, b, .. } = segs[i];
+            for &j in &order[idx + 1..] {
+                let Span { a: c, b: d, .. } = segs[j];
+                if c.x.min(d.x) > a.x.max(b.x) + JOIN {
+                    break;
+                }
+                if c.y.min(d.y) > a.y.max(b.y) + JOIN || c.y.max(d.y) < a.y.min(b.y) - JOIN {
+                    continue;
+                }
+                if let Some((t, u)) = intersection(a, b, c, d) {
+                    let eps = JOIN / a.distance(b);
+                    let eps2 = JOIN / c.distance(d);
+                    if t >= -eps && t <= 1. + eps && u >= -eps2 && u <= 1. + eps2 {
+                        cuts[i].push(t.clamp(0., 1.));
+                        cuts[j].push(u.clamp(0., 1.));
+                        count += 2;
+                    }
+                } else {
+                    for (p, s, e, k) in [(a, c, d, j), (b, c, d, j), (c, a, b, i), (d, a, b, i)] {
+                        let (t, dist) = segment_projection(p, s, e);
+                        if dist < JOIN {
+                            cuts[k].push(t);
+                            count += 1
+                        }
+                    }
+                }
+                if count > 100_000 {
+                    return Err("Too many wall intersections".into());
+                }
+            }
+        }
+        let mut graph = Self::default();
+        for (s, mut t) in segs.into_iter().zip(cuts) {
+            t.sort_by(f64::total_cmp);
+            for range in t.windows(2) {
+                let a = graph.node(s.a.lerp(s.b, range[0]));
+                let b = graph.node(s.a.lerp(s.b, range[1]));
+                if a == b || graph.out[a].iter().any(|e| e.end == b) {
+                    continue;
+                }
+                for (i, j) in [(a, b), (b, a)] {
+                    graph.out[i].push(Edge {
+                        end: j,
+                        id: s.wall,
+                        half: s.radius,
+                    })
+                }
+            }
+        }
+        for (idx, out) in graph.out.iter_mut().enumerate() {
+            let angle = |i: usize| (graph.coords[i] - graph.coords[idx]).to_angle();
+            out.sort_by(|a, b| angle(a.end).total_cmp(&angle(b.end)));
+        }
+        Ok(graph)
+    }
+    fn faces(&self) -> Vec<(Vec<Point>, Vec<Id>)> {
+        let mut seen = HashSet::new();
+        let mut result = vec![];
+        for (i, out) in self.out.iter().enumerate() {
+            for start in out {
+                let (mut u, mut e) = (i, *start);
+                let mut path = vec![];
+                while seen.insert((u, e.end)) {
+                    path.push((u, e));
+                    let next = &self.out[e.end];
+                    let back = next.iter().position(|f| f.end == u).unwrap();
+                    u = e.end;
+                    e = next[(back + next.len() - 1) % next.len()];
+                }
+                // Remove dead-end excursions that are traversed in both directions.
+                if path.len() < 3 {
+                    continue;
+                }
+                let set: HashSet<_> = path.iter().map(|(i, e)| (*i, e.end)).collect();
+                path.retain(|(i, e)| !set.contains(&(e.end, *i)));
+                let n = path.len();
+                if n < 3 || n > 4096 {
+                    continue;
+                }
+                let center: Vec<_> = path.iter().map(|(i, _)| self.coords[*i]).collect();
+                if signed_area(&center) < 100. {
+                    continue;
+                }
+                let mut points = vec![];
+                let mut boundary = vec![];
+                for k in 0..n {
+                    let prev = (k + n - 1) % n;
+                    let p = center[k];
+                    let a = (p - center[prev]).normalize_or_zero();
+                    let b = (center[(k + 1) % n] - p).normalize_or_zero();
+                    let x = p + a.perp() * path[prev].1.half;
+                    let y = p + b.perp() * path[k].1.half;
+                    let corner = match intersection(x, x + a, y, y + b) {
+                        Some((t, _)) if t.abs() < 8. * path[k].1.half.max(path[prev].1.half) => {
+                            x + a * t
+                        }
+                        _ => (x + y) * 0.5,
+                    };
+                    if points
+                        .last()
+                        .is_none_or(|q: &Point| q.distance(corner) > JOIN)
+                    {
+                        points.push(corner)
+                    }
+                    boundary.push(path[k].1.id);
+                }
+                boundary.sort_unstable();
+                boundary.dedup();
+                if signed_area(&points) > 100. && simple_polygon(&points) {
+                    result.push((points, boundary))
+                }
+            }
+        }
+        result
+    }
+}
+impl Project {
+    /// Trace bounded faces, preserving IDs and finishes with the best matching boundary.
+    pub fn detect_rooms(&mut self, level: usize) -> Result<()> {
+        let l = self.levels.get(level).ok_or("Unknown level")?;
+        for wall in &l.walls {
+            wall.validate()?
+        }
+        let faces = Network::build(&l.walls)?.faces();
+        let mut old = std::mem::take(&mut self.levels[level].rooms);
+        let mut rooms = vec![];
+        for (points, boundary) in faces {
+            let c = polygon_center(&points);
+            let best = old
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| !r.boundary.is_empty())
+                .map(|(index, r)| {
+                    let common = r.boundary.iter().filter(|id| boundary.contains(id)).count();
+                    let score = if r.boundary == boundary {
+                        100000
+                    } else {
+                        common * 10
+                            + usize::from(inside(c, &r.points)) * 5
+                            + usize::from(inside(r.center(), &points)) * 5
+                    };
+                    (index, score)
+                })
+                .filter(|&(_, score)| score > 5)
+                .max_by_key(|&(_, score)| score);
+            let mut r = if let Some((idx, _)) = best {
+                old.remove(idx)
+            } else {
+                let mut room = Room::new(self.id(), format!("Room {}", rooms.len() + 1), vec![]);
+                room.ceiling = Some(crate::Surface::new([244, 242, 235], crate::Finish::Matte));
+                room
+            };
+            r.points = points;
+            r.boundary = boundary;
+            rooms.push(r);
+        }
+        rooms.extend(old.into_iter().filter(|r| r.boundary.is_empty()));
+        self.levels[level].rooms = rooms;
+        Ok(())
+    }
+    pub fn room_rect(&mut self, level: usize, a: Point, b: Point) -> Result<()> {
+        if !crate::valid(a) || !crate::valid(b) || self.levels.get(level).is_none() {
+            return Err("Use two corners on an existing floor".into());
+        }
+        if (b - a).abs().min_element() < 200. {
+            return Err("Make the room at least 200 mm across".into());
+        }
+        let corners = rectangle((a + b) * 0.5, (a - b).abs(), 0.);
+        for (x, y) in edges(&corners) {
+            // Share even partial runs. Drawing a larger neighbour must not put
+            // a second solid wall across an existing doorway.
+            let unit = (y - x).normalize();
+            let length = x.distance(y);
+            let mut covered: Vec<_> = self.levels[level]
+                .walls
+                .iter()
+                .filter(|w| w.arc == 0.)
+                .filter(|w| {
+                    [w.a, w.b]
+                        .into_iter()
+                        .all(|p| (p - x).perp_dot(unit).abs() <= JOIN)
+                })
+                .filter_map(|w| {
+                    let u = (w.a - x).dot(unit);
+                    let v = (w.b - x).dot(unit);
+                    let start = u.min(v).max(0.);
+                    let end = u.max(v).min(length);
+                    (start < end).then_some((start, end))
+                })
+                .collect();
+            covered.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+            let mut cursor = 0.;
+            for (start, end) in covered.into_iter().chain([(length, length)]) {
+                if start - cursor > JOIN {
+                    self.add_wall(level, x + unit * cursor, x + unit * start);
+                }
+                cursor = cursor.max(end);
+            }
+        }
+        self.detect_rooms(level)
+    }
+    pub fn move_wall(
+        &mut self,
+        level: usize,
+        id: Id,
+        d: Point,
+        endpoint: Option<bool>,
+    ) -> Result<()> {
+        let l = &mut self.levels[level];
+        l.editable(id)?;
+        let w = l.wall(id).ok_or("Select a wall")?.clone();
+        for other in &mut l.walls {
+            let delta = |p: Point| {
+                if p.distance(w.a) <= JOIN && endpoint != Some(true)
+                    || p.distance(w.b) <= JOIN && endpoint != Some(false)
+                {
+                    d
+                } else if endpoint.is_none() && w.project(p).1 <= JOIN {
+                    d
+                } else {
+                    Point::ZERO
+                }
+            };
+            let (da, db) = (delta(other.a), delta(other.b));
+            if other.locked && (da != Point::ZERO || db != Point::ZERO) {
+                return Err("A joined wall is locked".into());
+            }
+            other.a += da;
+            other.b += db;
+        }
+        self.detect_rooms(level)
+    }
+}
+fn intervals(p: &[Point], axis: Point) -> (f64, f64) {
+    p.iter()
+        .map(|v| v.dot(axis))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(v), b.max(v))
+        })
+}
+pub fn overlap(a: &[Point; 4], b: &[Point; 4]) -> bool {
+    [a[1] - a[0], a[3] - a[0], b[1] - b[0], b[3] - b[0]]
+        .into_iter()
+        .all(|v| {
+            let axis = v.normalize_or_zero();
+            let x = intervals(a, axis);
+            let y = intervals(b, axis);
+            x.1 > y.0 + 0.01 && y.1 > x.0 + 0.01
+        })
+}
+pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
+    if item.walkable() && item.elevation < 65. {
+        return vec![];
+    }
+    let mut warnings = vec![];
+    let points = item.points();
+    for other in &l.items {
+        if other.id != item.id
+            && (item.group.is_none() || item.group != other.group)
+            && other.height + other.elevation > item.elevation.max(65.)
+            && other.elevation < item.elevation + item.height
+            && overlap(&points, &other.points())
+        {
+            warnings.push(format!("Overlaps {}", other.name))
+        }
+    }
+    for w in &l.walls {
+        for (a, b) in w.spans() {
+            if overlap(
+                &points,
+                &rectangle(
+                    (a + b) / 2.,
+                    pt(a.distance(b), w.thickness),
+                    (b - a).to_angle(),
+                ),
+            ) {
+                warnings.push(format!("Touches wall {}", w.id));
+                break;
+            }
+        }
+        for o in &w.openings {
+            if o.kind != OpeningKind::Door || item.elevation > o.height {
+                continue;
+            }
+            let a = w.point(o.range().0);
+            let v = (w.point(o.range().1) - a).normalize_or_zero();
+            if (0..=12).any(|k| {
+                let arm = rotate(
+                    v,
+                    (if o.flip { -1. } else { 1. }) * k as f64 * std::f64::consts::FRAC_PI_2 / 12.,
+                );
+                overlap(
+                    &points,
+                    &rectangle(a + arm * o.width / 2., pt(o.width, 35.), arm.to_angle()),
+                )
+            }) {
+                warnings.push(format!("Blocks door {}", o.id))
+            }
+        }
+    }
+    warnings
+}
+pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
+    if !l.layers[0].hidden
+        && l.walls.iter().any(|w| {
+            let (s, d) = w.project(p);
+            d < w.thickness / 2. + radius
+                && w.height_at(s) > 100.
+                && !w.openings.iter().any(|o| {
+                    o.sill <= 35.
+                        && o.height >= 1800.
+                        && (s - o.offset).abs() + radius <= o.width / 2.
+                })
+        })
+    {
+        return false;
+    }
+    l.layers[1].hidden
+        || !l.items.iter().any(|i| {
+            !i.walkable() && {
+                let delta = i.local(p).abs() - pt(i.width, i.depth) * 0.5;
+                delta.max(Point::ZERO).length_squared() < radius * radius
+            }
+        })
+}
+pub fn walk(l: &Level, mut p: Point, delta: Point) -> Point {
+    let steps = (delta.length() / 60.).ceil().clamp(1., 200.) as usize;
+    let d = delta / steps as f64;
+    for _ in 0..steps {
+        for part in [pt(d.x, 0.), pt(0., d.y)] {
+            if can_walk(l, p + part, 160.) {
+                p += part
+            }
+        }
+    }
+    p
+}
+pub fn walk_start(l: &Level) -> Point {
+    for r in &l.rooms {
+        let c = r.center();
+        if inside(c, &r.points) && can_walk(l, c, 200.) {
+            return c;
+        }
+        if let Some((a, b)) = bounds(r.points.iter().copied()) {
+            for i in 1..10 {
+                for j in 1..10 {
+                    let p = a + (b - a) * pt(i as f64 / 10., j as f64 / 10.);
+                    if inside(p, &r.points) && can_walk(l, p, 180.) {
+                        return p;
+                    }
+                }
+            }
+        }
+    }
+    let (a, b) = l.bounds();
+    let c = (a + b) * 0.5;
+    if can_walk(l, c, 160.) {
+        c
+    } else {
+        a - Point::splat(500.)
+    }
+}
+
+pub fn earcutr_poly(flat: &[f64]) -> Result<Vec<u32>> {
+    earcutr::earcut(flat, &[], 2)
+        .map(|v| v.into_iter().map(|i| i as u32).collect())
+        .map_err(|e| e.to_string())
+}

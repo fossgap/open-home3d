@@ -1,0 +1,334 @@
+use crate::load_home;
+use home_model::{
+    exchange::{Output, Paper, SheetView},
+    *,
+};
+use std::path::Path;
+const HELP:&str="Open Home 3D
+  open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --stress COUNT]
+  open-home3d --benchmark COUNT [FRAMES]
+  open-home3d example OUT.oh3d [--blank | --prototype | --stress COUNT]
+  open-home3d convert IN.sh3d OUT.oh3d
+  open-home3d check PROJECT
+  open-home3d export PROJECT OUT [options]
+  open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama | --walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N]
+  open-home3d mcp PROJECT.oh3d
+  open-home3d plugin PROJECT PLUGIN.json [--level N] [--selected ID] [key=value ...]
+  open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
+  open-home3d apply PROJECT COMMANDS.json OUT.oh3d [--level N]
+
+Export by extension
+  .html   Interactive offline tour of one level
+  .pdf .png .svg   Paper drawing
+  .obj .glb .gltf  3D model
+  .csv    Shopping list and estimates
+  .json   Editable design data without binary assets
+
+Options
+  --level N   One-based floor number (default 1)
+  --all       Include all levels in a 3D model
+  --scale N   Paper scale denominator (default 50)
+  --paper a4|a3|letter   --portrait
+  --view plan|south|section   --section 0.0..1.0
+  --width N   Long side for a plan image (default 2400 pixels)
+  --force     Replace an existing output file";
+pub fn count(n: Option<&String>) -> Result<usize> {
+    n.and_then(|s| s.parse().ok())
+        .filter(|n| (1..=10000).contains(n))
+        .ok_or_else(|| "Choose a count from 1 to 10000".into())
+}
+struct Options {
+    variant: usize,
+    level: usize,
+    paper: Paper,
+    width: u32,
+    all: bool,
+    force: bool,
+}
+impl Options {
+    fn parse(args: &[String]) -> Result<Self> {
+        let mut o = Self {
+            variant: 0,
+            level: 0,
+            paper: Paper::default(),
+            width: 2400,
+            all: false,
+            force: false,
+        };
+        let mut it = args.iter();
+        while let Some(k) = it.next() {
+            let mut value = || {
+                it.next()
+                    .map(|s| s.as_str())
+                    .ok_or_else(|| format!("{k} needs a value"))
+            };
+            match k.as_str() {
+                "--variant" => {
+                    o.variant = value()?
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|n| (1..=5).contains(n))
+                        .ok_or("Use variants 1 to 5")?
+                        - 1
+                }
+                "--level" => {
+                    o.level = value()?
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|i| i.checked_sub(1))
+                        .ok_or("Levels start at 1")?
+                }
+                "--scale" => o.paper.scale = value()?.parse().map_err(storage::err)?,
+                "--section" => {
+                    o.paper.section = value()?.parse().map_err(storage::err)?;
+                    if !(0.0..=1.).contains(&o.paper.section) {
+                        return Err("Use a section position from 0 to 1".into());
+                    }
+                }
+                "--paper" => {
+                    o.paper.size = match value()?.to_lowercase().as_str() {
+                        "a4" => [210., 297.],
+                        "a3" => [297., 420.],
+                        "letter" => [215.9, 279.4],
+                        _ => return Err("Use a4, a3 or letter".into()),
+                    }
+                }
+                "--view" => {
+                    o.paper.view = match value()? {
+                        "plan" => SheetView::Plan,
+                        "south" => SheetView::South,
+                        "section" => SheetView::Section,
+                        _ => return Err("Use plan, south or section".into()),
+                    }
+                }
+                "--width" => {
+                    o.width = value()?.parse().map_err(storage::err)?;
+                    if !(200..=4096).contains(&o.width) {
+                        return Err("Use 200 to 4096 pixels".into());
+                    }
+                }
+                "--portrait" => o.paper.landscape = false,
+                "--all" => o.all = true,
+                "--force" => o.force = true,
+                _ => return Err(format!("Unknown option {k}")),
+            }
+        }
+        Ok(o)
+    }
+}
+fn extension(path: &Path) -> &str {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+}
+fn output(path: &str, force: bool, native: bool) -> Result<&Path> {
+    let out = Path::new(path);
+    if native && !extension(out).eq_ignore_ascii_case("oh3d") {
+        return Err("Project files must end in .oh3d".into());
+    }
+    if out.exists() && !force {
+        return Err(format!(
+            "{} already exists. Choose a new name or pass --force.",
+            out.display()
+        ));
+    }
+    Ok(out)
+}
+pub fn dispatch(args: &[String]) -> Result<bool> {
+    let Some(command) = args.first() else {
+        return Ok(false);
+    };
+    let arg = |i: usize| {
+        args.get(i)
+            .map(String::as_str)
+            .ok_or("Missing argument. See --help")
+    };
+    match command.as_str() {
+        "--version" | "-V" => println!("Open Home 3D {}", env!("CARGO_PKG_VERSION")),
+        "--help" | "-h" | "help" => println!("{HELP}"),
+        "example" => {
+            let out = output(arg(1)?, args.iter().any(|a| a == "--force"), true)?;
+            let opts: Vec<_> = args[2..]
+                .iter()
+                .filter(|s| *s != "--force")
+                .map(String::as_str)
+                .collect();
+            let p = match opts.as_slice() {
+                [] => Project::example(),
+                ["--prototype"] => Project::prototype(),
+                ["--blank"] => Project::blank(),
+                ["--stress", n] => Project::stress(count(Some(&n.to_string()))?),
+                _ => return Err("See --help for supported examples".into()),
+            };
+            storage::save_versioned(out, &p)?;
+        }
+        "render" => {
+            let p = load_home(Path::new(arg(1)?))?;
+            render_file(&p, arg(2)?, &args[3..])?
+        }
+        "mcp" => {
+            if args.len() != 2 {
+                return Err("Provide exactly one project.".into());
+            }
+            crate::mcp::serve(Path::new(arg(1)?))?
+        }
+        "plugin" => {
+            let p = load_home(Path::new(arg(1)?))?;
+            let spec = plugin::Plugin::load(Path::new(arg(2)?))?;
+            let mut selected = None;
+            let mut level = 0;
+            let mut values = plugin::Arguments::new();
+            let mut it = args[3..].iter();
+            while let Some(next) = it.next() {
+                match next.as_str() {
+                    "--selected" => {
+                        selected = Some(
+                            it.next()
+                                .ok_or("Missing selected ID")?
+                                .parse()
+                                .map_err(storage::err)?,
+                        )
+                    }
+                    "--level" => {
+                        level = it
+                            .next()
+                            .and_then(|n| n.parse::<usize>().ok())
+                            .and_then(|n| n.checked_sub(1))
+                            .ok_or("Levels start at 1")?
+                    }
+                    other => {
+                        let (key, value) = other.split_once('=').ok_or("Use parameter=value")?;
+                        values.insert(key.to_string(), value.parse().map_err(storage::err)?);
+                    }
+                }
+            }
+            let edits = spec.expand(&values, selected)?;
+            let result = p.preview(level, &edits)?;
+            for w in assistant::warnings(&p, &result, level) {
+                eprintln!("{w}")
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&edits).map_err(storage::err)?
+            )
+        }
+        "suggest" => {
+            let p = load_home(Path::new(arg(1)?))?;
+            let text = arg(2)?;
+            let o = Options::parse(&args[3..])?;
+            let edits = assistant::suggest(&p, o.level, text, o.variant, None)?;
+            let result = p.preview(o.level, &edits)?;
+            for w in assistant::warnings(&p, &result, o.level) {
+                eprintln!("{w}")
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&edits).map_err(storage::err)?
+            )
+        }
+        "check" => {
+            let p = load_home(Path::new(arg(1)?))?;
+            p.validate()?;
+            println!(
+                "{}",
+                serde_json::json!({"project":p.name,"revision":storage::fingerprint(&p)?,
+                "assets":p.assets.len(),"levels":p.levels.iter().map(|l|serde_json::json!({
+                    "id":l.id,"name":l.name,"rooms":l.rooms.len(),"area_m2":l.area(),"walls":l.walls.len(),
+                    "openings":l.walls.iter().map(|w|w.openings.len()).sum::<usize>(),"items":l.items.len()
+                })).collect::<Vec<_>>()})
+            )
+        }
+        "convert" | "apply" | "export" => {
+            let p = load_home(Path::new(arg(1)?))?;
+            let n = if command == "apply" { 3 } else { 2 };
+            let dest = arg(n)?;
+            let o = Options::parse(&args[n + 1..])?;
+            let out = output(dest, o.force, command != "export")?;
+            if o.level >= p.levels.len() {
+                return Err("Unknown floor".into());
+            }
+            match command.as_str() {
+                "convert" => storage::save_versioned(out, &p)?,
+                "apply" => {
+                    let bytes = storage::read_bytes(Path::new(arg(2)?), 1024 * 1024)?;
+                    let commands: Vec<Command> =
+                        serde_json::from_slice(&bytes).map_err(storage::err)?;
+                    let q = p.preview(o.level, &commands)?;
+                    storage::save_versioned(out, &q)?;
+                }
+                _ => {
+                    let kind = Output::from_extension(extension(out))?;
+                    let bytes = kind.bytes(&p, o.level, o.paper, o.width, o.all)?;
+                    storage::atomic_write(out, &bytes)?
+                }
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
+    use home_model::render::{Media, Settings};
+    let mut cfg = Settings::default();
+    let mut idx = 0;
+    let mut viewpoint = None;
+    let (mut walk, mut force) = (false, false);
+    let mut it = args.iter();
+    while let Some(k) = it.next() {
+        let mut number = || {
+            it.next()
+                .and_then(|v| v.parse::<u32>().ok())
+                .ok_or_else(|| format!("Give a positive number after {k}"))
+        };
+        match k.as_str() {
+            "--level" => idx = number()?.checked_sub(1).ok_or("Levels start at 1")? as usize,
+            "--shot" => {
+                viewpoint = Some(number()?.checked_sub(1).ok_or("Views start at 1")? as usize)
+            }
+            "--panorama" => cfg.media = Media::Panorama,
+            "--walk" => walk = true,
+            "--force" => force = true,
+            "--width" => cfg.width = number()?,
+            "--seconds" => cfg.seconds = number()?,
+            "--samples" => cfg.samples = number()?,
+            "--fps" => cfg.fps = number()?,
+            _ => return Err(format!("Unknown render option {k}")),
+        }
+    }
+    let level = p.levels.get(idx).ok_or("Unknown level")?;
+    let path = output(name, force, false)?;
+    match extension(path).to_lowercase().as_str() {
+        "png" => {}
+        "mp4" if cfg.media != Media::Panorama && viewpoint.is_none() && !walk => {
+            cfg.media = Media::Movie
+        }
+        _ => {
+            return Err(
+                "Use .png for a still or panorama. Movie paths use .mp4 and the saved viewpoints."
+                    .into(),
+            );
+        }
+    }
+    cfg.height = if cfg.media == Media::Panorama {
+        cfg.width / 2
+    } else {
+        (cfg.width.saturating_mul(9) / 16) & !1
+    };
+    cfg.validate()?;
+    let mut shot = if let Some(i) = viewpoint {
+        *level.shots.get(i).ok_or("No such saved viewpoint.")?
+    } else {
+        cfg.default_shot(level)
+    };
+    if walk {
+        shot = scene::Shot {
+            pose: scene::CameraPose::walk(walk_start(level), 0., -0.09, false, level),
+            cutaway: false,
+        }
+    }
+    if cfg.media == Media::Panorama {
+        shot.cutaway = false
+    }
+    render::capture(p, idx, shot, cfg, path, &render::Progress::default())
+}

@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "Move selected partition",
+  "description": "Adjust the selected wall east or west. A negative distance moves it west.",
+  "parameters": {
+    "dx": {"label": "East in mm", "min": -3000, "max": 3000, "default": 250}
+  },
+  "commands": [{"op": "move", "id": "$selection", "delta": ["$dx", 0]}]
+}

@@ -1,0 +1,353 @@
+File	Fichier
+Edit	Édition
+Save	Enregistrer
+Save as…	Enregistrer sous…
+New blank home    Ctrl+N	Nouveau logement    Ctrl+N
+Furnished example	Exemple meublé
+Adjoining rooms	Pièces adjacentes
+Open…    Ctrl+O	Ouvrir…    Ctrl+O
+Save    Ctrl+S	Enregistrer    Ctrl+S
+Save as…    Ctrl+Shift+S	Enregistrer sous…    Ctrl+Maj+S
+Blueprint from image, SVG or PDF…	Importer un plan, SVG ou PDF…
+Furniture from photo…	Créer un meuble depuis une photo…
+3D furniture from file…	Importer un meuble 3D…
+Print preview…    Ctrl+P	Aperçu avant impression…    Ctrl+P
+Project history…	Historique du projet…
+Quit	Quitter
+Undo    Ctrl+Z	Annuler    Ctrl+Z
+Redo    Ctrl+Y	Rétablir    Ctrl+Y
+Copy    Ctrl+C	Copier    Ctrl+C
+Paste    Ctrl+V	Coller    Ctrl+V
+Duplicate    Ctrl+D	Dupliquer    Ctrl+D
+Rotate 15°    R	Tourner de 15°    R
+Group    Ctrl+G	Grouper    Ctrl+G
+Ungroup    Ctrl+Shift+G	Dégrouper    Ctrl+Maj+G
+Delete    Del	Supprimer    Suppr
+Assistant	Assistant
+Export	Exporter
+Library	Mobilier
+Inspect	Détails
+Project	Projet
+Furniture	Meubles
+Import	Importer
+Preferences…	Préférences…
+Preferences	Préférences
+Language	Langue
+Accessibility	Accessibilité
+Stronger contrast	Contraste renforcé
+Interface size	Taille de l’interface
+Scaling is limited by the window size. Use Tab to move between controls and Enter to activate them.	La taille dépend de la fenêtre. Utilisez Tab pour parcourir les commandes et Entrée pour les activer.
+Select	Sélection
+Wall	Mur
+Room	Pièce
+Floor	Sol
+Door	Porte
+Window	Fenêtre
+Measure	Mesure
+Text	Texte
+Split	Double
+Floor plan	Plan
+3D view	Vue 3D
+Orbit	Orbite
+Walk	Visite
+Follow	Suivi
+Cutaway	Coupe
+Drag to orbit   ·   Scroll to zoom	Glisser pour tourner · Molette pour zoomer
+Drag selected furniture to move	Glisser le meuble sélectionné
+WASD to move   ·   Drag to look	ZQSD ou WASD · Glisser pour regarder
+Select or drag an object   ·   Shift adds to selection	Sélectionnez ou déplacez un objet   ·   Maj pour en ajouter
+Click successive endpoints   ·   Shift locks angles   ·   Esc ends the chain	Cliquez sur les sommets   ·   Maj bloque l’angle   ·   Échap termine le tracé
+Pick opposite corners of the room	Indiquez deux coins opposés de la pièce
+Click a wall to cut an opening	Cliquez sur un mur pour créer une ouverture
+Choose two points to draw a dimension	Choisissez deux points pour tracer une cote
+Click on the plan to add a label	Cliquez sur le plan pour ajouter un texte
+Pick the outline   ·   Click the first point or press Enter to finish	Tracez le contour   ·   Cliquez sur le premier point ou appuyez sur Entrée pour terminer
+Click on the plan or 3D floor to place   ·   Esc cancels	Placez sur le plan ou le sol 3D   ·   Échap pour annuler
+Pick both ends of a known distance	Indiquez les extrémités d’une longueur connue
+All rooms	Toutes les pièces
+Custom	Personnalisé
+Search furniture	Rechercher un meuble
+From photo…	Depuis une photo…
+OBJ, GLB or glTF…	OBJ, GLB ou glTF…
+From project or catalogue…	Depuis un projet ou un catalogue…
+Export custom catalogue…	Exporter le catalogue personnalisé…
+Remove from library	Retirer du catalogue
+Living	Séjour
+Decor	Décoration
+Lighting	Luminaires
+Storage	Rangement
+Bedroom	Chambre
+Office	Bureau
+Dining	Salle à manger
+Kitchen	Cuisine
+Bathroom	Salle de bains
+Electrical	Électricité
+Structure	Structure
+Lounge sofa	Canapé
+Armchair	Fauteuil
+Coffee table	Table basse
+Potted palm	Palmier en pot
+Woven rug	Tapis tissé
+Floor lamp	Lampadaire
+Bookcase	Bibliothèque
+Media unit	Meuble TV
+Television	Téléviseur
+Stool	Tabouret
+Bench	Banc
+Double bed	Lit double
+Single bed	Lit simple
+Bedside table	Table de nuit
+Wardrobe	Armoire
+Chest of drawers	Commode
+Writing desk	Bureau
+Desk chair	Siège de bureau
+Monitor	Écran
+Dining table	Table de repas
+Dining chair	Chaise
+Round table	Table ronde
+Kitchen cabinet	Meuble bas
+Kitchen island	Îlot central
+Kitchen sink	Évier
+Oven & hob	Cuisinière
+Refrigerator	Réfrigérateur
+Washing machine	Lave-linge
+Bathtub	Baignoire
+Shower tray	Receveur
+Toilet	Toilettes
+Vanity basin	Lavabo
+Planter	Plante en pot
+Framed print	Tableau
+Mirror	Miroir
+Table lamp	Lampe de table
+Outlet	Prise
+Light switch	Interrupteur
+Straight stairs	Escalier droit
+Gable roof	Toit à deux pans
+Balcony	Balcon
+Metric	Métrique
+Grid	Grille
+Snap	Aimant
+rooms	pièces
+room	pièce
+Undo	Annuler
+Redo	Rétablir
+Help	Aide
+Toggle side panel	Afficher le panneau latéral
+Switch units	Changer d’unité
+Save project   Ctrl+S	Enregistrer le projet   Ctrl+S
+Keyboard and navigation  F1	Clavier et navigation   F1
+Zoom in	Agrandir
+Zoom out	Réduire
+Fit plan	Cadrer le plan
+Reset camera	Réinitialiser la caméra
+Daylight and shadows	Lumière et ombres
+Drag to orbit. Scroll to zoom.	Glissez pour tourner. Utilisez la molette pour zoomer.
+First person. Move with WASD.	Première personne. Déplacez-vous avec ZQSD ou WASD.
+Third person. Move with WASD.	Troisième personne. Déplacez-vous avec ZQSD ou WASD.
+Width	Largeur
+Depth	Profondeur
+Height	Hauteur
+Length	Longueur
+Price	Prix
+Elevation	Élévation
+Sections	Compartiments
+Thickness	Épaisseur
+Start height	Hauteur initiale
+End height	Hauteur finale
+Start X	Début X
+Start Y	Début Y
+End X	Fin X
+End Y	Fin Y
+Label	Étiquette
+Dimension	Cote
+Angle	Angle
+Sill	Allège
+Centre	Centre
+Material	Matière
+Matte	Mat
+Oak	Chêne
+Linen	Lin
+Metal	Métal
+Tile	Carrelage
+Gloss	Brillant
+Stone	Pierre
+Rotate 90°	Tourner de 90°
+Align X	Aligner en X
+Align Y	Aligner en Y
+Duplicate	Dupliquer
+Group	Grouper
+Ungroup	Dégrouper
+Lock position and finish	Verrouiller position et finition
+Lock wall	Verrouiller le mur
+Delete selection	Supprimer la sélection
+Measurements use the centreline.	Mesures prises sur l’axe du mur.
+Lock	Verrouiller
+Levels	Niveaux
+Layers	Calques
+Add floor	Ajouter
+Add floor from template…	Ajouter depuis un modèle…
+Copy the first level of a saved home	Copier le premier niveau d’un projet
+Basement	Sous-sol
+Copy floor	Copier
+Remove floor	Supprimer le niveau
+Show all levels in 3D	Tous les niveaux en 3D
+Room labels	Noms des pièces
+Inside dimensions	Cotes intérieures
+Show ceiling on visits	Plafond en visite
+Ceiling paint	Peinture du plafond
+Ceiling rise	Dénivelé
+Reverse swing	Inverser le sens
+Unlock this wall to edit the opening.	Déverrouillez ce mur pour modifier l’ouverture.
+Load texture…	Charger une texture…
+Save to custom library	Ajouter au catalogue
+Saved to Library → Custom.	Ajouté au catalogue personnalisé.
+Refine photo and scale…	Ajuster photo et échelle…
+Source & licence	Origine et licence
+Pivot at base centre	Pivot au centre de la base
+Edit credits…	Modifier les crédits…
+Tint	Teinte
+Blueprint	Plan de fond
+Load image, SVG or PDF…	Charger image, SVG ou PDF…
+Calibrate from two points	Étalonner avec deux points
+Known span	Distance
+Set scale	Étalonner
+Preview traced walls	Aperçu des murs détectés
+Remove blueprint	Retirer le plan de fond
+Threshold	Seuil
+Min. wall	Mur min.
+Opacity	Opacité
+Costs & shopping list	Budget et liste d’achats
+Design history	Historique du projet
+Daylight & shadows	Lumière et ombres
+Daylight	Lumière du jour
+Hour UTC	Heure UTC
+Day of year	Jour de l’année
+North °	Nord °
+Cast shadows	Ombres portées
+Faster preview	Aperçu rapide
+Limit large 3D views to 896 px and disable shadows above 119 items. Exports keep full quality.	Limiter les grandes vues 3D à 896 px et retirer les ombres dès 120 objets. La qualité des exports est conservée.
+Embedded files & credits…	Fichiers et crédits…
+Embedded files and credits	Fichiers et crédits
+No embedded files yet.	Aucun fichier intégré.
+Save credits	Enregistrer les crédits
+Revert	Rétablir
+Remove unused files	Retirer les fichiers inutilisés
+Review embedded files and credits…	Vérifier les fichiers et les crédits…
+Custom furniture, hidden layers and imported plans travel with the project. Check redistribution rights before sharing.	Les meubles personnalisés, calques masqués et plans importés accompagnent le projet. Vérifiez les droits avant tout partage.
+Remove unreferenced files from this home. Undo restores them.	Les fichiers inutilisés peuvent être restaurés avec Annuler.
+Credit	Crédit
+Source	Origine
+Licence	Licence
+Open a home	Ouvrir un logement
+Save project	Enregistrer le projet
+Save custom furniture	Enregistrer les meubles personnalisés
+Add the first floor of a template	Ajouter le premier niveau d’un modèle
+Import furniture from a project	Importer des meubles depuis un projet
+Import blueprint	Importer un plan de fond
+Import texture	Importer une texture
+Model furniture from a photo	Créer un meuble depuis une photo
+Import a 3D model	Importer un modèle 3D
+Export design	Exporter le projet
+Render to file	Enregistrer le rendu
+Home	Dossier personnel
+Parent folder	Dossier parent
+Working folder	Dossier courant
+Open	Ouvrir
+Replace	Remplacer
+File name or absolute path	Nom du fichier ou chemin absolu
+No matching files here.	Aucun fichier correspondant.
+Estimate height from image proportions	Estimer la hauteur selon les proportions de l’image
+Choose a front view. Next you can correct the outline and set the scale from two points.	Choisissez une vue de face, puis corrigez le contour et l’échelle avec deux points.
+Furniture from a front photo	Meuble depuis une vue de face
+Background	Arrière-plan
+Trace outline	Tracer le contour
+Tolerance	Tolérance
+Reset mask	Réinitialiser
+Undo point	Annuler le point
+Clear	Effacer
+Add to library and place	Ajouter au catalogue et placer
+Apply corrections	Appliquer les corrections
+Click the background to sample its colour. The blue tint marks the shape that will be kept.	Cliquez sur le fond pour prélever sa couleur. La zone en bleu sera conservée.
+Pick points along the outside edge. The outline closes automatically and replaces the automatic mask.	Cliquez le long du contour. Il se ferme seul et remplace le masque automatique.
+Pick two points on the front face. Enter their real distance and set the scale. Measure the depth separately.	Marquez deux points de la face avant et entrez leur distance réelle. Mesurez la profondeur séparément.
+This creates a straight extrusion. The project and textured exports can include the full source image.	Cette extrusion est droite. Le projet et les exports texturés peuvent inclure la photo entière.
+Cancel	Annuler
+Apply	Appliquer
+Close	Fermer
+Recover unsaved work	Récupérer le travail
+A newer autosave is available.	Une sauvegarde automatique plus récente est disponible.
+Recover	Récupérer
+Keep current home	Garder le projet actuel
+Unsaved changes	Modifications non enregistrées
+Discard	Abandonner
+Interactive walkthrough	Visite interactive
+Save walkthrough	Enregistrer la visite
+Render the current floor	Rendu du niveau actuel
+Still image  /  Panorama  /  Video	Image  /  Panorama  /  Vidéo
+Scale drawing	Dessin à l’échelle
+Plan, elevation or section on a measured sheet.	Plan, élévation ou coupe sur une feuille à l’échelle.
+Print preview    PDF  /  SVG  /  PNG	Aperçu avant impression    PDF  /  SVG  /  PNG
+3D model	Modèle 3D
+Include all levels	Inclure tous les niveaux
+Project details	Détails du projet
+Shopping list   CSV	Liste d’achats   CSV
+Project data   JSON	Données du projet   JSON
+Check the sharing rights of imported assets. JSON excludes binary data.	Vérifiez les droits de partage des fichiers importés. Le JSON exclut les données binaires.
+Print preview	Aperçu avant impression
+South elevation	Élévation sud
+Section	Coupe
+Cut position	Position de coupe
+Landscape	Paysage
+Portrait	Portrait
+Scale	Échelle
+Save PDF	Enregistrer le PDF
+Print the PDF at actual size (100%).	Imprimez le PDF à taille réelle (100 %).
+Still image	Image
+360° panorama	Panorama à 360°
+Video tour	Visite vidéo
+Duration	Durée
+Samples	Échantillons
+Rendering	Rendu
+Cancel render	Annuler le rendu
+Saved viewpoints	Points de vue
+Save current view	Mémoriser la vue
+Visit	Visiter
+Remove	Supprimer
+This session	Cette session
+Earlier saves	Sauvegardes antérieures
+Illustrative prices in euros. Edit each furnishing in Inspect.	Prix indicatifs en euros. Modifiez chaque meuble dans Détails.
+Floor / m²	Sol / m²
+Paint / m²	Peinture / m²
+Export CSV	Exporter en CSV
+Design assistant	Assistant
+Try a request	Exemples de requêtes
+Local suggestions for this floor. Describe an edit in English or paste a JSON command list.	Suggestions locales pour ce niveau. Décrivez une modification en anglais ou collez des commandes JSON.
+Select a piece before using “it”. Each accepted proposal is a single undo step.	Sélectionnez un meuble avant « it ». Une seule annulation suffit pour chaque proposition acceptée.
+Save this home to receive proposals from an MCP client.	Enregistrez le projet pour recevoir des propositions MCP.
+Preview changes	Voir les changements
+The plan and model show your preview.	Le plan et la vue 3D affichent votre aperçu.
+Refresh preview	Actualiser l’aperçu
+Edit commands	Modifier les commandes
+Review	Examiner
+Decline	Refuser
+Design plugins	Extensions
+Design plugin	Extension
+Open JSON plugin…	Ouvrir une extension JSON…
+Open a design plugin	Ouvrir une extension
+Using Open Home 3D	Utiliser Open Home 3D
+Draw and furnish	Dessiner et meubler
+Navigate	Se déplacer
+Choose Room and pick opposite corners. Wall draws a connected chain. Click the starting corner to close a custom Floor. Click a wall with Door or Window to cut an opening.	Choisissez Pièce et marquez les coins opposés. Mur crée des segments reliés. Fermez un Sol en cliquant sur le premier point. Placez une Porte ou une Fenêtre sur un mur.
+Drag furniture from the library into either view, or click it and then click the floor. Inspect edits exact dimensions. Drag the upper round handle to rotate and the lower corner to resize.	Glissez un meuble vers le plan ou la vue 3D. Modifiez ses dimensions dans Détails. Tirez la poignée du haut pour pivoter ou celle du bas pour redimensionner.
+Pan with the middle button or Space and drag. Scroll to zoom. In 3D drag to orbit. Walk and Follow use WASD, arrow keys and drag to look around.	Déplacez le plan avec le bouton du milieu ou Espace et la souris. Utilisez la molette pour zoomer. En visite, utilisez ZQSD, WASD ou les flèches et glissez pour regarder autour de vous.
+Find object	Rechercher un objet
+Find object…    Ctrl+F	Rechercher un objet…    Ctrl+F
+Name, level, type or #ID	Nom, niveau, type ou #ID
+Use the arrow keys to choose an object and Enter to inspect it.	Utilisez les flèches pour sélectionner un objet et Entrée pour le modifier.
+No matches	Aucun résultat
+Date	Date
+Year	Année
+Month	Mois
+Day	Jour
+Light	Lumière
+Set to zero to switch off	Mettre à zéro pour éteindre

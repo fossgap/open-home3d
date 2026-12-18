@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Exercise the editor with real mouse events in a private X server.
+
+Requires Pillow, xdotool, ImageMagick import, mutool, Xvfb and xauth.
+Only sends events to the window of a process this test started.
+"""
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import subprocess as sp
+import sys
+import tempfile
+import time
+import zipfile
+
+from PIL import Image
+
+
+parser = argparse.ArgumentParser()
+parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
+parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
+tests = ["example", "editing", "agent", "recovery", "model", "photo"]
+parser.add_argument("--test", choices=["all", *tests], default="all")
+args = parser.parse_args()
+binary = args.binary.resolve()
+out = args.out.resolve()
+out.mkdir(parents=True, exist_ok=True)
+if not os.environ.get("OH3D_ISOLATED_X11"):
+    env = os.environ.copy()
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("WAYLAND_SOCKET", None)
+    env["OH3D_ISOLATED_X11"] = "1"
+    env["OH3D_SIZE"] = "1440x900"
+    env["OH3D_LANG"] = "en"
+    env["WINIT_UNIX_BACKEND"] = "x11"
+    env["X11_SCALE_FACTOR"] = "1"
+    sys.exit(sp.call(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24 -nolisten tcp",
+                      sys.executable, *sys.argv], env=env))
+
+
+def xdo(*commands):
+    return sp.check_output(["xdotool", *(str(c) for c in commands)], text=True, timeout=25).strip()
+
+
+class Window:
+    def __init__(self, process):
+        self.process = process
+        self.id = xdo("search", "--onlyvisible", "--sync", "--all", "--pid", process.pid,
+                      "--name", "^Open Home 3D").splitlines()[0]
+        xdo("windowfocus", self.id)
+        self.move(1, 150)
+        time.sleep(float(os.environ.get("OH3D_SETTLE", "4")))
+
+    def shot(self, label):
+        assert self.process.poll() is None, "Application exited early"
+        path = out / (label + ".png")
+        sp.run(["import", "-window", self.id, path], check=True, timeout=15)
+        return Image.open(path).convert("RGB")
+
+    def move(self, x, y):
+        xdo("mousemove", "--window", self.id, x, y)
+
+    def click(self, x, y):
+        self.move(x, y)
+        xdo("click", "1")
+        time.sleep(.45)
+
+    def drag(self, x, y, dx, dy):
+        self.move(x, y)
+        time.sleep(.25)
+        xdo("mousedown", "1")
+        time.sleep(.2)
+        for step in (0.25, 0.6, 1):
+            self.move(round(x+dx*step), round(y+dy*step))
+            time.sleep(.2)
+        xdo("mouseup", "1")
+        time.sleep(.5)
+
+    def key(self, key):
+        xdo("key", "--delay", "100", key)
+        time.sleep(.65)
+
+
+@contextlib.contextmanager
+def editor(name, *files):
+    with (out / (name + ".log")).open("w") as log:
+        proc = sp.Popen([binary, *files], stdout=log, stderr=log)
+        try:
+            yield Window(proc)
+            assert proc.poll() is None
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+def read(path):
+    with zipfile.ZipFile(path) as archive:
+        return json.loads(archive.read("project.json"))["levels"][0]
+
+
+def verify_project(path, dx):
+    level = read(path)
+    partition = next(w for w in level["walls"] if w["id"] == 8)
+    assert partition["a"] == [4120+dx, 0], partition
+    assert partition["b"] == [4120+dx, 3120]
+    door, = partition["openings"]
+    assert door["id"] == 9 and door["width"] == 900 and door["offset"] == 1560
+    areas = {}
+    for room in level["rooms"]:
+        points = room["points"]
+        areas[room["name"]] = abs(sum(x*v-y*u for (x,y),(u,v) in zip(points, points[1:]+points[:1]))) / 2e6
+    assert areas == {"Living room": 12+dx*.003, "Bedroom": 9-dx*.003}, areas
+    sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
+
+
+def prototype(root, name):
+    file = root / (name + ".oh3d")
+    sp.run([binary, "example", file, "--prototype"], check=True)
+    verify_project(file, 0)
+    return file
+
+
+def exercise_editing(root):
+    path = prototype(root, "editing")
+    with editor("editing", path) as window:
+        window.shot("before")
+        window.drag(581, 442, 16, 0)
+        window.shot("dragged")
+        window.key("ctrl+s")
+        verify_project(path, 250)
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        verify_project(path, 0)
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        verify_project(path, 250)
+        window.shot("redone")
+    with editor("reopen", path) as window:
+        window.shot("reopened")
+        window.drag(64, 305, 366, 207)
+        window.shot("placed")
+        window.key("ctrl+s")
+        sofa, = read(path)["items"]
+        assert sofa["kind"] == "sofa", sofa
+        window.key("ctrl+d")
+        window.key("ctrl+s")
+        assert len(read(path)["items"]) == 2
+        window.key("Delete")
+        window.key("ctrl+s")
+        assert len(read(path)["items"]) == 1
+        verify_project(path, 250)
+
+
+def exercise_example():
+    with editor("example") as window:
+        image = window.shot("example")
+        assert image.size == (1440, 900), image.size
+        # Both views and the catalogue must contain rendered geometry. This
+        # catches empty targets, missing fonts, lost textures and blank frames.
+        for left, top, right, bottom in [(8,280,245,700), (300,260,790,746), (860,250,1410,760)]:
+            colors = [image.getpixel((x,y)) for x in range(left,right,3) for y in range(top,bottom,3)]
+            assert len(set(colors)) > 130, (left,len(set(colors)))
+            assert sum(max(color)-min(color)>25 for color in colors) > .05*len(colors), left
+        assert max(image.getpixel((400,15))) < 100
+        assert min(image.getpixel((400,94))) > 210
+        window.key("ctrl+p")
+        window.shot("print")
+        window.key("Escape")
+        xdo("windowsize", window.id, 980, 650)
+        time.sleep(1)
+        window.shot("compact")
+
+
+def exercise_agent(root):
+    path = prototype(root, "agent")
+    revision = json.loads(sp.check_output([binary, "check", path]))["revision"]
+    messages = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25",
+         "capabilities": {}, "clientInfo": {"name": "desktop-test", "version": "1"}}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/call", "params": {"name": "propose_edits", "arguments": {
+            "level": 1, "revision": revision, "commands": [{"op":"move", "id":8, "delta":[250,0]}],
+            "message":"Shift the shared wall 25 cm to the east."}}},
+    ]
+    with editor("agent", path) as window:
+        request = "".join(json.dumps({"jsonrpc":"2.0", **msg})+"\n" for msg in messages)
+        responses = sp.check_output([binary, "mcp", path], input=request, text=True).splitlines()
+        assert not json.loads(responses[-1])["result"].get("isError"), responses
+        time.sleep(2.8)
+        window.click(1174, 26)
+        window.shot("inbox")
+        window.click(47, 265)
+        window.shot("preview")
+        verify_project(path, 0)
+        window.click(52, 230)
+        window.key("ctrl+s")
+        window.shot("approved")
+        verify_project(path, 250)
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        verify_project(path, 0)
+
+
+def exercise_recovery(root):
+    file = prototype(root, "recovery")
+    journal = Path(str(file)+".autosave")
+    with editor("interrupted", file) as window:
+        window.drag(581, 442, 16, 0)
+        for _ in range(50):
+            if journal.exists():
+                break
+            time.sleep(.2)
+        verify_project(file, 0)
+        verify_project(journal, 250)
+    with editor("recover", file) as window:
+        window.shot("recovery")
+        window.click(648, 469)
+        window.key("ctrl+s")
+        window.shot("recovered")
+        verify_project(file, 250)
+        assert not journal.exists()
+
+
+def exercise_model(root):
+    file = root / "example.oh3d"
+    sp.run([binary, "example", file], check=True)
+    original = read(file)
+    with editor("model", file) as window:
+        window.click(1016, 428)
+        window.shot("selected-in-3d")
+        window.drag(1016, 428, 28, -14)
+        window.shot("moved-in-3d")
+        window.key("ctrl+s")
+        changed = [(a,b) for a,b in zip(original["items"], read(file)["items"]) if a != b]
+        assert len(changed) == 1, changed
+        before, after = changed[0]
+        assert before["kind"] == "sofa" and before["pos"] != after["pos"], changed
+        window.key("ctrl+z")
+        window.shot("model-undo")
+        window.key("ctrl+s")
+        restored = read(file)
+        assert restored == original, [(a,b) for a,b in zip(original["items"],restored["items"]) if a != b]
+
+
+def exercise_photo(root):
+    file = prototype(root, "photo")
+    front, image = root / "table.svg", root / "table.png"
+    front.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="70">'
+                     '<path d="M10 60 V10 H110 V30 H90 V60 H83 V30 H17 V60 Z" fill="#326258"/></svg>')
+    sp.run(["mutool", "draw", "-q", "-w", "512", "-h", "512", "-o", image, front, "1"], check=True)
+    with editor("photo", file) as window:
+        window.click(207, 179)
+        window.click(248, 204)
+        window.click(645, 527)
+        xdo("type", "--delay", "20", str(image))
+        window.key("Return")
+        window.shot("photo-mask")
+        window.click(592, 222)
+        window.shot("photo-measure")
+        window.click(402, 375)
+        window.click(794, 375)
+        window.click(757, 221)
+        window.shot("photo-scaled")
+        window.click(506, 718)
+        window.click(459, 507)
+        window.shot("photo-placed")
+        window.key("ctrl+s")
+        table, = read(file)["items"]
+        assert table["kind"].startswith("photo-")
+        assert 960 < table["width"] < 1040 and 475 < table["height"] < 525, table
+        assert table["depth"] == 600
+        sp.run([binary, "check", file], stdout=sp.DEVNULL, check=True)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    os.environ["XDG_RUNTIME_DIR"] = tmp
+    os.environ["XDG_STATE_HOME"] = str(root / "state")
+    os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+    for test in tests:
+        if args.test not in ["all",test]:
+            continue
+        if test == "example":
+            exercise_example()
+        else:
+            globals()["exercise_"+test](root)
+        print(test, "passed", flush=True)

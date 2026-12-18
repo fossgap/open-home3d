@@ -1,0 +1,883 @@
+use super::*;
+use egui::{Painter, PointerButton, Shape};
+
+mod drawing;
+pub(super) use drawing::*;
+
+#[derive(Clone, Copy)]
+pub(super) struct Map {
+    pub screen: Pos2,
+    pub focus: Point,
+    pub k: f32,
+}
+impl Map {
+    pub fn to_px(&self, p: Point) -> Pos2 {
+        let d = (p - self.focus).as_vec2() * self.k;
+        self.screen + vec2(d.x, d.y)
+    }
+    pub fn world(&self, p: Pos2) -> Point {
+        let d = (p - self.screen) / self.k;
+        self.focus + pt(d.x as f64, d.y as f64)
+    }
+}
+#[derive(Clone, Copy, PartialEq)]
+enum DragKind {
+    Body,
+    Start,
+    End,
+    Rotate,
+    Resize,
+    Pan,
+}
+#[derive(Clone, Copy)]
+pub(super) struct Drag {
+    start: Point,
+    id: Id,
+    kind: DragKind,
+}
+#[derive(Clone, Copy)]
+pub(super) struct ModelDrag {
+    drag: Drag,
+    pub pose: CameraPose,
+    height: f32,
+}
+pub(super) struct PlanState {
+    pub drag: Option<Drag>,
+    zoom: f32,
+    pan: Vec2,
+    fit: Option<(Point, Point)>,
+    pub cursor: Option<Point>,
+    pub reference: f64,
+}
+impl Default for PlanState {
+    fn default() -> Self {
+        Self {
+            drag: None,
+            zoom: 1.,
+            pan: Vec2::ZERO,
+            fit: None,
+            cursor: None,
+            reference: 0.,
+        }
+    }
+}
+impl PlanState {
+    fn map(&self, r: Rect) -> Map {
+        let (a, b) = self.fit.unwrap_or((Point::ZERO, pt(7500., 5500.)));
+        let size = (b - a).as_vec2().max(glam_size(1000., 1000.));
+        let k = ((r.width() - 114.).max(60.) / size.x).min((r.height() - 112.).max(60.) / size.y)
+            * self.zoom;
+        Map {
+            screen: r.center() + self.pan,
+            focus: (a + b) * 0.5,
+            k,
+        }
+    }
+    fn zoom(&mut self, ratio: f32, mouse: Pos2, rect: Rect) {
+        let zoom = (self.zoom * ratio).clamp(0.08, 24.);
+        let at = mouse - rect.center();
+        self.pan = at + (self.pan - at) * (zoom / self.zoom);
+        self.zoom = zoom;
+    }
+}
+fn glam_size(x: f32, y: f32) -> bevy::math::Vec2 {
+    bevy::math::Vec2::new(x, y)
+}
+impl Editor {
+    fn hit(&self, p: Point, map: Map) -> Option<(Id, DragKind)> {
+        let slop = 7. / map.k as f64;
+        let l = self.floor();
+        if let Some(&id) = self.selection.first() {
+            if let Some(w) = l.wall(id) {
+                if p.distance(w.a) < slop {
+                    return Some((id, DragKind::Start));
+                }
+                if p.distance(w.b) < slop {
+                    return Some((id, DragKind::End));
+                }
+            }
+            if let Some(i) = l.item(id) {
+                let rotate_at = i.pos
+                    + rotate(
+                        pt(0., -i.depth / 2. - 25. / map.k as f64),
+                        i.angle.to_radians(),
+                    );
+                if p.distance(rotate_at) < slop {
+                    return Some((id, DragKind::Rotate));
+                }
+                if p.distance(i.points()[2]) < slop {
+                    return Some((id, DragKind::Resize));
+                }
+            }
+        }
+        let body = |id| Some((id, DragKind::Body));
+        if !l.layers[2].hidden {
+            for n in l.notes.iter().rev() {
+                if n.end
+                    .map_or(n.pos.distance(p), |end| segment_projection(p, n.pos, end).1)
+                    < slop * 1.6
+                {
+                    return body(n.id);
+                }
+            }
+        }
+        if !l.layers[0].hidden {
+            for w in &l.walls {
+                let (s, d) = w.project(p);
+                if d <= w.thickness / 2. + slop
+                    && let Some(o) = w
+                        .openings
+                        .iter()
+                        .find(|o| (o.offset - s).abs() <= o.width * 0.5)
+                {
+                    return body(o.id);
+                }
+            }
+        }
+        if !l.layers[1].hidden
+            && let Some(i) = l
+                .items
+                .iter()
+                .filter(|i| i.contains(p))
+                .max_by(|a, b| (a.elevation + a.height).total_cmp(&(b.elevation + b.height)))
+        {
+            return body(i.id);
+        }
+        if !l.layers[0].hidden {
+            if let Some((w, _, d)) = l.nearest_wall(p)
+                && d <= w.thickness / 2. + slop
+            {
+                return body(w.id);
+            }
+            if let Some(r) = l.rooms.iter().find(|r| inside(p, &r.points)) {
+                return body(r.id);
+            }
+        }
+        None
+    }
+    fn snapped(&self, p: Point, map: Map, shift: bool, free: bool) -> Point {
+        let from = self.anchor.or_else(|| self.polygon.last().copied());
+        if free {
+            return p;
+        }
+        if self.snapping {
+            snap(
+                self.floor(),
+                p,
+                from,
+                self.grid,
+                (9. / map.k as f64).min(170.),
+                shift,
+            )
+        } else if shift {
+            snap(self.floor(), p, from, 0., 0., true)
+        } else {
+            p
+        }
+    }
+    fn drop_item(&mut self, kind: String, at: Point) {
+        let at = if self.snapping {
+            (at / self.grid).round() * self.grid
+        } else {
+            at
+        };
+        if let Some(id) = self.execute(Command::Place {
+            kind,
+            at,
+            angle: 0.,
+        }) {
+            self.set_tool(Tool::Select);
+            self.select(Some(id), false);
+            self.check_clearance(id)
+        }
+    }
+    fn check_clearance(&mut self, id: Id) {
+        if let Some(i) = self.floor().item(id) {
+            let warnings = collisions(self.floor(), i);
+            if let Some(reason) = warnings.first() {
+                self.message(format!("Clearance · {reason}"))
+            }
+        }
+    }
+    pub(super) fn complete_floor(&mut self) {
+        if self.polygon.len() < 3 {
+            self.fail("Pick at least three corners");
+            return;
+        }
+        if let Some(id) = self.execute(Command::AddFloor {
+            points: self.polygon.clone(),
+            name: "Floor".into(),
+        }) {
+            self.set_tool(Tool::Select);
+            self.select(Some(id), false)
+        }
+    }
+    fn place_tool(&mut self, at: Point, raw: Point, map: Map, shift: bool) {
+        match self.tool.clone() {
+            Tool::Select => {
+                let id = self.hit(raw, map).map(|p| p.0);
+                self.select(id, shift)
+            }
+            Tool::Place(key) => self.drop_item(key, at),
+            Tool::Wall | Tool::Room | Tool::Dimension => {
+                if let Some(a) = self.anchor {
+                    if a.distance(at) < 10. {
+                        self.fail("Choose a different endpoint");
+                        return;
+                    }
+                    let cmd = match self.tool {
+                        Tool::Wall => Command::AddWall { a, b: at },
+                        Tool::Room => Command::AddRoom { a, b: at },
+                        _ => Command::Note {
+                            at: a,
+                            end: Some(at),
+                            text: String::new(),
+                        },
+                    };
+                    if let Some(id) = self.execute(cmd) {
+                        if self.tool == Tool::Wall {
+                            self.anchor = Some(at)
+                        } else {
+                            self.set_tool(Tool::Select);
+                            self.select(Some(id), false)
+                        }
+                    }
+                } else {
+                    self.anchor = Some(at)
+                }
+            }
+            Tool::Door | Tool::Window => {
+                let kind = if self.tool == Tool::Door {
+                    OpeningKind::Door
+                } else {
+                    OpeningKind::Window
+                };
+                let Some((w, offset, d)) = self.floor().nearest_wall(raw) else {
+                    self.fail("Draw a wall first");
+                    return;
+                };
+                if d > f64::max(w.thickness, 20. / map.k as f64) {
+                    self.fail("Place the opening on a wall");
+                    return;
+                }
+                let width = Opening::new(0, kind, 0.).width;
+                if w.length() < width {
+                    self.fail("This wall is shorter than the opening");
+                    return;
+                }
+                let offset = if self.snapping {
+                    (offset / self.grid).round() * self.grid
+                } else {
+                    offset
+                }
+                .clamp(width / 2., w.length() - width / 2.);
+                if let Some(id) = self.execute(Command::Open {
+                    wall: w.id,
+                    kind,
+                    offset,
+                    width,
+                }) {
+                    self.set_tool(Tool::Select);
+                    self.select(Some(id), false)
+                }
+            }
+            Tool::Text => {
+                if let Some(id) = self.execute(Command::Note {
+                    at,
+                    text: "Note".into(),
+                    end: None,
+                }) {
+                    self.set_tool(Tool::Select);
+                    self.select(Some(id), false)
+                }
+            }
+            Tool::Floor => {
+                if self.polygon.len() >= 3 && self.polygon[0].distance(raw) * map.k as f64 <= 12. {
+                    self.complete_floor()
+                } else {
+                    self.polygon.push(at)
+                }
+            }
+            Tool::Calibrate => {
+                if let Some(a) = self.anchor {
+                    self.plan.reference = raw.distance(a);
+                    self.set_tool(Tool::Select);
+                    self.side = Side::House;
+                    self.sidebar = true;
+                    self.message("Enter the known distance under Blueprint")
+                } else {
+                    self.anchor = Some(raw)
+                }
+            }
+        }
+    }
+    fn drag_preview(&mut self, drag: Drag, raw: Point, shift: bool, free: bool) {
+        let level = self.level;
+        let mut p = self.history.project().clone();
+        let l = &self.history.project().levels[level];
+        let id = drag.id;
+        let mut delta = raw - drag.start;
+        if shift && drag.kind == DragKind::Body {
+            if delta.x.abs() > delta.y.abs() {
+                delta.y = 0.
+            } else {
+                delta.x = 0.
+            }
+        }
+        let grid = if self.snapping && !free {
+            self.grid
+        } else {
+            1.
+        };
+        delta = (delta / grid).round() * grid;
+        let result = (|| -> Result<()> {
+            l.editable(id)?;
+            match drag.kind {
+                DragKind::Start | DragKind::End => {
+                    let end = drag.kind == DragKind::End;
+                    let w = l.wall(id).ok_or("Unknown wall")?;
+                    let start = if end { w.b } else { w.a };
+                    let mut to = start + delta;
+                    if !free && self.snapping {
+                        if let Some(anchor) = l
+                            .walls
+                            .iter()
+                            .filter(|w| w.id != id)
+                            .flat_map(|w| [w.a, w.b])
+                            .find(|q| q.distance(to) < 65.)
+                        {
+                            to = anchor
+                        }
+                    }
+                    p.move_wall(level, id, to - start, Some(end))?
+                }
+                DragKind::Rotate | DragKind::Resize => {
+                    let item = p.levels[level]
+                        .items
+                        .iter_mut()
+                        .find(|i| i.id == id)
+                        .ok_or("Unknown furniture")?;
+                    if drag.kind == DragKind::Rotate {
+                        let step = if shift {
+                            45.
+                        } else if free {
+                            1.
+                        } else {
+                            5.
+                        };
+                        item.angle = (((raw - item.pos).to_angle().to_degrees() + 90.) / step)
+                            .round()
+                            * step;
+                    } else {
+                        let size = (item.local(raw).abs() * 2. / grid).round() * grid;
+                        item.width = size.x.max(10.);
+                        item.depth = size.y.max(10.);
+                    }
+                }
+                DragKind::Body => {
+                    let mut ids = vec![id];
+                    if self.selection.contains(&id)
+                        && self.selection.iter().all(|i| l.item(*i).is_some())
+                    {
+                        ids.clear();
+                        let mut groups = vec![];
+                        for &key in &self.selection {
+                            if let Some(g) = l.item(key).and_then(|i| i.group) {
+                                if groups.contains(&g) {
+                                    continue;
+                                }
+                                groups.push(g)
+                            }
+                            ids.push(key)
+                        }
+                    }
+                    for id in ids {
+                        Command::Move { id, delta }.apply(&mut p, level)?;
+                    }
+                }
+                DragKind::Pan => {}
+            }
+            p.validate()
+        })();
+        match result {
+            Ok(()) => {
+                if &p != self.project() {
+                    self.draft = Some(p);
+                    self.refresh()
+                }
+                self.status.clear()
+            }
+            Err(e) => self.fail(e),
+        }
+    }
+    fn finish_drag(&mut self) {
+        if let Some(drag) = self
+            .plan
+            .drag
+            .take()
+            .or_else(|| self.model_drag.take().map(|g| g.drag))
+            && let Some(p) = self.draft.take()
+        {
+            let result = self.history.commit("Drag", p);
+            if let Err(e) = result {
+                self.fail(e);
+                self.refresh()
+            } else {
+                self.check_clearance(drag.id)
+            }
+        }
+    }
+    fn input_plan(&mut self, r: &egui::Response, map: Map) {
+        let ctx = &r.ctx;
+        let (pos, start, shift, alt, scroll, space, released) = ctx.input(|i| {
+            (
+                i.pointer.interact_pos(),
+                i.pointer.press_origin(),
+                i.modifiers.shift,
+                i.modifiers.alt,
+                i.smooth_scroll_delta.y,
+                i.key_down(Key::Space),
+                i.pointer.any_released(),
+            )
+        });
+        let Some(mouse) = pos else { return };
+        if r.hovered() && scroll != 0. {
+            self.plan.zoom((scroll * 0.003).exp(), mouse, r.rect)
+        }
+        let raw = map.world(mouse);
+        let at = self.snapped(raw, map, shift, alt);
+        if r.hovered() {
+            self.plan.cursor = Some(at)
+        } else {
+            self.plan.cursor = None
+        }
+        if r.contains_pointer()
+            && released
+            && let Some(key) = self.drag_key.take()
+        {
+            self.drop_item(key, at);
+            return;
+        }
+        if r.clicked_by(PointerButton::Secondary) {
+            self.set_tool(Tool::Select);
+            return;
+        }
+        let origin = map.world(start.unwrap_or(mouse));
+        if r.dragged_by(PointerButton::Middle)
+            || r.dragged_by(PointerButton::Secondary)
+            || space && r.dragged()
+        {
+            self.plan.pan += r.drag_delta();
+            return;
+        }
+        if r.clicked() {
+            self.place_tool(at, raw, map, shift)
+        }
+        if r.drag_started_by(PointerButton::Primary) {
+            if self.tool == Tool::Select {
+                let hit = self.hit(origin, map);
+                let (id, kind) = hit.unwrap_or((0, DragKind::Pan));
+                let kind = if self
+                    .floor()
+                    .room(id)
+                    .is_some_and(|room| !room.boundary.is_empty())
+                {
+                    DragKind::Pan
+                } else {
+                    kind
+                };
+                if kind != DragKind::Pan && !self.selection.contains(&id) {
+                    self.select(Some(id), shift)
+                }
+                self.plan.drag = Some(Drag {
+                    start: origin,
+                    id,
+                    kind,
+                });
+            } else if matches!(
+                self.tool,
+                Tool::Room | Tool::Wall | Tool::Dimension | Tool::Calibrate
+            ) && self.anchor.is_none()
+            {
+                self.anchor = Some(self.snapped(origin, map, shift, alt))
+            }
+        }
+        if (r.dragged() && r.drag_delta() != Vec2::ZERO
+            || r.drag_stopped_by(PointerButton::Primary))
+            && let Some(drag) = self.plan.drag
+        {
+            if drag.kind == DragKind::Pan {
+                self.plan.pan += r.drag_delta()
+            } else {
+                self.drag_preview(drag, raw, shift, alt)
+            }
+        }
+        if r.drag_stopped_by(PointerButton::Primary) {
+            if self.plan.drag.is_some() {
+                self.finish_drag()
+            } else if self.anchor.is_some() {
+                self.place_tool(at, raw, map, shift)
+            }
+        }
+    }
+    pub(super) fn plan_panel(&mut self, ui: &mut Ui, area_rect: Rect) {
+        let mut panel = area(ui, "plan panel", area_rect);
+        let header = Rect::from_min_size(area_rect.min, vec2(area_rect.width(), 44.));
+        panel.painter().rect_filled(area_rect, 0, WHITE);
+        panel.painter().line_segment(
+            [header.left_bottom(), header.right_bottom()],
+            Stroke::new(1.0_f32, DIVIDER),
+        );
+        let r = Rect::from_min_max(header.left_bottom() + vec2(0., 1.), area_rect.max);
+        let mut top = area(&mut panel, "plan title", header.shrink2(vec2(10., 6.)));
+        top.horizontal(|ui| {
+            if header.width() > 385. {
+                ui.label(title("Floor plan"));
+                ui.separator();
+            }
+            let mut level = self.level;
+            egui::ComboBox::from_id_salt("level")
+                .width(124.)
+                .selected_text(&self.floor().name)
+                .show_ui(ui, |ui| {
+                    for (idx, l) in self.project().levels.iter().enumerate() {
+                        ui.selectable_value(&mut level, idx, &l.name);
+                    }
+                });
+            if level != self.level {
+                self.choose_level(level)
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 1.;
+                if control(ui, "Fit", "", false, false)
+                    .on_hover_text(tr("Fit plan"))
+                    .clicked()
+                {
+                    self.plan = PlanState::default()
+                }
+                if header.width() > 305. {
+                    if control(ui, "Add", "", false, false)
+                        .on_hover_text(tr("Zoom in"))
+                        .clicked()
+                    {
+                        self.plan.zoom(1.25, r.center(), r)
+                    }
+                    ui.label(sub(format!("{:.0}%", self.plan.zoom * 100.)));
+                    if control(ui, "Minus", "", false, false)
+                        .on_hover_text(tr("Zoom out"))
+                        .clicked()
+                    {
+                        self.plan.zoom(0.8, r.center(), r)
+                    }
+                }
+            });
+        });
+        if self.plan.fit.is_none() {
+            let mut bounds = self.floor().bounds();
+            if let Some(b) = &self.floor().blueprint
+                && let Some(a) = self.project().assets.get(&b.asset)
+                && let Ok(img) = exchange::decode_image(&a.bytes)
+            {
+                let image = (
+                    b.origin,
+                    b.origin + pt(b.width, b.width * img.height() as f64 / img.width() as f64),
+                );
+                if self.floor().walls.is_empty() {
+                    bounds = image
+                } else {
+                    bounds = (bounds.0.min(image.0), bounds.1.max(image.1))
+                }
+            }
+            self.plan.fit = Some(bounds)
+        }
+        let map = self.plan.map(r);
+        let response = panel.allocate_rect(r, Sense::click_and_drag());
+        if !self.modal() {
+            self.input_plan(&response, map)
+        }
+        if response.hovered() && self.tool != Tool::Select {
+            panel.ctx().set_cursor_icon(egui::CursorIcon::Crosshair)
+        }
+        self.draw_plan(&panel.painter_at(r), r, map);
+    }
+    fn ray_at(&self, pose: CameraPose, pos: Pos2) -> bevy::math::Vec3 {
+        let ndc = (pos - self.viewport.center()) / self.viewport.size() * 2.;
+        pose.ray(glam_size(ndc.x, -ndc.y), self.viewport.aspect_ratio())
+    }
+    fn hit_model(&self, pose: CameraPose, ray: bevy::math::Vec3) -> Option<(Id, f32)> {
+        let cut = self.view == View::Orbit && self.cutaway;
+        let normal = (pose.eye - pose.target).normalize_or_zero();
+        self.scene
+            .parts
+            .iter()
+            .filter(|part| part.visible(normal, cut))
+            .filter_map(|part| part.intersect(pose.eye, ray).map(|d| (part.id, d)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+    }
+    fn drag_furnishing(&mut self, response: &egui::Response) -> bool {
+        let ctx = &response.ctx;
+        if self.view != View::Orbit || self.tool != Tool::Select {
+            return false;
+        }
+        let (origin, pos, shift, alt) = ctx.input(|i| {
+            (
+                i.pointer.press_origin(),
+                i.pointer.interact_pos(),
+                i.modifiers.shift,
+                i.modifiers.alt,
+            )
+        });
+        if response.drag_started_by(PointerButton::Primary)
+            && !shift
+            && let Some(origin) = origin
+        {
+            let pose = self.pose();
+            let ray = self.ray_at(pose, origin);
+            if let Some((id, distance)) = self.hit_model(pose, ray)
+                && self.selection.contains(&id)
+                && self.floor().item(id).is_some()
+            {
+                let hit = pose.eye + ray * distance;
+                let drag = Drag {
+                    start: scene::on_plan(hit),
+                    id,
+                    kind: DragKind::Body,
+                };
+                self.model_drag = Some(ModelDrag {
+                    drag,
+                    pose,
+                    height: hit.y,
+                });
+            }
+        }
+        let Some(grab) = self.model_drag else {
+            return false;
+        };
+        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        if let Some(pos) = pos {
+            let ray = self.ray_at(grab.pose, pos);
+            if ray.y.abs() > 0.015 {
+                let d = (grab.height - grab.pose.eye.y) / ray.y;
+                if d > 0. {
+                    self.drag_preview(
+                        grab.drag,
+                        scene::on_plan(grab.pose.eye + ray * d),
+                        shift,
+                        alt,
+                    )
+                }
+            }
+        }
+        if response.drag_stopped_by(PointerButton::Primary)
+            || ctx.input(|i| !i.pointer.primary_down())
+        {
+            self.finish_drag()
+        }
+        true
+    }
+    pub(super) fn model_panel(&mut self, ui: &mut Ui, rect: Rect, dt: f32) {
+        let header = Rect::from_min_size(rect.min, vec2(rect.width(), 44.));
+        let mut panel = area(ui, "model panel", rect);
+        panel.painter().rect_filled(header, 0, WHITE);
+        let mut top = area(&mut panel, "model title", header.shrink2(vec2(10., 6.)));
+        top.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 2.;
+            if header.width() > 436. {
+                ui.label(title("3D view"));
+                ui.add_space(8.);
+            }
+            for (mode, label, hint) in [
+                (View::Orbit, "Orbit", "Drag to orbit. Scroll to zoom."),
+                (View::Walk, "Walk", "First person. Move with WASD."),
+                (View::Follow, "Follow", "Third person. Move with WASD."),
+            ] {
+                if control(ui, "", label, self.view == mode, false)
+                    .on_hover_text(tr(hint))
+                    .clicked()
+                {
+                    self.view = mode;
+                    if mode != View::Orbit {
+                        self.all_levels = self
+                            .project()
+                            .stairways()
+                            .iter()
+                            .any(|s| s.connects(self.level));
+                        if !can_walk(self.floor(), self.walker, 160.) {
+                            self.walker = walk_start(self.floor())
+                        }
+                        self.set_tool(Tool::Select);
+                        self.refresh()
+                    }
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if header.width() > 260.
+                    && control(ui, "Fit", "", false, false)
+                        .on_hover_text(tr("Reset camera"))
+                        .clicked()
+                {
+                    self.reset_camera()
+                }
+                if header.width() > 302.
+                    && control(ui, "Sun", "", self.tools.light, false)
+                        .on_hover_text(tr("Daylight and shadows"))
+                        .clicked()
+                {
+                    self.tools.light = !self.tools.light
+                }
+                if header.width() > 362. && self.view == View::Orbit {
+                    ui.checkbox(&mut self.cutaway, tr("Cutaway"));
+                }
+            });
+        });
+        self.viewport = Rect::from_min_max(header.left_bottom(), rect.max);
+        let response = panel.allocate_rect(self.viewport, Sense::click_and_drag());
+        let ctx = ui.ctx();
+        let mut motion = Point::ZERO;
+        if !self.modal() {
+            if response.hovered() {
+                let delta = ctx.input(|i| i.smooth_scroll_delta.y);
+                if self.view == View::Orbit {
+                    self.distance = (self.distance * (delta * 0.0025).exp()).clamp(0.18, 12.)
+                }
+            }
+            if !self.drag_furnishing(&response) && response.dragged() {
+                let d = response.drag_delta();
+                if self.view == View::Orbit {
+                    if response.dragged_by(PointerButton::Middle)
+                        || response.dragged_by(PointerButton::Secondary)
+                        || ctx.input(|i| i.modifiers.shift)
+                    {
+                        self.shift -= rotate(pt(d.x as f64, d.y as f64), -(self.yaw as f64))
+                            * self.pose().eye.distance(self.pose().target) as f64
+                            * 620.
+                            / rect.height() as f64;
+                    } else {
+                        self.yaw -= d.x * 0.008;
+                        self.pitch = (self.pitch + d.y * 0.008).clamp(0.048, 1.545)
+                    }
+                } else {
+                    self.heading += d.x * 0.006;
+                    self.look = (self.look - d.y * 0.005).clamp(-1.3, 1.3)
+                }
+            }
+            if self.view != View::Orbit
+                && !ctx.wants_keyboard_input()
+                && !ctx.input(|i| i.modifiers.command)
+            {
+                ctx.input(|i| {
+                    let pressed = |k| i.key_down(k) as i32;
+                    let side = pressed(Key::D) - pressed(Key::A).max(pressed(Key::Q));
+                    let forward = pressed(Key::W)
+                        .max(pressed(Key::Z))
+                        .max(pressed(Key::ArrowUp))
+                        - pressed(Key::S).max(pressed(Key::ArrowDown));
+                    self.heading +=
+                        (pressed(Key::ArrowRight) - pressed(Key::ArrowLeft)) as f32 * dt * 1.9;
+                    let dir = rotate(
+                        pt(side as f64, -forward as f64).normalize_or_zero(),
+                        self.heading as f64,
+                    );
+                    motion = dir * dt as f64 * if i.modifiers.shift { 3700. } else { 1850. };
+                });
+                let next = if self.all_levels {
+                    let (level, next, feet) =
+                        self.project()
+                            .walk_levels(&self.stairs, self.level, self.walker, motion);
+                    self.feet = feet;
+                    if self.level != level {
+                        self.selection.clear();
+                        self.level = level;
+                        self.plan = PlanState::default();
+                        self.message(self.floor().name.clone())
+                    }
+                    next
+                } else {
+                    walk(self.floor(), self.walker, motion)
+                };
+                let distance = next.distance(self.walker) as f32;
+                self.walker = next;
+                self.stride = (self.stride + distance * std::f32::consts::TAU / 1320.)
+                    .rem_euclid(std::f32::consts::TAU);
+                self.stride_weight = (self.stride_weight
+                    + if distance > 0.01 { dt * 9. } else { -dt * 8. })
+                .clamp(0., 1.);
+                if self.stride_weight > 0.
+                    || motion != Point::ZERO
+                    || ctx.input(|i| i.key_down(Key::ArrowLeft) || i.key_down(Key::ArrowRight))
+                {
+                    ctx.request_repaint()
+                }
+            }
+            if let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
+                && (response.clicked()
+                    || response.contains_pointer()
+                        && self.drag_key.is_some()
+                        && ctx.input(|i| i.pointer.any_released()))
+            {
+                let pose = self.pose();
+                let ray = self.ray_at(pose, pos);
+                if let Some(key) = self.drag_key.take().or_else(|| {
+                    if let Tool::Place(key) = &self.tool {
+                        Some(key.clone())
+                    } else {
+                        None
+                    }
+                }) {
+                    let floor = if self.all_levels {
+                        self.floor().elevation as f32 * 0.001
+                    } else {
+                        0.
+                    };
+                    if ray.y < -0.01 && pose.eye.y > floor {
+                        self.drop_item(
+                            key,
+                            scene::on_plan(pose.eye - ray * ((pose.eye.y - floor) / ray.y)),
+                        )
+                    }
+                } else {
+                    let id = self.hit_model(pose, ray).map(|hit| hit.0);
+                    if let Some(id) = id
+                        && self.view == View::Orbit
+                        && self.all_levels
+                        && let Some(idx) = self
+                            .project()
+                            .levels
+                            .iter()
+                            .position(|l| l.layer(id).is_some())
+                        && idx != self.level
+                    {
+                        self.plan = PlanState::default();
+                        self.selection.clear();
+                        self.level = idx
+                    }
+                    self.select(id, ctx.input(|i| i.modifiers.shift))
+                }
+            }
+        }
+        let p = panel.painter_at(self.viewport);
+        self.paint_model(&p);
+        let hint = if self.view != View::Orbit {
+            "WASD to move   ·   Drag to look"
+        } else if self
+            .selection
+            .first()
+            .is_some_and(|id| self.floor().item(*id).is_some())
+        {
+            "Drag selected furniture to move"
+        } else {
+            "Drag to orbit   ·   Scroll to zoom"
+        };
+        let origin = self.viewport.center_bottom() - vec2(0., 23.);
+        let text = p.layout_no_wrap(tr(hint).into(), FontId::proportional(13.), MUTED);
+        let w = (text.size().x + 28.).max(222.);
+        if self.viewport.width() > w + 14. {
+            p.rect_filled(
+                Rect::from_center_size(origin, vec2(w, 28.)),
+                6,
+                Color::from_white_alpha(218),
+            );
+            p.galley(origin - text.size() * 0.5, text, MUTED);
+        }
+    }
+}

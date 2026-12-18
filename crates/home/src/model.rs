@@ -1,0 +1,809 @@
+use crate::{Point, Result, catalog, geometry::*, pt};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
+pub const FORMAT: u32 = 1;
+pub const THICKNESS: f64 = 120.0;
+pub const HEIGHT: f64 = 2650.0;
+pub type Id = u64;
+pub type Paint = [u8; 3];
+pub const PLASTER: Paint = [233, 230, 220];
+pub const OAK: Paint = [209, 177, 137];
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Finish {
+    #[default]
+    Matte,
+    Oak,
+    Tile,
+    Linen,
+    Metal,
+    Gloss,
+    Stone,
+}
+impl Finish {
+    pub const ALL: [Self; 7] = [
+        Self::Matte,
+        Self::Oak,
+        Self::Tile,
+        Self::Linen,
+        Self::Metal,
+        Self::Gloss,
+        Self::Stone,
+    ];
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Surface {
+    pub color: Paint,
+    pub finish: Finish,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<String>,
+}
+impl Surface {
+    pub fn new(color: Paint, finish: Finish) -> Self {
+        Self {
+            color,
+            finish,
+            texture: None,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Asset {
+    pub name: String,
+    pub media: String,
+    pub source: String,
+    pub license: String,
+    pub credit: String,
+    #[serde(skip)]
+    pub bytes: Arc<Vec<u8>>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OpeningKind {
+    Door,
+    Window,
+    Passage,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Opening {
+    pub id: Id,
+    pub kind: OpeningKind,
+    pub offset: f64,
+    pub width: f64,
+    pub sill: f64,
+    pub height: f64,
+    pub flip: bool,
+}
+impl Opening {
+    pub fn new(id: Id, kind: OpeningKind, offset: f64) -> Self {
+        let (width, sill, height) = match kind {
+            OpeningKind::Window => (1500., 850., 1400.),
+            OpeningKind::Door => (900., 0., 2100.),
+            OpeningKind::Passage => (1200., 0., 2300.),
+        };
+        Self {
+            id,
+            kind,
+            offset,
+            width,
+            sill,
+            height,
+            flip: false,
+        }
+    }
+    pub fn range(&self) -> (f64, f64) {
+        (self.offset - self.width / 2., self.offset + self.width / 2.)
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Wall {
+    pub id: Id,
+    pub a: Point,
+    pub b: Point,
+    pub thickness: f64,
+    pub height: f64,
+    pub end_height: f64,
+    /// Signed circular sweep in degrees, zero for a straight segment.
+    pub arc: f64,
+    pub surface: Surface,
+    pub openings: Vec<Opening>,
+    pub locked: bool,
+}
+impl Wall {
+    pub fn new(id: Id, a: Point, b: Point) -> Self {
+        Self {
+            id,
+            a,
+            b,
+            thickness: THICKNESS,
+            height: HEIGHT,
+            end_height: HEIGHT,
+            arc: 0.,
+            surface: Surface::new(PLASTER, Finish::Matte),
+            openings: vec![],
+            locked: false,
+        }
+    }
+    pub fn length(&self) -> f64 {
+        let sweep = self.arc.to_radians().abs();
+        self.a.distance(self.b)
+            * if sweep < 1e-7 {
+                1.
+            } else {
+                sweep / (2. * (sweep / 2.).sin())
+            }
+    }
+    pub fn point(&self, offset: f64) -> Point {
+        let t = offset / self.length().max(1e-9);
+        if self.arc.abs() < 1e-5 {
+            return self.a.lerp(self.b, t);
+        }
+        let rad = self.arc.to_radians();
+        let center = (self.a + self.b) * 0.5 + (self.b - self.a).perp() / (2. * (rad / 2.).tan());
+        center + rotate(self.a - center, t * rad)
+    }
+    pub fn height_at(&self, s: f64) -> f64 {
+        self.height + (self.end_height - self.height) * (s / self.length().max(1e-9)).clamp(0., 1.)
+    }
+    pub fn steps(&self) -> usize {
+        (self.arc.abs() / 6.).ceil().clamp(1., 60.) as usize
+    }
+    pub fn spans(&self) -> impl Iterator<Item = (Point, Point)> + '_ {
+        let n = self.steps();
+        let step = self.length() / n as f64;
+        (0..n).map(move |i| {
+            (
+                self.point(i as f64 * step),
+                self.point((i + 1) as f64 * step),
+            )
+        })
+    }
+    pub fn project(&self, p: Point) -> (f64, f64) {
+        let n = self.steps() as f64;
+        self.spans()
+            .enumerate()
+            .map(|(i, (a, b))| {
+                let (t, d) = segment_projection(p, a, b);
+                ((i as f64 + t) / n * self.length(), d)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap_or((0., f64::INFINITY))
+    }
+    pub fn validate(&self) -> Result<()> {
+        if !valid(self.a)
+            || !valid(self.b)
+            || !(10.0..=1_000_000.).contains(&self.length())
+            || !(5.0..=5000.).contains(&self.thickness)
+            || self.arc.abs() > 350.
+            || !self.arc.is_finite()
+            || [self.height, self.end_height]
+                .iter()
+                .any(|h| !(10.0..=50000.).contains(h))
+        {
+            return Err(format!(
+                "Wall {} needs a valid length, height and thickness",
+                self.id
+            ));
+        }
+        if self.openings.len() > 512 {
+            return Err("Use up to 512 openings per wall".into());
+        }
+        for (i, o) in self.openings.iter().enumerate() {
+            let (l, r) = o.range();
+            if !o.offset.is_finite()
+                || !(10.0..=self.length()).contains(&o.width)
+                || l < -0.001
+                || r > self.length() + 0.001
+                || !(0.0..=50000.).contains(&o.sill)
+                || !(10.0..=50000.).contains(&o.height)
+                || o.sill + o.height > self.height_at(l).min(self.height_at(r)) + 0.001
+            {
+                return Err(format!(
+                    "{:?} {} would no longer fit wall {}",
+                    o.kind, o.id, self.id
+                ));
+            }
+            if self.openings[..i]
+                .iter()
+                .any(|b| l < b.range().1 && r > b.range().0)
+            {
+                return Err(format!("Two openings overlap on wall {}", self.id));
+            }
+        }
+        Ok(())
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Room {
+    pub id: Id,
+    pub name: String,
+    pub points: Vec<Point>,
+    /// Empty for manually drawn floor polygons.
+    pub boundary: Vec<Id>,
+    pub surface: Surface,
+    #[serde(default)]
+    pub ceiling: Option<Surface>,
+    #[serde(default)]
+    pub slope: f64,
+}
+impl Room {
+    pub fn area(&self) -> f64 {
+        signed_area(&self.points).abs() / 1e6
+    }
+    pub fn center(&self) -> Point {
+        polygon_center(&self.points)
+    }
+    pub fn new(id: Id, name: String, points: Vec<Point>) -> Self {
+        Self {
+            id,
+            name,
+            points,
+            boundary: vec![],
+            surface: Surface::new(OAK, Finish::Oak),
+            ceiling: None,
+            slope: 0.,
+        }
+    }
+}
+/// Front photograph edits use ten-thousandths of source width and height.
+/// The original pixels and licence record stay intact in the archive.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhotoMask {
+    pub tolerance: u16,
+    pub background: Option<[u16; 2]>,
+    pub outline: Vec<[u16; 2]>,
+}
+impl Default for PhotoMask {
+    fn default() -> Self {
+        Self {
+            tolerance: 105,
+            background: None,
+            outline: vec![],
+        }
+    }
+}
+impl PhotoMask {
+    pub fn valid(&self) -> bool {
+        self.tolerance <= 765
+            && self.outline.len() <= 256
+            && self
+                .outline
+                .iter()
+                .chain(&self.background)
+                .flatten()
+                .all(|v| *v <= 10000)
+            && (self.outline.is_empty()
+                || simple_polygon(
+                    &self
+                        .outline
+                        .iter()
+                        .map(|v| pt(v[0] as f64, v[1] as f64))
+                        .collect::<Vec<_>>(),
+                ))
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LampSettings {
+    pub color: Paint,
+    /// Percentage of the built-in lamp's normal output. Zero switches it off.
+    pub power: u16,
+}
+impl Default for LampSettings {
+    fn default() -> Self {
+        Self {
+            color: [255, 184, 110],
+            power: 100,
+        }
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    pub id: Id,
+    pub kind: String,
+    pub name: String,
+    pub pos: Point,
+    pub width: f64,
+    pub depth: f64,
+    pub height: f64,
+    pub elevation: f64,
+    /// Clockwise degrees on the plan.
+    pub angle: f64,
+    pub surface: Surface,
+    pub price: f64,
+    pub locked: bool,
+    pub group: Option<Id>,
+    pub model: Option<String>,
+    #[serde(default = "default_sections")]
+    pub sections: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_mask: Option<PhotoMask>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lamp: Option<LampSettings>,
+}
+fn default_sections() -> u8 {
+    3
+}
+impl Item {
+    pub fn lighting(&self) -> Option<LampSettings> {
+        matches!(self.kind.as_str(), "lamp" | "light").then(|| self.lamp.unwrap_or_default())
+    }
+    pub fn points(&self) -> [Point; 4] {
+        rectangle(
+            self.pos,
+            pt(self.width, self.depth),
+            self.angle.to_radians(),
+        )
+    }
+    pub fn local(&self, p: Point) -> Point {
+        rotate(p - self.pos, -self.angle.to_radians())
+    }
+    pub fn contains(&self, p: Point) -> bool {
+        let local = self.local(p).abs();
+        local.x <= self.width / 2. && local.y <= self.depth / 2.
+    }
+    pub fn walkable(&self) -> bool {
+        self.height + self.elevation < 65.
+            || self.elevation >= 1850.
+            || matches!(self.kind.as_str(), "stairs" | "roof" | "outlet" | "switch")
+    }
+    pub fn valid(&self) -> bool {
+        valid(self.pos)
+            && [self.width, self.depth, self.height]
+                .iter()
+                .all(|v| (0.1..=100_000.).contains(v))
+            && self.angle.is_finite()
+            && self.angle.abs() <= 1e6
+            && (0.0..=50_000.).contains(&self.elevation)
+            && (0.0..=1e10).contains(&self.price)
+            && (1..=20).contains(&self.sections)
+            && self.name.len() <= 1024
+            && !self.kind.is_empty()
+            && self.kind.len() <= 1024
+            && self.library_key().len() <= 1024
+            && self.photo_mask.as_ref().is_none_or(|m| {
+                m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
+            })
+            && self
+                .lamp
+                .is_none_or(|l| l.power <= 300 && self.lighting().is_some())
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    pub id: Id,
+    pub pos: Point,
+    pub text: String,
+    pub end: Option<Point>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Blueprint {
+    pub asset: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
+    pub origin: Point,
+    pub width: f64,
+    pub opacity: f32,
+}
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layer {
+    pub hidden: bool,
+    pub locked: bool,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Level {
+    pub id: Id,
+    pub name: String,
+    pub elevation: f64,
+    pub walls: Vec<Wall>,
+    pub rooms: Vec<Room>,
+    pub items: Vec<Item>,
+    pub notes: Vec<Note>,
+    pub blueprint: Option<Blueprint>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<crate::scene::Shot>,
+    /// Architecture, furniture, notes and the tracing image.
+    #[serde(default)]
+    pub layers: [Layer; 4],
+}
+impl Level {
+    pub fn new(id: Id, name: &str, elevation: f64) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            elevation,
+            walls: vec![],
+            rooms: vec![],
+            items: vec![],
+            notes: vec![],
+            blueprint: None,
+            shots: vec![],
+            layers: Default::default(),
+        }
+    }
+    pub fn area(&self) -> f64 {
+        self.rooms.iter().map(Room::area).sum()
+    }
+    pub fn wall(&self, id: Id) -> Option<&Wall> {
+        self.walls.iter().find(|w| w.id == id)
+    }
+    pub fn item(&self, id: Id) -> Option<&Item> {
+        self.items.iter().find(|w| w.id == id)
+    }
+    pub fn room(&self, id: Id) -> Option<&Room> {
+        self.rooms.iter().find(|w| w.id == id)
+    }
+    pub fn opening(&self, id: Id) -> Option<(&Wall, &Opening)> {
+        self.walls
+            .iter()
+            .find_map(|w| w.openings.iter().find(|o| o.id == id).map(|o| (w, o)))
+    }
+    pub fn nearest_wall(&self, p: Point) -> Option<(&Wall, f64, f64)> {
+        self.walls
+            .iter()
+            .map(|w| {
+                let (t, d) = w.project(p);
+                (w, t, d)
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+    }
+    pub fn bounds(&self) -> (Point, Point) {
+        bounds(
+            self.walls
+                .iter()
+                .flat_map(|w| w.spans().flat_map(|(a, b)| [a, b]))
+                .chain(self.items.iter().flat_map(Item::points))
+                .chain(self.rooms.iter().flat_map(|r| r.points.iter().copied()))
+                .chain(
+                    self.notes
+                        .iter()
+                        .flat_map(|n| [n.pos, n.end.unwrap_or(n.pos)]),
+                ),
+        )
+        .unwrap_or((Point::ZERO, pt(7500., 5500.)))
+    }
+    pub fn layer(&self, id: Id) -> Option<usize> {
+        if self.item(id).is_some() {
+            Some(1)
+        } else if self.notes.iter().any(|n| n.id == id) {
+            Some(2)
+        } else if self.room(id).is_some() || self.wall(id).is_some() || self.opening(id).is_some() {
+            Some(0)
+        } else {
+            None
+        }
+    }
+    pub fn editable(&self, id: Id) -> Result<()> {
+        let layer = self.layer(id).ok_or("Unknown object")?;
+        if self.layers[layer].locked
+            || self.layers[layer].hidden
+            || self.item(id).is_some_and(|i| i.locked)
+            || self
+                .wall(id)
+                .or_else(|| self.opening(id).map(|(w, _)| w))
+                .is_some_and(|w| w.locked)
+        {
+            Err("Unlock and show this object and layer first".into())
+        } else {
+            Ok(())
+        }
+    }
+    pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
+        std::iter::once(self.id)
+            .chain(
+                self.walls
+                    .iter()
+                    .flat_map(|w| std::iter::once(w.id).chain(w.openings.iter().map(|o| o.id))),
+            )
+            .chain(self.rooms.iter().map(|r| r.id))
+            .chain(self.items.iter().map(|i| i.id))
+            .chain(self.notes.iter().map(|n| n.id))
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sun {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub day: u16,
+    pub hour: f64,
+    pub north: f64,
+    #[serde(default = "legacy_year")]
+    pub year: u16,
+}
+fn legacy_year() -> u16 {
+    2024
+}
+impl Default for Sun {
+    fn default() -> Self {
+        Self {
+            latitude: 48.86,
+            longitude: 2.35,
+            day: 168,
+            hour: 14.5,
+            north: 0.,
+            year: 2026,
+        }
+    }
+}
+impl Sun {
+    pub fn days(&self) -> u16 {
+        if self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0) {
+            366
+        } else {
+            365
+        }
+    }
+    pub fn month_days(&self, month: u16) -> u16 {
+        match month {
+            2 => 28 + self.days() - 365,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        }
+    }
+    pub fn date(&self) -> (u16, u16) {
+        let mut day = self.day;
+        for month in 1..=12 {
+            let n = self.month_days(month);
+            if day <= n {
+                return (month, day);
+            }
+            day -= n;
+        }
+        (12, 31)
+    }
+    pub fn set_date(&mut self, year: u16, month: u16, day: u16) {
+        self.year = year.clamp(1, 9999);
+        let m = month.clamp(1, 12);
+        self.day =
+            (1..m).map(|k| self.month_days(k)).sum::<u16>() + day.clamp(1, self.month_days(m));
+    }
+    /// Direction from a point on the ground towards the sun, with +Z south. Time is UTC.
+    /// Based on NOAA's General Solar Position Calculations, without refraction.
+    /// https://gml.noaa.gov/grad/solcalc/solareqns.PDF
+    pub fn direction(&self) -> [f32; 3] {
+        let lat = self.latitude.to_radians();
+        let g = std::f64::consts::TAU * (self.day as f64 - 1. + (self.hour - 12.) / 24.)
+            / self.days() as f64;
+        let (s, c) = g.sin_cos();
+        let (s2, c2) = (2. * g).sin_cos();
+        let (s3, c3) = (3. * g).sin_cos();
+        let minutes =
+            229.18 * (0.000075 + 0.001868 * c - 0.032077 * s - 0.014615 * c2 - 0.040849 * s2);
+        let dec = 0.006918 - 0.399912 * c + 0.070257 * s - 0.006758 * c2 + 0.000907 * s2
+            - 0.002697 * c3
+            + 0.00148 * s3;
+        let h = ((self.hour - 12.) * 15. + self.longitude + minutes / 4.).to_radians();
+        let up = lat.sin() * dec.sin() + lat.cos() * dec.cos() * h.cos();
+        let horiz = rotate(
+            pt(
+                -dec.cos() * h.sin(),
+                lat.sin() * dec.cos() * h.cos() - lat.cos() * dec.sin(),
+            ),
+            self.north.to_radians(),
+        );
+        [horiz.x as f32, up as f32, horiz.y as f32]
+    }
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Project {
+    pub version: u32,
+    pub name: String,
+    pub imperial: bool,
+    pub levels: Vec<Level>,
+    pub sun: Sun,
+    pub assets: BTreeMap<String, Asset>,
+    #[serde(default)]
+    pub custom: Vec<Item>,
+    #[serde(default)]
+    pub floor_cost: f64,
+    #[serde(default)]
+    pub paint_cost: f64,
+    pub next_id: Id,
+}
+impl Default for Project {
+    fn default() -> Self {
+        Self::blank()
+    }
+}
+impl Project {
+    pub fn blank() -> Self {
+        Self {
+            version: FORMAT,
+            name: "Untitled home".into(),
+            imperial: false,
+            levels: vec![Level::new(1, "Ground floor", 0.)],
+            sun: Sun::default(),
+            assets: BTreeMap::new(),
+            next_id: 2,
+            custom: vec![],
+            floor_cost: 0.,
+            paint_cost: 0.,
+        }
+    }
+    pub fn id(&mut self) -> Id {
+        let id = self.next_id;
+        self.next_id += 1;
+        id
+    }
+    pub fn level_index(&self, id: Id) -> Result<usize> {
+        self.levels
+            .iter()
+            .position(|l| l.id == id)
+            .ok_or_else(|| "Level does not exist".into())
+    }
+    pub fn add_wall(&mut self, level: usize, a: Point, b: Point) -> Id {
+        let id = self.id();
+        self.levels[level].walls.push(Wall::new(id, a, b));
+        id
+    }
+    pub fn add_item(&mut self, level: usize, kind: &str, pos: Point) -> Result<Id> {
+        let id = self.id();
+        let mut item = catalog::make(kind, id, pos)
+            .or_else(|| {
+                self.custom
+                    .iter()
+                    .find(|i| i.library_key() == kind)
+                    .cloned()
+            })
+            .ok_or_else(|| format!("Unknown catalogue entry {kind}"))?;
+        item.id = id;
+        item.pos = pos;
+        self.levels[level].items.push(item);
+        Ok(id)
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.version != FORMAT {
+            return Err(format!("Unsupported project format {}", self.version));
+        }
+        if self.levels.is_empty()
+            || self.levels.len() > 128
+            || self.name.len() > 1024
+            || self.next_id > 9_007_199_254_000_000
+            || self.custom.len() > 5000
+        {
+            return Err("Invalid project header".into());
+        }
+        let s = &self.sun;
+        if !(1..=9999).contains(&s.year)
+            || !(1..=s.days()).contains(&s.day)
+            || !(-90.0..=90.).contains(&s.latitude)
+            || !(-180.0..=180.).contains(&s.longitude)
+            || !(0.0..=24.).contains(&s.hour)
+            || !s.north.is_finite()
+            || !(0.0..=1e9).contains(&self.floor_cost)
+            || !(0.0..=1e9).contains(&self.paint_cost)
+        {
+            return Err("Invalid lighting or price settings".into());
+        }
+        let mut ids = HashSet::new();
+        if self.assets.len() > 4096
+            || self.assets.values().map(|a| a.bytes.len()).sum::<usize>()
+                > crate::storage::PROJECT_LIMIT
+        {
+            return Err("The project asset budget is 4,096 files and 256 MiB".into());
+        }
+        let asset_ok =
+            |id: &Option<String>| id.as_ref().is_none_or(|key| self.assets.contains_key(key));
+        for l in &self.levels {
+            if l.walls.len() > 4096
+                || l.items.len() > 20000
+                || l.rooms.len() > 4096
+                || l.notes.len() > 20000
+                || l.elevation.abs() > 1e6
+                || !l.elevation.is_finite()
+                || l.name.len() > 1024
+            {
+                return Err("Level exceeds supported limits".into());
+            }
+            if l.walls
+                .iter()
+                .map(|w| w.steps() + w.openings.len() * 2)
+                .sum::<usize>()
+                > 16000
+                || l.rooms.iter().map(|r| r.points.len()).sum::<usize>() > 64000
+            {
+                return Err("Level geometry is too complex".into());
+            }
+            if l.shots.len() > 256 || l.shots.iter().any(|shot| !shot.pose.valid()) {
+                return Err("Use up to 256 valid viewpoints per level".into());
+            }
+            for id in l.ids() {
+                if id == 0 || id >= self.next_id || !ids.insert(id) {
+                    return Err(format!("Duplicate or out-of-range ID {id}"));
+                }
+            }
+            let groups: HashSet<_> = l.items.iter().filter_map(|i| i.group).collect();
+            for group in groups {
+                if group == 0 || group >= self.next_id || !ids.insert(group) {
+                    return Err(format!("Invalid group ID {group}"));
+                }
+            }
+            for w in &l.walls {
+                w.validate()?;
+                if !asset_ok(&w.surface.texture) {
+                    return Err("Missing wall texture".into());
+                }
+            }
+            for r in &l.rooms {
+                if r.name.len() > 1024
+                    || r.points.len() > 4096
+                    || !simple_polygon(&r.points)
+                    || !r.slope.is_finite()
+                    || r.slope.abs() > 50_000.
+                    || !asset_ok(&r.surface.texture)
+                    || r.ceiling.as_ref().is_some_and(|c| !asset_ok(&c.texture))
+                    || r.boundary.iter().any(|&id| l.wall(id).is_none())
+                {
+                    return Err(format!("Invalid room or missing surface in {}", r.name));
+                }
+            }
+            for n in &l.notes {
+                if !valid(n.pos) || n.end.is_some_and(|p| !valid(p)) || n.text.len() > 4096 {
+                    return Err("Invalid annotation".into());
+                }
+            }
+            if let Some(b) = &l.blueprint {
+                if !self.assets.contains_key(&b.asset)
+                    || !asset_ok(&b.original)
+                    || !valid(b.origin)
+                    || !(10.0..=1e6).contains(&b.width)
+                    || !(0.0..=1.).contains(&b.opacity)
+                {
+                    return Err("Invalid blueprint scale or missing image".into());
+                }
+            }
+        }
+        let mut keys = HashSet::new();
+        for entry in &self.custom {
+            if entry.library_key().is_empty()
+                || !keys.insert(entry.library_key())
+                || entry.id != 0
+                || entry.group.is_some()
+            {
+                return Err("Invalid or duplicate catalogue key.".into());
+            }
+        }
+        for i in self
+            .levels
+            .iter()
+            .flat_map(|l| &l.items)
+            .chain(&self.custom)
+        {
+            if !i.valid() || !asset_ok(&i.model) || !asset_ok(&i.surface.texture) {
+                return Err(format!(
+                    "Invalid dimensions or missing asset for {}",
+                    i.name
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+pub fn valid(p: Point) -> bool {
+    p.is_finite() && p.abs().max_element() <= 1e6
+}
+pub fn length_text(mm: f64, imperial: bool) -> String {
+    if imperial {
+        let inches = (mm.abs() / 25.4 * 10.).round() / 10.;
+        format!(
+            "{}{}′ {:.1}″",
+            if mm < 0. { "−" } else { "" },
+            (inches / 12.).floor() as i64,
+            inches % 12.
+        )
+    } else {
+        format!("{:.2} m", mm / 1000.)
+    }
+}
+pub fn area_text(area: f64, imperial: bool) -> String {
+    if imperial {
+        format!("{:.1} ft²", area * 10.7639104)
+    } else {
+        format!("{area:.2} m²")
+    }
+}

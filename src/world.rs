@@ -1,0 +1,362 @@
+use crate::editor::{Editor, View};
+mod avatar;
+mod resources;
+use avatar::Avatar;
+use bevy::{
+    asset::RenderAssetUsages,
+    camera::{RenderTarget, visibility::RenderLayers},
+    core_pipeline::tonemapping::Tonemapping,
+    image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor},
+    light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
+    prelude::*,
+    render::{
+        render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat},
+        renderer::RenderAdapterInfo,
+    },
+    window::{WindowCloseRequested, WindowResizeConstraints, WindowResolution},
+    winit::{UpdateMode, WinitSettings},
+};
+use bevy_egui::{
+    EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, EguiTextureHandle,
+    EguiUserTextures, PrimaryEguiContext,
+};
+use home_model::{
+    Finish, Id,
+    scene::{self, Role},
+};
+use resources::Cache;
+use std::{collections::HashMap, time::Duration};
+
+pub fn launch(editor: Editor) {
+    let size = std::env::var("OH3D_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+        })
+        .unwrap_or((1440, 900));
+    App::new()
+        .insert_resource(editor)
+        .insert_resource(DirectionalLightShadowMap { size: 1024 })
+        .init_resource::<Cache>()
+        .insert_resource(WinitSettings {
+            focused_mode: UpdateMode::reactive(Duration::from_millis(250)),
+            unfocused_mode: UpdateMode::reactive_low_power(Duration::from_millis(700)),
+        })
+        .add_plugins(
+            DefaultPlugins
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Open Home 3D".into(),
+                        resolution: WindowResolution::new(size.0, size.1),
+                        desired_maximum_frame_latency: std::num::NonZeroU32::new(1),
+                        present_mode: if std::env::var("OH3D_VSYNC").is_ok_and(|s| s == "0") {
+                            bevy::window::PresentMode::AutoNoVsync
+                        } else {
+                            bevy::window::PresentMode::AutoVsync
+                        },
+                        resize_constraints: WindowResizeConstraints {
+                            min_width: 860.,
+                            min_height: 550.,
+                            ..default()
+                        },
+                        ..default()
+                    }),
+                    close_when_requested: false,
+                    ..default()
+                })
+                .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>(),
+        )
+        .add_plugins(EguiPlugin::default())
+        .add_systems(Startup, setup)
+        .add_systems(EguiPrimaryContextPass, (controls, draw).chain())
+        .run();
+}
+#[derive(Component)]
+struct Viewer;
+#[derive(Component)]
+struct Shape {
+    role: Role,
+    id: Id,
+    generation: u64,
+    materials: [Handle<StandardMaterial>; 2],
+}
+#[derive(Component)]
+struct Lamp;
+
+#[derive(Component)]
+struct Daylight;
+fn setup(
+    mut commands: Commands,
+    mut settings: ResMut<EguiGlobalSettings>,
+    info: Res<RenderAdapterInfo>,
+    mut editor: ResMut<Editor>,
+    mut images: ResMut<Assets<Image>>,
+    mut textures: ResMut<EguiUserTextures>,
+    mut cache: ResMut<Cache>,
+) {
+    settings.auto_create_primary_context = false;
+    editor.adapter = format!("{:?} · {}", info.backend, info.name);
+    editor.software = format!("{:?}", info.device_type) == "Cpu";
+    editor.speed = std::env::var("OH3D_DRAFT").map_or(editor.software, |s| s == "1");
+    cache.target = images.add(Image::new_target_texture(
+        8,
+        8,
+        TextureFormat::Bgra8UnormSrgb,
+    ));
+    editor.texture = Some(textures.add_image(EguiTextureHandle::Weak(cache.target.id())));
+    commands.spawn((
+        Viewer,
+        Camera3d::default(),
+        Camera {
+            target: RenderTarget::Image(cache.target.clone().into()),
+            order: -1,
+            ..default()
+        },
+        Tonemapping::TonyMcMapface,
+        if editor.software {
+            Msaa::Off
+        } else {
+            Msaa::Sample4
+        },
+    ));
+    commands.spawn((
+        PrimaryEguiContext,
+        Camera2d,
+        RenderLayers::none(),
+        Camera {
+            clear_color: ClearColorConfig::Custom(Color::WHITE),
+            ..default()
+        },
+        Msaa::Off,
+    ));
+    commands.spawn((
+        Daylight,
+        DirectionalLight {
+            shadows_enabled: true,
+            shadow_depth_bias: 0.035,
+            shadow_normal_bias: 1.55,
+            ..default()
+        },
+        CascadeShadowConfigBuilder {
+            num_cascades: 2,
+            maximum_distance: 60.,
+            first_cascade_far_bound: 16.,
+            ..default()
+        }
+        .build(),
+    ));
+}
+fn controls(
+    mut contexts: EguiContexts,
+    mut e: ResMut<Editor>,
+    mut close: MessageReader<WindowCloseRequested>,
+    mut settings: Single<&mut bevy_egui::EguiContextSettings, With<PrimaryEguiContext>>,
+    window: Single<&Window>,
+    mut exit: MessageWriter<AppExit>,
+    mut drop_files: MessageReader<FileDragAndDrop>,
+) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    if close.read().next().is_some() {
+        e.request_close()
+    }
+    for file in drop_files.read() {
+        if let FileDragAndDrop::DroppedFile { path_buf, .. } = file {
+            e.dropped(path_buf.clone())
+        }
+    }
+    e.ui(ctx);
+    let scale = e.scale_for_window(window.width(), window.height());
+    if settings.scale_factor != scale {
+        settings.scale_factor = scale;
+        ctx.request_repaint()
+    }
+    if e.exit {
+        exit.write(AppExit::Success);
+    }
+    Ok(())
+}
+fn show(visible: bool) -> Visibility {
+    if visible {
+        Visibility::Visible
+    } else {
+        Visibility::Hidden
+    }
+}
+fn draw(
+    mut commands: Commands,
+    e: Res<Editor>,
+    mut cache: ResMut<Cache>,
+    mut cam: Single<(&mut Camera, &mut Projection, &mut Transform), With<Viewer>>,
+    mut sun: Single<(&mut DirectionalLight, &mut Transform), (With<Daylight>, Without<Viewer>)>,
+    mut ambient: ResMut<AmbientLight>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut surfaces: ResMut<Assets<StandardMaterial>>,
+    mut images: ResMut<Assets<Image>>,
+    mut objects: Query<
+        (
+            Entity,
+            &Shape,
+            &mut Visibility,
+            &mut MeshMaterial3d<StandardMaterial>,
+        ),
+        Without<Avatar>,
+    >,
+    lamps: Query<Entity, With<Lamp>>,
+    mut avatar: Query<
+        (&Avatar, &mut Transform, &mut Visibility),
+        (Without<Viewer>, Without<Daylight>),
+    >,
+) {
+    let rect = e.viewport;
+    let (cam, proj, transform) = &mut *cam;
+    cam.is_active = rect.width() > 2. && rect.height() > 2.;
+    if !cam.is_active {
+        cache.pause();
+        return;
+    }
+    // The target stays available to egui when only the plan or inspector changes.
+    // Avoid repeatedly shading an unchanged apartment on the software adapter.
+    let pose = e.pose();
+    cam.is_active = cache.needs_frame(&e, pose);
+    if !cam.is_active {
+        return;
+    }
+    let (width, height) = e.render_size();
+    let size = Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
+    if images
+        .get(&cache.target)
+        .is_some_and(|image| image.texture_descriptor.size != size)
+    {
+        images.get_mut(&cache.target).unwrap().resize(size);
+    }
+    let normal = (pose.eye - pose.target).normalize_or_zero();
+    let cut = e.view == View::Orbit && e.cutaway;
+    **transform = Transform::from_translation(pose.eye).looking_at(pose.target, Vec3::Y);
+    if let Projection::Perspective(lens) = &mut **proj {
+        lens.fov = pose.fov;
+        lens.near = 0.035;
+        lens.far = 5000.;
+    }
+    let dir = Vec3::from_array(e.project().sun.direction());
+    let daylight = dir.y.max(0.);
+    let (sun, rotation) = &mut *sun;
+    **rotation = Transform::from_translation(dir * 20.).looking_at(
+        Vec3::ZERO,
+        if dir.y.abs() > 0.998 {
+            Vec3::Z
+        } else {
+            Vec3::Y
+        },
+    );
+    sun.illuminance = daylight.powf(0.45) * 11500.;
+    sun.color = Color::srgb(1., 0.78 + daylight * 0.2, 0.59 + daylight * 0.32);
+    sun.shadows_enabled = e.render_shadows();
+    ambient.brightness = 120. + daylight.sqrt() * 950.;
+    ambient.color = Color::srgb(0.91, 0.945, 1.);
+    cam.clear_color = ClearColorConfig::Custom(if daylight > 0. {
+        Color::srgb_u8(226, 232, 237)
+    } else {
+        Color::srgb_u8(25, 36, 55)
+    });
+    let changed = cache.generation != Some(e.generation);
+    let mut new_parts = std::collections::HashSet::new();
+    if changed {
+        new_parts.extend(e.scene.parts.iter().map(|p| p.generation))
+    }
+    for (entity, shape, mut visible, mut mat) in &mut objects {
+        if changed && !new_parts.remove(&shape.generation) {
+            commands.entity(entity).despawn();
+            continue;
+        }
+        let v = show(
+            !cut || match shape.role {
+                Role::Ceiling => false,
+                Role::Exterior(n) => n.dot(Vec2::new(normal.x, normal.z)) < 0.08,
+                _ => true,
+            },
+        );
+        if *visible != v {
+            *visible = v
+        }
+        let desired = &shape.materials[e.selection.contains(&shape.id) as usize];
+        if mat.0 != *desired {
+            mat.0 = desired.clone()
+        }
+    }
+    if changed {
+        cache.generation = Some(e.generation);
+        cache.clean(&e);
+        let items: HashMap<_, _> = e
+            .project()
+            .levels
+            .iter()
+            .flat_map(|l| l.items.iter().map(move |i| (i.id, (i, l.elevation))))
+            .collect();
+        for part in e
+            .scene
+            .parts
+            .iter()
+            .filter(|p| new_parts.contains(&p.generation))
+        {
+            let item = items
+                .get(&part.id)
+                .map(|&(i, h)| (i, if e.all_levels { h } else { 0. }));
+            let (handle, transform) = cache.model(&mut meshes, part, item);
+            let materials = cache.materials(&e, part, &mut images, &mut surfaces);
+            let mat = materials[e.selection.contains(&part.id) as usize].clone();
+            let mut ent = commands.spawn((
+                Shape {
+                    role: part.role,
+                    id: part.id,
+                    generation: part.generation,
+                    materials,
+                },
+                Mesh3d(handle),
+                transform,
+                MeshMaterial3d(mat),
+                show(part.visible(normal, cut)),
+            ));
+            if part.role == Role::Glass {
+                ent.insert(NotShadowCaster);
+            }
+        }
+        if cache.lights != e.scene.lights {
+            for ent in &lamps {
+                commands.entity(ent).despawn();
+            }
+            cache.lights = e.scene.lights.clone();
+            for lamp in e.scene.lights.iter().take(32) {
+                let [r, g, b] = lamp.settings.color;
+                commands.spawn((
+                    Lamp,
+                    PointLight {
+                        intensity: 500. * lamp.settings.power as f32,
+                        color: Color::srgb_u8(r, g, b),
+                        range: 4.,
+                        radius: 0.16,
+                        ..default()
+                    },
+                    Transform::from_translation(lamp.position),
+                ));
+            }
+        }
+    }
+    if e.view == View::Follow && avatar.is_empty() {
+        avatar::spawn(&mut commands, &mut meshes, &mut surfaces)
+    }
+    let following =
+        e.view == View::Follow && pose.eye.distance(scene::xyz(e.walker, e.feet + 1600.)) > 1.05;
+    for (bone, mut transform, mut v) in &mut avatar {
+        if *v != show(following) {
+            *v = show(following)
+        }
+        if following {
+            *transform = bone.transform(&e)
+        }
+    }
+}
