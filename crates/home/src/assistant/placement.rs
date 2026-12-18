@@ -234,7 +234,9 @@ pub(super) fn set_up(
         }
     }
     if result.is_empty() {
-        return Err("No change for this layout. Choose a different variation or more space.".into());
+        return Err(
+            "No change for this layout. Choose a different variation or more space.".into(),
+        );
     }
     Ok(result)
 }

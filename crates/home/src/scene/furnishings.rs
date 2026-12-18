@@ -6,6 +6,17 @@ const BRASS: Paint = [179, 138, 76];
 
 /// All built-ins are drawn about a bottom-centre pivot and are independently resizable.
 pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
+    let model = i
+        .model
+        .as_ref()
+        .map(|key| imports::load(p, key, imports::MAX_DETAIL));
+    build(i, p, model.as_ref())
+}
+pub(super) fn build(
+    i: &Item,
+    p: &Project,
+    loaded: Option<&Result<Vec<crate::exchange::ModelVertex>>>,
+) -> (Part, Option<String>) {
     let mut part = Part::new(i.id, &i.surface);
     if i.kind == "roof" {
         part.role = Role::Ceiling
@@ -18,17 +29,27 @@ pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
     let [w, d, h] = [i.width, i.depth, i.height].map(|v| v as f32 * 0.001);
     let c = i.surface.color;
     let mut warning = None;
-    if let Some(key) = &i.model {
-        let loaded = p
-            .assets
-            .get(key)
-            .ok_or("Missing model".to_owned())
-            .and_then(crate::exchange::model_triangles);
+    if let Some(loaded) = loaded {
         match loaded {
             Ok(data) => {
+                b.part.vertices.reserve(data.len());
                 for tri in data.chunks_exact(3) {
                     let size = vec3(w, h, d);
-                    b.tri(tri[0] * size, tri[1] * size, tri[2] * size, c)
+                    let first = b.part.vertices.len();
+                    b.tri(
+                        tri[0].point * size,
+                        tri[1].point * size,
+                        tri[2].point * size,
+                        c,
+                    );
+                    for (dst, src) in b.part.vertices[first..].iter_mut().zip(tri) {
+                        dst.color = std::array::from_fn(|ch| {
+                            ((src.color[ch] as u16 * c[ch] as u16) / 255) as u8
+                        });
+                        if let Some(uv) = src.uv {
+                            dst.uv = uv
+                        }
+                    }
                 }
                 return (part, None);
             }

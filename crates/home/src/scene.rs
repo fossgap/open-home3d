@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod architecture;
 mod furnishings;
+mod imports;
 mod materials;
 mod primitives;
 pub use architecture::wall_cells;
@@ -116,6 +117,7 @@ impl Light {
 }
 #[derive(Default, Debug)]
 pub struct Scene {
+    models: imports::Imports,
     pub parts: Vec<Part>,
     pub lights: Vec<Light>,
     pub warnings: Vec<String>,
@@ -143,6 +145,7 @@ impl Scene {
             && before.id == l.id
             && old.warnings.is_empty()
         {
+            scene.models = old.models;
             architecture = !l.layers[0].hidden
                 && !before.layers[0].hidden
                 && l.walls == before.walls
@@ -164,16 +167,20 @@ impl Scene {
                 architecture::wall(&mut scene, wall, l)
             }
         }
+        if scene.models.prepare(p, l) {
+            reusable.retain(|_, (item, _)| item.model.is_none());
+        }
         if !l.layers[1].hidden {
+            let build = |i: &&Item| furnishings::build(i, p, scene.models.get(i));
             let pending: Vec<_> = l
                 .items
                 .iter()
                 .filter(|i| reusable.get(&i.id).is_none_or(|(old, _)| old != *i))
                 .collect();
             let built: Vec<_> = if pending.len() < 8 {
-                pending.iter().map(|i| furniture_mesh(i, p)).collect()
+                pending.iter().map(build).collect()
             } else {
-                pending.par_iter().map(|i| furniture_mesh(i, p)).collect()
+                pending.par_iter().map(build).collect()
             };
             let mut changed: HashMap<_, _> = built
                 .into_iter()

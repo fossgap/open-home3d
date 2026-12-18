@@ -50,10 +50,15 @@ pub fn thumbnail_textured(
         let min = a.min(b).min(c).floor().max(Vec2::ZERO).as_uvec2();
         let max = a.max(b).max(c).ceil().min(size).as_uvec2();
         let n = tri[0].normal;
-        let mut color = shade(tri[0].color, 0.58 + 0.48 * n.dot(light).abs().max(0.));
-        if plan {
-            color = tint(color, [255; 3], 0.13)
-        }
+        let colors = [0, 1, 2].map(|idx| {
+            let color = shade(tri[idx].color, 0.58 + 0.48 * n.dot(light).abs().max(0.));
+            if plan {
+                tint(color, [255; 3], 0.13)
+            } else {
+                color
+            }
+        });
+        let varied = colors[0] != colors[1] || colors[0] != colors[2];
         for y in min.y..max.y {
             for x in min.x..max.x {
                 let d = vec2(x as f32 + 0.5, y as f32 + 0.5) - a;
@@ -63,6 +68,16 @@ pub fn thumbnail_textured(
                     let z = z0 * (1. - u - v) + z1 * u + z2 * v;
                     let index = (y * w + x) as usize;
                     if z > depth[index] {
+                        let color = if varied {
+                            std::array::from_fn(|i| {
+                                (colors[0][i] as f32 * (1. - u - v)
+                                    + colors[1][i] as f32 * u
+                                    + colors[2][i] as f32 * v)
+                                    .round() as u8
+                            })
+                        } else {
+                            colors[0]
+                        };
                         let [r, g, b] = if let Some(source) = texture {
                             let uv = tri[0].uv * (1. - u - v) + tri[1].uv * u + tri[2].uv * v;
                             let tx = (uv.x.rem_euclid(1.) * source.width() as f32) as u32

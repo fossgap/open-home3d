@@ -1,0 +1,463 @@
+//! Bounded, asset-local geometry and material ingestion. Never fetch sidecars.
+use super::decode_image;
+use crate::{
+    storage::{ASSET_LIMIT, err},
+    *,
+};
+use base64::Engine;
+use glam::{Vec2, Vec3};
+use image::RgbaImage;
+use std::collections::{BTreeMap, HashSet};
+
+const MAX_VERTICES: usize = 600_000;
+
+#[derive(Clone, Copy, Debug)]
+pub struct ModelVertex {
+    pub point: Vec3,
+    pub color: Paint,
+    pub uv: Option<Vec2>,
+}
+pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
+    Ok(model_vertices(asset)?
+        .into_iter()
+        .map(|v| v.point)
+        .collect())
+}
+pub fn model_vertices(asset: &Asset) -> Result<Vec<ModelVertex>> {
+    Ok(read_model(&asset.media, &asset.bytes)?.vertices)
+}
+pub(super) struct Imported {
+    pub vertices: Vec<ModelVertex>,
+    pub texture: Option<RgbaImage>,
+}
+pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
+    if bytes.len() > ASSET_LIMIT {
+        return Err("Model is larger than 48 MiB".into());
+    }
+    let Imported {
+        mut vertices,
+        texture,
+    } = match media {
+        "model/obj" => Imported {
+            vertices: obj_vertices(bytes)?,
+            texture: None,
+        },
+        "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
+        _ => return Err("Unsupported mesh".into()),
+    };
+    if vertices.is_empty()
+        || vertices.iter().any(|v| {
+            !v.point.is_finite()
+                || v.point.abs().max_element() > 1e9
+                || v.uv
+                    .is_some_and(|uv| !uv.is_finite() || uv.abs().max_element() > 1e6)
+        })
+    {
+        return Err("Model contains no usable triangles or invalid coordinates".into());
+    }
+    let min = vertices.iter().map(|v| v.point).reduce(Vec3::min).unwrap();
+    let max = vertices.iter().map(|v| v.point).reduce(Vec3::max).unwrap();
+    let size = (max - min).max(Vec3::splat(1e-8));
+    let pivot = Vec3::new((min.x + max.x) * 0.5, min.y, (min.z + max.z) * 0.5);
+    for v in &mut vertices {
+        v.point = (v.point - pivot) / size
+    }
+    if !vertices.chunks_exact(3).any(|tri| {
+        (tri[1].point - tri[0].point)
+            .cross(tri[2].point - tri[0].point)
+            .length_squared()
+            > 1e-15
+    }) {
+        return Err("Model has no non-degenerate triangles".into());
+    }
+    Ok(Imported { vertices, texture })
+}
+
+fn obj_index(value: &str, count: usize) -> Result<usize> {
+    let n = value.parse::<i64>().map_err(err)?;
+    let index = if n < 0 { count as i64 + n } else { n - 1 };
+    if index < 0 || index >= count as i64 {
+        return Err("Bad OBJ index".into());
+    }
+    Ok(index as usize)
+}
+fn obj_vertices(data: &[u8]) -> Result<Vec<ModelVertex>> {
+    let text = String::from_utf8_lossy(data);
+    let mut points = vec![];
+    let mut uv = vec![];
+    let mut out = vec![];
+    for line in text.lines() {
+        let mut tokens = line
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split_ascii_whitespace();
+        match tokens.next() {
+            Some("v") => {
+                let mut num = || {
+                    tokens
+                        .next()
+                        .ok_or("Missing OBJ coordinate")?
+                        .parse::<f32>()
+                        .map_err(err)
+                };
+                let point = Vec3::new(num()?, num()?, num()?);
+                // Widely used OBJ extension with an RGB triple after XYZ.
+                let extra: Vec<_> = tokens.take(5).collect();
+                let mut color = [255; 3];
+                if extra.len() == 3 || extra.len() == 4 {
+                    let start = extra.len() - 3;
+                    for k in 0..3 {
+                        let value = extra[k + start].parse::<f32>().map_err(err)?;
+                        if !value.is_finite() {
+                            return Err("Bad OBJ colour".into());
+                        }
+                        color[k] = if value <= 1. {
+                            (value * 255.).round() as u8
+                        } else {
+                            value.round() as u8
+                        };
+                    }
+                }
+                points.push(ModelVertex {
+                    point,
+                    color,
+                    uv: None,
+                });
+                if points.len() > MAX_VERTICES {
+                    return Err("Too many OBJ vertices".into());
+                }
+            }
+            Some("vt") => {
+                let u = tokens
+                    .next()
+                    .ok_or("Missing OBJ texture coordinate")?
+                    .parse::<f32>()
+                    .map_err(err)?;
+                let v = tokens.next().unwrap_or("0").parse::<f32>().map_err(err)?;
+                uv.push(Vec2::new(u, 1. - v));
+                if uv.len() > MAX_VERTICES {
+                    return Err("Too many texture coordinates".into());
+                }
+            }
+            Some("f") => {
+                let mut face = vec![];
+                for word in tokens {
+                    let mut fields = word.split('/');
+                    let mut vertex = points[obj_index(fields.next().unwrap_or(""), points.len())?];
+                    if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
+                        vertex.uv = Some(uv[obj_index(t, uv.len())?])
+                    }
+                    face.push(vertex);
+                    if face.len() > 8192 {
+                        return Err("Oversized OBJ polygon".into());
+                    }
+                }
+                for j in 2..face.len() {
+                    out.extend([face[0], face[j - 1], face[j]]);
+                    if out.len() > MAX_VERTICES {
+                        return Err("Use a mesh with at most 200,000 triangles".into());
+                    }
+                }
+            }
+            _ => (),
+        }
+    }
+    Ok(out)
+}
+
+fn embedded_image(source: gltf::image::Source<'_>, buffers: &[Vec<u8>]) -> Result<RgbaImage> {
+    let decoded;
+    let data = match source {
+        gltf::image::Source::View { view, .. } => {
+            &buffers[view.buffer().index()][view.offset()..view.offset() + view.length()]
+        }
+        gltf::image::Source::Uri { uri, .. } => {
+            if !uri.starts_with("data:image/") {
+                return Err("Embed the colour texture in your glTF or GLB".into());
+            }
+            decoded = base64::engine::general_purpose::STANDARD
+                .decode(uri.split_once(";base64,").ok_or("Expected base64 image")?.1)
+                .map_err(err)?;
+            &decoded
+        }
+    };
+    decode_image(data)
+}
+fn srgb(value: f32) -> u8 {
+    let value = value.clamp(0., 1.);
+    let s = if value <= 0.0031308 {
+        12.92 * value
+    } else {
+        1.055 * value.powf(1. / 2.4) - 0.055
+    };
+    (255. * s).round() as u8
+}
+fn gltf_vertices(data: &[u8]) -> Result<Imported> {
+    let doc = gltf::Gltf::from_slice(data).map_err(err)?;
+    if doc.buffers().len() > 256 || doc.nodes().len() > 32768 || doc.accessors().len() > 65536 {
+        return Err("glTF exceeds the scene budget".into());
+    }
+    let mut buffers = vec![];
+    let mut total = 0;
+    for buf in doc.buffers() {
+        let data = match buf.source() {
+            gltf::buffer::Source::Bin => {
+                doc.blob.as_ref().ok_or("Missing GLB binary chunk")?.clone()
+            }
+            gltf::buffer::Source::Uri(uri) => {
+                if !uri.starts_with("data:") {
+                    return Err("Choose GLB or glTF with embedded buffers".into());
+                }
+                base64::engine::general_purpose::STANDARD
+                    .decode(
+                        uri.split_once(";base64,")
+                            .ok_or("Expected base64 glTF buffer")?
+                            .1,
+                    )
+                    .map_err(err)?
+            }
+        };
+        total += data.len();
+        if data.len() < buf.length() || total > ASSET_LIMIT {
+            return Err("Invalid glTF buffer length".into());
+        }
+        buffers.push(data);
+    }
+    for view in doc.views() {
+        if view.offset().saturating_add(view.length()) > buffers[view.buffer().index()].len() {
+            return Err("Out-of-range glTF view".into());
+        }
+    }
+    for acc in doc.accessors() {
+        if acc.count() > MAX_VERTICES || acc.sparse().is_some() {
+            return Err("Oversized or sparse glTF accessor".into());
+        }
+        if let Some(view) = acc.view() {
+            let stride = view.stride().unwrap_or(acc.size());
+            if acc.count() == 0
+                || stride < acc.size()
+                || acc
+                    .offset()
+                    .saturating_add((acc.count() - 1).saturating_mul(stride))
+                    .saturating_add(acc.size())
+                    > view.length()
+            {
+                return Err("Invalid glTF accessor".into());
+            }
+        } else {
+            return Err("Missing glTF buffer view".into());
+        }
+    }
+    let scene = doc
+        .default_scene()
+        .or_else(|| doc.scenes().next())
+        .ok_or("Missing glTF scene")?;
+    let mut stack: Vec<_> = scene.nodes().map(|n| (n, glam::Mat4::IDENTITY)).collect();
+    stack.reverse();
+    let mut visited = HashSet::new();
+    let mut out = vec![];
+    let mut spans = vec![];
+    let mut images = BTreeMap::new();
+    let mut image_bytes = 0;
+    let mut points_read = 0;
+    while let Some((node, world)) = stack.pop() {
+        if !visited.insert(node.index()) {
+            return Err("Repeated or cyclic glTF node".into());
+        }
+        let world = world * glam::Mat4::from_cols_array_2d(&node.transform().matrix());
+        let start = stack.len();
+        stack.extend(node.children().map(|n| (n, world)));
+        stack[start..].reverse();
+        let Some(mesh) = node.mesh() else { continue };
+        for primitive in mesh.primitives() {
+            if primitive.mode() != gltf::mesh::Mode::Triangles {
+                continue;
+            }
+            // gltf::mesh::Reader expects the component types to have been checked.
+            use gltf::accessor::{DataType as T, Dimensions as D};
+            use gltf::mesh::Semantic;
+            let position = primitive
+                .get(&Semantic::Positions)
+                .ok_or("Missing glTF positions")?;
+            points_read += position.count();
+            if points_read > MAX_VERTICES * 4
+                || position.dimensions() != D::Vec3
+                || position.data_type() != T::F32
+            {
+                return Err("Invalid or oversized position array".into());
+            }
+            if let Some(ix) = primitive.indices()
+                && (!matches!(ix.data_type(), T::U8 | T::U16 | T::U32)
+                    || ix.dimensions() != D::Scalar)
+            {
+                return Err("Invalid glTF index type".into());
+            }
+            let pbr = primitive.material().pbr_metallic_roughness();
+            let [r, g, b, _] = pbr.base_color_factor();
+            let material = Vec3::new(r, g, b);
+            let texture = pbr.base_color_texture();
+            let uv_set = texture.as_ref().map_or(0, |t| t.tex_coord());
+            for (semantic, acc) in primitive.attributes() {
+                match semantic {
+                    Semantic::Colors(0) => {
+                        if !matches!(acc.dimensions(), D::Vec3 | D::Vec4) {
+                            return Err("Invalid vertex colour dimensions".into());
+                        }
+                    }
+                    Semantic::TexCoords(n) if n == uv_set => {
+                        if acc.dimensions() != D::Vec2 {
+                            return Err("Invalid UV dimensions".into());
+                        }
+                    }
+                    _ => continue,
+                }
+                if !matches!(acc.data_type(), T::U8 | T::U16 | T::F32)
+                    || acc.count() != position.count()
+                {
+                    return Err("Invalid glTF colour or texture coordinates".into());
+                }
+            }
+            let reader = primitive.reader(|b| buffers.get(b.index()).map(Vec::as_slice));
+            let mut colors = reader.read_colors(0).map(|values| values.into_rgb_f32());
+            let mut coords = reader
+                .read_tex_coords(uv_set)
+                .map(|values| values.into_f32());
+            let key = if let Some(info) = texture {
+                if coords.is_none() {
+                    return Err("Missing UVs for a textured glTF material".into());
+                }
+                let image = info.texture().source();
+                let key = image.index();
+                let count = images.len();
+                if let std::collections::btree_map::Entry::Vacant(slot) = images.entry(key) {
+                    let rgba = embedded_image(image.source(), &buffers)?;
+                    image_bytes += rgba.len();
+                    if image_bytes > 64 * 1024 * 1024 || count >= 64 {
+                        return Err("Embedded textures exceed the 64 MiB image budget".into());
+                    }
+                    slot.insert(rgba);
+                }
+                Some(key)
+            } else {
+                None
+            };
+            let vertices: Vec<_> = reader
+                .read_positions()
+                .ok_or("Missing glTF positions")?
+                .map(|v| {
+                    let color = colors
+                        .as_mut()
+                        .and_then(Iterator::next)
+                        .map_or(Vec3::ONE, Vec3::from)
+                        * material;
+                    let uv = coords.as_mut().and_then(Iterator::next).map(Vec2::from);
+                    ModelVertex {
+                        point: world.transform_point3(Vec3::from(v)),
+                        color: color.to_array().map(srgb),
+                        uv,
+                    }
+                })
+                .collect();
+            let start = out.len();
+            if let Some(indices) = reader.read_indices() {
+                for idx in indices.into_u32() {
+                    out.push(*vertices.get(idx as usize).ok_or("Bad glTF index")?);
+                    if out.len() > MAX_VERTICES {
+                        return Err("Too many triangles".into());
+                    }
+                }
+            } else {
+                out.extend(vertices)
+            }
+            if out.len() > MAX_VERTICES || !(out.len() - start).is_multiple_of(3) {
+                return Err("Invalid triangle count".into());
+            }
+            if world.determinant() < 0. {
+                for tri in out[start..].chunks_exact_mut(3) {
+                    tri.swap(1, 2)
+                }
+            }
+            spans.push((start..out.len(), key));
+        }
+    }
+    let texture = if images.is_empty() {
+        None
+    } else if images.len() == 1 && spans.iter().all(|(_, key)| key.is_some()) {
+        images.pop_first().map(|(_, image)| image)
+    } else {
+        Some(atlas(&mut out, &spans, &images))
+    };
+    Ok(Imported {
+        vertices: out,
+        texture,
+    })
+}
+
+// Items have one paintable finish. Pack distinct embedded colour maps in stable
+// image-index order so the same UVs can be regenerated from a saved original.
+fn atlas(
+    vertices: &mut [ModelVertex],
+    spans: &[(std::ops::Range<usize>, Option<usize>)],
+    images: &BTreeMap<usize, RgbaImage>,
+) -> RgbaImage {
+    let side = ((images.len() + 1) as f32).sqrt().ceil() as u32;
+    let tile = (2048 / side).min(
+        images
+            .values()
+            .map(|i| i.width().max(i.height()) + 2)
+            .max()
+            .unwrap_or(8)
+            .max(8),
+    );
+    let size = tile * side;
+    let mut atlas = RgbaImage::from_pixel(size, size, image::Rgba([255; 4]));
+    // Tile zero is white for untextured materials.
+    let mut cells = BTreeMap::new();
+    for (n, (key, image)) in images.iter().enumerate() {
+        let idx = n as u32 + 1;
+        let x = idx % side * tile;
+        let y = idx / side * tile;
+        let cell = image::imageops::thumbnail(image, tile - 2, tile - 2);
+        // Keep a one-pixel gutter on each side for filtered samples.
+        for j in 0..tile {
+            for i in 0..tile {
+                atlas[(x + i, y + j)] = cell[(i.clamp(1, tile - 2) - 1, j.clamp(1, tile - 2) - 1)];
+            }
+        }
+        cells.insert(*key, Vec2::new(x as f32, y as f32) + Vec2::splat(1.5));
+    }
+    let blank = Vec2::splat(0.5 / side as f32);
+    for (range, key) in spans {
+        for tri in vertices[range.clone()].chunks_exact_mut(3) {
+            let Some(key) = key else {
+                for v in tri {
+                    v.uv = Some(blank)
+                }
+                continue;
+            };
+            let uv = [0, 1, 2].map(|i| tri[i].uv.unwrap_or_default());
+            let origin = uv[0].min(uv[1]).min(uv[2]).floor();
+            let fits = uv.iter().all(|v| (*v - origin).max_element() <= 1.00001);
+            for (v, coord) in tri.iter_mut().zip(uv) {
+                if fits {
+                    v.uv = Some((cells[key] + (coord - origin) * (tile - 3) as f32) / size as f32);
+                } else {
+                    // A triangle spanning multiple repeats cannot share one tile
+                    // without a seam. Fold its samples into vertex colours.
+                    let image = &images[key];
+                    let sample =
+                        |n: f32, max: u32| ((n.rem_euclid(1.) * max as f32) as u32).min(max - 1);
+                    let pixel = image[(
+                        sample(coord.x, image.width()),
+                        sample(coord.y, image.height()),
+                    )];
+                    v.color =
+                        std::array::from_fn(|i| (v.color[i] as u16 * pixel[i] as u16 / 255) as u8);
+                    v.uv = Some(blank);
+                }
+            }
+        }
+    }
+    atlas
+}

@@ -333,6 +333,9 @@ impl View<'_> {
                 .lerp(reflection, 0.09 + 0.7 * (1. + dir.dot(n)).powi(5));
         }
         let mut base = rgb(tri[0].color);
+        if tri[1].color != tri[0].color || tri[2].color != tri[0].color {
+            base = base * a + rgb(tri[1].color) * b + rgb(tri[2].color) * c;
+        }
         if let Some(tex) = mat.texture {
             let tex = &w.textures[tex];
             let uv = tri[0].uv * a + tri[1].uv * b + tri[2].uv * c;

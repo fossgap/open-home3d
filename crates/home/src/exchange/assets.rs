@@ -1,5 +1,5 @@
 use crate::{storage::*, *};
-use glam::Vec3;
+
 use image::{DynamicImage, ImageFormat, ImageReader, Limits, RgbaImage};
 use std::io::Cursor;
 use std::path::Path;
@@ -297,178 +297,6 @@ pub fn import_photo(
     p.custom.push(item);
     Ok(kind)
 }
-const MAX_VERTICES: usize = 600_000;
-pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
-    let mut positions = match asset.media.as_str() {
-        "model/obj" => obj_triangles(&asset.bytes)?,
-        "model/gltf-binary" | "model/gltf+json" => gltf_triangles(&asset.bytes)?,
-        _ => return Err("Unsupported mesh".into()),
-    };
-    if positions.is_empty()
-        || positions
-            .iter()
-            .any(|v| !v.is_finite() || v.abs().max_element() > 1e9)
-    {
-        return Err("Model contains no usable triangles".into());
-    }
-    let min = positions.iter().copied().reduce(Vec3::min).unwrap();
-    let max = positions.iter().copied().reduce(Vec3::max).unwrap();
-    let size = (max - min).max(Vec3::splat(1e-8));
-    for v in &mut positions {
-        *v = (*v - min) / size - Vec3::new(0.5, 0., 0.5)
-    }
-    Ok(positions)
-}
-fn obj_triangles(data: &[u8]) -> Result<Vec<Vec3>> {
-    let text = String::from_utf8_lossy(data);
-    let mut points = vec![];
-    let mut out = vec![];
-    for line in text.lines() {
-        let mut tokens = line
-            .split('#')
-            .next()
-            .unwrap_or("")
-            .split_ascii_whitespace();
-        match tokens.next() {
-            Some("v") => {
-                let mut num = || {
-                    tokens
-                        .next()
-                        .ok_or("Missing OBJ coordinate")?
-                        .parse::<f32>()
-                        .map_err(err)
-                };
-                points.push(Vec3::new(num()?, num()?, num()?));
-                if points.len() > MAX_VERTICES {
-                    return Err("Too many OBJ vertices".into());
-                }
-            }
-            Some("f") => {
-                let mut face = vec![];
-                for word in tokens {
-                    let n = word
-                        .split('/')
-                        .next()
-                        .unwrap_or("")
-                        .parse::<i64>()
-                        .map_err(err)?;
-                    let index = if n < 0 {
-                        points.len() as i64 + n
-                    } else {
-                        n - 1
-                    };
-                    face.push(*points.get(index as usize).ok_or("Bad OBJ index")?);
-                    if face.len() > 8192 {
-                        return Err("Oversized OBJ polygon".into());
-                    }
-                }
-                for j in 2..face.len() {
-                    out.extend([face[0], face[j - 1], face[j]]);
-                    if out.len() > MAX_VERTICES {
-                        return Err("Use a mesh with at most 200,000 triangles".into());
-                    }
-                }
-            }
-            _ => (),
-        }
-    }
-    Ok(out)
-}
-fn gltf_triangles(data: &[u8]) -> Result<Vec<Vec3>> {
-    use base64::Engine;
-    let doc = gltf::Gltf::from_slice(data).map_err(err)?;
-    let mut buffers = vec![];
-    let mut total = 0;
-    for buf in doc.buffers() {
-        let data = match buf.source() {
-            gltf::buffer::Source::Bin => {
-                doc.blob.as_ref().ok_or("Missing GLB binary chunk")?.clone()
-            }
-            gltf::buffer::Source::Uri(uri) => {
-                if !uri.starts_with("data:") {
-                    return Err("Choose GLB or glTF with embedded buffers".into());
-                }
-                base64::engine::general_purpose::STANDARD
-                    .decode(
-                        uri.split_once(";base64,")
-                            .ok_or("Expected base64 glTF buffer")?
-                            .1,
-                    )
-                    .map_err(err)?
-            }
-        };
-        total += data.len();
-        if data.len() < buf.length() || total > ASSET_LIMIT {
-            return Err("Invalid glTF buffer length".into());
-        }
-        buffers.push(data);
-    }
-    for view in doc.views() {
-        if view.offset().saturating_add(view.length()) > buffers[view.buffer().index()].len() {
-            return Err("Out-of-range glTF view".into());
-        }
-    }
-    for acc in doc.accessors() {
-        if acc.count() > MAX_VERTICES || acc.sparse().is_some() {
-            return Err("Oversized or sparse glTF accessor".into());
-        }
-        if let Some(view) = acc.view() {
-            let stride = view.stride().unwrap_or(acc.size());
-            if acc.count() == 0
-                || stride < acc.size()
-                || acc
-                    .offset()
-                    .saturating_add((acc.count() - 1).saturating_mul(stride))
-                    .saturating_add(acc.size())
-                    > view.length()
-            {
-                return Err("Invalid glTF accessor".into());
-            }
-        }
-    }
-    let scene = doc
-        .default_scene()
-        .or_else(|| doc.scenes().next())
-        .ok_or("Missing glTF scene")?;
-    let mut stack: Vec<_> = scene.nodes().map(|n| (n, glam::Mat4::IDENTITY)).collect();
-    let mut visited = std::collections::HashSet::new();
-    let mut out = vec![];
-    while let Some((node, world)) = stack.pop() {
-        if !visited.insert(node.index()) {
-            return Err("Repeated or cyclic glTF node".into());
-        }
-        let world = world * glam::Mat4::from_cols_array_2d(&node.transform().matrix());
-        stack.extend(node.children().map(|n| (n, world)));
-        if let Some(mesh) = node.mesh() {
-            for primitive in mesh.primitives() {
-                if primitive.mode() != gltf::mesh::Mode::Triangles {
-                    continue;
-                }
-                let reader = primitive.reader(|b| buffers.get(b.index()).map(Vec::as_slice));
-                let vertices: Vec<_> = reader
-                    .read_positions()
-                    .ok_or("Missing glTF positions")?
-                    .map(|v| world.transform_point3(Vec3::from(v)))
-                    .collect();
-                let start = out.len();
-                if let Some(indices) = reader.read_indices() {
-                    for idx in indices.into_u32() {
-                        out.push(*vertices.get(idx as usize).ok_or("Bad glTF index")?);
-                        if out.len() > MAX_VERTICES {
-                            return Err("Too many triangles".into());
-                        }
-                    }
-                } else {
-                    out.extend(vertices)
-                }
-                if out.len() > MAX_VERTICES || (out.len() - start) % 3 != 0 {
-                    return Err("Invalid triangle count".into());
-                }
-            }
-        }
-    }
-    Ok(out)
-}
 pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<String> {
     let bytes = read_bytes(path, ASSET_LIMIT)?;
     let ext = path
@@ -482,8 +310,7 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
         "glb" => "model/gltf-binary",
         _ => return Err("Choose OBJ, GLB or embedded glTF".into()),
     };
-    let hash = p.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
-    model_triangles(&p.assets[&hash])?;
+    let data = super::mesh::read_model(mime, &bytes)?;
     let mut item = make("block", 0, Point::ZERO).unwrap();
     [item.width, item.depth, item.height] = size;
     item.name = path
@@ -491,10 +318,19 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
         .unwrap_or_default()
         .to_string_lossy()
         .into_owned();
-    item.kind = format!("model-{hash}");
-    item.model = Some(hash);
+
     if !item.valid() {
         return Err("Invalid model dimensions".into());
+    }
+    let texture = data.texture.map(|img| png(&img)).transpose()?;
+    let hash = p.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
+    item.kind = format!("model-{hash}");
+    item.model = Some(hash);
+    let colored = texture.is_some() || data.vertices.iter().any(|v| v.color != [255; 3]);
+    item.surface = Surface::new(if colored { [255; 3] } else { [210; 3] }, Finish::Matte);
+    if let Some(texture) = texture {
+        let name = format!("{} · embedded colour map", asset_name(path));
+        item.surface.texture = Some(p.asset(texture, name, "image/png", "Owner", "Private")?);
     }
     let key = item.kind.clone();
     p.custom.retain(|i| i.library_key() != key);
