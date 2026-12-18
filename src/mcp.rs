@@ -20,6 +20,10 @@ fn command_schema() -> Value {
         ("add_wall", json!({"a":point,"b":point})),
         ("add_room", json!({"a":point,"b":point})),
         (
+            "add_measured_room",
+            json!({"a":point,"clear":{"type":"array","description":"Signed inside width and depth in mm, starting at centreline corner a","items":{"type":"number"},"minItems":2,"maxItems":2}}),
+        ),
+        (
             "add_floor",
             json!({"points":{"type":"array","minItems":3,"maxItems":4096,"items":point},"name":text}),
         ),

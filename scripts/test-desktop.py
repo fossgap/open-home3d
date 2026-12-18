@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "editing", "agent", "recovery", "model", "photo", "navigation", "locale"]
+tests = ["example", "measured", "editing", "agent", "recovery", "model", "photo", "navigation", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -130,6 +130,54 @@ def prototype(root, name):
     sp.run([binary, "example", file, "--prototype"], check=True)
     verify_project(file, 0)
     return file
+
+
+def exercise_measured(root):
+    """Build the acceptance floor from an empty file with the real Room tools."""
+    path = root / "measured.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+
+    def verify(dx):
+        level = read(path)
+        assert len(level["walls"]) == 7
+        wall, = [wall for wall in level["walls"] if wall["openings"]]
+        assert wall["a"][0] == wall["b"][0] == 4120 + dx
+        opening, = wall["openings"]
+        assert opening["kind"] == "door" and opening["width"] == 900
+        assert opening["offset"] == 1560
+        areas = []
+        for room in level["rooms"]:
+            points = room["points"]
+            areas.append(abs(sum(x*v-y*u for (x,y),(u,v) in zip(points, points[1:]+points[:1]))) / 2e6)
+        assert sorted(areas) == [9-dx*.003,12+dx*.003], areas
+        return wall["id"], opening["id"]
+
+    with editor("measured", path) as window:
+        window.click(257, 77)
+        window.shot("room-options")
+        window.key("Return")
+        window.shot("room-first")
+        window.click(257, 77)
+        window.shot("room-neighbour")
+        window.key("Return")
+        window.click(402, 77)
+        window.click(581, 506)
+        window.key("ctrl+s")
+        window.shot("room-door")
+        ids = verify(0)
+        window.drag(581, 441, 16, 0)
+        window.key("ctrl+s")
+        assert verify(250) == ids
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert verify(0) == ids
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert verify(250) == ids
+    with editor("measured-reopen", path) as window:
+        window.shot("room-reopened")
+        window.key("ctrl+s")
+        assert verify(250) == ids
 
 
 def exercise_editing(root):

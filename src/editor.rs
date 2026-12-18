@@ -354,6 +354,9 @@ impl Editor {
     }
     fn set_tool(&mut self, tool: Tool) {
         self.tool = tool;
+        if self.tool == Tool::Room {
+            self.begin_room();
+        }
         self.anchor = None;
         self.polygon.clear();
         self.drag_key = None;
@@ -592,6 +595,10 @@ impl Editor {
             }
             if key(Key::T) {
                 self.set_tool(Tool::Text)
+            }
+            if key(Key::Enter) && self.tool == Tool::Room && self.side == Side::Inspect {
+                self.insert_measured_room();
+                return;
             }
             if key(Key::Enter) && self.tool == Tool::Floor {
                 self.complete_floor()

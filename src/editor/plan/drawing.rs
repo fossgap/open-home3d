@@ -481,6 +481,26 @@ impl Editor {
             p.circle(q, 6., BLUE, Stroke::new(1.5_f32, WHITE));
             p.arrow(q, dir * 27., Stroke::new(2.0_f32, BLUE));
         }
+        if self.tool == Tool::Room && self.plan.cursor.is_none() && self.side == Side::Inspect {
+            let room = &self.plan.room;
+            let a = self.anchor.unwrap_or(room.start);
+            if let Ok(b) = measured_corner(l, a, room.size * room.sign) {
+                let rect = Rect::from_two_pos(map.to_px(a), map.to_px(b));
+                p.rect_filled(rect, 1, Color::from_rgba_unmultiplied(25, 92, 190, 27));
+                outline(p, rect, 1, Stroke::new(2.5_f32, BLUE));
+                disc(p, map.to_px(a), 4.);
+                badge(
+                    p,
+                    rect.center(),
+                    &format!(
+                        "{} × {}",
+                        length_text(room.size.x, home.imperial),
+                        length_text(room.size.y, home.imperial)
+                    ),
+                    true,
+                );
+            }
+        }
         if let Some(cursor) = self.plan.cursor {
             let x = map.to_px(cursor);
             if let Some(a) = self.anchor {
@@ -530,6 +550,19 @@ impl Editor {
                     p.rect_filled(rect, 2, Color::from_rgba_unmultiplied(25, 92, 190, 43));
                     outline(p, rect, 2, Stroke::new(2.0_f32, BLUE));
                 }
+            } else if matches!(self.tool, Tool::Door | Tool::Window)
+                && let Some((id, o)) = &self.plan.opening
+                && let Some(w) = l.wall(*id)
+            {
+                opening(p, map, w, o, true);
+                let center = map.to_px(w.point(o.offset));
+                let width = length_text(o.width, home.imperial);
+                let label = if (o.offset - w.length() / 2.).abs() < JOIN {
+                    format!("{} · {}", width, tr("Centred"))
+                } else {
+                    width
+                };
+                badge(p, center - vec2(0., 24.), &label, true);
             } else if self.tool != Tool::Select {
                 disc(p, x, 4.)
             }

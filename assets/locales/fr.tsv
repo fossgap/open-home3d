@@ -351,3 +351,15 @@ Month	Mois
 Day	Jour
 Light	Lumière
 Set to zero to switch off	Mettre à zéro pour éteindre
+Draw a room	Dessiner une pièce
+Pick two corners on the plan or enter the inside dimensions here.	Choisissez deux coins sur le plan ou saisissez les dimensions intérieures ici.
+Starting corner	Point de départ
+Wall centrelines	Axes des murs
+Right	Droite
+Left	Gauche
+Down	Bas
+Up	Haut
+Add room	Créer la pièce
+Add adjoining room	Créer une pièce attenante
+Shared walls keep their thickness. New walls are 120 mm thick.	Les murs communs gardent leur épaisseur. Les nouveaux murs font 120 mm.
+Centred	Au centre

@@ -1,6 +1,8 @@
 //! Planar faces are traced on centrelines, then inset to the finished faces.
 use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Wall, pt};
 use std::collections::{BTreeMap, HashSet};
+mod measured;
+pub use measured::measured_corner;
 pub const JOIN: f64 = 0.5;
 pub fn rotate(v: Point, radians: f64) -> Point {
     Point::from_angle(radians).rotate(v)
@@ -318,39 +320,71 @@ impl Project {
             wall.validate()?
         }
         let faces = Network::build(&l.walls)?.faces();
-        let mut old = std::mem::take(&mut self.levels[level].rooms);
-        let mut rooms = vec![];
-        for (points, boundary) in faces {
-            let c = polygon_center(&points);
-            let best = old
-                .iter()
-                .enumerate()
-                .filter(|(_, r)| !r.boundary.is_empty())
-                .map(|(index, r)| {
-                    let common = r.boundary.iter().filter(|id| boundary.contains(id)).count();
-                    let score = if r.boundary == boundary {
-                        100000
-                    } else {
-                        common * 10
-                            + usize::from(inside(c, &r.points)) * 5
-                            + usize::from(inside(r.center(), &points)) * 5
-                    };
-                    (index, score)
-                })
-                .filter(|&(_, score)| score > 5)
-                .max_by_key(|&(_, score)| score);
-            let mut r = if let Some((idx, _)) = best {
-                old.remove(idx)
+        let old = std::mem::take(&mut self.levels[level].rooms);
+        // Trace order depends on the direction of a wall. Reserve unchanged
+        // boundaries before assigning split or merged faces. Otherwise a new
+        // neighbour traced first can take the name, ID and paint of its parent.
+        let mut by_boundary: BTreeMap<Vec<Id>, Vec<usize>> = BTreeMap::new();
+        let mut names = HashSet::new();
+        for (i, room) in old.iter().enumerate() {
+            if !room.boundary.is_empty() {
+                by_boundary
+                    .entry(room.boundary.clone())
+                    .or_default()
+                    .push(i);
+            }
+            names.insert(room.name.clone());
+        }
+        let mut old: Vec<_> = old.into_iter().map(Some).collect();
+        let assigned: Vec<_> = faces
+            .iter()
+            .map(|(_, ids)| by_boundary.get_mut(ids)?.pop().and_then(|i| old[i].take()))
+            .collect();
+        let mut rooms = Vec::with_capacity(faces.len());
+        let mut number = 1;
+        for ((points, boundary), exact) in faces.into_iter().zip(assigned) {
+            let mut r = if let Some(r) = exact {
+                r
             } else {
-                let mut room = Room::new(self.id(), format!("Room {}", rooms.len() + 1), vec![]);
-                room.ceiling = Some(crate::Surface::new([244, 242, 235], crate::Finish::Matte));
-                room
+                let c = polygon_center(&points);
+                let best = old
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, candidate)| {
+                        let r = candidate.as_ref()?;
+                        if r.boundary.is_empty() {
+                            return None;
+                        }
+                        let common = r
+                            .boundary
+                            .iter()
+                            .filter(|id| boundary.binary_search(id).is_ok())
+                            .count();
+                        let centers = usize::from(inside(c, &r.points))
+                            + usize::from(inside(r.center(), &points));
+                        (common + centers >= 2).then_some((index, common * 10 + centers * 5))
+                    })
+                    .max_by_key(|(_, score)| *score);
+                if let Some((i, _)) = best {
+                    old[i].take().unwrap()
+                } else {
+                    let name = loop {
+                        let name = format!("Room {number}");
+                        number += 1;
+                        if names.insert(name.clone()) {
+                            break name;
+                        }
+                    };
+                    let mut r = Room::new(self.id(), name, vec![]);
+                    r.ceiling = Some(crate::Surface::new([244, 242, 235], crate::Finish::Matte));
+                    r
+                }
             };
             r.points = points;
             r.boundary = boundary;
             rooms.push(r);
         }
-        rooms.extend(old.into_iter().filter(|r| r.boundary.is_empty()));
+        rooms.extend(old.into_iter().flatten().filter(|r| r.boundary.is_empty()));
         self.levels[level].rooms = rooms;
         Ok(())
     }

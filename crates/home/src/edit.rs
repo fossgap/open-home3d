@@ -13,6 +13,11 @@ pub enum Command {
         a: Point,
         b: Point,
     },
+    /// A signed pair of clear, inside dimensions from a centreline corner.
+    AddMeasuredRoom {
+        a: Point,
+        clear: Point,
+    },
     AddFloor {
         points: Vec<Point>,
         name: String,
@@ -108,6 +113,9 @@ impl Command {
                     .iter()
                     .find(|r| inside((*a + *b) / 2., &r.points))
                     .map(|r| r.id);
+            }
+            Self::AddMeasuredRoom { a, clear } => {
+                selected = Some(p.measured_room(level, *a, *clear)?);
             }
             Self::AddFloor { points, name } => {
                 if points.len() > 4096 || !simple_polygon(points) {
@@ -494,7 +502,7 @@ impl History {
     pub fn execute(&mut self, level: usize, command: Command) -> Result<Option<Id>> {
         let name = match command {
             Command::AddWall { .. } => "Draw wall",
-            Command::AddRoom { .. } => "Draw room",
+            Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => "Draw room",
             Command::AddFloor { .. } => "Draw floor",
             Command::Place { .. } => "Add furniture",
             Command::Open { .. } => "Cut opening",

@@ -207,3 +207,113 @@ fn visits_start_inside_the_entrance_or_facing_the_shared_door() {
     let far = walk(level, p, rotate(-Point::Y * 5400., yaw as f64));
     assert!(far.x > 6900. && far.x < 7100.);
 }
+
+#[test]
+fn exact_rooms_from_blank_share_a_partition_and_retain_true_areas() {
+    let mut p = Project::blank();
+    let first = Command::AddMeasuredRoom {
+        a: Point::ZERO,
+        clear: pt(4000., 3000.),
+    };
+    let second = Command::AddMeasuredRoom {
+        a: pt(4120., 0.),
+        clear: pt(3000., 3000.),
+    };
+    let id = first.apply(&mut p, 0).unwrap().unwrap();
+    let other = second.apply(&mut p, 0).unwrap().unwrap();
+    let l = &p.levels[0];
+    assert_eq!(l.walls.len(), 7);
+    assert_eq!(l.room(id).unwrap().area(), 12.);
+    assert_eq!(l.room(other).unwrap().area(), 9.);
+    let wall = l
+        .walls
+        .iter()
+        .find(|w| w.a.x == 4120. && w.b.x == 4120.)
+        .unwrap()
+        .id;
+    let opening = Command::Open {
+        wall,
+        kind: OpeningKind::Door,
+        offset: 1560.,
+        width: 900.,
+    }
+    .apply(&mut p, 0)
+    .unwrap()
+    .unwrap();
+    let before = p.clone();
+    assert!(second.apply(&mut p, 0).is_err());
+    assert_eq!(p, before);
+    assert!(
+        Command::AddMeasuredRoom {
+            a: pt(1000., 0.),
+            clear: pt(4000., 3000.)
+        }
+        .apply(&mut p, 0)
+        .is_err()
+    );
+    assert_eq!(p, before);
+    Command::Move {
+        id: wall,
+        delta: pt(250., 0.),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let l = &p.levels[0];
+    assert_eq!(l.room(id).unwrap().area(), 12.75);
+    assert_eq!(l.room(other).unwrap().area(), 8.25);
+    assert_eq!(l.opening(opening).unwrap().0.id, wall);
+}
+
+#[test]
+fn exact_room_accounts_for_nonstandard_shared_walls_in_both_directions() {
+    for sx in [-1., 1.] {
+        for sy in [-1., 1.] {
+            let mut p = Project::blank();
+            p.add_wall(0, Point::ZERO, pt(0., 3120. * sy));
+            p.levels[0].walls[0].thickness = 260.;
+            let clear = pt(sx * 4000., sy * 3000.);
+            let end = measured_corner(&p.levels[0], Point::ZERO, clear).unwrap();
+            assert_eq!(end, pt(4190. * sx, 3120. * sy));
+            let room = Command::AddMeasuredRoom {
+                a: Point::ZERO,
+                clear,
+            }
+            .apply(&mut p, 0)
+            .unwrap()
+            .unwrap();
+            assert_eq!(p.levels[0].room(room).unwrap().area(), 12.);
+        }
+    }
+}
+
+#[test]
+fn extending_in_any_direction_preserves_the_original_room_name_and_material() {
+    for (a, clear) in [
+        (Point::ZERO, pt(-3000., 3000.)),
+        (Point::ZERO, pt(4000., -2100.)),
+        (pt(4120., 3120.), pt(3000., -3000.)),
+        (pt(4120., 3120.), pt(-4000., 2100.)),
+    ] {
+        let mut p = Project::blank();
+        p.room_rect(0, Point::ZERO, pt(4120., 3120.)).unwrap();
+        let original = &mut p.levels[0].rooms[0];
+        original.name = "Workshop".into();
+        original.surface.color = [130, 130, 220];
+        let keep = original.clone();
+        let added = Command::AddMeasuredRoom { a, clear }
+            .apply(&mut p, 0)
+            .unwrap()
+            .unwrap();
+        let l = &p.levels[0];
+        let existing = l.room(keep.id).unwrap();
+        assert_eq!(existing.name, keep.name);
+        assert_eq!(existing.surface, keep.surface);
+        assert_eq!(
+            existing.center(),
+            keep.center(),
+            "existing room moved when adding {a:?} {clear:?}"
+        );
+        assert_ne!(added, keep.id);
+        assert_ne!(l.room(added).unwrap().name, keep.name);
+    }
+}

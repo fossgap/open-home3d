@@ -333,7 +333,9 @@ impl Editor {
                         Command::Delete { id } => format!("Delete #{id}"),
                         Command::Note { .. } => "Add a note".into(),
                         Command::Rename { id, name } => format!("Rename #{id} to {name}"),
-                        Command::AddRoom { .. } => "Draw a room".into(),
+                        Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => {
+                            "Draw a room".into()
+                        }
                         Command::AddWall { a, b } => {
                             format!("Draw a {:.2} m wall", a.distance(*b) / 1000.)
                         }

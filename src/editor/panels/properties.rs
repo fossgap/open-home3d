@@ -107,7 +107,60 @@ impl Editor {
             .then_some(key)
         }
     }
+    fn measured_room_panel(&mut self, ui: &mut Ui) {
+        let imp = self.project().imperial;
+        ui.label(title("Draw a room"));
+        ui.label(sub(
+            "Pick two corners on the plan or enter the inside dimensions here.",
+        ));
+        ui.add_space(6.);
+        let draft = &mut self.plan.room;
+        let size = &mut draft.size;
+        value(ui, "Width", &mut size.x, 200.0..=1e6, imp);
+        value(ui, "Depth", &mut size.y, 200.0..=1e6, imp);
+        ui.label(
+            RichText::new(area_text(size.x * size.y / 1e6, imp))
+                .font(bold(20.))
+                .color(BLUE),
+        );
+        ui.separator();
+        ui.label(RichText::new(tr("Starting corner")).font(bold(14.)));
+        ui.label(sub("Wall centrelines"));
+        let start = if let Some(a) = &mut self.anchor {
+            a
+        } else {
+            &mut draft.start
+        };
+        value(ui, "Start X", &mut start.x, -1e6..=1e6, imp);
+        value(ui, "Start Y", &mut start.y, -1e6..=1e6, imp);
+        ui.add_space(6.);
+        ui.horizontal(|ui| {
+            ui.selectable_value(&mut draft.sign.x, 1., tr("Right"));
+            ui.selectable_value(&mut draft.sign.x, -1., tr("Left"));
+            ui.separator();
+            ui.selectable_value(&mut draft.sign.y, 1., tr("Down"));
+            ui.selectable_value(&mut draft.sign.y, -1., tr("Up"));
+        });
+        ui.add_space(9.);
+        ui.horizontal(|ui| {
+            if primary(ui, "Add room").clicked() {
+                self.insert_measured_room()
+            }
+            if ui.button(tr("Cancel")).clicked() {
+                self.set_tool(Tool::Select);
+                self.select(None, false)
+            }
+        });
+        ui.add_space(7.);
+        note_box(
+            ui,
+            "Shared walls keep their thickness. New walls are 120 mm thick.",
+        );
+    }
     pub(super) fn properties(&mut self, ui: &mut Ui) {
+        if self.tool == Tool::Room {
+            return self.measured_room_panel(ui);
+        }
         let Some(&id) = self.selection.first() else {
             ui.label(title("Inspect"));
             note_box(
@@ -316,6 +369,13 @@ impl Editor {
                 length_text(b.x - a.x, imp),
                 length_text(b.y - a.y, imp)
             )));
+            if !r.boundary.is_empty() && ui.button(tr("Add adjoining room")).clicked() {
+                self.set_tool(Tool::Room);
+                if self.layout == Layout::Model {
+                    self.layout = Layout::Split;
+                }
+                return;
+            }
             finish(ui, &mut r.surface);
             let mut top = r.ceiling.is_some();
             if ui

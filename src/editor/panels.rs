@@ -363,7 +363,11 @@ impl Editor {
                     Side::Catalog => self.catalogue(ui),
                     Side::Inspect => {
                         ScrollArea::vertical()
-                            .id_salt("properties")
+                            .id_salt((
+                                "properties",
+                                self.tool == Tool::Room,
+                                self.selection.first().copied(),
+                            ))
                             .show(ui, |ui| self.properties(ui))
                             .inner
                     }

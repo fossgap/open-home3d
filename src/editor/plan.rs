@@ -41,23 +41,41 @@ pub(super) struct ModelDrag {
     pub pose: CameraPose,
     height: f32,
 }
+pub(super) struct RoomDraft {
+    pub start: Point,
+    pub size: Point,
+    pub sign: Point,
+}
+impl Default for RoomDraft {
+    fn default() -> Self {
+        Self {
+            start: Point::ZERO,
+            size: pt(4000., 3000.),
+            sign: Point::ONE,
+        }
+    }
+}
 pub(super) struct PlanState {
+    pub room: RoomDraft,
     pub drag: Option<Drag>,
     zoom: f32,
     pan: Vec2,
     fit: Option<(Point, Point)>,
     pub cursor: Option<Point>,
     pub reference: f64,
+    opening: Option<(Id, Opening)>,
 }
 impl Default for PlanState {
     fn default() -> Self {
         Self {
             drag: None,
+            room: RoomDraft::default(),
             zoom: 1.,
             pan: Vec2::ZERO,
             fit: None,
             cursor: None,
             reference: 0.,
+            opening: None,
         }
     }
 }
@@ -84,6 +102,52 @@ fn glam_size(x: f32, y: f32) -> bevy::math::Vec2 {
     bevy::math::Vec2::new(x, y)
 }
 impl Editor {
+    pub(super) fn begin_room(&mut self) {
+        self.side = Side::Inspect;
+        self.sidebar = true;
+        let l = self.floor();
+        let mut room = RoomDraft::default();
+        let selected = self
+            .selection
+            .first()
+            .and_then(|id| l.room(*id))
+            .filter(|r| !r.boundary.is_empty());
+        // When extending a room, start at its top-right corner and use its clear
+        // depth. The designer can also click a different starting corner.
+        let corners = l
+            .walls
+            .iter()
+            .filter(|w| selected.is_none_or(|r| r.boundary.contains(&w.id)))
+            .flat_map(|w| [w.a, w.b]);
+        if let Some((a, b)) = bounds(corners) {
+            room.start = pt(b.x, a.y);
+            room.size.x = 3000.;
+            if let Some((lo, hi)) = selected.and_then(|r| bounds(r.points.iter().copied())) {
+                room.size.y = (hi.y - lo.y).max(200.);
+            }
+            if selected.is_some()
+                && let Ok(far) = measured_corner(l, room.start, room.size)
+            {
+                let (lo, hi) = l.bounds();
+                self.plan.fit = Some((lo.min(room.start), hi.max(far)));
+                self.plan.pan = Vec2::ZERO;
+                self.plan.zoom = 1.;
+            }
+        }
+        self.plan.room = room;
+    }
+    pub(super) fn insert_measured_room(&mut self) {
+        let room = &self.plan.room;
+        let command = Command::AddMeasuredRoom {
+            a: self.anchor.unwrap_or(room.start),
+            clear: room.size * room.sign,
+        };
+        if let Some(id) = self.execute(command) {
+            self.set_tool(Tool::Select);
+            self.reset_views();
+            self.select(Some(id), false);
+        }
+    }
     fn hit(&self, p: Point, map: Map) -> Option<(Id, DragKind)> {
         let slop = 7. / map.k as f64;
         let l = self.floor();
@@ -212,7 +276,36 @@ impl Editor {
             self.select(Some(id), false)
         }
     }
-    fn place_tool(&mut self, at: Point, raw: Point, map: Map, shift: bool) {
+    fn opening_at(&self, raw: Point, map: Map, free: bool) -> Result<(Id, Opening)> {
+        let kind = if self.tool == Tool::Door {
+            OpeningKind::Door
+        } else {
+            OpeningKind::Window
+        };
+        let (w, offset, d) = self.floor().nearest_wall(raw).ok_or("Draw a wall first")?;
+        if d > f64::max(w.thickness, 20. / map.k as f64) {
+            return Err("Place the opening on a wall".into());
+        }
+        self.floor().editable(w.id)?;
+        let mut o = Opening::new(0, kind, offset);
+        let len = w.length();
+        if len < o.width {
+            return Err("This wall is shorter than the opening".into());
+        }
+        if self.snapping && !free {
+            o.offset = if (offset - len * 0.5).abs() <= (8. / map.k as f64).min(100.) {
+                len * 0.5
+            } else {
+                (offset / self.grid).round() * self.grid
+            }
+        }
+        o.offset = o.offset.clamp(o.width / 2., len - o.width / 2.);
+        let mut test = w.clone();
+        test.openings.push(o.clone());
+        test.validate()?;
+        Ok((w.id, o))
+    }
+    fn place_tool(&mut self, at: Point, raw: Point, map: Map, shift: bool, alt: bool) {
         match self.tool.clone() {
             Tool::Select => {
                 let id = self.hit(raw, map).map(|p| p.0);
@@ -247,35 +340,18 @@ impl Editor {
                 }
             }
             Tool::Door | Tool::Window => {
-                let kind = if self.tool == Tool::Door {
-                    OpeningKind::Door
-                } else {
-                    OpeningKind::Window
+                let (wall, o) = match self.opening_at(raw, map, alt) {
+                    Ok(target) => target,
+                    Err(message) => {
+                        self.fail(message);
+                        return;
+                    }
                 };
-                let Some((w, offset, d)) = self.floor().nearest_wall(raw) else {
-                    self.fail("Draw a wall first");
-                    return;
-                };
-                if d > f64::max(w.thickness, 20. / map.k as f64) {
-                    self.fail("Place the opening on a wall");
-                    return;
-                }
-                let width = Opening::new(0, kind, 0.).width;
-                if w.length() < width {
-                    self.fail("This wall is shorter than the opening");
-                    return;
-                }
-                let offset = if self.snapping {
-                    (offset / self.grid).round() * self.grid
-                } else {
-                    offset
-                }
-                .clamp(width / 2., w.length() - width / 2.);
                 if let Some(id) = self.execute(Command::Open {
-                    wall: w.id,
-                    kind,
-                    offset,
-                    width,
+                    wall,
+                    kind: o.kind,
+                    offset: o.offset,
+                    width: o.width,
                 }) {
                     self.set_tool(Tool::Select);
                     self.select(Some(id), false)
@@ -453,6 +529,11 @@ impl Editor {
         }
         let raw = map.world(mouse);
         let at = self.snapped(raw, map, shift, alt);
+        self.plan.opening = if r.hovered() && matches!(self.tool, Tool::Door | Tool::Window) {
+            self.opening_at(raw, map, alt).ok()
+        } else {
+            None
+        };
         if r.hovered() {
             self.plan.cursor = Some(at)
         } else {
@@ -478,7 +559,7 @@ impl Editor {
             return;
         }
         if r.clicked() {
-            self.place_tool(at, raw, map, shift)
+            self.place_tool(at, raw, map, shift, alt)
         }
         if r.drag_started_by(PointerButton::Primary) {
             if self.tool == Tool::Select {
@@ -523,7 +604,7 @@ impl Editor {
             if self.plan.drag.is_some() {
                 self.finish_drag()
             } else if self.anchor.is_some() {
-                self.place_tool(at, raw, map, shift)
+                self.place_tool(at, raw, map, shift, alt)
             }
         }
     }

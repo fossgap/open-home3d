@@ -1,0 +1,55 @@
+# Editing a home
+
+Open Home 3D starts with **Alder apartment**. The library, plan and 3D view share the same editable project. Drag the divider to change the view sizes. **Plan**, **Split** and **3D** change the layout. Click the button at the left of the second toolbar to hide or reopen the sidebar.
+
+## Draw two rooms with a shared door
+
+1. Choose **File → New blank home**. Choose **Room**. In **Inspect**, set Width to 4000 mm and Depth to 3000 mm. Leave the starting corner at (0, 0), with Right and Down selected. Click **Add room**. The clear floor area is 12 m².
+2. With the new room selected, choose **Add adjoining room** or choose **Room** again. The new corner is on the existing wall at (4120, 0). Set width and depth to 3000 mm. The outline shows the proposed room. **Add room** creates three additional walls and reuses the partition. The new room has 9 m² of clear floor.
+3. Choose **Door**, hover over the middle of the shared wall and click when **Centred** appears. In **Inspect**, verify a width of 900 mm and an offset of 1560 mm. The arc on the plan and the opening in 3D refer to the same door.
+4. Save the project. Click the solid part of the shared wall above the door. Drag it to the right by five 50 mm grid steps. For a keyboard alternative, use Shift+Right twice and Right five times. Each arrow press is its own edit. The adjoining walls stretch, the doorway moves with the partition and the areas become 12.75 m² and 8.25 m².
+5. Undo and redo the drag, save, then reopen. Choose **Walk** to move through the door. **File → Print preview** shows the plan on paper. Choose 1:50 and export PDF. With scaling set to actual size in the PDF reader, the 3 m inside depth measures 60 mm.
+
+**File → Adjoining rooms** opens the same starting geometry with named rooms. The command-line fixture uses wall ID 8 and opening ID 9. Drawing the rooms by hand allocates IDs in creation order.
+
+## Draw freely or trace a plan
+
+- **Wall** draws connected segments. Click to set successive endpoints and press Esc to finish. Select a wall to edit its endpoints, centreline length, thickness, arc or end heights. Moving a connected endpoint also moves the neighbouring ends.
+- **Room** also works by clicking opposite corners or dragging a rectangle. These gestures define wall centrelines. The numeric Add room fields specify the finished **inside** size. The four direction buttons refer to the plan on screen.
+- **Floor** draws a custom floor without walls. Click the first point again or press Enter to close a simple polygon. Click within a room to change its name, flooring, ceiling colour and rise.
+- **Door** and **Window** cut an existing wall. The preview snaps to the midpoint within eight screen pixels, capped at 100 mm. Adjust the opening in Inspect. If a change would put it beyond the end of the wall or overlap a second opening, the editor keeps the last valid design.
+- **Measure** adds a dimension between two points. **Text** adds an editable note. The scale, north arrow and automatic dimensions use the current plan.
+- Choose **File → Blueprint from image, SVG or PDF**. Under **Project**, use **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Adjust opacity, threshold and minimum wall length before proposing walls. Inspect the proposal and correct it before accepting. Detection targets clear horizontal and vertical strokes. Trace arcs, complex junctions and noisy scans manually. SVG and PDF import use the first page through MuPDF's `mutool`.
+
+The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
+
+## Furnish, light and visit
+
+Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price. The rotation handle sits outside the footprint and the opposite corner resizes it. Inspect shows possible overlaps and door swings. These are design aids based on footprints and height ranges. Some overlaps, such as a chair tucked under a table, are intentional.
+
+Import a front photograph with a clear background or transparent outline. Correct the outline, mark a known horizontal distance, set the scale and supply a depth. The result is a textured extrusion. One view cannot establish the back shape or hidden details. For a detailed model import GLB, self-contained glTF or OBJ. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
+
+Use **Project** to add a storey, copy a floor or create a basement. Set elevation in millimetres. A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
+
+In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
+
+## Keyboard and view controls
+
+| Action | Shortcut |
+| --- | --- |
+| New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
+| Undo and redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
+| Find an object by name or #ID | Ctrl+F |
+| Select, wall, measure, text | V, W, M, T in Orbit |
+| Extend or toggle a selection | Shift+click |
+| Move the selection in Orbit | Arrow keys for 10 mm, Shift+arrows for 100 mm |
+| Rotate furniture by 15° in either direction | R or Shift+R |
+| Copy, paste, duplicate | Ctrl+C, Ctrl+V, Ctrl+D |
+| Group and ungroup furniture | Ctrl+G, Ctrl+Shift+G |
+| Delete selection | Delete or Backspace |
+| Fit both views | F |
+| Pan the plan | Space+drag, right drag or middle drag |
+| Cancel a tool or clear selection | Esc |
+| Print preview and help | Ctrl+P, F1 |
+
+The furniture clipboard persists across project switches within one running editor. It carries the required model and texture data. Under **Edit → Preferences**, choose English or French, adjust the scale and increase contrast. Some diagnostic text and the local language assistant use English.

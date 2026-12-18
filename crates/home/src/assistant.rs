@@ -114,9 +114,9 @@ fn phrase(
                 let (a, b) = l.bounds();
                 pt(b.x + 800., a.y)
             };
-            Command::AddRoom {
+            Command::AddMeasuredRoom {
                 a,
-                b: a + pt(*w, *d) + Point::splat(THICKNESS),
+                clear: pt(*w, *d),
             }
         }
         Intent::Add if has("door") || has("window") => {
