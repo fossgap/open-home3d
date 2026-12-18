@@ -63,3 +63,58 @@ fn version_migration_and_missing_assets() {
     metadata["assets"][digest(b"absent")] = serde_json::json!({"media":"image/png","name":"Oak","source":"owner","license":"private","credit":"me"});
     assert!(from_metadata(&metadata).unwrap_err().contains("Missing"));
 }
+
+#[test]
+fn stale_saves_and_corrupt_history_preserve_the_last_good_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("home.oh3d");
+    let mut p = Project::prototype();
+    save_versioned(&path, &p).unwrap();
+    let initial = std::fs::read(&path).unwrap();
+    let first = fingerprint(&p).unwrap();
+    let mut second = p.clone();
+    second.name = "Other window".into();
+    save_checked(&path, &second, Some(&first)).unwrap();
+    let copy = versions(&path).pop().unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), initial);
+    p.name = "My other edit".into();
+    let failure = save_checked(&path, &p, Some(&first)).unwrap_err();
+    assert!(failure.contains("Save as"));
+    assert_eq!(load(&path).unwrap(), second);
+    // A no-op save of an identical design remains harmless.
+    save_checked(&path, &second, Some(&first)).unwrap();
+    let old_backup =
+        sidecar(&path, ".history").join(format!("{}.oh3d", fingerprint(&second).unwrap()));
+    std::fs::write(&old_backup, b"broken").unwrap();
+    assert!(save_versioned(&path, &p).is_err());
+    assert_eq!(load(&path).unwrap(), second);
+    assert_eq!(std::fs::read(&old_backup).unwrap(), b"broken");
+    std::fs::remove_file(&path).unwrap();
+    assert!(save_checked(&path, &p, Some(&first)).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+#[cfg(unix)]
+fn aliases_and_concurrent_save_attempts_are_detected() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("home.oh3d");
+    let alias = dir.path().join("library.oh3d");
+    let symlink = dir.path().join("linked.oh3d");
+    let mut p = Project::example();
+    save_versioned(&path, &p).unwrap();
+    std::fs::hard_link(&path, &alias).unwrap();
+    std::os::unix::fs::symlink(&path, &symlink).unwrap();
+    assert!(same_file(&alias, &path));
+    assert!(same_file(&symlink, &path));
+    let lock = std::fs::File::open(&path).unwrap();
+    lock.try_lock().unwrap();
+    p.name = "Edit".into();
+    assert!(save_versioned(&path, &p).is_err());
+    drop(lock);
+    assert!(save_versioned(&symlink, &p).is_err());
+    assert!(symlink.is_symlink());
+    save_versioned(&path, &p).unwrap();
+    assert_eq!(load(&path).unwrap(), p);
+    assert_ne!(load(&alias).unwrap(), p);
+}

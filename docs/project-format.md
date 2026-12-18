@@ -1,0 +1,71 @@
+# Open Home 3D project format, version 1
+
+An `.oh3d` file is a ZIP archive. The design is in UTF-8 `project.json`. Original imported models, pictures, drawing sources and processed textures are stored under `assets/<sha256>`. All references are local. A project does not depend on the importing machine’s catalogue, preferences or file paths. Keep the whole archive private when it includes photographs, location, a blueprint or pricing. For sharing a rendered floor, see [HTML export](../README.md#share-a-home).
+
+To inspect an example without editing the ZIP by hand, run the following in a fresh directory.
+
+```sh
+open-home3d example two-rooms.oh3d --prototype
+open-home3d check two-rooms.oh3d
+unzip -p two-rooms.oh3d project.json
+```
+
+Use the [command interface](automation.md) to create another revision. It updates dependent geometry and validates the whole result. [Model types](../crates/home/src/model.rs), [geometry](../crates/home/src/geometry.rs) and [archive code](../crates/home/src/storage.rs) are the reference implementation.
+
+## Coordinates and identities
+
+- Plan positions are two-element arrays `[x,y]` in millimetres. X increases right and Y increases down. Values are finite double precision. The plan origin can be anywhere. Each coordinate is limited to ±1,000,000 mm. `imperial` changes display and input conversion.
+- Plan angles are clockwise degrees. North points toward decreasing Y at zero compass rotation. The 3D coordinate corresponding to plan (x,y) at height h is `[x,h,y] / 1000` in metres, with Y up.
+- Level, wall, opening, room, placed item, group and note IDs are positive integers unique across a project, less than `next_id`. Members of the same group share the group ID. Object IDs survive edits and saving. New copies get new IDs. Catalogue definitions use ID zero. A level's array index, persistent ID and displayed name are separate concepts.
+- Colours are `[red,green,blue]` in 8-bit sRGB. A surface has `color`, `finish` and optionally `texture`. Finishes are `matte`, `oak`, `tile`, `linen`, `metal`, `gloss` and `stone`. A texture reference is a content hash, and its pixels are multiplied by the colour.
+
+## Manifest
+
+| Field | Meaning |
+| --- | --- |
+| `version`, `name`, `imperial`, `next_id` | Format number 1, project title, preferred units and next free ID |
+| `levels` | Ordered list of 1–128 storeys |
+| `assets` | Object mapping lowercase SHA-256 digests of the original bytes to `name`, `source`, `media`, `license` and `credit` |
+| `custom` | Up to 5,000 reusable furniture definitions with unique library keys |
+| `sun` | Latitude, longitude in degrees east, Gregorian year, one-based day of year, decimal hour UTC and north angle in degrees |
+| `paint_cost`, `floor_cost` | Unit rates per square metre in the same currency as furniture prices |
+
+A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`, optional `blueprint`, optional `shots` and four `layers`. The layer order is architecture, furniture, notes, blueprint. Each layer stores `hidden` and `locked` flags.
+
+### Walls, openings and rooms
+
+```json
+{
+  "id": 8, "a": [4120,0], "b": [4120,3120],
+  "thickness": 120, "height": 2650, "end_height": 2650, "arc": 0,
+  "surface": {"color": [233,230,220], "finish": "matte"},
+  "openings": [
+    {"id": 9, "kind": "door", "offset": 1560, "width": 900,
+     "sill": 0, "height": 2100, "flip": false}
+  ],
+  "locked": false
+}
+```
+
+Endpoints `a` and `b` are on the wall centreline. `arc` is a signed circular sweep. The two faces are offset by half the thickness on each side. Height varies linearly over centreline distance. An opening belongs to exactly one wall. Its offset is the centre's distance along the wall from `a`. A `door`, `passage` or `window` removes the interval from `sill` to `sill + height`. The opening must fit the wall at both jambs and cannot overlap another opening. `flip` reverses the swing.
+
+The room detector splits centrelines at crossings and junctions in a temporary graph. It joins points within 0.5 mm and approximates arcs with chords at most 6° apart. It walks the bounded faces, removes dangling excursions, offsets by each wall's half-thickness and intersects adjacent inside lines. Very long mitres use a midpoint fallback. Invalid or collapsed polygons are excluded. Unchanged boundary sets keep their identities. Split and merged faces reuse the best available match by shared walls and centre containment.
+
+Rooms contain `id`, `name`, inside `points`, sorted wall IDs in `boundary`, floor `surface`, optional `ceiling` and `slope`, the ceiling rise from minimum to maximum X in mm. Empty boundary means a manually drawn floor. Floor area is the absolute signed polygon area divided by one million. Door thresholds are excluded. Separate custom polygons can overlap other floors and are counted separately.
+
+### Contents and views
+
+- An item stores `id`, `kind`, `name`, `pos`, `width`, `depth`, `height`, `elevation`, `angle`, `surface`, `price`, `locked`, optional `group` and optional `model` hash. The pivot is the centre of its bottom face. Width is along local X, depth along local plan Y. Dimensions are 0.1–100,000 mm. `sections` is 1–20. Optional `preset` identifies a reusable item. A lamp may store `lamp.color` and `lamp.power`, a percentage from 0 to 300.
+- A photo item's `photo_mask` stores a background sample, a tolerance of 0–765 and up to 256 outline vertices. Coordinates are fractions of the source image scaled to 0–10,000. The original picture remains embedded.
+- Notes have `id`, `pos`, `text` and optional `end`. A second point makes a dimension. A blueprint stores a display `asset`, optional `original` hash, upper-left `origin`, `width` in mm and `opacity` between zero and one.
+- Up to 256 saved `shots` per level contain `cutaway` and a `pose`. Camera `eye` and `target` are three-element vectors in metres and the vertical field of view `fov` is in radians. Runtime meshes, camera motion, selection and undo stacks are regenerated or session-local.
+
+## Reading, saving and recovery
+
+The native loader limits the archive to 257 MiB on disk, 4,097 members, 16 MiB of manifest data, 48 MiB per asset and 256 MiB of expanded manifest plus referenced assets. It reads named members without extracting disk paths and verifies the hashes, references, IDs and geometry. Per-level ceilings include 4,096 walls, 4,096 rooms, 20,000 items and 20,000 annotations. A single room has at most 4,096 vertices. These are validation limits. See [measurements](testing.md) for tested scene sizes.
+
+Version 0 is migrated in memory, defaulting missing unit and daylight settings. Unsupported versions are rejected. Opening a file does not rewrite it. Select **Save as** or run `convert` with a different destination to retain the original path. Sweet Home 3D import is a [separate XML conversion](reference.md).
+
+Saving writes a temporary archive beside the destination, flushes it, syncs it, reopens it and compares the project. Publication uses a same-filesystem rename and directory sync. On an existing document, a verified copy of the old archive is kept in `<project>.oh3d.history/<revision>.oh3d`. The revision is SHA-256 of compact JSON reserialized by the model, including asset hashes. It is not the digest of the ZIP bytes. Treat it as opaque outside this implementation. A damaged history entry or a changed on-disk revision stops replacement.
+
+The editor checks for unsaved changes every two seconds and writes a full checkpoint after two seconds without edits. A saved project uses `<project>.oh3d.autosave`. An untitled one uses `$XDG_STATE_HOME/open-home3d/recovery.oh3d`, with the usual fallback under `~/.local/state`. Simultaneous editors reserve numbered alternatives with local [file locks](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock). Reopen the project to recover or explicitly discard a checkpoint. Saving the recovered document creates a history entry for the previous version. Use **Save as** to keep divergent edits as separate files. The `.proposal` sidecar holds a pending, unapplied agent edit. Neither sidecars nor undo history are necessary to reopen a saved project.

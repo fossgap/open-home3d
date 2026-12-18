@@ -1,4 +1,6 @@
 use super::*;
+mod recovery;
+use recovery::Journal;
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -61,6 +63,8 @@ pub(super) struct Files {
     error: String,
     overwrite: bool,
     recovery: Option<PathBuf>,
+    journal: Option<Journal>,
+    saved_revision: Option<String>,
     width: f64,
     depth: f64,
     height: f64,
@@ -77,6 +81,8 @@ impl Default for Files {
             error: String::new(),
             overwrite: false,
             recovery: None,
+            journal: None,
+            saved_revision: None,
             width: 1200.,
             depth: 600.,
             height: 950.,
@@ -100,21 +106,39 @@ fn extension(path: &Path) -> String {
         .to_ascii_lowercase()
 }
 impl Editor {
-    fn journal(&self) -> PathBuf {
-        self.path
-            .as_ref()
-            .map(|p| storage::sidecar(p, ".autosave"))
-            .unwrap_or_else(state_file)
-    }
     pub(super) fn check_recovery(&mut self) {
-        let journal = self.journal();
-        if journal.is_file()
-            && self
-                .path
-                .as_ref()
-                .is_none_or(|p| storage::newer(&journal, p))
+        if let Some(path) = &mut self.path
+            && let Ok(canonical) = path.canonicalize()
         {
-            self.files.recovery = Some(journal)
+            *path = canonical;
+        }
+        self.files.saved_revision = self
+            .path
+            .as_ref()
+            .and_then(|_| storage::fingerprint(self.history.project()).ok());
+        self.files.journal = None;
+        match Journal::open(self.path.as_deref(), &state_file()) {
+            Ok(journal) => {
+                // A different window may have saved after an interrupted edit.
+                // Keep the checkpoint available even if it is older than that save.
+                if journal.path.is_file() {
+                    if storage::load(&journal.path).as_ref() == Ok(self.history.project()) {
+                        let _ = journal.remove();
+                    } else {
+                        self.files.recovery = Some(journal.path.clone());
+                    }
+                }
+                self.files.journal = Some(journal);
+            }
+            Err(e) => self.fail(format!("Autosave unavailable. {e}")),
+        }
+    }
+    fn clear_checkpoint(&mut self) {
+        if self.autosaved.take().is_some()
+            && let Some(journal) = &self.files.journal
+            && let Err(e) = journal.remove()
+        {
+            self.fail(format!("Could not clear recovery file. {e}"))
         }
     }
     pub(super) fn poll(&mut self) {
@@ -122,18 +146,20 @@ impl Editor {
             return;
         }
         self.last_poll = Instant::now();
-        if !self.history.dirty() && self.autosaved.take().is_some() {
-            let _ = fs::remove_file(self.journal());
+        if !self.history.dirty() {
+            self.clear_checkpoint();
         }
         if self.history.dirty()
             && self.files.recovery.is_none()
             && self.autosaved != Some(self.history.revision())
             && self.last_edit.elapsed() > Duration::from_secs(2)
         {
-            let path = self.journal();
-            let result = fs::create_dir_all(storage::parent(&path))
-                .map_err(storage::err)
-                .and_then(|_| storage::save(&path, self.history.project()));
+            let result = self
+                .files
+                .journal
+                .as_ref()
+                .ok_or_else(|| "Check the state folder permissions.".to_string())
+                .and_then(|j| storage::save(&j.path, self.history.project()));
             match result {
                 Ok(()) => self.autosaved = Some(self.history.revision()),
                 Err(e) => self.fail(format!("Autosave failed. {e}")),
@@ -211,15 +237,25 @@ impl Editor {
         }
     }
     fn save_to(&mut self, path: PathBuf) -> Result<()> {
-        let journal = self.journal();
-        storage::save_versioned(&path, self.history.project())?;
-        if self.autosaved.is_some() && journal.exists() {
-            let _ = fs::remove_file(journal);
-        }
+        let same = self
+            .path
+            .as_ref()
+            .is_some_and(|p| storage::same_file(p, &path));
+        let expected = if same {
+            self.files.saved_revision.as_deref()
+        } else {
+            None
+        };
+        storage::save_checked(&path, self.history.project(), expected)?;
         self.history.mark_saved();
-        self.autosaved = None;
         self.message(format!("Saved {}", path.display()));
+        self.clear_checkpoint();
         self.path = Some(path);
+        if same {
+            self.files.saved_revision = Some(storage::fingerprint(self.history.project())?);
+        } else {
+            self.check_recovery();
+        }
         self.poll_proposal();
         Ok(())
     }
@@ -252,7 +288,11 @@ impl Editor {
                 self.message(format!("Added {n} pieces to the custom library."))
             }
             FileOp::SaveLibrary => {
-                if self.path.as_ref() == Some(&path) {
+                if self
+                    .path
+                    .as_ref()
+                    .is_some_and(|p| storage::same_file(p, &path))
+                {
                     return Err("Use a separate file for the furniture library.".into());
                 }
                 storage::save_versioned(&path, &self.project().catalogue()?)?;
@@ -311,11 +351,11 @@ impl Editor {
                     exchange::import_mesh(&mut p, &path, [w, d, h])?
                 };
                 let item = p.custom.last().ok_or("Missing catalogue piece")?.clone();
-                if let Some(hash) = item.model.as_ref().or(item.surface.texture.as_ref())
-                    && let Some(asset) = p.assets.get_mut(hash)
-                {
-                    asset.credit = credit;
-                    asset.license = license;
+                for hash in item.model.iter().chain(&item.surface.texture) {
+                    if let Some(asset) = p.assets.get_mut(hash) {
+                        asset.credit.clone_from(&credit);
+                        asset.license.clone_from(&license);
+                    }
                 }
                 if op == FileOp::Photo {
                     self.photo = Some(photo::Photo::new(p, item));
@@ -440,7 +480,7 @@ impl Editor {
                 .collapsible(false)
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
-                    ui.label(tr("A newer autosave is available."));
+                    ui.label(tr("Unsaved work is available."));
                     ui.horizontal(|ui| {
                         if primary(ui, "Recover").clicked() {
                             match storage::load(&file) {
@@ -454,10 +494,19 @@ impl Editor {
                                 Err(e) => self.fail(e),
                             }
                         }
-                        if ui.button(tr("Keep current home")).clicked() {
-                            self.files.recovery = None
+                        if ui.button(tr("Discard autosave")).clicked() {
+                            if let Some(j) = &self.files.journal
+                                && let Err(e) = j.remove()
+                            {
+                                self.fail(e);
+                            } else {
+                                self.files.recovery = None;
+                            }
                         }
                     });
+                    if self.error {
+                        ui.colored_label(RED, &self.status);
+                    }
                 });
         }
         if self.pending.is_some() {
@@ -481,9 +530,7 @@ impl Editor {
                         if ui.button(tr("Discard")).clicked()
                             && let Some(p) = self.pending.take()
                         {
-                            if self.autosaved.is_some() {
-                                let _ = fs::remove_file(self.journal());
-                            }
+                            self.clear_checkpoint();
                             self.proceed(p)
                         }
                         if ui.button(tr("Cancel")).clicked() {

@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "measured", "editing", "agent", "recovery", "model", "photo", "navigation", "locale"]
+tests = ["example", "measured", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -279,6 +279,40 @@ def exercise_recovery(root):
         window.shot("recovered")
         verify_project(file, 250)
         assert not journal.exists()
+
+
+def exercise_concurrent(root):
+    path = prototype(root, "concurrent")
+    first = Path(str(path) + ".autosave")
+    second = Path(str(path) + ".autosave.2")
+    with editor("first-window", path) as a:
+        a.drag(581, 442, 16, 0)
+        with editor("second-window", path) as b:
+            b.drag(581, 442, -16, 0)
+            for _ in range(60):
+                if first.is_file() and second.is_file():
+                    break
+                time.sleep(.2)
+            verify_project(first, 250)
+            verify_project(second, -250)
+            xdo("windowraise", a.id, "windowfocus", a.id)
+            a.key("ctrl+s")
+            verify_project(path, 250)
+            assert not first.exists() and second.exists()
+            xdo("windowraise", b.id, "windowfocus", b.id)
+            b.key("ctrl+s")
+            b.shot("save-conflict")
+            verify_project(path, 250)
+            verify_project(second, -250)
+    # The second window crashed with a journal older than the first save.
+    with editor("other-recovery", path) as c:
+        c.shot("second-recovery")
+        c.click(648, 469)
+        c.key("ctrl+s")
+        verify_project(path, -250)
+        assert not first.exists() and not second.exists()
+        backups = list(Path(str(path)+".history").glob("*.oh3d"))
+        assert len(backups) == 2, backups
 
 
 def exercise_model(root):

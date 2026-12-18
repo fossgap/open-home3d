@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Geometry, editing, portable projects and rendering for Open Home 3D"
 license = "MIT"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }

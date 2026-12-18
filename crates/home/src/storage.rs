@@ -174,6 +174,14 @@ fn publish(
     write: impl FnOnce(&mut File) -> Result<()>,
     check: impl FnOnce(&Path) -> Result<()>,
 ) -> Result<()> {
+    publish_mode(path, write, check, true)
+}
+fn publish_mode(
+    path: &Path,
+    write: impl FnOnce(&mut File) -> Result<()>,
+    check: impl FnOnce(&Path) -> Result<()>,
+    replace: bool,
+) -> Result<()> {
     let dir = parent(path);
     let mut temp = tempfile::Builder::new()
         .prefix(".open-home3d-")
@@ -183,52 +191,118 @@ fn publish(
     temp.as_file_mut().flush().map_err(err)?;
     temp.as_file().sync_all().map_err(err)?;
     check(temp.path())?;
-    temp.persist(path).map_err(err)?;
+    if replace {
+        temp.persist(path)
+    } else {
+        temp.persist_noclobber(path)
+    }
+    .map_err(err)?;
     File::open(dir).and_then(|f| f.sync_all()).map_err(err)?;
     Ok(())
 }
 pub fn atomic_write(path: &Path, data: &[u8]) -> Result<()> {
     publish(path, |f| f.write_all(data).map_err(err), |_| Ok(()))
 }
-pub fn save(path: &Path, p: &Project) -> Result<()> {
-    publish(
-        path,
-        |f| encode(p, f),
-        |file| {
-            if &load(file)? == p {
-                Ok(())
-            } else {
-                Err("Archive did not survive validation".into())
-            }
-        },
-    )
+fn check_saved(file: &Path, p: &Project) -> Result<()> {
+    if &load(file)? == p {
+        Ok(())
+    } else {
+        Err("The saved data did not match the project".into())
+    }
 }
+pub fn save(path: &Path, p: &Project) -> Result<()> {
+    publish(path, |f| encode(p, f), |file| check_saved(file, p))
+}
+/// Compare two paths to an existing file, including relative spellings,
+/// symbolic links and alternate hard links. Missing paths match only literally.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(x), Ok(y)) = (a.metadata(), b.metadata()) {
+            return x.dev() == y.dev() && x.ino() == y.ino();
+        }
+    }
+    matches!((a.canonicalize(),b.canonicalize()),(Ok(x),Ok(y)) if x==y)
+}
+
 pub fn save_versioned(path: &Path, p: &Project) -> Result<()> {
-    if path.exists() {
-        let old = load(path)?;
-        if &old == p {
-            return Ok(());
+    save_checked(path, p, None)
+}
+
+/// `expected` is the last saved revision seen by an editing window. A different
+/// writer must never be silently discarded by a later Ctrl+S from that window.
+pub fn save_checked(path: &Path, p: &Project, expected: Option<&str>) -> Result<()> {
+    const CHANGED: &str =
+        "The saved file changed in another window. Use Save as to keep your changes in a new file.";
+    if path.is_symlink() {
+        return Err("Choose a regular file for saving, or open the link target directly.".into());
+    }
+    if !path.try_exists().map_err(err)? {
+        if expected.is_some() {
+            return Err(CHANGED.into());
         }
-        let dir = sidecar(path, ".history");
-        if !dir.exists() {
-            fs::create_dir(&dir).map_err(err)?
+        return publish_mode(path, |f| encode(p, f), |file| check_saved(file, p), false);
+    }
+    if !path.is_file() {
+        return Err("Select a regular project file.".into());
+    }
+    // Hold a lock on the old inode while checking and replacing it. The
+    // timestamp is insufficient when two writes occur in the same clock tick.
+    let mut source = File::open(path).map_err(err)?;
+    source
+        .try_lock()
+        .map_err(|e| format!("Cannot lock the project for saving. {e}"))?;
+    let old = load(path)?;
+    if &old == p {
+        return Ok(());
+    }
+    let revision = fingerprint(&old)?;
+    if expected.is_some_and(|s| s != revision) {
+        return Err(CHANGED.into());
+    }
+    let dir = sidecar(path, ".history");
+    if !dir.try_exists().map_err(err)? {
+        fs::create_dir(&dir).map_err(err)?
+    }
+    if dir.is_symlink() || !dir.is_dir() {
+        return Err("History folder must be a regular directory".into());
+    }
+    let file = dir.join(format!("{revision}.oh3d"));
+    if file.is_symlink() {
+        return Err("The history copy is a symbolic link. Choose Save as.".into());
+    }
+    if file.try_exists().map_err(err)? {
+        if !file.is_file() || load(&file).as_ref() != Ok(&old) {
+            return Err(
+                "The previous history copy is damaged. Choose Save as to keep both versions."
+                    .into(),
+            );
         }
-        if fs::symlink_metadata(&dir)
-            .map_err(err)?
-            .file_type()
-            .is_symlink()
-        {
-            return Err("History folder must be a regular directory".into());
-        }
-        let file = dir.join(format!("{}.oh3d", fingerprint(&old)?));
-        if !file.exists() {
-            save(&file, &old)?
-        }
+    } else {
+        // Copy the original bytes, including an older file format, and verify
+        // the copy before replacing the main file with the current version.
+        publish_mode(
+            &file,
+            |dest| {
+                std::io::copy(&mut source, dest).map_err(err)?;
+                Ok(())
+            },
+            |copy| check_saved(copy, &old),
+            false,
+        )?;
     }
     save(path, p)
 }
 pub fn versions(path: &Path) -> Vec<PathBuf> {
-    let mut entries: Vec<_> = fs::read_dir(sidecar(path, ".history"))
+    let history = sidecar(path, ".history");
+    if history.is_symlink() {
+        return vec![];
+    }
+    let mut entries: Vec<_> = fs::read_dir(history)
         .into_iter()
         .flatten()
         .flatten()
