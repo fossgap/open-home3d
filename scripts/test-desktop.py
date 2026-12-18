@@ -501,7 +501,8 @@ def exercise_duplex(root):
         window.shot("duplex-render")
         window.click(550, 626)
         window.click(630, 592)
-        window.key("ctrl+a")
+        # Key down and up can both arrive in one editor update.
+        xdo("key", "--delay", "1", "ctrl+a")
         image = root / "both-floors.png"
         xdo("type", "--delay", "32", str(image))
         window.key("Return")

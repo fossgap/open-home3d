@@ -100,7 +100,7 @@ pub fn launch(editor: Editor) {
         .add_systems(Startup, (setup, compositor).chain())
         .add_systems(
             PreUpdate,
-            shortcuts::collect.before(bevy_egui::EguiInputSet::InitReading),
+            shortcuts::collect.in_set(bevy_egui::EguiInputSet::ReadBevyMessages),
         )
         .add_systems(EguiPrimaryContextPass, controls)
         // The egui pass can run more than once. Apply its final viewport once,
@@ -146,6 +146,10 @@ fn setup(
     mut cache: ResMut<Cache>,
 ) {
     settings.auto_create_primary_context = false;
+    // Route text and editor shortcuts through the same ordered key stream.
+    settings
+        .input_system_settings
+        .run_write_keyboard_input_messages_system = false;
     editor.adapter = format!("{:?} · {}", info.backend, info.name);
     editor.driver = format!("{} {}", info.driver, info.driver_info);
     editor.software = format!("{:?}", info.device_type) == "Cpu";
