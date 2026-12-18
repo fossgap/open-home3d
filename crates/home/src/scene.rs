@@ -183,6 +183,11 @@ impl Scene {
             for room in &l.rooms {
                 architecture::floor(&mut scene, room, l, links)
             }
+            for stair in links.iter().filter(|f| f.upper == level) {
+                if let Some(item) = p.levels[stair.lower].item(stair.item) {
+                    architecture::guard(&mut scene, stair, item);
+                }
+            }
             for wall in &l.walls {
                 architecture::wall(&mut scene, wall, l)
             }

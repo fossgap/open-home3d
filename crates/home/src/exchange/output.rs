@@ -1,7 +1,13 @@
 use super::{Drawing, Paper};
 use crate::*;
 pub fn estimate(p: &Project) -> (f64, f64, f64) {
-    let area = p.levels.iter().map(Level::area).sum();
+    let gross = p.levels.iter().map(Level::area).sum::<f64>();
+    let openings = p
+        .stair_links(false)
+        .iter()
+        .map(Stairway::opening_area)
+        .sum::<f64>();
+    let area = (gross - openings).max(0.);
     let walls = p
         .levels
         .iter()

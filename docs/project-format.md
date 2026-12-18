@@ -53,6 +53,8 @@ The room detector splits centrelines at crossings and junctions in a temporary g
 
 Rooms contain `id`, `name`, inside `points`, sorted wall IDs in `boundary`, floor `surface`, optional `ceiling` and `slope`, the ceiling rise from minimum to maximum X in mm. Empty boundary means a manually drawn floor. Floor area is the absolute signed polygon area divided by one million. Door thresholds are excluded. Separate custom polygons can overlap other floors and are counted separately.
 
+A connected straight stair generates the corresponding opening, landing guard, plan arrows and tread lines. These are derived when the project is opened. Room labels give the full inside polygon area. The shopping estimate deducts each linked stair opening from the upper flooring quantity once, including when a drawing layer is temporarily hidden. The area deducted is the stair width times the depth divided by one million.
+
 A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can include MTL libraries and diffuse maps. Relative dependencies resolve inside the archive. No external files or links are fetched. A packed display map travels as the item's texture, which is also carried by the furniture clipboard.
 
 ### Contents and views

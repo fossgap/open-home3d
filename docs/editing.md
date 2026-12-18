@@ -46,6 +46,8 @@ Import a front photograph with a clear background or transparent outline. Correc
 
 Use **Project** to add a storey, copy a floor or create a basement. Set elevation in millimetres. A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
 
+A connected flight has an arrow pointing up on the lower plan and down on the upper plan. The printed sheets use **UP** and **DN**. Move or turn the stairs on the lower level to reposition the opening and landing guard. The editor warns about furniture placed across the flight or its landing. Automatic layouts reserve the stair opening and 720 mm of approach space at each end. These are editing aids. Room labels show wall-to-wall areas. Flooring estimates deduct the upper opening.
+
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
 ## Walk between floors and share a tour

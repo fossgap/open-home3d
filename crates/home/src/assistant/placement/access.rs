@@ -64,7 +64,12 @@ pub(super) struct Routes {
     destinations: Vec<Vec<usize>>,
 }
 impl Routes {
-    pub(super) fn new(level: &Level, room: &Room) -> Option<Self> {
+    pub(super) fn new(
+        level: &Level,
+        room: &Room,
+        index: usize,
+        stairs: &[Stairway],
+    ) -> Option<Self> {
         let (lo, hi) = bounds(room.points.iter().copied())?;
         let size = (hi - lo) / STEP;
         let width = (size.x.ceil() as usize).max(1);
@@ -72,7 +77,11 @@ impl Routes {
         if count > 6400 || count.saturating_mul(level.items.len() + level.walls.len()) > 1_200_000 {
             return None;
         }
-        let mut landings = Vec::new();
+        let flights: Vec<_> = stairs
+            .iter()
+            .filter(|s| s.connects(index) && (s.top_room == room.id || s.bottom_room == room.id))
+            .collect();
+        let mut landings: Vec<_> = flights.iter().map(|s| s.landing(index)).collect();
         for wall in level.walls.iter().filter(|w| room.boundary.contains(&w.id)) {
             for opening in &wall.openings {
                 if opening.kind == OpeningKind::Window
@@ -104,7 +113,11 @@ impl Routes {
             .collect();
         let free: Vec<_> = grid
             .iter()
-            .map(|&q| inside(q, &room.points) && can_walk(level, q, RADIUS))
+            .map(|&q| {
+                inside(q, &room.points)
+                    && can_walk(level, q, RADIUS)
+                    && !flights.iter().any(|s| s.blocks_path(q, RADIUS))
+            })
             .collect();
         let mut entrances = landings.iter().filter_map(|&door| {
             grid.iter()
@@ -221,7 +234,7 @@ mod tests {
             .iter()
             .find(|r| r.name == "Living room")
             .unwrap();
-        let routes = Routes::new(level, room).unwrap();
+        let routes = Routes::new(level, room, 0, &[]).unwrap();
         let mut bookcase = make("bookcase", 0, room.center()).unwrap();
         bookcase.angle = 90.;
         assert!(routes.preserves(&bookcase));

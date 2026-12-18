@@ -257,9 +257,9 @@ impl Editor {
     }
     fn check_clearance(&mut self, id: Id) {
         if let Some(i) = self.floor().item(id) {
-            let warnings = collisions(self.floor(), i);
+            let warnings = clearance(self.floor(), self.level, i, &self.stairs);
             if let Some(reason) = warnings.first() {
-                self.message(format!("Clearance · {reason}"))
+                self.message(format!("{} · {}", tr("Clearance"), tr(reason)))
             }
         }
     }

@@ -161,3 +161,67 @@ fn tours_are_scoped_to_the_active_floor_unless_sharing_all() {
     assert_eq!(private["floors"][1]["area"], 0.);
     assert!(!private.to_string().contains("Bedroom"));
 }
+
+#[test]
+fn the_printed_living_room_label_clears_the_coffee_table_and_stairs() {
+    let p = Project::duplex();
+    let floor = &p.levels[0];
+    let room = &floor.rooms[0];
+    let d = Drawing::new(&p, 0, Paper::default()).unwrap();
+    let label = d
+        .marks
+        .iter()
+        .find_map(|mark| match mark {
+            Mark::Label { at, text, .. } if text == &room.name => Some(*at),
+            _ => None,
+        })
+        .unwrap();
+    let on_floor = (label + pt(0., 1.7) - d.offset) * d.scale;
+    let box_mm = rectangle(on_floor, pt(22., 7.5) * d.scale, 0.);
+    assert!(box_mm.iter().all(|q| inside(*q, &room.points)));
+    for item in &floor.items {
+        if item.kind != "rug" {
+            assert!(
+                !overlap(&box_mm, &item.points()),
+                "Text overlaps {}",
+                item.name
+            );
+        }
+    }
+}
+
+#[test]
+fn bedroom_print_label_avoids_the_door_swing() {
+    let p = Project::example();
+    let d = Drawing::new(&p, 0, Paper::default()).unwrap();
+    let label = d
+        .marks
+        .iter()
+        .find_map(|m| match m {
+            Mark::Label { at, text, .. } if text == "Bedroom" => Some(*at),
+            _ => None,
+        })
+        .unwrap();
+    let at = (label + pt(0., 1.7) - d.offset) * d.scale;
+    let room = p.levels[0]
+        .rooms
+        .iter()
+        .find(|r| r.name == "Bedroom")
+        .unwrap();
+    let shape = rectangle(at, pt(16., 7.5) * d.scale, 0.);
+    assert!(shape.iter().all(|q| inside(*q, &room.points)));
+    for wall in &p.levels[0].walls {
+        for door in wall.openings.iter().filter(|o| o.kind == OpeningKind::Door) {
+            let hinge = wall.point(door.range().0);
+            let arm = wall.point(door.range().1) - hinge;
+            let turn = if door.flip { -1. } else { 1. };
+            for i in 0..=24 {
+                let v = rotate(arm, turn * std::f64::consts::FRAC_PI_2 * i as f64 / 24.);
+                assert!(!overlap(
+                    &shape,
+                    &rectangle(hinge + v * 0.5, pt(v.length(), 20.), v.to_angle())
+                ));
+            }
+        }
+    }
+}

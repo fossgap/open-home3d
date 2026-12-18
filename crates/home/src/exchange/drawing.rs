@@ -143,6 +143,11 @@ impl Drawing {
             3.,
         );
         if paper.view == SheetView::Plan {
+            let flights: Vec<_> = p
+                .stairways()
+                .into_iter()
+                .filter(|s| s.connects(idx))
+                .collect();
             if !l.layers[0].hidden {
                 for r in &l.rooms {
                     d.path(
@@ -179,6 +184,38 @@ impl Drawing {
                     );
                 }
             }
+            for flight in &flights {
+                let upper = idx == flight.upper;
+                let c = [33, 75, 141];
+                d.path(
+                    &flight.corners,
+                    Some(if upper {
+                        [232, 242, 253]
+                    } else {
+                        [247, 240, 230]
+                    }),
+                    c,
+                    0.2,
+                );
+                for line in flight.treads() {
+                    d.path(&line, None, [154, 170, 191], 0.13);
+                }
+                let arrow = flight.arrow(idx);
+                for line in &arrow {
+                    d.path(line, None, c, 0.36);
+                }
+                let [from, to] = arrow[0];
+                if from.distance(to) / paper.scale >= 15. {
+                    let center = d.point(from.lerp(to, 0.32));
+                    d.marks.push(Mark::Path {
+                        points: rectangle(center, pt(7.5, 4.), 0.).to_vec(),
+                        stroke: c,
+                        weight: 0.12,
+                        fill: Some([255; 3]),
+                    });
+                    d.label(center, if upper { "DN" } else { "UP" }.into(), 2.45);
+                }
+            }
             if !l.layers[0].hidden {
                 for w in &l.walls {
                     for (a, b) in w.spans() {
@@ -194,6 +231,11 @@ impl Drawing {
                         )
                     }
                 }
+                let mut objects: Vec<_> = if !l.layers[1].hidden && l.items.len() <= 256 {
+                    l.items.iter().map(Item::points).collect()
+                } else {
+                    Vec::new()
+                };
                 for w in &l.walls {
                     for o in &w.openings {
                         let a = w.point(o.range().0);
@@ -202,6 +244,15 @@ impl Drawing {
                         d.path(&[a - t, b - t, b + t, a + t], Some([255; 3]), DIM, 0.14);
                         if o.kind == OpeningKind::Door {
                             let side = if o.flip { -1. } else { 1. };
+                            // Reserve the swing quadrant as well as the doorway.
+                            if objects.len() < 512 {
+                                let leaf = b - a;
+                                objects.push(rectangle(
+                                    (a + b + leaf.perp() * side) * 0.5,
+                                    Point::splat(leaf.length() + 40.),
+                                    leaf.to_angle(),
+                                ));
+                            }
                             let mut pts: Vec<_> = (0..=24)
                                 .map(|i| {
                                     a + rotate(
@@ -218,7 +269,7 @@ impl Drawing {
                     }
                 }
                 for room in &l.rooms {
-                    let c = d.point(room.center());
+                    let c = d.point(room_label(room, &flights, &objects, paper.scale));
                     d.label(c - pt(0., 1.7), room.name.clone(), 3.2);
                     d.label(c + pt(0., 2.1), area_text(room.area(), imp), 2.7)
                 }
@@ -589,4 +640,52 @@ pub fn escape(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;")
+}
+
+/// Work in paper millimetres for text and model millimetres for placement.
+/// Prefer open space near the centre, then furniture, then a stair opening.
+/// Bound the search on complex outlines and large furnished plans.
+fn room_label(room: &Room, flights: &[Stairway], objects: &[[Point; 4]], scale: f64) -> Point {
+    let center = room.center();
+    let Some((lo, hi)) = bounds(room.points.iter().copied()) else {
+        return center;
+    };
+    let extent = (hi - lo).length_squared().max(1.);
+    let size = pt((room.name.chars().count() as f64 * 1.65 + 1.).max(17.), 8.5) * scale;
+    let score = |at: Point| {
+        let label = rectangle(at, size, 0.);
+        if !label.iter().all(|q| inside(*q, &room.points)) {
+            return f64::INFINITY;
+        }
+        let over_stairs = flights.iter().any(|s| overlap(&s.corners, &label));
+        let over_object = objects.iter().any(|o| overlap(o, &label));
+        at.distance_squared(center) / extent
+            + if over_stairs {
+                4.
+            } else if over_object {
+                2.
+            } else {
+                0.
+            }
+    };
+    let mut best = center;
+    let mut best_score = score(center);
+    if best_score == 0. {
+        return center;
+    }
+    let count = if room.points.len() > 150 { 6 } else { 16 };
+    for x in 1..count {
+        for y in 1..count {
+            let at = lo + (hi - lo) * pt(x as f64, y as f64) / count as f64;
+            if at.distance_squared(center) / extent >= best_score {
+                continue;
+            }
+            let candidate = score(at);
+            if candidate < best_score {
+                best = at;
+                best_score = candidate;
+            }
+        }
+    }
+    best
 }

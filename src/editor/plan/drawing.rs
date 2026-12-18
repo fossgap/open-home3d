@@ -343,6 +343,31 @@ impl Editor {
             }
             flush(&mut footprints);
         }
+        for flight in self.stairs.iter().filter(|s| s.connects(self.level)) {
+            let upstairs = flight.upper == self.level;
+            if upstairs {
+                let outline = flight.corners.map(|at| map.to_px(at));
+                polygon(p, outline.to_vec(), LIGHT, Stroke::new(1.3_f32, BLUE));
+                for [a, b] in flight.treads() {
+                    line(p, map.to_px(a), map.to_px(b), 1., rgb([150, 178, 212]));
+                }
+            }
+            let arrow = flight.arrow(self.level);
+            for (width, color) in [(4.8, WHITE), (2., BLUE)] {
+                for [a, b] in arrow {
+                    line(p, map.to_px(a), map.to_px(b), width, color);
+                }
+            }
+            let [from, to] = arrow[0].map(|q| map.to_px(q));
+            if self.labels && from.distance(to) > 66. {
+                badge(
+                    p,
+                    from.lerp(to, 0.32),
+                    tr(if upstairs { "Down" } else { "Up" }),
+                    true,
+                );
+            }
+        }
         if !l.layers[0].hidden {
             for w in &l.walls {
                 wall_line(p, map, w, selected(w.id))
@@ -364,7 +389,12 @@ impl Editor {
             }
             if self.labels {
                 // In dense overviews the labels stay fixed while furniture moves.
-                let mut obstacles = Vec::new();
+                let mut obstacles: Vec<_> = self
+                    .stairs
+                    .iter()
+                    .filter(|s| s.upper == self.level)
+                    .map(|s| Rect::from_points(&s.corners.map(|q| map.to_px(q))).expand(4.))
+                    .collect();
                 if !l.layers[1].hidden && l.items.len() < 120 {
                     obstacles.extend(
                         l.items.iter().filter(|i| i.kind != "rug").map(|i| {

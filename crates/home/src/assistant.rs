@@ -153,7 +153,8 @@ fn phrase(
                 .or_else(|| p.custom.iter().find(|i| i.library_key() == key).cloned())
                 .ok_or("Missing catalogue entry")?;
             let r = choose(l, text, selected)?;
-            let (at, angle) = placement::find_slot(l, r, item, variant, against)?;
+            let (at, angle) =
+                placement::find_slot(l, r, item, variant, against, idx, &p.stair_links(false))?;
             Command::Place {
                 kind: key.into(),
                 at,
@@ -276,6 +277,7 @@ pub fn suggest(
 }
 pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> {
     let l = &after.levels[level];
+    let links = after.stair_links(false);
     l.items
         .iter()
         .filter(|i| {
@@ -284,7 +286,7 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
             })
         })
         .flat_map(|i| {
-            collisions(l, i)
+            clearance(l, level, i, &links)
                 .into_iter()
                 .map(|issue| format!("{} · {issue}", i.name))
         })

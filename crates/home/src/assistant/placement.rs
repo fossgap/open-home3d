@@ -47,6 +47,8 @@ pub(super) fn find_slot(
     mut item: Item,
     variant: usize,
     against: Option<Point>,
+    level: usize,
+    stairs: &[Stairway],
 ) -> Result<(Point, f64)> {
     let (a, b) = bounds(room.points.iter().copied()).ok_or("Room has no interior")?;
     let center = (a + b) * 0.5;
@@ -96,7 +98,7 @@ pub(super) fn find_slot(
         }
         _ => (),
     }
-    let routes = access::Routes::new(l, room);
+    let routes = access::Routes::new(l, room, level, stairs);
     let mut best = None;
     let mut best_score = f64::INFINITY;
     for rotation in [0., 90., -90., 180.] {
@@ -123,6 +125,7 @@ pub(super) fn find_slot(
                 item.pos = at;
                 if !item.points().into_iter().all(|q| inside(q, &room.points))
                     || !clear_entry(l, &item)
+                    || stairs.iter().any(|f| f.obstruction(level, &item).is_some())
                 {
                     continue;
                 }
@@ -176,6 +179,7 @@ pub(super) fn set_up(
     variant: usize,
     request: &str,
 ) -> Result<Vec<Command>> {
+    let stairs = p.stair_links(false);
     let mut trial = p.clone();
     let mut result = vec![];
     let keys = room_set(request);
@@ -203,7 +207,7 @@ pub(super) fn set_up(
         let l = &mut trial.levels[idx];
         l.items.retain(|i| !existing.iter().any(|j| j.id == i.id));
         for mut i in existing {
-            let (at, angle) = find_slot(l, room, i.clone(), variant, None)?;
+            let (at, angle) = find_slot(l, room, i.clone(), variant, None, idx, &stairs)?;
             if at.distance(i.pos) > 0.01 {
                 result.push(Command::Move {
                     id: i.id,
@@ -223,7 +227,7 @@ pub(super) fn set_up(
     } else {
         for &key in keys {
             let item = catalog::make(key, 0, Point::ZERO).ok_or("Unknown template item")?;
-            let slot = find_slot(&trial.levels[idx], room, item, variant, None);
+            let slot = find_slot(&trial.levels[idx], room, item, variant, None, idx, &stairs);
             if let Ok((at, angle)) = slot {
                 let c = Command::Place {
                     kind: key.into(),

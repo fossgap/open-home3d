@@ -165,6 +165,7 @@ impl Editor {
     }
     fn from_project(project: Project, path: Option<PathBuf>) -> Self {
         let scene = Scene::build(&project, 0);
+        let stairs = project.stairways();
         let (walker, heading) = visit_start(&project.levels[0]);
         let now = Instant::now();
         Self {
@@ -186,7 +187,7 @@ impl Editor {
             cutaway: true,
             shadows: true,
             walker,
-            stairs: vec![],
+            stairs,
             feet: 0.,
             yaw: 0.46,
             pitch: 0.93,
@@ -335,11 +336,7 @@ impl Editor {
             .take()
             .map(|l| (l, std::mem::take(&mut self.scene)));
         self.feet = 0.;
-        self.stairs = if self.view != View::Orbit {
-            self.project().stairways()
-        } else {
-            Vec::new()
-        };
+        self.stairs = self.project().stairways();
         if self.show_building() {
             self.scene = Scene::all_levels(self.project());
             self.feet = self
@@ -347,7 +344,6 @@ impl Editor {
                 .walk_levels(&self.stairs, self.level, self.walker, Point::ZERO)
                 .2;
         } else {
-            self.stairs.clear();
             self.scene = Scene::update(self.project(), self.level, previous);
             self.rendered_floor = Some(self.floor().clone())
         }

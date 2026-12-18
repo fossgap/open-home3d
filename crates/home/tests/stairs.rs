@@ -118,3 +118,90 @@ fn duplex_has_a_clear_route_from_the_door_to_the_landing() {
     assert!(a.distance(back) < 1e-6);
     assert_eq!(h, 0.);
 }
+
+#[test]
+fn plans_show_rotated_flights_and_estimates_exclude_the_opening_once() {
+    use exchange::{Drawing, Mark, Paper};
+    let mut p = sample();
+    p.levels[0].items[0].angle = 28.;
+    let links = p.stairways();
+    let flight = &links[0];
+    assert_eq!(flight.opening_area(), 3.5);
+    assert_eq!(flight.treads().count(), 15);
+    let gross = p.levels.iter().map(Level::area).sum::<f64>();
+    assert!((exchange::estimate(&p).0 - gross + 3.5).abs() < 1e-8);
+    let [bottom, top] = flight.arrow(0)[0];
+    assert!(top.x > bottom.x && top.y < bottom.y);
+    assert_eq!(flight.arrow(1)[0], [top, bottom]);
+    for (level, direction) in [(0, "UP"), (1, "DN")] {
+        let d = Drawing::new(&p, level, Paper::default()).unwrap();
+        assert!(
+            d.marks
+                .iter()
+                .any(|m| matches!(m, Mark::Label {text, ..} if text == direction))
+        );
+        for segment in flight.treads() {
+            let line = segment.map(|q| d.point(q));
+            assert!(
+                d.marks
+                    .iter()
+                    .any(|m| matches!(m, Mark::Path{points,..} if points == &line))
+            );
+        }
+        let length = d.point(bottom).distance(d.point(top));
+        assert!((length - 3500. * 0.72 / 50.).abs() < 0.0001);
+    }
+    p.levels[0].layers[1].hidden = true;
+    assert!(p.stairways().is_empty());
+    assert!((exchange::estimate(&p).0 - gross + 3.5).abs() < 1e-8);
+    p.levels[0].items.clear();
+    assert_eq!(exchange::estimate(&p).0, gross);
+}
+
+#[test]
+fn the_upper_guard_leaves_the_top_open_for_the_walker() {
+    let p = sample();
+    let s = &p.stairways()[0];
+    let whole = Scene::all_levels(&p);
+    let guard = whole
+        .parts
+        .iter()
+        .find(|part| part.id == s.top_room && part.role == Role::Solid && part.bounds().1.y > 3.5)
+        .unwrap();
+    let mid = xyz(pt(2400., 3000.), 3760.);
+    for side in [Vec3::X, -Vec3::X, Vec3::Z] {
+        assert!(guard.intersect(mid, side).is_some());
+    }
+    assert!(guard.intersect(mid, -Vec3::Z).is_none());
+}
+
+#[test]
+fn furniture_placement_keeps_the_opening_and_landings_clear() {
+    let p = sample();
+    let links = p.stairways();
+    let shelf = catalog::make("bookcase", 9999, pt(2400., 3000.)).unwrap();
+    assert_eq!(
+        clearance(&p.levels[1], 1, &shelf, &links),
+        ["Overlaps the stair opening"]
+    );
+    let mut plant = catalog::make("plant", 9998, pt(2400., 900.)).unwrap();
+    assert_eq!(
+        clearance(&p.levels[1], 1, &plant, &links),
+        ["Blocks the stair landing"]
+    );
+    plant.pos.y = 5100.;
+    assert_eq!(
+        clearance(&p.levels[0], 0, &plant, &links),
+        ["Blocks the stair landing"]
+    );
+    assert!(clearance(&p.levels[1], 1, &plant, &links).is_empty());
+    for variant in 0..5 {
+        let cmd = assistant::suggest(&p, 1, "Furnish the living room", variant, None).unwrap();
+        let trial = p.preview(1, &cmd).unwrap();
+        assert!(trial.levels[1].items.len() >= 3);
+        assert!(assistant::warnings(&p, &trial, 1).is_empty());
+        for item in &trial.levels[1].items {
+            assert!(!overlap(&item.points(), &links[0].corners));
+        }
+    }
+}

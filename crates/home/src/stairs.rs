@@ -16,6 +16,7 @@ pub struct Stairway {
     angle: f64,
     width: f64,
     depth: f64,
+    steps: usize,
 }
 impl Stairway {
     fn local(&self, p: Point) -> Point {
@@ -54,15 +55,68 @@ impl Stairway {
     pub fn connects(&self, level: usize) -> bool {
         self.lower == level || self.upper == level
     }
+    /// Plan symbols, landing guards and the flight share the item's local frame.
+    pub fn treads(&self) -> impl Iterator<Item = [Point; 2]> + '_ {
+        let [a, b, c, d] = self.corners;
+        (1..self.steps).map(move |step| {
+            let t = step as f64 / self.steps as f64;
+            [a.lerp(d, t), b.lerp(c, t)]
+        })
+    }
+
+    /// The arrow points towards the other floor. Its direction is reversed
+    /// on the upstairs plan, even when a flight has been rotated.
+    pub fn arrow(&self, level: usize) -> [[Point; 2]; 3] {
+        let dir = self.direction(level);
+        let half = dir * (self.depth * 0.36);
+        let tip = self.center + half;
+        let size = (self.width * 0.24).min(self.depth * 0.15);
+        let base = tip - dir * size;
+        let wing = dir.perp() * size * 0.72;
+        [
+            [self.center - half, tip],
+            [tip, base + wing],
+            [tip, base - wing],
+        ]
+    }
+    fn direction(&self, level: usize) -> Point {
+        let up = rotate(-Point::Y, self.angle);
+        if level == self.upper { -up } else { up }
+    }
+    pub fn opening_area(&self) -> f64 {
+        self.width * self.depth / 1e6
+    }
+    pub(crate) fn landing(&self, level: usize) -> Point {
+        self.center - self.direction(level) * (self.depth * 0.5 + 360.)
+    }
+    pub(crate) fn blocks_path(&self, at: Point, radius: f64) -> bool {
+        let d = self.local(at).abs();
+        d.x < self.width / 2. + radius && d.y < self.depth / 2. + radius
+    }
+    pub fn obstruction(&self, level: usize, item: &Item) -> Option<&'static str> {
+        if !self.connects(level) || self.item == item.id || item.elevation >= 2000. {
+            return None;
+        }
+        let shape = item.points();
+        if overlap(&shape, &self.corners) {
+            return Some(if level == self.upper {
+                "Overlaps the stair opening"
+            } else {
+                "Overlaps the stairs"
+            });
+        }
+        let zone = rectangle(self.landing(level), pt(self.width, 720.), self.angle);
+        if !item.walkable() && overlap(&shape, &zone) {
+            return Some("Blocks the stair landing");
+        }
+        None
+    }
     pub fn height(&self, p: &Project, at: Point) -> f64 {
         let low = p.levels[self.lower].elevation;
         low + (p.levels[self.upper].elevation - low) * self.progress(at)
     }
 }
 fn enclosing_room(level: &Level, footprint: &[Point; 4]) -> Option<Id> {
-    if level.layers[0].hidden {
-        return None;
-    }
     level
         .rooms
         .iter()
@@ -81,9 +135,17 @@ fn enclosing_room(level: &Level, footprint: &[Point; 4]) -> Option<Id> {
 }
 impl Project {
     pub fn stairways(&self) -> Vec<Stairway> {
+        self.stair_links(true)
+    }
+    /// Costing and placement include the physical openings even with their
+    /// drawing layers temporarily hidden.
+    pub(crate) fn stair_links(&self, visible_only: bool) -> Vec<Stairway> {
+        if self.levels.len() < 2 {
+            return vec![];
+        }
         let mut result: Vec<Stairway> = vec![];
         for (lower, l) in self.levels.iter().enumerate() {
-            if l.layers[1].hidden {
+            if visible_only && (l.layers[0].hidden || l.layers[1].hidden) {
                 continue;
             }
             let Some((upper, landing)) = self
@@ -95,6 +157,9 @@ impl Project {
             else {
                 continue;
             };
+            if visible_only && landing.layers[0].hidden {
+                continue;
+            }
             for stair in l.items.iter().filter(|i| {
                 i.kind == "stairs" && i.elevation <= 35. && i.width >= 400. && i.depth >= 500.
             }) {
@@ -125,6 +190,7 @@ impl Project {
                     angle: stair.angle.to_radians(),
                     width: stair.width,
                     depth: stair.depth,
+                    steps: (stair.height / 180.).round().clamp(3., 32.) as usize,
                 });
             }
         }

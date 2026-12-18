@@ -1,5 +1,5 @@
 //! Planar faces are traced on centrelines, then inset to the finished faces.
-use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Wall, pt};
+use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Stairway, Wall, pt};
 use std::collections::{BTreeMap, HashSet};
 mod measured;
 pub use measured::measured_corner;
@@ -477,6 +477,19 @@ pub fn overlap(a: &[Point; 4], b: &[Point; 4]) -> bool {
             x.1 > y.0 + 0.01 && y.1 > x.0 + 0.01
         })
 }
+/// Most collision tests are local to a single storey. A stair opening and
+/// its approach belong to the flight placed on the floor below.
+pub fn clearance(l: &Level, level: usize, item: &Item, flights: &[Stairway]) -> Vec<String> {
+    let mut warnings = collisions(l, item);
+    for stair in flights {
+        if let Some(message) = stair.obstruction(level, item) {
+            warnings.insert(0, message.to_owned());
+            break;
+        }
+    }
+    warnings
+}
+
 pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
     if item.walkable() && item.elevation < 65. {
         return vec![];

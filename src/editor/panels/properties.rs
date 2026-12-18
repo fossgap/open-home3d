@@ -201,7 +201,7 @@ impl Editor {
         if let Some(item) = l.item(id) {
             let mut item = item.clone();
             let before = item.clone();
-            let warnings = collisions(l, &item);
+            let warnings = clearance(l, level, &item, &self.stairs);
             ui.label(title(if self.selection.len() > 1 {
                 format!("{} selected", self.selection.len())
             } else {
@@ -317,8 +317,13 @@ impl Editor {
                 }
             }
             if let Some(reason) = warnings.first() {
-                ui.colored_label(RED, reason)
-                    .on_hover_text(warnings.join("\n"));
+                ui.colored_label(RED, tr(reason)).on_hover_text(
+                    warnings
+                        .iter()
+                        .map(|w| tr(w))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                );
             }
             ui.horizontal(|ui| {
                 if ui.button(tr("Duplicate")).clicked() {

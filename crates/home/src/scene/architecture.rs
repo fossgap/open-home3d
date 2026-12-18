@@ -311,3 +311,39 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
         scene.parts.push(part);
     }
 }
+
+/// A guard around the three closed edges of a connected upper landing.
+/// The fourth side is the exit at local -Z. It stays clear for the walker.
+pub(super) fn guard(scene: &mut Scene, flight: &Stairway, stair: &Item) {
+    let wood = shade(stair.surface.color, 0.78);
+    let metal = [48, 53, 53];
+    let mut part = Part::new(flight.top_room, &Surface::new(wood, Finish::Matte));
+    let mut guard = Builder::new(
+        &mut part,
+        xyz(stair.pos, 0.),
+        stair.angle.to_radians() as f32,
+    );
+    let x = stair.width as f32 * 0.0005 + 0.03;
+    let z = stair.depth as f32 * 0.0005 + 0.03;
+    let corners = [
+        vec3(-x, 0., -z),
+        vec3(-x, 0., z),
+        vec3(x, 0., z),
+        vec3(x, 0., -z),
+    ];
+    let height = Vec3::Y * 0.96;
+    for corner in corners {
+        guard.rod(corner, corner + height, 0.021, metal);
+        guard.drum(corner + height, Vec2::splat(0.06), 0.05, 1., 8, wood);
+    }
+    for [a, b] in [[0, 1], [1, 2], [2, 3]] {
+        let (start, end) = (corners[a], corners[b]);
+        guard.rod(start + height, end + height, 0.028, wood);
+        let count = (start.distance(end) / 0.15).ceil().clamp(2., 64.) as i32;
+        for i in 1..count {
+            let p = start.lerp(end, i as f32 / count as f32);
+            guard.rod(p, p + height, 0.009, metal);
+        }
+    }
+    scene.parts.push(part);
+}
