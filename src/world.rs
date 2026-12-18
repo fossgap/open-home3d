@@ -1,5 +1,6 @@
 use crate::editor::{Editor, View};
 mod avatar;
+mod contacts;
 mod environment;
 mod resources;
 mod shortcuts;
@@ -346,6 +347,14 @@ fn draw(
     if changed {
         cache.generation = Some(e.generation);
         cache.clean(&e);
+        contacts::refresh(
+            &e,
+            &mut cache.contacts,
+            &mut commands,
+            &mut meshes,
+            &mut surfaces,
+            &mut images,
+        );
         let items: HashMap<_, _> = e
             .project()
             .levels
@@ -403,7 +412,8 @@ fn draw(
         }
     }
     if e.view == View::Follow && avatar.is_empty() {
-        avatar::spawn(&mut commands, &mut meshes, &mut surfaces)
+        avatar::spawn(&mut commands, &mut meshes, &mut surfaces);
+        contacts::footprints(&mut commands, &mut meshes, &mut surfaces, &mut images)
     }
     let following =
         e.view == View::Follow && pose.eye.distance(scene::xyz(e.walker, e.feet + 1600.)) > 1.05;

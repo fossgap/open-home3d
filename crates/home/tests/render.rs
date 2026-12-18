@@ -302,3 +302,25 @@ fn shared_wall_takes_room_specific_paint_without_filling_the_doorway() {
             .all(|s| s.color == [33, 66, 99])
     );
 }
+
+#[test]
+fn ambient_contacts_follow_visible_furniture_and_keep_thresholds_clear() {
+    let mut p = Project::prototype();
+    let map = ContactMap::build(&p.levels[0]).unwrap();
+    let alpha = |map: &ContactMap, x, z| {
+        let uv = map.uv(glam::vec2(x, z));
+        let px = uv * glam::vec2(map.image.width() as f32, map.image.height() as f32);
+        map.image.get_pixel(px.x as u32, px.y as u32)[3]
+    };
+    assert_eq!(alpha(&map, 4.12, 1.56), 0);
+    assert!(alpha(&map, 4.03, 0.6) > 20);
+    assert_eq!(alpha(&map, 1.3, 1.3), 0);
+    p.add_item(0, "chair", pt(1300., 1300.)).unwrap();
+    let added = ContactMap::build(&p.levels[0]).unwrap();
+    assert!(alpha(&added, 1.3, 1.3) > 120);
+    p.levels[0].layers[1].hidden = true;
+    assert_eq!(map.image, ContactMap::build(&p.levels[0]).unwrap().image);
+    p.levels[0].layers[0].hidden = true;
+    assert!(ContactMap::build(&p.levels[0]).is_none());
+    assert!(ContactMap::build(&Project::stress(200).levels[0]).is_none());
+}

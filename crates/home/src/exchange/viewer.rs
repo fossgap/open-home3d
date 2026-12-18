@@ -82,7 +82,13 @@ fn floor_data(
             ])
         })
         .collect();
+    let contact = if let Some(map) = scene::ContactMap::build(&l) {
+        json!({"origin":map.origin, "size":map.size, "image":STANDARD.encode(super::png(&map.image)?)})
+    } else {
+        serde_json::Value::Null
+    };
     Ok(json!({
+        "contact":contact,
         "index":index,"level":l.name,"area":l.area(),"bounds":[a*0.001,b*0.001],
         "start":start*0.001,"heading":heading,"boxes":obstacles(&l)?,"rooms":rooms,
         "y": y, "top": top, "shots": l.shots,

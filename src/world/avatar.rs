@@ -18,6 +18,7 @@ pub(super) enum Avatar {
     Thigh(f32),
     Calf(f32),
     Shoe(f32),
+    Footprint(f32),
     Ear(f32),
 }
 pub(super) fn spawn(
@@ -107,7 +108,7 @@ impl Avatar {
             Back => body(head + Vec3::new(0., 0.001, 0.062), 0.189, 0.163, 0.133),
             Collar => body(chest + Vec3::new(0., 0.182, 0.025), 0.239, 0.091, 0.224),
             Ear(s) => body(head + Vec3::new(s * 0.089, -0.008, 0.), 0.034, 0.061, 0.046),
-            Thigh(s) | Calf(s) | Shoe(s) => {
+            Thigh(s) | Calf(s) | Shoe(s) | Footprint(s) => {
                 let ankle = Vec3::new(
                     0.093 * s,
                     0.1 + (phase.cos() * s).max(0.) * lift * 0.095,
@@ -125,6 +126,15 @@ impl Avatar {
                 match self {
                     Thigh(_) => limb(top, knee, 0.161),
                     Calf(_) => limb(knee, ankle, 0.126),
+                    Footprint(_) => {
+                        let planted = 1. - (phase.cos() * s).max(0.) * lift * 0.42;
+                        body(
+                            Vec3::new(ankle.x, 0.003, ankle.z - 0.067),
+                            0.42 * planted,
+                            1.,
+                            0.62 * planted,
+                        )
+                    }
                     _ => body(ankle + Vec3::new(0., -0.037, -0.067), 0.129, 0.126, 0.266),
                 }
             }

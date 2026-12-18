@@ -19,6 +19,7 @@ struct Frame {
 pub(super) struct Cache {
     pub target: Handle<Image>,
     pub environment: environment::Environment,
+    pub contacts: Vec<Entity>,
     textures: HashMap<String, Handle<Image>>,
     // Shared handles let Bevy batch identical pieces of furniture.
     models: HashMap<String, Handle<Mesh>>,

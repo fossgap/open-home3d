@@ -337,6 +337,9 @@ async function webGL(gl,scenery){
     uniform mat3 light;
     uniform sampler2D diffuse;
     uniform highp sampler2D shade;
+    uniform sampler2D contacts;
+    uniform vec4 groundRect;
+    uniform float groundHeight;
     out vec4 pixel;
     float visibility(vec3 point){
       vec3 p=light*(point-center)/span*.5+.5;
@@ -361,6 +364,12 @@ async function webGL(gl,scenery){
         vec3 delta=lamps[i]-pos;
         float falloff=(1.-day*.55)/(.4+dot(delta,delta));
         illumination+=lampTint[i]*falloff*(.25+max(0.,dot(normal,normalize(delta))));
+      }
+      vec2 p=(pos.xz-groundRect.xy)/max(groundRect.zw,vec2(.01));
+      float contact=texture(contacts,clamp(p,0.,1.)).a;
+      if(groundRect.z>0. && all(greaterThanEqual(p,vec2(0.))) && all(lessThanEqual(p,vec2(1.)))){
+        float nearFloor=1.-smoothstep(.021,.12,abs(pos.y-groundHeight));
+        illumination*=1.-contact*nearFloor*(.89-.38*direct*nd);
       }
       vec3 base=texture(diffuse,tex).rgb*tint;
       vec3 c=base*illumination+gloss*gloss*spec*.65;
@@ -412,6 +421,12 @@ async function webGL(gl,scenery){
   const background=texture(scenery);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   const white=texture();
+  for(const floor of tour.floors){
+    if(!floor.contact)continue;
+    floor.contact.texture=texture(floor.contact.bitmap);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  }
   const images=await Promise.all((model.images||[]).map(async image=>{
     const v=model.bufferViews[image.bufferView],bytes=bin.slice(v.byteOffset,v.byteOffset+v.byteLength);
     const bitmap=await createImageBitmap(new Blob([bytes],{type:image.mimeType}));
@@ -449,6 +464,12 @@ async function webGL(gl,scenery){
       gl.uniform3fv(uniform('lamps[0]'),meta.lights.flat());
       gl.uniform3fv(uniform('lampTint[0]'),meta.lightColors.flat());
     }
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,meta.contact?.texture||white);
+    gl.uniform1i(uniform('contacts'),2);
+    gl.uniform1f(uniform('groundHeight'),meta.y);
+    gl.uniform4fv(uniform('groundRect'),meta.contact?[...meta.contact.origin,...meta.contact.size]:[0,0,0,0]);
+    gl.activeTexture(gl.TEXTURE0);
     litFloor=meta;
   }
   const alpha=uniform('alpha'), gloss=uniform('gloss');
@@ -498,6 +519,14 @@ function software(scenery){
     for(let j=i;j<sky.length;j+=4)sky[j]*=tint;
   }
   const skyColor=new Uint32Array(sky.buffer);
+  for(const {contact} of tour.floors){
+    if(!contact)continue;
+    const {width:w,height:h}=contact.bitmap;
+    const mask=document.createElement('canvas'),ctx=mask.getContext('2d');
+    mask.width=contact.w=w;mask.height=contact.h=h;
+    ctx.drawImage(contact.bitmap,0,0);
+    contact.data=ctx.getImageData(0,0,w,h).data;
+  }
   const f=new Float32Array(bin.buffer,bin.byteOffset,Math.floor(bin.length/4));
   return (c,selected)=>{
     const ratio=min(1,1024/view.width,840/view.height);
@@ -552,6 +581,26 @@ function software(scenery){
         }
       }
     }
+    // Reconstruct only the pixels near the floor from inverse depth. The mask
+    // stays in plan coordinates when a recipient changes the camera angle.
+    const mask=meta.contact;
+    if(mask){
+      for(let y=0;y<h;y++){
+        const d=add(c.forward,c.up,(1-(2*y+1)/h)*c.angle);
+        for(let x=0;x<w;x++){
+          const idx=y*w+x;
+          if(!depth[idx])continue;
+          const dy=abs(c.eye[1]-meta.y+d[1]/depth[idx]);
+          if(dy>.11)continue;
+          const t=((2*x+1)-w)*c.angle/h;
+          const u=Math.floor((c.eye[0]+(d[0]+c.right[0]*t)/depth[idx]-mask.origin[0])*mask.w/mask.size[0]);
+          const v=Math.floor((c.eye[2]+(d[2]+c.right[2]*t)/depth[idx]-mask.origin[1])*mask.h/mask.size[1]);
+          if(u<0||v<0||u>=mask.w||v>=mask.h)continue;
+          const k=1-mask.data[4*(v*mask.w+u)+3]/510*min(1,(.11-dy)/.09);
+          for(let n=0;n<3;n++)pixels.data[idx*4+n]*=k;
+        }
+      }
+    }
     g.putImageData(pixels,0,0);target.drawImage(canvas,0,0,view.width,view.height);
   };
 }
@@ -566,7 +615,11 @@ async function start(){
   activate(meta);
   const gl=view.getContext('webgl2',{alpha:false,antialias:true});
   const scenery=await createImageBitmap(new Blob([decode('@SKY@')],{type:'image/png'}));
+  for(const {contact} of tour.floors){
+    if(contact)contact.bitmap=await createImageBitmap(new Blob([decode(contact.image)],{type:'image/png'}));
+  }
   drawing=gl?await webGL(gl,scenery):software(scenery);
+  for(const {contact} of tour.floors)contact?.bitmap.close();
   scenery.close();
   view.dataset.renderer=gl?'WebGL 2':'Canvas';
   bind();setMode(false);

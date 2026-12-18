@@ -89,40 +89,59 @@ impl<'a> Builder<'a> {
         if self.distant {
             return self.block(at, size, c);
         }
-        let r = r.min(size.min_element() * 0.32);
-        let [w, h, d] = (size * 0.5).to_array();
-        let ring = |y: f32, inset: f32| {
-            let (x, z) = (w - inset, d - inset);
-            let k = r - inset * 0.6;
-            [
-                (-x + k, -z),
-                (x - k, -z),
-                (x, -z + k),
-                (x, z - k),
-                (x - k, z),
-                (-x + k, z),
-                (-x, z - k),
-                (-x, -z + k),
-            ]
-            .map(|(x, z)| at + vec3(x, y, z))
-        };
-        let rings = [
-            ring(-h, r * 0.64),
-            ring(-h + r, 0.),
-            ring(h - r, 0.),
-            ring(h, r * 0.64),
-        ];
-        for i in 0..8 {
-            let j = (i + 1) % 8;
-            self.tri(at - Vec3::Y * h, rings[0][i], rings[0][j], c);
-            self.tri(at + Vec3::Y * h, rings[3][j], rings[3][i], c);
-            for k in 0..3 {
-                self.quad(
-                    [rings[k][i], rings[k + 1][i], rings[k + 1][j], rings[k][j]],
-                    c,
-                )
+        // A 4x4 grid per face projects the edges onto the rounded box.
+        // Sharing analytic normals across face seams keeps upholstery smooth
+        // without subdividing the large flat regions.
+        let half = size * 0.5;
+        let r = r.min(size.min_element() * 0.42);
+        let inner = half - Vec3::splat(r);
+        for axis in 0..3 {
+            let u = (axis + 1) % 3;
+            let v = (axis + 2) % 3;
+            let stops = |k: usize| [-half[k], -inner[k], inner[k], half[k]];
+            for sign in [-1., 1.] {
+                let grid: [(Vec3, Vec3, Vec2); 16] = std::array::from_fn(|i| {
+                    let mut p = Vec3::ZERO;
+                    p[axis] = sign * half[axis];
+                    p[u] = stops(u)[i % 4];
+                    p[v] = sign * stops(v)[i / 4];
+                    let core = p.clamp(-inner, inner);
+                    let normal = (p - core).normalize_or_zero();
+                    let point = at + core + normal * r;
+                    (point, normal, vec2(point[u], point[v]))
+                });
+                for i in [0, 1, 2, 4, 5, 6, 8, 9, 10] {
+                    for ids in [[i, i + 1, i + 5], [i, i + 5, i + 4]] {
+                        let vertices = ids.map(|j| grid[j]);
+                        self.tri_uv(
+                            vertices.map(|v| v.0),
+                            vertices[0].1,
+                            c,
+                            vertices.map(|v| v.2),
+                        );
+                        for (out, (_, n, _)) in self
+                            .part
+                            .vertices
+                            .last_chunk_mut::<3>()
+                            .unwrap()
+                            .iter_mut()
+                            .zip(vertices)
+                        {
+                            out.normal = self.rotation * n;
+                        }
+                    }
+                }
             }
         }
+    }
+    /// Rotate a cushion around its own centre rather than the furniture pivot.
+    pub fn cushion(&mut self, at: Vec3, size: Vec3, r: f32, c: Paint, tilt: f32, roll: f32) {
+        let (origin, frame) = (self.center, self.rotation);
+        self.center += frame * at;
+        self.rotation = frame * Mat3::from_rotation_z(roll) * Mat3::from_rotation_x(tilt);
+        self.soft(Vec3::ZERO, size, r, c);
+        self.center = origin;
+        self.rotation = frame;
     }
     pub fn drum(
         &mut self,

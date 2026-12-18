@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 mod architecture;
+mod contacts;
+pub use contacts::ContactMap;
 mod furnishings;
 mod imports;
 mod materials;

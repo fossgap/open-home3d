@@ -199,20 +199,24 @@ pub(super) fn build(
                     0.058,
                     tint(c, LINEN, 0.08),
                 );
-                b.soft(
-                    at(x, 0.747, -0.215),
+                b.cushion(
+                    at(x, 0.737, -0.215),
                     at(step * 0.995, 0.49, 0.22),
-                    0.078,
-                    tint(c, LINEN, 0.055),
+                    0.088,
+                    tint(c, LINEN, 0.07),
+                    -0.145,
+                    0.,
                 )
             }
             if n > 1 {
                 for s in [-1., 1.] {
-                    b.soft(
-                        at(s * (0.5 - side - 0.095), 0.73, 0.005),
-                        vec3(0.34_f32.min(w * 0.21), 0.4 * h, 0.19 * d),
-                        0.052,
+                    b.cushion(
+                        at(s * (0.5 - side - 0.10), 0.738, 0.033),
+                        vec3(0.362_f32.min(w * 0.21), 0.435 * h, 0.184 * d),
+                        0.073,
                         if s < 0. { [198, 123, 72] } else { LINEN },
+                        -0.22,
+                        -s * 0.154,
                     )
                 }
             }
@@ -339,22 +343,42 @@ pub(super) fn build(
                 16,
                 [73, 60, 44],
             );
-            for k in 0..17 {
-                let angle = 2.4 * k as f32;
-                let unit = vec3(angle.sin(), 0., angle.cos());
-                let up = 0.42 + (k % 5) as f32 * 0.102;
-                let lean = scale * (0.50 - (up - 0.42) * 0.55);
-                let base = at(0., 0.29, 0.);
-                let end = Vec3::Y * (h * up) + unit * (lean * 0.44);
-                let tip = Vec3::Y * (h * (up + 0.125)) + unit * lean;
-                let mid = (end + tip) * 0.5 + Vec3::Y * h * 0.082;
-                let side = unit.cross(Vec3::Y) * scale * 0.14;
-                let leaf = shade(c, 0.73 + (k % 4) as f32 * 0.12);
-                b.rod(base, end, 0.006_f32.min(scale * 0.01), shade(c, 0.8));
-                for s in [-1., 1.] {
-                    let outer = mid + side * s - Vec3::Y * h * 0.031;
-                    b.tri(end, outer, tip, leaf);
-                    b.tri(tip, outer, end, leaf)
+            // Fronds follow a golden-angle spiral. Each blade has a raised
+            // midrib, a curved tip and a slight colour change toward the light.
+            let leaves = if distant { 9 } else { 23 };
+            let segments = if distant { 2 } else { 7 };
+            for k in 0..leaves {
+                let t = k as f32 / (leaves - 1) as f32;
+                let angle = 2.399963 * k as f32;
+                let out = vec3(angle.sin() * w, 0., angle.cos() * d);
+                let tangent = vec3(angle.cos() * w, 0., -angle.sin() * d);
+                let top = 0.40 + 0.36 * t;
+                let stem = Vec3::Y * h * top + out * (0.215 - 0.135 * t);
+                let leaf = tint(
+                    shade(c, 0.78 + (k % 4) as f32 * 0.104),
+                    [147, 167, 73],
+                    t * 0.22,
+                );
+                let base = at(0., 0.298, 0.);
+                b.rod(base, stem, 0.005_f32.min(scale * 0.012), shade(c, 0.82));
+                let blade = |u: f32| {
+                    let bend = (std::f32::consts::PI * u).sin().max(0.);
+                    let mid = stem
+                        + out * u * (0.279 - 0.174 * t)
+                        + Vec3::Y * h * ((0.136 - 0.081 * t) * bend + (0.245 * t - 0.014) * u)
+                        + tangent * bend * 0.032 * angle.cos();
+                    let width = bend.powf(0.75) * (0.106 - 0.05 * t);
+                    let edge = mid - Vec3::Y * scale * width * 0.48;
+                    [edge - tangent * width, mid, edge + tangent * width]
+                };
+                for j in 0..segments {
+                    let u = j as f32 / segments as f32;
+                    let a = blade(u);
+                    let bnd = blade((j + 1) as f32 / segments as f32);
+                    for i in [0, 1] {
+                        let paint = shade(leaf, 0.87 + 0.20 * u + 0.065 * i as f32);
+                        b.quad([a[i], a[i + 1], bnd[i + 1], bnd[i]], paint);
+                    }
                 }
             }
         }
@@ -517,13 +541,46 @@ pub(super) fn build(
             );
         }
         "stairs" => {
-            for step in 0..15 {
-                let rise = h * (step + 1) as f32 / 15.;
+            let count = (h / 0.18).round().clamp(3., 32.) as usize;
+            let step = h / count as f32;
+            let run = d / count as f32;
+            let rail = 0.87_f32.min(h * 0.37);
+            let cap = 0.032_f32.min(step * 0.18);
+            let r = 0.025_f32.min(w * 0.038);
+            for k in 0..count {
+                let rise = step * (k + 1) as f32;
+                let z = d * 0.5 - (k as f32 + 0.5) * run;
                 b.block(
-                    vec3(0., rise / 2., d * (0.5 - (step as f32 + 0.5) / 15.)),
-                    vec3(w, rise, d / 15.),
-                    shade(c, 0.94 + (step % 2) as f32 * 0.06),
-                )
+                    vec3(0., (rise - cap) * 0.5, z),
+                    vec3(w, rise - cap, run),
+                    shade(c, 0.82),
+                );
+                b.block(
+                    vec3(0., rise - cap * 0.5, z),
+                    vec3(w, cap, run * 1.04),
+                    shade(c, 1.08),
+                );
+                if !distant || k == 0 || k == count - 1 {
+                    for side in [-1., 1.] {
+                        let pos = vec3(side * (w * 0.5 - r), rise, z);
+                        b.rod(
+                            pos,
+                            pos + Vec3::Y * rail,
+                            r * if k == 0 || k == count - 1 { 0.72 } else { 0.39 },
+                            DARK,
+                        );
+                    }
+                }
+            }
+            for side in [-1., 1.] {
+                let x = side * (w * 0.5 - r);
+                let z = (d - run) * 0.5;
+                let start = vec3(x, step + rail, z);
+                let end = vec3(x, h + rail, -z);
+                b.rod(start, end, r, shade(c, 0.78));
+                for at in [start, end] {
+                    b.drum(at, Vec2::splat(2. * r), r * 1.62, 1., 8, shade(c, 0.78));
+                }
             }
         }
         "balcony" => {
