@@ -34,7 +34,7 @@ impl Editor {
             return;
         };
         let changed = *asset != f.draft;
-        egui::Window::new(tr("Embedded files and credits")).anchor(Align2::CENTER_CENTER,[0.,0.])
+        dialog(ctx,"Embedded files and credits",590.).anchor(Align2::CENTER_CENTER,[0.,0.])
             .collapsible(false).resizable(false).show(ctx,|ui|{
             ui.set_width(670.);
             let total=p.assets.values().map(|a|a.bytes.len()).sum::<usize>();

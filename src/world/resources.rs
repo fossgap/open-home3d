@@ -61,13 +61,16 @@ impl Cache {
         }
         true
     }
-    pub fn clean(&mut self, editor: &Editor) {
+    pub fn clean(&mut self, editor: &Editor, full_rebuild: bool) {
         self.textures
             .retain(|key, _| key.len() != 64 || editor.project().assets.contains_key(key));
-        if self.models.len() > 512 {
+        // A storey switch can replace every caster at once. Fresh handles
+        // keep Bevy's indirect shadow batches in sync with the new set.
+        // Ordinary edits still share meshes and materials with unchanged parts.
+        if full_rebuild || self.models.len() > 512 {
             self.models.clear()
         }
-        if self.finishes.len() > 256 {
+        if full_rebuild || self.finishes.len() > 256 {
             self.finishes.clear()
         }
     }
@@ -88,16 +91,8 @@ impl Cache {
         let transform = Transform::from_translation(scene::xyz(i.pos, i.elevation + level))
             .with_rotation(Quat::from_rotation_y(-i.angle.to_radians() as f32));
         let key = format!(
-            "{}:{}:{}:{}:{}:{:?}:{:?}:{:?}:{:?}",
-            i.kind,
-            i.width,
-            i.depth,
-            i.height,
-            i.sections,
-            i.surface.color,
-            i.surface.texture,
-            i.model,
-            i.photo_mask
+            "{}:{}:{}:{}:{}:{:?}:{:?}:{:?}",
+            i.kind, i.width, i.depth, i.height, i.sections, i.surface, i.model, i.photo_mask
         );
         let handle = self
             .models

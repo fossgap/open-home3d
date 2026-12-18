@@ -189,7 +189,9 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         }
     }
     let mut groups = HashMap::new();
-    let mut models: HashMap<&str, Option<(String, Option<String>, bool)>> = HashMap::new();
+    // The stored model, optional diffuse atlas and whether the model has its own colours.
+    type ModelImport = (String, Option<String>, bool);
+    let mut models: HashMap<&str, Option<ModelImport>> = HashMap::new();
 
     for n in root.descendants().filter(Node::is_element) {
         let t = n.tag_name().name();

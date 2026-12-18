@@ -391,7 +391,7 @@ impl Editor {
         let f = &mut self.files;
         let mut cancel = false;
         let mut confirm = false;
-        egui::Window::new(tr(op.title())).id("file_dialog".into()).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false)
+        dialog(ctx,op.title(),590.).id("file_dialog".into()).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false)
             .default_width(510.).show(ctx,|ui|{
             ui.set_width(510.);
             ui.horizontal(|ui|{
@@ -556,7 +556,7 @@ impl Editor {
                 });
         }
         if self.show_help {
-            egui::Window::new(tr("Using Open Home 3D")).open(&mut self.show_help).collapsible(false).anchor(Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{
+            dialog(ctx,"Using Open Home 3D",650.).open(&mut self.show_help).collapsible(false).anchor(Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{
                 ui.set_max_width(470.);
                 ui.label(title("Draw and furnish"));
                 ui.label(tr("Choose Room and pick opposite corners. Wall draws a connected chain. Click the starting corner to close a custom Floor. Click a wall with Door or Window to cut an opening."));

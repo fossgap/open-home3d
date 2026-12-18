@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "measured", "finishes", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "locale"]
+tests = ["example", "measured", "finishes", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -395,6 +395,38 @@ def exercise_navigation(root):
         window.click(953, 124)  # Orbit
         window.click(1301, 123)  # Switch cutaway off
         assert difference(initial, window.shot("exterior")) > 6
+
+
+def exercise_duplex(root):
+    def plan(image):
+        return image.crop((304, 221, 779, 757))
+
+    def difference(a,b):
+        return sum(ImageStat.Stat(ImageChops.difference(a,b)).mean)
+
+    with editor("duplex", "--duplex") as window:
+        viewport = (870,170,1400,815)
+        orbit = window.shot("duplex-orbit").crop(viewport)
+        window.click(1008, 124)
+        ground = plan(window.shot("duplex-ground"))
+        xdo("keydown", "w")
+        time.sleep(2.6)
+        xdo("keyup", "w")
+        time.sleep(.5)
+        upstairs = plan(window.shot("duplex-studio"))
+        assert difference(ground, upstairs) > 25
+        xdo("keydown", "s")
+        time.sleep(2.8)
+        xdo("keyup", "s")
+        time.sleep(.55)
+        back = plan(window.shot("duplex-back"))
+        assert difference(ground, back) < 6
+        window.click(953, 124)
+        time.sleep(.5)
+        restored = window.shot("duplex-return").crop(viewport)
+        assert difference(orbit, restored) < 5, "Orbit did not return to the ground floor"
+        window.click(1357, 27)
+        window.shot("duplex-export")
 
 
 def exercise_finishes(root):

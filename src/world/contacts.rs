@@ -45,7 +45,7 @@ pub(super) fn refresh(
     for level in project
         .levels
         .iter()
-        .filter(|l| editor.all_levels || l.id == editor.floor().id)
+        .filter(|l| editor.show_building() || l.id == editor.floor().id)
     {
         let Some(map) = scene::ContactMap::build(level) else {
             continue;

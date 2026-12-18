@@ -652,14 +652,13 @@ impl Editor {
                 }
                 if self.plan.reference > 0. {
                     value(ui, "Known span", &mut self.tools.reference, 10.0..=1e6, imp);
-                    if ui.button(tr("Set scale")).clicked() {
-                        if let Ok(width) =
+                    if ui.button(tr("Set scale")).clicked()
+                        && let Ok(width) =
                             exchange::calibrate(bp.width, self.plan.reference, self.tools.reference)
-                        {
-                            bp.width = width;
-                            self.plan.reference = 0.;
-                            self.plan = PlanState::default()
-                        }
+                    {
+                        bp.width = width;
+                        self.plan.reference = 0.;
+                        self.plan = PlanState::default()
                     }
                 }
                 if Some(&bp) != self.floor().blueprint.as_ref() {

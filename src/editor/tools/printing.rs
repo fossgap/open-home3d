@@ -15,7 +15,7 @@ impl Editor {
     }
     pub(super) fn export_options(&mut self, ctx: &egui::Context) {
         let mut open = true;
-        egui::Window::new(tr("Export"))
+        dialog(ctx, "Export", 690.)
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
@@ -27,13 +27,12 @@ impl Editor {
                 if self.project().levels.len() > 1 {
                     ui.checkbox(&mut self.tools.tour_all, tr("Include all levels"));
                 }
-                if !self.tools.tour_all {
-                    ui.label(sub(format!(
-                        "{} · {}",
-                        tr("Current floor"),
-                        self.floor().name
-                    )));
-                }
+                let scope = if self.tools.tour_all {
+                    tr("All floors with visible geometry").to_owned()
+                } else {
+                    format!("{} · {}", tr("Current floor"), self.floor().name)
+                };
+                ui.add(egui::Label::new(sub(scope)).truncate());
                 if primary(ui, "Save walkthrough").clicked() {
                     self.export_file(Output::Html)
                 }

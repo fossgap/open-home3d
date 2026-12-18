@@ -67,59 +67,59 @@ pub(super) fn build(
         }
     }
     let at = |x: f32, y: f32, z: f32| vec3(w * x, h * y, d * z);
-    if i.kind.starts_with("photo-") {
-        if let Some(image) = image_for(p, &i.surface) {
-            let mut strips =
-                crate::exchange::photo_strips(&image, &i.photo_mask.clone().unwrap_or_default());
-            if strips.is_empty() {
-                strips.push([0., 1., 0., 1.])
-            }
-            let [left, right, top, bottom] = crate::exchange::strip_bounds(&strips).unwrap();
-            for [u, v, t, q] in strips {
-                let x0 = (u - left) / (right - left) - 0.5;
-                let x1 = (v - left) / (right - left) - 0.5;
-                let high = 1. - (t - top) / (bottom - top);
-                let low = 1. - (q - top) / (bottom - top);
-                let front = [
-                    at(x0, low, 0.5),
-                    at(x1, low, 0.5),
-                    at(x1, high, 0.5),
-                    at(x0, high, 0.5),
-                ];
-                let back = front.map(|p| p - Vec3::Z * d);
-                let tex = [vec2(u, q), vec2(v, q), vec2(v, t), vec2(u, t)];
-                for idx in [[0, 1, 2], [0, 2, 3]] {
-                    b.tri_uv(idx.map(|k| front[k]), Vec3::Z, c, idx.map(|k| tex[k]));
-                    let reverse = [idx[2], idx[1], idx[0]];
-                    b.tri_uv(
-                        reverse.map(|k| back[k]),
-                        -Vec3::Z,
-                        c,
-                        reverse.map(|k| tex[k]),
-                    );
-                }
-                for (j, normal) in [-Vec3::Y, Vec3::X, Vec3::Y, -Vec3::X]
-                    .into_iter()
-                    .enumerate()
-                {
-                    let k = (j + 1) % 4;
-                    let pick = |idx: usize| tex[idx].lerp(vec2((u + v) / 2., (t + q) / 2.), 0.09);
-                    b.tri_uv(
-                        [front[j], back[j], back[k]],
-                        normal,
-                        c,
-                        [pick(j), pick(j), pick(k)],
-                    );
-                    b.tri_uv(
-                        [front[j], back[k], front[k]],
-                        normal,
-                        c,
-                        [pick(j), pick(k), pick(k)],
-                    );
-                }
-            }
-            return (part, None);
+    if i.kind.starts_with("photo-")
+        && let Some(image) = image_for(p, &i.surface)
+    {
+        let mut strips =
+            crate::exchange::photo_strips(&image, &i.photo_mask.clone().unwrap_or_default());
+        if strips.is_empty() {
+            strips.push([0., 1., 0., 1.])
         }
+        let [left, right, top, bottom] = crate::exchange::strip_bounds(&strips).unwrap();
+        for [u, v, t, q] in strips {
+            let x0 = (u - left) / (right - left) - 0.5;
+            let x1 = (v - left) / (right - left) - 0.5;
+            let high = 1. - (t - top) / (bottom - top);
+            let low = 1. - (q - top) / (bottom - top);
+            let front = [
+                at(x0, low, 0.5),
+                at(x1, low, 0.5),
+                at(x1, high, 0.5),
+                at(x0, high, 0.5),
+            ];
+            let back = front.map(|p| p - Vec3::Z * d);
+            let tex = [vec2(u, q), vec2(v, q), vec2(v, t), vec2(u, t)];
+            for idx in [[0, 1, 2], [0, 2, 3]] {
+                b.tri_uv(idx.map(|k| front[k]), Vec3::Z, c, idx.map(|k| tex[k]));
+                let reverse = [idx[2], idx[1], idx[0]];
+                b.tri_uv(
+                    reverse.map(|k| back[k]),
+                    -Vec3::Z,
+                    c,
+                    reverse.map(|k| tex[k]),
+                );
+            }
+            for (j, normal) in [-Vec3::Y, Vec3::X, Vec3::Y, -Vec3::X]
+                .into_iter()
+                .enumerate()
+            {
+                let k = (j + 1) % 4;
+                let pick = |idx: usize| tex[idx].lerp(vec2((u + v) / 2., (t + q) / 2.), 0.09);
+                b.tri_uv(
+                    [front[j], back[j], back[k]],
+                    normal,
+                    c,
+                    [pick(j), pick(j), pick(k)],
+                );
+                b.tri_uv(
+                    [front[j], back[k], front[k]],
+                    normal,
+                    c,
+                    [pick(j), pick(k), pick(k)],
+                );
+            }
+        }
+        return (part, None);
     }
     let legs = |b: &mut Builder, height: f32, r: f32, splay: f32, color: Paint| {
         for x in [-1., 1.] {

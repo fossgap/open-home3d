@@ -11,7 +11,7 @@ pub(super) struct Map {
     pub k: f32,
 }
 impl Map {
-    pub fn to_px(&self, p: Point) -> Pos2 {
+    pub fn to_px(self, p: Point) -> Pos2 {
         let d = (p - self.focus).as_vec2() * self.k;
         self.screen + vec2(d.x, d.y)
     }
@@ -414,16 +414,16 @@ impl Editor {
                     let w = l.wall(id).ok_or("Unknown wall")?;
                     let start = if end { w.b } else { w.a };
                     let mut to = start + delta;
-                    if !free && self.snapping {
-                        if let Some(anchor) = l
+                    if !free
+                        && self.snapping
+                        && let Some(anchor) = l
                             .walls
                             .iter()
                             .filter(|w| w.id != id)
                             .flat_map(|w| [w.a, w.b])
                             .find(|q| q.distance(to) < 65.)
-                        {
-                            to = anchor
-                        }
+                    {
+                        to = anchor
                     }
                     p.move_wall(level, id, to - start, Some(end))?
                 }
@@ -784,10 +784,11 @@ impl Editor {
                     .clicked()
                 {
                     let from_orbit = self.view == View::Orbit;
-                    self.view = mode;
-                    if mode != View::Orbit {
+                    if mode == View::Orbit {
+                        self.return_to_orbit();
+                    } else {
+                        self.view = mode;
                         let flights = self.project().stairways();
-                        self.all_levels = flights.iter().any(|s| s.connects(self.level));
                         if !can_walk(self.floor(), self.walker, 160.)
                             || (from_orbit
                                 && flights
@@ -872,7 +873,7 @@ impl Editor {
                     );
                     motion = dir * dt as f64 * if i.modifiers.shift { 3700. } else { 1850. };
                 });
-                let next = if self.all_levels {
+                let next = if self.show_building() {
                     let (level, next, feet) =
                         self.project()
                             .walk_levels(&self.stairs, self.level, self.walker, motion);
@@ -916,7 +917,7 @@ impl Editor {
                         None
                     }
                 }) {
-                    let floor = if self.all_levels {
+                    let floor = if self.show_building() {
                         self.floor().elevation as f32 * 0.001
                     } else {
                         0.

@@ -25,6 +25,18 @@ pub fn title(s: impl Into<String>) -> RichText {
 pub fn sub(s: impl Into<String>) -> RichText {
     RichText::new(tr(&s.into())).size(13.).color(MUTED)
 }
+/// Keep the title bar and closing control visible at minimum window height.
+/// Only the longer dialogs need their own scroll region on small screens.
+pub fn dialog<'a>(ctx: &egui::Context, label: &str, natural_height: f32) -> egui::Window<'a> {
+    let win = egui::Window::new(tr(label));
+    let height = ctx.content_rect().height();
+    if height < natural_height + 50. {
+        let fit = (height - 95.).max(200.);
+        win.default_height(fit).max_height(fit).vscroll(true)
+    } else {
+        win
+    }
+}
 pub fn configure(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
     fonts.font_data.insert(

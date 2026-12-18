@@ -134,6 +134,7 @@ pub fn thumbnail_textured(
     image
 }
 
+mod filter;
 mod media;
 mod trace;
 pub use media::*;

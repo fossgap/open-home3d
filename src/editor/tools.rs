@@ -173,7 +173,7 @@ impl Editor {
         }
         if self.tools.budget {
             let mut open = true;
-            egui::Window::new(tr("Costs & shopping list"))
+            dialog(ctx, "Costs & shopping list", 595.)
                 .open(&mut open)
                 .show(ctx, |ui| {
                     let p = self.project();

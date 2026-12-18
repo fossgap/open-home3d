@@ -578,7 +578,7 @@ impl Editor {
                 pts.push(x);
                 p.add(Shape::line(pts, Stroke::new(2.0_f32, BLUE)));
             }
-            if let Some(key) = self.drag_key.as_ref().or_else(|| {
+            if let Some(key) = self.drag_key.as_ref().or({
                 if let Tool::Place(k) = &self.tool {
                     Some(k)
                 } else {

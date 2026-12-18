@@ -209,6 +209,12 @@ impl<'a> World<'a> {
     }
 }
 #[derive(Clone, Copy)]
+enum Ray {
+    Nearest,
+    Sun,
+    Lamp(crate::Id),
+}
+#[derive(Clone, Copy)]
 struct Hit {
     index: usize,
     depth: f32,
@@ -234,7 +240,8 @@ fn rgb([r, g, b]: [u8; 3]) -> Vec3 {
 impl View<'_> {
     /// Near-first traversal. Shadow queries can return at the first blocker
     /// because distance along that ray is already bounded by the light.
-    fn cast(&self, eye: Vec3, dir: Vec3, limit: f32, shadow: bool) -> Option<Hit> {
+    fn cast(&self, eye: Vec3, dir: Vec3, limit: f32, kind: Ray) -> Option<Hit> {
+        let shadow = !matches!(kind, Ray::Nearest);
         let w = self.world;
         let inv = Vec3::from_array(dir.to_array().map(|d| {
             if d.abs() < 1e-12 {
@@ -273,7 +280,9 @@ impl View<'_> {
                 Children::Faces(i, end) => {
                     for index in i..end {
                         let triangle = &w.tris[index];
-                        if !self.visible[triangle.part] || shadow && w.material[triangle.part].glass
+                        if !self.visible[triangle.part]
+                            || shadow && w.material[triangle.part].glass
+                            || matches!(kind, Ray::Lamp(id) if w.scene.parts[triangle.part].id==id)
                         {
                             continue;
                         }
@@ -301,7 +310,7 @@ impl View<'_> {
         }
     }
     pub fn sample(&self, eye: Vec3, dir: Vec3, random: &mut Rng, depth: u8) -> Vec3 {
-        let Some(hit) = self.cast(eye, dir, 5000., false) else {
+        let Some(hit) = self.cast(eye, dir, 5000., Ray::Nearest) else {
             return self.background(dir);
         };
         let w = self.world;
@@ -346,7 +355,7 @@ impl View<'_> {
             // Cosine-weighted hemisphere, distance-weighted ambient occlusion
             // and one diffuse colour bleed approximation.
             let hemi = (n + random.unit()).normalize_or_zero();
-            if let Some(probe) = self.cast(origin, hemi, 1.15, false) {
+            if let Some(probe) = self.cast(origin, hemi, 1.15, Ray::Nearest) {
                 let t = w.tris[probe.index];
                 if !w.material[t.part].glass {
                     let other = rgb(w.scene.parts[t.part].vertices[t.vertex].color);
@@ -363,13 +372,18 @@ impl View<'_> {
             w.sun
         };
         let amount = light.dot(n).max(0.);
-        if amount > 0. && w.day > 0. && self.cast(origin, light, 3000., true).is_none() {
+        if amount > 0. && w.day > 0. && self.cast(origin, light, 3000., Ray::Sun).is_none() {
             let warm = vec3(1., 0.67 + 0.24 * w.sun.y, 0.42 + 0.38 * w.sun.y);
             irradiance += warm * amount * w.day * 1.12;
             shine += warm * reflected.dot(light).max(0.).powi(64) * 0.46;
         }
         for &lamp in &w.lights {
-            let delta = lamp.position - origin;
+            // Integrate a finite emitter. Ignore just this light's own
+            // lampshade, keeping nearby objects eligible to block the ray.
+            let mut delta = lamp.position - origin;
+            if self.quality {
+                delta += random.unit() * lamp.radius;
+            }
             let distance = delta.length();
             if !(0.002..5.).contains(&distance) {
                 continue;
@@ -378,7 +392,7 @@ impl View<'_> {
             let cos = ray.dot(n);
             if cos <= 0.
                 || self
-                    .cast(origin, ray, (distance - 0.25).max(0.), true)
+                    .cast(origin, ray, distance - EPS, Ray::Lamp(lamp.id))
                     .is_some()
             {
                 continue;

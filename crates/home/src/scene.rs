@@ -124,6 +124,8 @@ pub fn ray_triangle(o: Vec3, d: Vec3, tri: &[Vertex]) -> Option<f32> {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
+    pub id: Id,
+    pub radius: f32,
     pub position: Vec3,
     pub settings: LampSettings,
 }
@@ -217,6 +219,9 @@ impl Scene {
                     && settings.power > 0
                 {
                     scene.lights.push(Light {
+                        id: i.id,
+                        radius: (i.width.min(i.depth).min(i.height) * 0.00022).clamp(0.005, 0.3)
+                            as f32,
                         position: xyz(i.pos, i.elevation + i.height * 0.84),
                         settings,
                     })

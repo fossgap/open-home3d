@@ -296,7 +296,7 @@ impl Editor {
         }
         let mut cancel = false;
         let mut accept = false;
-        egui::Window::new(tr("Furniture from a front photo")).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false).show(ctx,|ui|{
+        dialog(ctx,"Furniture from a front photo",640.).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false).show(ctx,|ui|{
             if f.contents(ui){f.calibrate()}
             if !f.error.is_empty(){ui.colored_label(RED,&f.error);}
             else{ui.label(sub("This creates a straight extrusion. The project and textured exports can include the full source image."));}

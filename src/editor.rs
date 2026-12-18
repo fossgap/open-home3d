@@ -312,6 +312,19 @@ impl Editor {
             pose
         }
     }
+    // Walking may need adjoining storeys for a stairwell. Keep this temporary
+    // scene separate from the user's explicit "Show all levels" preference.
+    pub(crate) fn show_building(&self) -> bool {
+        self.all_levels
+            || (self.view != View::Orbit && self.stairs.iter().any(|s| s.connects(self.level)))
+    }
+    fn return_to_orbit(&mut self) {
+        let single = !self.all_levels && self.show_building();
+        self.view = View::Orbit;
+        if single {
+            self.refresh()
+        }
+    }
     fn refresh(&mut self) {
         self.pending_mesh = false;
         self.level = self.level.min(self.project().levels.len() - 1);
@@ -321,9 +334,13 @@ impl Editor {
             .take()
             .map(|l| (l, std::mem::take(&mut self.scene)));
         self.feet = 0.;
-        if self.all_levels {
+        self.stairs = if self.view != View::Orbit {
+            self.project().stairways()
+        } else {
+            Vec::new()
+        };
+        if self.show_building() {
             self.scene = Scene::all_levels(self.project());
-            self.stairs = self.project().stairways();
             self.feet = self
                 .project()
                 .walk_levels(&self.stairs, self.level, self.walker, Point::ZERO)
@@ -368,7 +385,7 @@ impl Editor {
         self.status.clear();
     }
     fn reset_camera(&mut self) {
-        self.view = View::Orbit;
+        self.return_to_orbit();
         self.yaw = 0.46;
         self.pitch = 0.93;
         self.shift = Point::ZERO;

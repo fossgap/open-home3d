@@ -122,10 +122,10 @@ pub fn snap(
     {
         return q;
     }
-    if let Some((w, s, d)) = l.nearest_wall(q) {
-        if d <= tolerance {
-            return w.point(s);
-        }
+    if let Some((w, s, d)) = l.nearest_wall(q)
+        && d <= tolerance
+    {
+        return w.point(s);
     }
     q
 }
@@ -272,7 +272,7 @@ impl Network {
                 let set: HashSet<_> = path.iter().map(|(i, e)| (*i, e.end)).collect();
                 path.retain(|(i, e)| !set.contains(&(e.end, *i)));
                 let n = path.len();
-                if n < 3 || n > 4096 {
+                if !(3..=4096).contains(&n) {
                     continue;
                 }
                 let center: Vec<_> = path.iter().map(|(i, _)| self.coords[*i]).collect();
@@ -443,9 +443,8 @@ impl Project {
             let delta = |p: Point| {
                 if p.distance(w.a) <= JOIN && endpoint != Some(true)
                     || p.distance(w.b) <= JOIN && endpoint != Some(false)
+                    || endpoint.is_none() && w.project(p).1 <= JOIN
                 {
-                    d
-                } else if endpoint.is_none() && w.project(p).1 <= JOIN {
                     d
                 } else {
                     Point::ZERO

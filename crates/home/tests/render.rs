@@ -53,11 +53,23 @@ fn ambient_day_light_night_panorama_and_cancellation() {
 fn camera_views_persist_and_interpolate() {
     let mut p = Project::prototype();
     let a = Shot {
-        pose: CameraPose::walk(pt(1900., 1560.), 1.5708, 0., false, &p.levels[0]),
+        pose: CameraPose::walk(
+            pt(1900., 1560.),
+            std::f32::consts::FRAC_PI_2,
+            0.,
+            false,
+            &p.levels[0],
+        ),
         cutaway: false,
     };
     let b = Shot {
-        pose: CameraPose::walk(pt(6340., 1560.), -1.5708, 0., false, &p.levels[0]),
+        pose: CameraPose::walk(
+            pt(6340., 1560.),
+            -std::f32::consts::FRAC_PI_2,
+            0.,
+            false,
+            &p.levels[0],
+        ),
         cutaway: false,
     };
     let between = tween(a, b, 0.5);

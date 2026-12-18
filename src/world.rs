@@ -209,32 +209,62 @@ fn show(visible: bool) -> Visibility {
         Visibility::Hidden
     }
 }
+type ViewerData = (
+    &'static mut Camera,
+    &'static mut Projection,
+    &'static mut Transform,
+    &'static mut Msaa,
+);
+type SunData = (&'static mut DirectionalLight, &'static mut Transform);
+type ShapeData = (
+    Entity,
+    &'static Shape,
+    &'static mut Visibility,
+    &'static mut MeshMaterial3d<StandardMaterial>,
+    &'static mut Mesh3d,
+);
+type BoneData = (
+    &'static Avatar,
+    &'static mut Transform,
+    &'static mut Visibility,
+);
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct SceneEntities<'w, 's> {
+    cam: Single<'w, 's, ViewerData, With<Viewer>>,
+    sun: Single<'w, 's, SunData, (With<Daylight>, Without<Viewer>)>,
+    objects: Query<'w, 's, ShapeData, Without<Avatar>>,
+    lamps: Query<'w, 's, Entity, With<Lamp>>,
+    avatar: Query<'w, 's, BoneData, (Without<Viewer>, Without<Daylight>)>,
+}
+
+#[derive(bevy::ecs::system::SystemParam)]
+struct SceneAssets<'w> {
+    meshes: ResMut<'w, Assets<Mesh>>,
+    surfaces: ResMut<'w, Assets<StandardMaterial>>,
+    images: ResMut<'w, Assets<Image>>,
+}
+
 fn draw(
     mut commands: Commands,
     e: Res<Editor>,
     mut cache: ResMut<Cache>,
-    mut cam: Single<(&mut Camera, &mut Projection, &mut Transform, &mut Msaa), With<Viewer>>,
-    mut sun: Single<(&mut DirectionalLight, &mut Transform), (With<Daylight>, Without<Viewer>)>,
     mut ambient: ResMut<AmbientLight>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut surfaces: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-    mut objects: Query<
-        (
-            Entity,
-            &Shape,
-            &mut Visibility,
-            &mut MeshMaterial3d<StandardMaterial>,
-            &mut Mesh3d,
-        ),
-        Without<Avatar>,
-    >,
-    lamps: Query<Entity, With<Lamp>>,
-    mut avatar: Query<
-        (&Avatar, &mut Transform, &mut Visibility),
-        (Without<Viewer>, Without<Daylight>),
-    >,
+    entities: SceneEntities,
+    assets: SceneAssets,
 ) {
+    let SceneEntities {
+        mut cam,
+        mut sun,
+        mut objects,
+        lamps,
+        mut avatar,
+    } = entities;
+    let SceneAssets {
+        mut meshes,
+        mut surfaces,
+        mut images,
+    } = assets;
     let rect = e.viewport;
     let (cam, proj, transform, msaa) = &mut *cam;
     cam.is_active = rect.width() > 2. && rect.height() > 2.;
@@ -312,13 +342,16 @@ fn draw(
     });
     let changed = cache.generation != Some(e.generation);
     let mut new_parts = std::collections::HashSet::new();
+    let mut replacements = HashMap::<Id, Vec<Entity>>::new();
     if changed {
         new_parts.extend(e.scene.parts.iter().map(|p| p.generation))
     }
     let focal_px = height as f32 / (2. * (pose.fov / 2.).tan());
     for (entity, shape, mut visible, mut mat, mut model) in &mut objects {
         if changed && !new_parts.remove(&shape.generation) {
-            commands.entity(entity).despawn();
+            // Keep each object's render identity across changes of storey,
+            // pose or mesh. Reuse its entity for a replacement part below.
+            replacements.entry(shape.id).or_default().push(entity);
             continue;
         }
         let v = show(shape.role.visible(normal, cut));
@@ -346,7 +379,7 @@ fn draw(
     }
     if changed {
         cache.generation = Some(e.generation);
-        cache.clean(&e);
+        cache.clean(&e, new_parts.len() == e.scene.parts.len());
         contacts::refresh(
             &e,
             &mut cache.contacts,
@@ -369,11 +402,19 @@ fn draw(
         {
             let item = items
                 .get(&part.id)
-                .map(|&(i, h)| (i, if e.all_levels { h } else { 0. }));
+                .map(|&(i, h)| (i, if e.show_building() { h } else { 0. }));
             let (handle, transform, detail) = cache.model(&mut meshes, part, item, e.project());
             let materials = cache.materials(&e, part, &mut images, &mut surfaces);
             let mat = materials[e.selection.contains(&part.id) as usize].clone();
-            let mut ent = commands.spawn((
+            let mut ent = match replacements.get_mut(&part.id).and_then(Vec::pop) {
+                Some(entity) => {
+                    let mut e = commands.entity(entity);
+                    e.remove::<bevy::camera::primitives::Aabb>();
+                    e
+                }
+                None => commands.spawn_empty(),
+            };
+            ent.insert((
                 Shape {
                     role: part.role,
                     id: part.id,
@@ -388,7 +429,12 @@ fn draw(
             ));
             if part.role.is_glass() {
                 ent.insert(NotShadowCaster);
+            } else {
+                ent.remove::<NotShadowCaster>();
             }
+        }
+        for entity in replacements.into_values().flatten() {
+            commands.entity(entity).despawn();
         }
         if cache.lights != e.scene.lights {
             for ent in &lamps {

@@ -59,8 +59,8 @@ impl Settings {
         if self.media == Media::Movie
             && (!(1..=120).contains(&self.seconds)
                 || !(1..=60).contains(&self.fps)
-                || self.width % 2 != 0
-                || self.height % 2 != 0)
+                || !self.width.is_multiple_of(2)
+                || !self.height.is_multiple_of(2))
         {
             return Err(
                 "Movies need even dimensions, 1–120 seconds and 1–60 frames per second.".into(),
@@ -98,7 +98,7 @@ impl Progress {
     pub fn fraction(&self) -> f32 {
         self.rows.load(Ordering::Relaxed) as f32 / self.total.load(Ordering::Relaxed).max(1) as f32
     }
-    fn check(&self) -> Result<()> {
+    pub(super) fn check(&self) -> Result<()> {
         if self.cancel.load(Ordering::Relaxed) {
             Err("Render cancelled".into())
         } else {
@@ -155,6 +155,7 @@ fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> R
             progress.rows.fetch_add(1, Ordering::Relaxed);
             Ok(())
         })?;
+    let buffer = super::filter::smooth(buffer, cfg, progress)?;
     RgbaImage::from_raw(cfg.width, cfg.height, buffer)
         .ok_or("Could not allocate output image.".into())
 }

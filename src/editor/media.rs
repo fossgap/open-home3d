@@ -134,7 +134,7 @@ impl Editor {
     }
     pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
         let mut open = true;
-        egui::Window::new(tr("Render the current floor")).open(&mut open).collapsible(false).resizable(false)
+        dialog(ctx,"Render the current floor",580.).open(&mut open).collapsible(false).resizable(false)
             .anchor(Align2::CENTER_CENTER,[0.,0.]).show(ctx,|ui|{
             ui.set_width(425.);
             let mut cfg=self.tools.output;

@@ -84,7 +84,7 @@ impl<'a> Builder<'a> {
             self.quad(face.map(|i| pts[i]), c)
         }
     }
-    /// Bevelled upholstery with an octagonal plan and two bevels.
+    /// A rounded cuboid for upholstery and padded edges.
     pub fn soft(&mut self, at: Vec3, size: Vec3, r: f32, c: Paint) {
         if self.distant {
             return self.block(at, size, c);

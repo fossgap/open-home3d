@@ -593,7 +593,9 @@ impl Default for Sun {
 }
 impl Sun {
     pub fn days(&self) -> u16 {
-        if self.year % 4 == 0 && (self.year % 100 != 0 || self.year % 400 == 0) {
+        if self.year.is_multiple_of(4)
+            && (!self.year.is_multiple_of(100) || self.year.is_multiple_of(400))
+        {
             366
         } else {
             365
@@ -813,15 +815,14 @@ impl Project {
                     return Err("Invalid annotation".into());
                 }
             }
-            if let Some(b) = &l.blueprint {
-                if !self.assets.contains_key(&b.asset)
+            if let Some(b) = &l.blueprint
+                && (!self.assets.contains_key(&b.asset)
                     || !asset_ok(&b.original)
                     || !valid(b.origin)
                     || !(10.0..=1e6).contains(&b.width)
-                    || !(0.0..=1.).contains(&b.opacity)
-                {
-                    return Err("Invalid blueprint scale or missing image".into());
-                }
+                    || !(0.0..=1.).contains(&b.opacity))
+            {
+                return Err("Invalid blueprint scale or missing image".into());
             }
         }
         let mut keys = HashSet::new();
