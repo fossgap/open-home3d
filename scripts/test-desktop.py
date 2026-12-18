@@ -22,6 +22,8 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
+parser.add_argument("--cold", action="store_true",
+                    help="Start with a temporary empty driver cache for this invocation.")
 tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
@@ -601,6 +603,9 @@ with tempfile.TemporaryDirectory() as tmp:
     os.environ["XDG_RUNTIME_DIR"] = tmp
     os.environ["XDG_STATE_HOME"] = str(root / "state")
     os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+    if args.cold:
+        os.environ["XDG_CACHE_HOME"] = str(root / "cache")
+        os.environ.setdefault("OH3D_SETTLE", "7")
     for test in tests:
         if args.test not in ["all",test]:
             continue

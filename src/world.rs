@@ -30,6 +30,30 @@ use home_model::{
 use resources::Cache;
 use std::{collections::HashMap, time::Duration};
 
+/// GL has one shared context. A slow shader link on a cold driver cache
+/// can hold that context longer than wgpu's worker lock timeout. The
+/// selected backend is known only after RenderPlugin finishes, including
+/// when Vulkan automatically falls back to GL.
+struct GlPipelineSetup;
+impl Plugin for GlPipelineSetup {
+    fn build(&self, _: &mut App) {}
+    fn finish(&self, app: &mut App) {
+        use bevy::render::{
+            RenderApp,
+            render_resource::PipelineCache,
+            renderer::{RenderAdapter, RenderDevice},
+            settings::Backends,
+        };
+        let world = app.sub_app_mut(RenderApp).world_mut();
+        if Backends::from(world.resource::<RenderAdapterInfo>().backend) == Backends::GL {
+            let device = world.resource::<RenderDevice>().clone();
+            let adapter = world.resource::<RenderAdapter>().clone();
+            // The initially empty cache has no queued pipelines yet.
+            world.insert_resource(PipelineCache::new(device, adapter, true));
+        }
+    }
+}
+
 pub fn launch(editor: Editor) {
     let size = std::env::var("OH3D_SIZE")
         .ok()
@@ -69,10 +93,11 @@ pub fn launch(editor: Editor) {
                     close_when_requested: false,
                     ..default()
                 })
+                .add_after::<bevy::render::RenderPlugin>(GlPipelineSetup)
                 .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>(),
         )
         .add_plugins(EguiPlugin::default())
-        .add_systems(Startup, setup)
+        .add_systems(Startup, (setup, compositor).chain())
         .add_systems(
             PreUpdate,
             shortcuts::collect.before(bevy_egui::EguiInputSet::InitReading),
@@ -172,6 +197,21 @@ fn setup(
         }
         .build(),
     ));
+}
+fn compositor(editor: Res<Editor>, mut shaders: ResMut<Assets<Shader>>) {
+    if editor.software {
+        // Keep the original hardware pipeline. On llvmpipe the full-screen
+        // linear-to-sRGB round trip alone can take longer than drawing a plan.
+        shaders
+            .insert(
+                bevy_egui::render::EGUI_SHADER_HANDLE.id(),
+                Shader::from_wgsl(
+                    include_str!("world/composite.wgsl"),
+                    "open_home3d/composite.wgsl",
+                ),
+            )
+            .expect("the egui shader has a fixed UUID");
+    }
 }
 fn controls(
     mut contexts: EguiContexts,

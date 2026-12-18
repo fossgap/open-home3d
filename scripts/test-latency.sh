@@ -7,11 +7,11 @@ mkdir -p "$result"
 temp=$(mktemp -d)
 trap 'rm -rf -- "$temp"' EXIT
 cc -O2 -Wall scripts/drag-probe.c -lXtst -lX11 -lm -o "$temp/probe"
-export XDG_RUNTIME_DIR="$temp" XDG_STATE_HOME="$temp/state"
-unset WAYLAND_DISPLAY
-export OH3D_SIZE=1920x1080 WINIT_UNIX_BACKEND=x11
+export XDG_RUNTIME_DIR="$temp" XDG_STATE_HOME="$temp/state" XDG_CONFIG_HOME="$temp/config"
+unset WAYLAND_DISPLAY WAYLAND_SOCKET
+export OH3D_SIZE=1920x1080 WINIT_UNIX_BACKEND=x11 OH3D_LANG=en X11_SCALE_FACTOR=1
 for n in 200 1000;do
-    xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' env OH3D_ISOLATED_X11=1 bash -eu -c '
+    xvfb-run -a -s '-screen 0 1920x1080x24 -nolisten tcp' env OH3D_ISOLATED_X11=1 bash -euo pipefail -c '
         "$1" --stress "$2" > "$3/$2-latency.log" 2>&1 &
         pid=$!
         trap "kill $pid 2>/dev/null || true" EXIT

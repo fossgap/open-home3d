@@ -611,7 +611,8 @@ impl Editor {
     pub(super) fn plan_panel(&mut self, ui: &mut Ui, area_rect: Rect) {
         let mut panel = area(ui, "plan panel", area_rect);
         let header = Rect::from_min_size(area_rect.min, vec2(area_rect.width(), 44.));
-        panel.painter().rect_filled(area_rect, 0, WHITE);
+        // The UI camera already clears to white. Leave the drawing sheet
+        // uncovered to avoid another blended pass over the entire plan.
         panel.painter().line_segment(
             [header.left_bottom(), header.right_bottom()],
             Stroke::new(1.0_f32, DIVIDER),
@@ -782,7 +783,6 @@ impl Editor {
     pub(super) fn model_panel(&mut self, ui: &mut Ui, rect: Rect, dt: f32) {
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), 44.));
         let mut panel = area(ui, "model panel", rect);
-        panel.painter().rect_filled(header, 0, WHITE);
         let mut top = area(&mut panel, "model title", header.shrink2(vec2(10., 6.)));
         let review = self.tools.reviewing();
         top.horizontal(|ui| {
