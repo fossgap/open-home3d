@@ -1,0 +1,107 @@
+# Workflow checks and performance
+
+These checks use the [original prototype criteria](../document.md#prototype-checks), the [reference application workflows](reference.md) and real exports from the editor. Each generated fixture can be opened as an editable home. Use the same binary for the examples, desktop tests and exports.
+
+## Verified build
+
+The version 0.1.0 x86-64 build passed 75 Rust tests, including the optional reference project and FFmpeg tests. The desktop suite passed all 15 scenarios on an isolated X11 server with Vulkan. A nested Wayland session opened the same split editor and print preview. An AT-SPI session exposed the File, Save, Lounge sofa, Wall, Inspect and Walk controls and the Bedroom search result. This checks accessible names and navigation. The drawing canvas still needs review with screen reader users.
+
+The browser checks used Chromium 154.0.8037.92 and Firefox 119.0 with offline browser contexts. Chromium used WebGL 2 and Firefox selected Canvas on this host. Both passed a second run with Canvas forced. The checks include Alder, adjoining rooms, Willow, stair movement in both directions, saved views and narrow screens. WebGL on a physical GPU and Firefox’s accelerated path remain untested here.
+
+## Two-room acceptance exercise
+
+| Check | Exercise | Observed result |
+| --- | --- | --- |
+| Drawing | Start blank, enter two inside room sizes, add a centred door, drag the shared wall, undo, redo, save and reopen | The 900 mm opening stays in its wall. Moving it from X = 4,120 to 4,370 mm changes the clear areas from 12 and 9 m² to 12.75 and 8.25 m². The threshold is excluded. |
+| Blueprint | Trace a calibrated 1,000 × 500 image, toggle a wall and door in the preview, orbit, accept and reopen | Five continuous walls, two rooms, a 900 mm door and a 1,500 mm window. One undo removes all the new geometry and retains the source image. |
+| 3D geometry | Cast a ray at eye height through the passage, above the lintel and beside the door | The eye-height ray passes the opening. The wall blocks the other two. Walking with a 160 mm radius works in both directions. |
+| Print | Parse the actual PDF path coordinates and page transform at 1:50 | A4 landscape, 297 × 210 mm. Both interior depths measure 60.0000 mm. Widths start at 80 and 60 mm. After the move they measure 85 and 55 mm. Print at actual size. |
+| Offline walkthrough | Open an HTML file directly in each browser, disable networking, orbit, walk through the doorway and continue towards the outside wall | Crosses the shared wall at X = 4.12 m. Stops near X = 7.01 m. Reset returns to the first room. The script checks for console errors, requests leaving the file and horizontal overflow at phone widths. |
+
+To reproduce the first two rows, use the [editing guide](editing.md) or the `measured`, `editing` and `blueprint` cases in the [desktop suite](../scripts/test-desktop.py). The [geometry tests](../crates/home/tests/geometry.rs) also check the room identities and exact dimensions through undo and redo.
+
+## Other workflows
+
+| Workflow | Example and check | What to inspect or expect |
+| --- | --- | --- |
+| Simultaneous plan and cutaway | Alder apartment, desktop cases `example`, `model` and `finishes` | Move furniture in 3D, save and undo. Paint either side of one partition. The other side and the fitted opening survive. |
+| Snapping, intersections and room detection | Blank home, [geometry](../crates/home/tests/geometry.rs) and [blueprint](../crates/home/tests/blueprint.rs) | Shared and partial wall runs, split, merge, endpoint and angle snaps, clockwise and reversed attachments. Recognition expects mostly straight orthogonal strokes. |
+| Background plans and custom pieces | PDF, SVG, transparent PNG and a measured furniture silhouette, [imports](../crates/home/tests/import.rs) and desktop `photo` | Retain the source and page raster, calibrate against known lengths and honour cutouts. A front photo still needs manual depth. |
+| Catalogue, templates and assets | A copy of Alder, [library](../crates/home/tests/library.rs), [meshes](../crates/home/tests/mesh.rs) and [exports](../crates/home/tests/exports.rs) | Remapped IDs, grouped items, custom finishes, embedded atlas, licences and imported geometry. The source survives mesh reduction. No references to neighbouring files are required. |
+| Interior layouts, styling and estimates | Empty and furnished living rooms, desktop `layouts`, [assistant](../crates/home/tests/assistant.rs) and [CLI](../tests/cli.rs) | Five distinct layouts for the two-room fixture. Test a route around a bookcase, preview a style and inspect the CSV. Paint covers both wall faces minus openings. Prices are user estimates in euros. |
+| Levels and visiting | Willow house and Alder, [stairs](../crates/home/tests/stairs.rs), desktop `duplex` and `navigation` | The plan follows ascent and descent. A flight requires both landings. The test decodes the desktop's HTML export and checks both floors, four viewpoints and their connecting flight. The image comparison checks that Orbit restores the original floor and its shadows. Follow uses an articulated figure. |
+| Light and rendering | Alder and Willow, [render tests](../crates/home/tests/render.rs) | Solar direction, night, lamp intensity and colour, glass, indirect daylight reaching a shaded wall, reflection paths, panorama, saved viewpoint interpolation, cancellation and FFmpeg output. Interactive PBR and offline ray tracing have different lighting models. |
+| Paper and model exports | Two-room fixture, [export tests](../crates/home/tests/exports.rs) and [print probe](../scripts/test-print.py) | Vector scale, image and model round trips, floor scope, labels and credits. Section and elevation are projections. GLB retains the most material detail. |
+| Migration | [Public guide home](reference.md), `official_example_when_available` | Check wall, opening, furniture, dimension and camera counts, then save and reopen. Only archives with `Home.xml` are supported. |
+| Local automation | Two-room fixture, [plugins](../crates/home/tests/plugin.rs), [stdio client tests](../tests/cli.rs) and desktop `agent` | A client can request an edit but cannot approve it. A changed revision invalidates a queued proposal. Plugin data stays inside the same command model. |
+| Conversion in the desktop | Synthetic Sweet Home 3D file with a missing model, desktop `migration` | Read the import report, cancel a project switch and save. Check the original bytes and the 790 × 680 × 850 mm replacement with a 900 mm door. |
+| Save and recovery | Copies of test projects, [storage tests](../crates/home/tests/storage.rs), desktop `recovery` and `concurrent` | Kill a dirty editor and recover. Two editors retain independent journals. A conflicting save preserves the other window's work. Simulated full-disk writes, corrupt archives and missing assets fail without silently replacing a good project. |
+| Accessibility and UI | Alder, `locale`, [AT-SPI](../scripts/test-a11y.py) and [Wayland](../scripts/test-wayland.sh) | Inspect accessible names and use keyboard search and print preview. French, contrast and interface scale are local preferences. A screen-reader check of the canvas itself remains manual. |
+| Installation | All packaged examples, [package tests](../scripts/test-packages.py) and [Linux notes](linux.md) | Verify hashes, extract, validate projects, export offline HTML. The sandbox depends on an installed Freedesktop runtime and GL extension. |
+
+The [Alder image](images/alder.png) in the README is a native 1440 × 900 capture from the desktop navigation case, with the pointer away from the work area. The [Willow interior](images/willow.png) is the supplied two-storey home rendered with `--shot 1 --width 1440 --samples 32`. The app generated both scenes with the local catalogue. No reference application interface or furniture artwork is embedded.
+
+## Reproduce the checks
+
+Use a release build for graphics tests. All output paths below are disposable. The Rust suite includes a reference import that is normally skipped. To include it, download the [guide example](https://www.sweethome3d.com/examples/userGuideExample.sh3d), verify the digest in [the reference notes](reference.md) and set `SH3D_TEST_FILE` to its path. The full optional suite also needs `mutool` and `ffmpeg` with libx264.
+
+```sh
+cargo test --locked --workspace -j2
+cargo test --locked --workspace --no-default-features -j2
+SH3D_TEST_FILE=/absolute/path/to/userGuideExample.sh3d \
+    cargo test --locked --workspace -j2 -- --include-ignored
+cargo build --release --locked -j2
+app=target/release/open-home3d
+python3 scripts/test-desktop.py "$app"
+WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example
+WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test navigation
+scripts/test-wayland.sh "$app"
+python3 scripts/test-a11y.py "$app"
+python3 scripts/test-viewer.py target/browser --binary "$app"
+python3 scripts/test-viewer.py target/browser --software
+"$app" export target/browser/rooms.oh3d target/browser/rooms.pdf --scale 50 --force
+python3 scripts/test-print.py target/browser/rooms.pdf
+```
+
+The desktop and Wayland checks use Xvfb, xauth, X11 utilities, xdotool, ImageMagick `import` and Python with Pillow. The Wayland test runs Cage inside the private display and unsets `DISPLAY` for the editor. The accessibility test needs D-Bus, the AT-SPI registry and Python GObject introspection for Atspi 2.0. The viewer test needs Python Playwright, Chromium and Firefox. The print probe uses pypdf. Use `--test measured` to repeat just one desktop case. Increase `OH3D_SETTLE` in seconds for a slow first shader build.
+
+## Graphics coverage
+
+OpenGL 4.6 on Mesa 26.1.6-1 llvmpipe with LLVM 21.1.8 passed the furnished example, print preview, window resize, Orbit, Walk and Follow checks in Xvfb with fresh driver caches. The OpenGL startup path compiles pipelines sequentially to avoid contention on the graphics context. This driver still reports a wgpu-hal `Cube` / `CubeArray` texture view diagnostic while rendering. Inspect the captured images and driver log when testing another device. Vulkan is the preferred backend.
+
+The [software compositor](../src/world/composite.wgsl) skips the round trip through sRGB for untinted samples. Comparing two 1440 × 900 Vulkan captures before and after the change, one pixel differed by one green-channel step. Hardware adapters use the standard bevy_egui compositor.
+
+## Performance
+
+Measurements use the optimised x86-64 build in a 1920 × 1080 Xvfb display on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The host exposed no `/dev/dri` device. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
+
+| Preview | Objects | Source triangles | 3D target | First UI / image | Mean FPS | Slowest FPS | Median / p95 frame | RSS |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic | 200 | 53,678 | 896 × 504 | 180 / 380 ms | 35.0 | 22.2 | 28.0 / 34.4 ms | 359 MiB |
+| Automatic | 1,000 | 265,678 | 896 × 504 | 172 / 355 ms | 31.9 | 24.5 | 31.2 / 37.0 ms | 405 MiB |
+| Full | 200 | 53,678 | 1920 × 1080 | 152 / 495 ms | 6.9 | 4.3 | 143.2 / 169.3 ms | 504 MiB |
+| Full | 1,000 | 265,678 | 1920 × 1080 | 173 / 597 ms | 5.2 | 4.3 | 195.8 / 218.9 ms | 574 MiB |
+
+Each row covers 120 frame intervals along an 11.5 m walk after at least two seconds and 20 warm-up frames. First UI measures entry to the editor callback. First image measures elapsed time from process launch until a sample in the middle of the private display shows geometry. The times include OS and shader cache effects. RSS is sampled at the end of the run. Faster preview uses simpler distant meshes and disables dynamic shadows in these large rooms. Full keeps 4× MSAA and shadow maps. Counts describe the unsimplified model.
+
+The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and polls the selected wall's new position in window pixels. After four warm-ups, 40 motions gave a median / p95 of **32.6 / 38.5 ms** for 200 items and **33.1 / 41.3 ms** for 1,000 items. A repeat gave 33.9 / 40.2 ms and 33.3 / 41.0 ms respectively. The probe measures visible plan feedback. On software rendering in dense homes the mesh can catch up on a short pause or on release.
+
+The software trial met the 50 ms drag target and missed the walkthrough's 60 FPS goal and 30 FPS minimum. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
+
+To repeat the isolated measurements, install a C compiler and X11 and Xtst development headers for the latency probe. Avoid running builds or another test at the same time.
+
+```sh
+WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality both --frames 120
+WGPU_BACKEND=vulkan scripts/test-latency.sh
+```
+
+Use `--items 200` or `--items 1000` with `--quality auto` or `--quality full` to repeat one measurement.
+
+For a physical GPU trial, launch directly in a 1080p desktop session. Record the reported viewport, adapter, driver, rendering resolution and quality settings. Use a single logical screen with 100% scaling. Run on X11 and Wayland separately and keep the JSON output for each driver.
+
+```sh
+OH3D_SIZE=1920x1080 OH3D_DRAFT=0 WGPU_BACKEND=vulkan "$app" --benchmark 200 300
+OH3D_SIZE=1920x1080 OH3D_DRAFT=0 WGPU_BACKEND=vulkan "$app" --benchmark 1000 300
+```
+
+The benchmark reads per-client memory counters from DRM fdinfo when a driver supplies them. A null result means no comparable counter was available. These values are separate from Rust allocations and RSS.

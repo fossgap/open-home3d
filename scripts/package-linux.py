@@ -54,19 +54,30 @@ def stage(binary, prefix):
         name = f"{APP_ID}.{suffix}"
         copy(RESOURCES / name, prefix / "share" / dest / name)
     doc = prefix / "share/doc/open-home3d"
-    for src in [ROOT / "README.md", ROOT / "LICENSE", ROOT / "assets/fonts/LICENSE-Lato.txt"]:
-        copy(src, doc / src.name)
-    for src in (ROOT / "docs").rglob("*"):
-        if src.is_file():
-            copy(src, doc / src.relative_to(ROOT))
-    copy(ROOT / "document.md", doc / "document.md")
-    for src in (ROOT / "examples/plugins").glob("*.json"):
-        copy(src, doc / "examples/plugins" / src.name)
+    # Keep code references in the offline manuals usable and include the
+    # source needed to rebuild this version. Never walk development state,
+    # Cargo output, local projects or arbitrary files from the checkout.
+    for pattern in (
+        "README.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
+        "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
+        "crates/home/src/**/*.rs", "crates/home/tests/*.rs", "tests/*.rs",
+        "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html",
+        "viewer/navigation.rs", "viewer/navigation.wasm",
+        "assets/fonts/Lato-*.ttf", "assets/fonts/LICENSE-Lato.txt", "assets/locales/*.tsv",
+        "docs/*.md", "docs/images/alder.png", "docs/images/willow.png",
+        "examples/mcp_client.py", "examples/plugins/*.json",
+        "scripts/*.py", "scripts/*.sh", "scripts/drag-probe.c",
+        "packaging/linux/AppRun", "packaging/linux/LICENSE-AppImage.txt", f"packaging/linux/{APP_ID}.*",
+    ):
+        for src in sorted(ROOT.glob(pattern)):
+            if src.is_file() and not src.is_symlink() and src.resolve().is_relative_to(ROOT):
+                copy(src, doc / src.relative_to(ROOT), 0o755 if src.stat().st_mode & 0o111 else 0o644)
+    copy(ROOT / "assets/fonts/LICENSE-Lato.txt", doc / "LICENSE-Lato.txt")
     notices = collect_notices(f"{HOST}-unknown-linux-gnu")
     (doc / "copyright").write_text(
         (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
         + notices, encoding="utf-8")
-    for kind, args in [("Alder", []), ("Two rooms", ["--prototype"])]:
+    for kind, args in [("Alder", []), ("Two rooms", ["--prototype"]), ("Willow", ["--duplex"])]:
         path = doc / "examples" / f"{kind}.oh3d"
         run(app, "example", path, *args)
         path.chmod(0o644)

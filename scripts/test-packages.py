@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess as sp
@@ -26,6 +27,14 @@ def check(prefix, name, root):
     docs = prefix / "share/doc/open-home3d"
     assert "OFL-1.1" in (docs / "LICENSE-Lato.txt").read_text()
     assert "epaint_default_fonts" in (docs / "copyright").read_text()
+    for page in [*docs.glob("*.md"), *(docs / "docs").glob("*.md")]:
+        for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+            if "://" not in link:
+                target = (page.parent / link.split("#", 1)[0]).resolve()
+                assert target.is_relative_to(docs.resolve()) and target.exists(), (page, link)
+    for member in ("Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
+                   "assets/fonts/Lato-Regular.ttf", "src/main.rs", "src/world/composite.wgsl"):
+        assert (docs / member).is_file()
     home = root / (name + " example.oh3d")
     run(binary, "example", home)
     info = json.loads(run(binary, "check", home))
@@ -34,6 +43,10 @@ def check(prefix, name, root):
     tour = root / (name + ".html")
     run(binary, "export", docs / "examples/Two rooms.oh3d", tour)
     assert "WebAssembly.instantiate" in tour.read_text()
+    assert (docs / "examples/mcp_client.py").is_file()
+    house = docs / "examples/Willow.oh3d"
+    assert len(json.loads(run(binary, "check", house))["levels"]) == 2
+    run(binary, "export", house, root / (name+"-willow.html"), "--all")
     print(name, run(binary, "--version"), info["project"], flush=True)
 
 

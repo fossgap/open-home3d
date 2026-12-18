@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T20:22:51Z",
+  "title": "Open Home 3D",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Tool blue"
+      },
+      "selection": {
+        "role": "primary",
+        "displayName": "Selection tint"
+      },
+      "navy": {
+        "role": "neutral",
+        "displayName": "Project bar"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Drawing ink"
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper"
+      }
+    },
+    "typographyMeta": {
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Window titles."
+      },
+      "title": {
+        "displayName": "Section title",
+        "purpose": "Name the active view or tool group."
+      },
+      "detail": {
+        "displayName": "Detail",
+        "purpose": "Dimensions, units and status."
+      }
+    },
+    "shadows": [
+      {
+        "name": "tour-overlay",
+        "value": "0 2px 6px #142b411c",
+        "purpose": "Separate map and navigation controls from the home."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "desktop-sidebar",
+        "value": "1200px"
+      },
+      {
+        "name": "desktop-project-name",
+        "value": "1050px"
+      },
+      {
+        "name": "compact-tour",
+        "value": "850px"
+      },
+      {
+        "name": "tour-selectors",
+        "value": "710px"
+      },
+      {
+        "name": "small-tour",
+        "value": "340px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action for the current dialog.",
+      "html": "<button class=\"primary\">Apply</button>",
+      "css": ".primary {color:white;background:#1e5dc4;border:0;border-radius:5px;font:700 14px Lato,sans-serif;min-height:32px;min-width:68px;padding:6px 9px}"
+    },
+    {
+      "name": "Tour camera",
+      "kind": "nav",
+      "refersTo": "tour-header",
+      "description": "One pressed camera mode at a time.",
+      "html": "<nav><button aria-pressed=\"true\">Orbit</button><button aria-pressed=\"false\">Walk</button></nav>",
+      "css": "nav{display:flex;gap:6px;background:#172b44;padding:11px 20px;font:15px/1.35 system-ui,sans-serif} button{border:0;border-radius:5px;background:none;color:white;padding:8px 14px;font:inherit} button[aria-pressed=true]{color:#173963;background:white;font-weight:600}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Compare a plan with the rooms it describes.",
+    "overview": "Place furniture and see its footprint and daylight view together. Keep the toolbars shallow so the home has room to change.",
+    "keyCharacteristics": [
+      "Measured plan",
+      "Live cutaway",
+      "Warm material samples"
+    ],
+    "rules": [
+      {
+        "name": "Active tool",
+        "body": "Reserve saturated blue for active tools, selections and the main action.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Keep units next to measurements.",
+      "Show real furniture in previews."
+    ],
+    "donts": [
+      "Do not cover doors or dimensions with controls."
+    ]
+  }
+}
