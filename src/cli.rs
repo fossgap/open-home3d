@@ -11,7 +11,8 @@ const HELP:&str="Open Home 3D
   open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
-  open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
+  open-home3d render-devices
+  open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
   open-home3d consult PROJECT \"design question\" [--level N]
   open-home3d interpret PROJECT \"design request\" [--level N]
   open-home3d mcp PROJECT.oh3d
@@ -174,6 +175,10 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             };
             storage::create_project(out, &p, force)?;
         }
+        "render-devices" => println!(
+            "{}",
+            serde_json::to_string_pretty(&render::devices()).map_err(storage::err)?
+        ),
         "render" => {
             let p = load_home(Path::new(arg(1)?))?;
             render_file(&p, arg(2)?, &args[3..])?
@@ -326,6 +331,14 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
             "--width" => cfg.width = number()?,
             "--seconds" => cfg.seconds = number()?,
             "--samples" => cfg.samples = number()?,
+            "--device" => {
+                cfg.device = match it.next().map(String::as_str) {
+                    Some("auto") => render::RenderDevice::Auto,
+                    Some("cpu") => render::RenderDevice::Cpu,
+                    Some("gpu") => render::RenderDevice::Gpu,
+                    _ => return Err("Choose --device auto, cpu or gpu.".into()),
+                }
+            }
             "--fps" => cfg.fps = number()?,
             _ => return Err(format!("Unknown render option {k}")),
         }
@@ -367,5 +380,8 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
     if cfg.media == Media::Panorama {
         shot.cutaway = false
     }
-    render::capture_checked(p, idx, shot, cfg, path, &render::Progress::default(), force)
+    let progress = render::Progress::default();
+    render::capture_checked(p, idx, shot, cfg, path, &progress, force)?;
+    eprintln!("Rendered with {}", progress.backend());
+    Ok(())
 }

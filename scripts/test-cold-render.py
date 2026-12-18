@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as folder:
     for threads in (8, 4, 2, 1):
         for run in range(args.rounds):
             try:
-                sp.run([binary, "render", home, image, "--width", "160", "--samples", "1",
+                sp.run([binary, "render", home, image, "--device", "cpu", "--width", "160", "--samples", "1",
                         "--all", "--panorama", "--level", "2", "--shot", "1", "--force"],
                        env={**os.environ, "RAYON_NUM_THREADS": str(threads)},
                        check=True, timeout=args.timeout)

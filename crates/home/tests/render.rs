@@ -107,6 +107,7 @@ fn movie_through_a_door() {
     }
     let cfg = Settings {
         media: Media::Movie,
+        device: RenderDevice::Cpu,
         width: 320,
         height: 180,
         samples: 1,

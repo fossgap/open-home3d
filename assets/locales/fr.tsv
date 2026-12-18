@@ -301,7 +301,9 @@ Rate	Fréquence
 64   High	64   Élevé
 Render MP4	Créer le MP4
 Render PNG	Créer le PNG
-CPU ray tracing	Lancer de rayons sur processeur
+Ray tracing	Lancer de rayons
+Render device	Périphérique de rendu
+Automatic	Automatique
 View saved. Move the camera to add another one.	Vue mémorisée. Déplacez la caméra pour en ajouter une autre.
 Still image  /  Panorama  /  Video	Image  /  Panorama  /  Vidéo
 Scale drawing	Dessin à l’échelle

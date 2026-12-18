@@ -6,7 +6,13 @@ license = "MIT"
 edition = "2024"
 rust-version = "1.89"
 
+[features]
+gpu = ["dep:wgpu", "dep:futures-lite", "dep:bytemuck"]
+
 [dependencies]
+wgpu = { version = "26.0.1", default-features = false, features = ["std", "vulkan", "wgsl"], optional = true }
+futures-lite = { version = "2.7", optional = true }
+bytemuck = { version = "1.25", optional = true }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 zip = { version = "4.6", default-features = false, features = ["deflate"] }

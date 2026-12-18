@@ -60,7 +60,7 @@ def stage(binary, prefix):
     for pattern in (
         "README.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
         "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
-        "crates/home/src/**/*.rs", "crates/home/tests/*.rs", "tests/*.rs",
+        "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
         "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html",
         "viewer/navigation.rs", "viewer/navigation.wasm",
         "assets/fonts/Lato-*.ttf", "assets/fonts/LICENSE-Lato.txt", "assets/locales/*.tsv",

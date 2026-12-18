@@ -15,7 +15,8 @@ default-run = "open-home3d"
 [features]
 default = ["gles"]
 gles = ["desktop", "dep:bevy_render"]
-desktop = ["dep:bevy", "dep:bevy_egui"]
+desktop = ["dep:bevy", "dep:bevy_egui", "gpu"]
+gpu = ["home-model/gpu"]
 
 [dependencies]
 tempfile = "3"

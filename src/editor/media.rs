@@ -1,5 +1,5 @@
 use super::*;
-use home_model::render::{Media, Progress, Settings};
+use home_model::render::{Media, Progress, RenderDevice, Settings};
 use scene::Shot;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -213,6 +213,11 @@ impl Editor {
                     ui.set_width(230.);
                     ui.add(egui::Label::new(exchange::asset_name(&job.path)).truncate());
                     if render {
+                        let device = job.progress.backend();
+                        if !device.is_empty() {
+                            ui.add(egui::Label::new(sub(&device)).truncate())
+                                .on_hover_text(device);
+                        }
                         ui.add(egui::ProgressBar::new(job.progress.fraction()).show_percentage());
                     } else {
                         ui.spinner();
@@ -295,6 +300,16 @@ impl Editor {
                         ui.selectable_value(&mut cfg.samples, n, tr(label));
                     }
                 });
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Render device"));
+            for (device, label) in [
+                (RenderDevice::Auto, "Automatic"),
+                (RenderDevice::Cpu, "CPU"),
+                (RenderDevice::Gpu, "GPU · Vulkan"),
+            ] {
+                ui.selectable_value(&mut cfg.device, device, tr(label));
+            }
         });
         cfg.height = if cfg.media == Media::Panorama {
             cfg.width / 2
@@ -402,7 +417,7 @@ impl Editor {
                         "{} × {} px   ·   {}",
                         cfg.width,
                         cfg.height,
-                        tr("CPU ray tracing")
+                        tr("Ray tracing")
                     )));
                 });
             });

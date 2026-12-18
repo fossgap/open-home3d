@@ -70,6 +70,18 @@ python3 scripts/test-print.py target/browser/rooms.pdf
 
 The desktop and Wayland checks use Xvfb, xauth, X11 utilities, xdotool, ImageMagick `import` and Python with Pillow. The Wayland test runs Cage inside the private display and unsets `DISPLAY` for the editor. The accessibility test needs D-Bus, the AT-SPI registry and Python GObject introspection for Atspi 2.0. The viewer test needs Python Playwright, Chromium and Firefox. The print probe uses pypdf. Use `--test measured` to repeat just one desktop case. Increase `OH3D_SETTLE` in seconds for a slow first shader build.
 
+## Offline device comparison
+
+The [device check](../scripts/test-render-device.py) runs the production CLI against a selected Vulkan adapter and the CPU renderer. On Mesa 25.2.6 llvmpipe with LLVM 19.1.7, the 384-pixel studio view at one sample measured 0.002 mean absolute channel error on a 0–255 scale. The furnished interior at eight samples measured 1.52 and the four-sample panorama measured 1.79. The check verified the motion of six decoded frames from a two-level H.264 camera path. It also checked forced failure on a missing device, automatic fallback and preservation of the old file. The [GPU integration test](../crates/home/tests/gpu.rs) interrupts a render after work has started and checks that the original file is untouched.
+
+These measurements cover shader correctness on a software Vulkan implementation. For a hardware check, use a physical device name from `render-devices`. The `--hardware` option rejects CPU and virtual adapters. The test needs Pillow, FFmpeg and ffprobe.
+
+```sh
+target/release/open-home3d render-devices
+python3 scripts/test-render-device.py --report target/render-check.json
+python3 scripts/test-render-device.py --hardware --adapter Intel --report target/intel.json
+```
+
 ## Graphics coverage
 
 OpenGL 4.6 on Mesa 26.1.6-1 llvmpipe with LLVM 21.1.8 passed the furnished example, print preview, window resize, Orbit, Walk and Follow checks in Xvfb with fresh driver caches. The OpenGL startup path compiles pipelines sequentially to avoid contention on the graphics context. This driver still reports a wgpu-hal `Cube` / `CubeArray` texture view diagnostic while rendering. Inspect the captured images and driver log when testing another device. Vulkan is the preferred backend.

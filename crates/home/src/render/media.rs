@@ -23,8 +23,27 @@ impl Media {
         if self == Self::Movie { "mp4" } else { "png" }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RenderDevice {
+    #[default]
+    Auto,
+    Cpu,
+    Gpu,
+}
+pub fn devices() -> Vec<serde_json::Value> {
+    #[cfg(feature = "gpu")]
+    {
+        super::trace::gpu::devices()
+    }
+    #[cfg(not(feature = "gpu"))]
+    {
+        vec![]
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
+    pub device: RenderDevice,
     pub media: Media,
     pub width: u32,
     pub height: u32,
@@ -36,6 +55,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            device: RenderDevice::Auto,
             media: Media::Still,
             width: 1280,
             height: 720,
@@ -117,9 +137,22 @@ impl Settings {
 pub struct Progress {
     cancel: AtomicBool,
     rows: AtomicUsize,
+    backend: std::sync::Mutex<String>,
     total: AtomicUsize,
 }
 impl Progress {
+    pub fn backend(&self) -> String {
+        self.backend
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+    fn report(&self, backend: String) {
+        *self.backend.lock().unwrap_or_else(|e| e.into_inner()) = backend;
+    }
+    pub(super) fn advance(&self, n: usize) {
+        self.rows.fetch_add(n, Ordering::Relaxed);
+    }
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed)
     }
@@ -137,7 +170,71 @@ impl Progress {
         }
     }
 }
-fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> Result<RgbaImage> {
+struct Renderer<'a> {
+    world: &'a World<'a>,
+    #[cfg(feature = "gpu")]
+    gpu: Option<super::trace::gpu::Gpu>,
+}
+impl<'a> Renderer<'a> {
+    fn new(world: &'a World<'a>, cfg: Settings, progress: &Progress) -> Result<Self> {
+        let device = cfg.device;
+        progress.check()?;
+        #[cfg(feature = "gpu")]
+        if device != RenderDevice::Cpu {
+            match super::trace::gpu::Gpu::new(world, cfg) {
+                Ok(Some(gpu)) => {
+                    progress.report(gpu.description.clone());
+                    return Ok(Self {
+                        world,
+                        gpu: Some(gpu),
+                    });
+                }
+                Ok(None) => (),
+                Err(e) if device == RenderDevice::Gpu => return Err(e),
+                Err(e) => {
+                    progress.report(format!("CPU · Vulkan unavailable ({e})"));
+                    return Ok(Self { world, gpu: None });
+                }
+            }
+        }
+        if device == RenderDevice::Gpu {
+            return Err(
+                "GPU rendering needs a Vulkan adapter and a build with the gpu feature.".into(),
+            );
+        }
+        progress.report("CPU".into());
+        Ok(Self {
+            world,
+            #[cfg(feature = "gpu")]
+            gpu: None,
+        })
+    }
+    fn frame(&mut self, shot: Shot, cfg: Settings, progress: &Progress) -> Result<RgbaImage> {
+        progress.check()?;
+        #[cfg(feature = "gpu")]
+        if let Some(gpu) = &mut self.gpu {
+            let start = progress.rows.load(Ordering::Relaxed);
+            match gpu.frame(self.world, shot, cfg, progress) {
+                Ok(data) => return finish(data, cfg, progress),
+                Err(e) if cfg.device == RenderDevice::Gpu || progress.is_cancelled() => {
+                    return Err(e);
+                }
+                Err(e) => {
+                    progress.rows.store(start, Ordering::Relaxed);
+                    progress.report(format!("CPU · Vulkan stopped ({e})"));
+                    self.gpu = None;
+                }
+            }
+        }
+        cpu_frame(self.world, shot, cfg, progress)
+    }
+}
+fn cpu_frame(
+    world: &World<'_>,
+    shot: Shot,
+    cfg: Settings,
+    progress: &Progress,
+) -> Result<RgbaImage> {
     let view = world.view(shot, cfg.samples > 1);
     let pose = shot.pose;
     let forward = (pose.target - pose.eye).normalize();
@@ -190,9 +287,12 @@ fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> R
                 let [r, g, b] = (radiance / count as f32).to_array().map(srgb);
                 pixel.copy_from_slice(&[r, g, b, 255]);
             }
-            progress.rows.fetch_add(1, Ordering::Relaxed);
+            progress.advance(1);
             Ok(())
         })?;
+    finish(buffer, cfg, progress)
+}
+fn finish(buffer: Vec<u8>, cfg: Settings, progress: &Progress) -> Result<RgbaImage> {
     let buffer = super::filter::smooth(buffer, cfg, progress)?;
     RgbaImage::from_raw(cfg.width, cfg.height, buffer)
         .ok_or("Could not allocate output image.".into())
@@ -240,7 +340,7 @@ fn motion(p: &Project, level: &Level, cfg: Settings, t: f32) -> Shot {
     )
 }
 fn movie(
-    w: &World<'_>,
+    renderer: &mut Renderer<'_>,
     p: &Project,
     l: &Level,
     cfg: Settings,
@@ -295,7 +395,7 @@ fn movie(
             .ok_or("Cannot open the encoder input.")?;
         for i in 0..frames {
             let time = i as f32 / (frames - 1).max(1) as f32;
-            let image = frame(w, motion(p, l, cfg, time), cfg, progress)?;
+            let image = renderer.frame(motion(p, l, cfg, time), cfg, progress)?;
             input.write_all(image.as_raw()).map_err(storage::err)?;
         }
         Ok(())
@@ -356,10 +456,11 @@ pub fn capture_checked(
         Scene::build(p, idx)
     };
     let world = World::new(p, &s)?;
+    let mut renderer = Renderer::new(&world, cfg, progress)?;
     if cfg.media == Media::Movie {
-        return movie(&world, p, l, cfg, path, progress, replace);
+        return movie(&mut renderer, p, l, cfg, path, progress, replace);
     }
-    let image = frame(&world, shot, cfg, progress)?;
+    let image = renderer.frame(shot, cfg, progress)?;
     progress.check()?;
     let data = exchange::png(&image)?;
     progress.check()?;

@@ -68,6 +68,10 @@ Choose **Cancel export** or **Cancel render** in the progress window to stop. Bu
 
 Choose **Export → Still image / Panorama / Video**. Choose **Still image** to render the current angle or **360° panorama** from Walk. Follow captures a first-person view at eye level. From Orbit, a panorama starts at a clear position in a room. For interiors, choose four samples or more to include diffuse light from the sky and nearby surfaces. One sample is quicker for checking a camera path. Cutaways use studio lighting.
 
+**Render device** selects CPU, GPU · Vulkan or Automatic. Automatic prefers hardware Vulkan compute and falls back to CPU when no compatible device is available, a scene exceeds adapter limits or a GPU pass fails. The progress panel names the active device. GPU mode requires Vulkan and reports failures. For testing it also accepts a software Vulkan implementation, labelled `Cpu` in the device name. A software Vulkan device uses the processor. The editor’s interactive display backend is independent of this setting.
+
+Use `open-home3d render-devices` for available Vulkan names, drivers and adapter types. Set `OH3D_GPU` to part of a name to select an adapter. `render --device cpu`, `--device gpu` and `--device auto` choose a mode for stills, panoramas and videos. The command reports the active renderer on standard error. The headless build can include Vulkan with `cargo build --release --no-default-features --features gpu --locked -p open-home3d`. A CPU-only build remains available without `--features gpu`.
+
 By default, the output contains only the active floor. Select **Include all levels** to show the rest of the house and any connecting stairwells. In Orbit this frames the building. In Walk, the camera follows the height of the step where you are standing.
 
 Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. A video uses the selected floor’s viewpoints even when other floors are visible. With fewer than two viewpoints the camera orbits the whole model in the chosen scope. MP4 requires FFmpeg with libx264.

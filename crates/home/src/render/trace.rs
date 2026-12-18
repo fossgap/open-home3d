@@ -1,4 +1,4 @@
-//! CPU ray renderer for offline output, independent of the window GPU. A
+//! Shared ray scene for offline output, independent of the window GPU. A
 //! median-split BVH is built once per job and reused throughout a camera tour.
 use crate::{
     Finish, Project, Result,
@@ -7,6 +7,8 @@ use crate::{
 use glam::{Vec2, Vec3, vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
+#[cfg(feature = "gpu")]
+pub(super) mod gpu;
 mod indirect;
 
 #[derive(Clone, Copy)]

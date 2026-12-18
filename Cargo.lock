@@ -2573,7 +2573,9 @@ name = "home-model"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "bytemuck",
  "earcutr",
+ "futures-lite",
  "glam",
  "gltf",
  "image",
@@ -2586,6 +2588,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "ttf-parser",
+ "wgpu",
  "zip",
 ]
 
