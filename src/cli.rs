@@ -12,6 +12,8 @@ const HELP:&str="Open Home 3D
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
+  open-home3d consult PROJECT \"design question\" [--level N]
+  open-home3d interpret PROJECT \"design request\" [--level N]
   open-home3d mcp PROJECT.oh3d
   open-home3d plugin PROJECT PLUGIN.json [--level N] [--selected ID] [key=value ...]
   open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
@@ -220,11 +222,29 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 serde_json::to_string_pretty(&edits).map_err(storage::err)?
             )
         }
-        "suggest" => {
+        "suggest" | "consult" | "interpret" => {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;
             let o = Options::parse(&args[3..])?;
-            let edits = assistant::suggest(&p, o.level, text, o.variant, None)?;
+            let edits = if command == "suggest" {
+                assistant::suggest(&p, o.level, text, o.variant, None)?
+            } else {
+                let model = assistant::LocalModel::resolve()?;
+                match model.infer(
+                    &p,
+                    o.level,
+                    text,
+                    None,
+                    command == "consult",
+                    &std::sync::atomic::AtomicBool::new(false),
+                )? {
+                    assistant::Answer::Changes(edits) => edits,
+                    assistant::Answer::Advice(text) => {
+                        println!("{text}");
+                        return Ok(true);
+                    }
+                }
+            };
             let result = p.preview(o.level, &edits)?;
             for w in assistant::warnings(&p, &result, o.level) {
                 eprintln!("{w}")

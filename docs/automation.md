@@ -24,6 +24,20 @@ The local assistant uses a small [English intent classifier](../crates/home/src/
 
 Try “Move the kitchen against the north wall and add an island” in Alder. The assistant looks for a continuous run with working space. The preview can reposition loose chairs, floor lamps and plants in that room if they block the run. Locked pieces and groups stay in place. If there is no clear solution, the request fails without a change. Explicit JSON previews still support intentional overlaps.\n\nWhen suggesting furniture, the placement search checks footprints, door swings, stair openings, landing space and working space in front of seating and appliances. In rooms with doors or a connecting flight it samples a 125 mm grid to check routes between those entrances and access to seats. The route check skips regions above 6,400 cells or 1.2 million cell/object pairs to bound work. Irregular outlines, narrow passages and furniture clearances still need inspection. The checks are layout aids and provide no certification of accessibility or building-code compliance.
 
+## Local language model
+
+The built-in commands work without a model download. For free-form requests in other languages or design advice, use [llama.cpp](https://github.com/ggml-org/llama.cpp) with a local ChatML instruction model. Install a build with `llama-completion` on your PATH. With Python 3.11 or later and curl, run `python3 scripts/setup-assistant.py` once. It installs the [Apache 2.0 Qwen2.5 1.5B Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) at `$XDG_DATA_HOME/open-home3d/assistant/model.gguf`, defaulting to `~/.local/share`. The pinned Q4_K_M file is 1.12 GB. The installer checks its size and SHA-256. Use `--source /path/to/the/model.gguf` to reuse that file offline. Alternatively set `OH3D_MODEL` and `OH3D_LLM` to absolute paths for an existing compatible model and trusted runner. A sandboxed installation needs access to both.
+
+In **Assistant**, type a request and choose **Interpret**. A local process translates the request into a list of English design instructions. Only the request and a description of the command vocabulary are sent to the translator. The editor resolves references and quantities in the actual home. It rejects model-generated deletions, raw commands, invalid changes and conflicting placements. Review the exact objects and colours before applying. Language models can misunderstand requests. **Stop** cancels a running model. Any change to the request, level or revision invalidates its answer.
+
+**Get advice** sends the question and a local summary of up to 24 rooms and 64 items on the active floor to the model. The selection takes priority. The summary includes names and measurements, and excludes asset bytes, file paths and notes. Advice is generated text and cannot change the design. Verify its measurements in the plan. The runner receives a private temporary prompt file and runs with `--offline`. No model is downloaded when interpreting or answering.
+
+```sh
+open-home3d interpret home.oh3d "Je voudrais rendre la chambre plus verte avec une plante"
+open-home3d consult home.oh3d "How could I create a reading corner?"
+python3 scripts/test-assistant.py target/release/open-home3d
+```
+
 ## Command arrays
 
 Supply 1–512 commands, executed in order on a draft of one level. Unrecognised fields, missing IDs, invalid numbers and protected layers are rejected. A failure discards the draft. Geometry validation is separate from advisory clearance warnings. In CLI commands, `--level 1` means the first floor in the saved list. **MCP uses the persistent level ID**, which need not equal that position.

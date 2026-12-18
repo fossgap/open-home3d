@@ -1,7 +1,9 @@
 //! Offline intent inference and constrained layout search. Nothing is submitted
 //! on a network. All results pass through the same review path as agent tools.
 use crate::*;
+mod inference;
 mod language;
+pub use inference::{Answer, LocalModel};
 mod placement;
 mod proposals;
 use language::{Intent, direction, intent, normalize, numbers, paint, product, room, target};

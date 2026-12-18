@@ -1,10 +1,12 @@
 use super::*;
+mod coach;
 mod comparison;
 mod trace;
 use home_model::assistant::{self, Proposal};
 #[derive(Default)]
 pub(super) struct Panel {
     pub review: bool,
+    coach: coach::Coach,
     pub inbox: Option<Proposal>,
     issue: String,
     request: String,
@@ -57,6 +59,7 @@ impl Editor {
         }
     }
     fn show_proposal(&mut self, result: Result<Vec<Command>>, source: Source) {
+        self.tools.design.coach = Default::default();
         match result.and_then(|commands| {
             Ok((
                 self.history.project().preview(self.level, &commands)?,
@@ -221,6 +224,7 @@ impl Editor {
         if launch {
             self.suggest()
         }
+        self.model_controls(ui);
         if !self.tools.design.problem.is_empty() {
             ui.colored_label(RED, &self.tools.design.problem);
         }
