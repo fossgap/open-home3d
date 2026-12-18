@@ -339,3 +339,46 @@ fn ambient_contacts_follow_visible_furniture_and_keep_thresholds_clear() {
     assert!(ContactMap::build(&p.levels[0]).is_none());
     assert!(ContactMap::build(&Project::stress(200).levels[0]).is_none());
 }
+
+#[test]
+fn indirect_daylight_changes_a_wall_outside_the_sun_beam() {
+    // Look north. The large window in the south wall stays behind the
+    // camera. High summer sun cannot illuminate the opposite wall directly.
+    let mut p = Project::prototype();
+    p.sun.latitude = 33.;
+    p.sun.hour = 12.;
+    p.sun.day = 172;
+    let cfg = Settings {
+        width: 144,
+        height: 82,
+        samples: 8,
+        ..Settings::default()
+    };
+    let shot = Shot {
+        pose: CameraPose::walk(pt(2060., 2760.), 0., 0., false, &p.levels[0]),
+        cutaway: false,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("daylight.png");
+    let render_wall = |p: &Project| {
+        capture(p, 0, shot, cfg, &file, &Progress::default()).unwrap();
+        let image = image::open(&file).unwrap().to_rgb8();
+        let wall = image::imageops::crop_imm(&image, 52, 33, 40, 16).to_image();
+        let sum: usize = wall.as_raw().iter().map(|&v| v as usize).sum();
+        sum as f32 / wall.as_raw().len() as f32
+    };
+    let enclosed = render_wall(&p);
+    let mut opening = Opening::new(p.id(), OpeningKind::Window, 2060.);
+    opening.width = 3180.;
+    opening.sill = 300.;
+    opening.height = 1950.;
+    p.levels[0].walls[4].openings.push(opening);
+    let day = render_wall(&p);
+    assert!(day > enclosed + 4., "Window {day}, blank wall {enclosed}");
+    let bytes = fs::read(&file).unwrap();
+    assert_eq!(day, render_wall(&p));
+    assert_eq!(bytes, fs::read(&file).unwrap());
+    p.sun.hour = 0.;
+    let night = render_wall(&p);
+    assert!(night + 40. < day);
+}

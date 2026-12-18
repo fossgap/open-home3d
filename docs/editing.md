@@ -58,7 +58,7 @@ Drawings, tours, models, project JSON, shopping lists and renders use a snapshot
 
 Choose **Cancel export** or **Cancel render** in the progress window to stop. Building a large scene can take a moment to finish the current step. Closing the editor during export lets you keep editing or stop the export and quit. The editor still checks for unsaved changes.
 
-For images, choose **Still image** to render the current angle or **360° panorama** from Walk. Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. With fewer than two viewpoints, the camera orbits the floor. MP4 requires FFmpeg with libx264.
+For images, choose **Still image** to render the current angle or **360° panorama** from Walk. For an interior view, choose four samples or more to include diffuse light from the sky and nearby surfaces. The single-sample option is quicker for checking a camera path. Cutaways use studio lighting. Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. With fewer than two viewpoints, the camera orbits the floor. MP4 requires FFmpeg with libx264.
 
 ## Keyboard and view controls
 

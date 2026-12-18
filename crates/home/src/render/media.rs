@@ -1,4 +1,4 @@
-use super::trace::{Rng, World, srgb};
+use super::trace::{Path as LightPath, Rng, World, srgb};
 use crate::{
     Point, Project, Result, exchange,
     scene::{CameraPose, Scene, Shot},
@@ -120,6 +120,17 @@ fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> R
     let (width, height) = (cfg.width as usize, cfg.height as usize);
     let mut buffer = vec![0u8; width * height * 4];
     let count = cfg.samples;
+    let project_ray = |u: f32, v: f32| {
+        if cfg.media == Media::Panorama {
+            let (s, c) = ((u - 0.5) * TAU + heading).sin_cos();
+            let (z, q) = ((0.5 - v) * PI).sin_cos();
+            vec3(s * q, z, -c * q)
+        } else {
+            (forward + right * ((2. * u - 1.) * cfg.aspect() * f) + up * ((1. - 2. * v) * f))
+                .normalize()
+        }
+    };
+    let grid = view.indirect(pose.eye, project_ray, cfg, progress)?;
     buffer
         .par_chunks_exact_mut(width * 4)
         .enumerate()
@@ -140,17 +151,13 @@ fn frame(world: &World<'_>, shot: Shot, cfg: Settings, progress: &Progress) -> R
                     };
                     let u = (x as f32 + dx) / width as f32;
                     let v = (y as f32 + dy) / height as f32;
-                    let ray = if cfg.media == Media::Panorama {
-                        let (s, c) = ((u - 0.5) * TAU + heading).sin_cos();
-                        let (z, q) = ((0.5 - v) * PI).sin_cos();
-                        vec3(s * q, z, -c * q)
-                    } else {
-                        (forward
-                            + right * ((2. * u - 1.) * cfg.aspect() * f)
-                            + up * ((1. - 2. * v) * f))
-                            .normalize()
-                    };
-                    radiance += view.sample(pose.eye, ray, &mut rng, 0)
+                    let ray = project_ray(u, v);
+                    radiance += view.sample(
+                        pose.eye,
+                        ray,
+                        &mut rng,
+                        LightPath::Camera(grid.as_ref(), glam::vec2(u, v)),
+                    )
                 }
                 let [r, g, b] = (radiance / count as f32).to_array().map(srgb);
                 pixel.copy_from_slice(&[r, g, b, 255]);

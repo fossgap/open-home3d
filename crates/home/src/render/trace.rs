@@ -7,6 +7,14 @@ use crate::{
 use glam::{Vec2, Vec3, vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
+mod indirect;
+
+#[derive(Clone, Copy)]
+pub(super) enum Path<'a> {
+    Camera(Option<&'a indirect::Grid>, Vec2),
+    Reflection(u8),
+    Diffuse,
+}
 const EPS: f32 = 0.00045;
 
 #[derive(Clone, Copy)]
@@ -211,6 +219,7 @@ impl<'a> World<'a> {
 #[derive(Clone, Copy)]
 enum Ray {
     Nearest,
+    Diffuse,
     Sun,
     Lamp(crate::Id),
 }
@@ -241,7 +250,7 @@ impl View<'_> {
     /// Near-first traversal. Shadow queries can return at the first blocker
     /// because distance along that ray is already bounded by the light.
     fn cast(&self, eye: Vec3, dir: Vec3, limit: f32, kind: Ray) -> Option<Hit> {
-        let shadow = !matches!(kind, Ray::Nearest);
+        let shadow = !matches!(kind, Ray::Nearest | Ray::Diffuse);
         let w = self.world;
         let inv = Vec3::from_array(dir.to_array().map(|d| {
             if d.abs() < 1e-12 {
@@ -281,7 +290,7 @@ impl View<'_> {
                     for index in i..end {
                         let triangle = &w.tris[index];
                         if !self.visible[triangle.part]
-                            || shadow && w.material[triangle.part].glass
+                            || !matches!(kind, Ray::Nearest) && w.material[triangle.part].glass
                             || matches!(kind, Ray::Lamp(id) if w.scene.parts[triangle.part].id==id)
                         {
                             continue;
@@ -309,19 +318,35 @@ impl View<'_> {
             scene::sky_color(ray, self.world.sun)
         }
     }
-    pub fn sample(&self, eye: Vec3, dir: Vec3, random: &mut Rng, depth: u8) -> Vec3 {
-        let Some(hit) = self.cast(eye, dir, 5000., Ray::Nearest) else {
-            return self.background(dir);
+    fn normal(&self, hit: Hit, dir: Vec3) -> Vec3 {
+        let tr = self.world.tris[hit.index];
+        let tri = &self.world.scene.parts[tr.part].vertices[tr.vertex..tr.vertex + 3];
+        let uv = hit.local;
+        let n = (tri[0].normal * (1. - uv.x - uv.y) + tri[1].normal * uv.x + tri[2].normal * uv.y)
+            .normalize_or_zero();
+        if n.dot(dir) > 0. { -n } else { n }
+    }
+    pub(super) fn sample(&self, eye: Vec3, dir: Vec3, random: &mut Rng, path: Path<'_>) -> Vec3 {
+        let (kind, depth) = match path {
+            Path::Camera(..) => (Ray::Nearest, 0),
+            Path::Reflection(depth) => (Ray::Nearest, depth),
+            Path::Diffuse => (Ray::Diffuse, 1),
         };
         let w = self.world;
+        let Some(hit) = self.cast(eye, dir, 5000., kind) else {
+            if matches!(kind, Ray::Diffuse) {
+                // A clear path to the sky through a pane carries much more
+                // light than a second surface inside the room.
+                let sky = 1.65 + dir.y * 0.85;
+                return scene::sky_tint(w.sun) * vec3(0.90, 0.96, 1.) * sky;
+            }
+            return self.background(dir);
+        };
         let tr = &w.tris[hit.index];
         let mat = &w.material[tr.part];
         let tri = &w.scene.parts[tr.part].vertices[tr.vertex..tr.vertex + 3];
         let [a, b, c] = [1. - hit.local.x - hit.local.y, hit.local.x, hit.local.y];
-        let mut n = (tri[0].normal * a + tri[1].normal * b + tri[2].normal * c).normalize_or_zero();
-        if n.dot(dir) > 0. {
-            n = -n
-        }
+        let n = self.normal(hit, dir);
         let pos = eye + dir * hit.depth;
         let origin = pos + n * EPS * 3.;
         let reflected = dir - 2. * dir.dot(n) * n;
@@ -329,9 +354,9 @@ impl View<'_> {
             if depth >= 3 {
                 return self.background(dir);
             }
-            let through = self.sample(pos + dir * 0.012, dir, random, depth + 1);
+            let through = self.sample(pos + dir * 0.012, dir, random, Path::Reflection(depth + 1));
             let reflection = if depth == 0 {
-                self.sample(origin, reflected, random, depth + 1)
+                self.sample(origin, reflected, random, Path::Reflection(depth + 1))
             } else {
                 self.background(reflected)
             };
@@ -351,9 +376,14 @@ impl View<'_> {
         }
         let mut ambient =
             vec3(0.115, 0.135, 0.21).lerp(vec3(0.75, 0.79, 0.86), w.day) * (0.81 + n.y * 0.19);
+        if let Path::Camera(Some(grid), uv) = path
+            && let Some(indirect) = grid.estimate(uv, pos, n)
+        {
+            ambient = ambient * 0.43 + indirect * 0.85;
+        }
         if self.quality && depth == 0 {
-            // Cosine-weighted hemisphere, distance-weighted ambient occlusion
-            // and one diffuse colour bleed approximation.
+            // Recover contact shading and nearby reflected colour on details
+            // smaller than the indirect lighting grid.
             let hemi = (n + random.unit()).normalize_or_zero();
             if let Some(probe) = self.cast(origin, hemi, 1.15, Ray::Nearest) {
                 let t = w.tris[probe.index];
@@ -405,7 +435,7 @@ impl View<'_> {
             color += base * vec3(1., 0.78, 0.45) * 0.75
         }
         if depth == 0 && mat.reflect > 0. {
-            let reflection = self.sample(origin, reflected, random, depth + 1);
+            let reflection = self.sample(origin, reflected, random, Path::Reflection(depth + 1));
             color = color.lerp(reflection, mat.reflect) + shine * mat.reflect;
         }
         color
