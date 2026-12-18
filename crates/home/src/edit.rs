@@ -421,11 +421,7 @@ impl Clipboard {
         if items.is_empty() {
             return Err("Select furniture to copy".into());
         }
-        let keys: BTreeSet<_> = items
-            .iter()
-            .flat_map(|i| [i.model.as_ref(), i.surface.texture.as_ref()])
-            .flatten()
-            .collect();
+        let keys: BTreeSet<_> = items.iter().flat_map(Item::asset_keys).collect();
         let assets = p
             .assets
             .iter()

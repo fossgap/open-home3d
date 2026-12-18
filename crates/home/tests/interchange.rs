@@ -267,3 +267,78 @@ fn legacy_home_uses_centimetres_and_never_treats_names_as_markup() {
     .unwrap();
     assert_eq!(import_sh3d(&path).unwrap().project.name, "Preferred");
 }
+
+#[test]
+fn shared_models_keep_distinct_axes_finishes_and_dependencies_across_documents() {
+    use scene::{Scene, furniture_mesh, image_for};
+    let home=br#"<home>
+    <furnitureGroup>
+    <pieceOfFurniture name="Blue cabinet" creator="Made here" model="part.obj" x="0" y="0" width="100" height="100" depth="50">
+        <material name="face" color="FF0055FF"/>
+    </pieceOfFurniture>
+    <pieceOfFurniture name="Red cabinet" model="part.obj" x="150" y="0" width="100" height="100" depth="50" modelMirrored="true">
+        <material name="face" color="FFFF0000"/>
+    </pieceOfFurniture>
+    </furnitureGroup>
+    <pieceOfFurniture name="Mapped" model="part.obj" x="300" y="0" width="100" height="100" depth="50" modelRotation="0 0 -1 0 1 0 1 0 0">
+        <material name="face"><texture name="Print" image="map" width="80" height="50"/></material>
+    </pieceOfFurniture>
+    <pieceOfFurniture name="Tinted" model="part.obj" color="FF679145" x="420" y="0" width="100" height="100" depth="50"/>
+    </home>"#;
+    let model = b"v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nusemtl face\nf 1/1 2/2 3/3";
+    let pic = png(&RgbaImage::from_pixel(2, 2, Rgba([124, 54, 10, 255]))).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("furniture.sh3d");
+    std::fs::write(
+        &path,
+        archive(&[("Home.xml", home), ("part.obj", model), ("map", &pic)]),
+    )
+    .unwrap();
+    let migrated = import_sh3d(&path).unwrap();
+    assert!(migrated.warnings.is_empty(), "{:?}", migrated.warnings);
+    let mut p = migrated.project;
+    let items = p.levels[0].items.clone();
+    assert_eq!(items.len(), 4);
+    assert_eq!(items[0].group, items[1].group);
+    assert!(items[0].group.is_some());
+    assert!(items.iter().all(|i| i.model == items[0].model));
+    assert_eq!(
+        p.assets[items[0].model.as_ref().unwrap()].credit,
+        "Made here"
+    );
+    let s = Scene::build(&p, 0);
+    let part = |i: usize| s.parts.iter().find(|pt| pt.id == items[i].id).unwrap();
+    assert_eq!(part(0).vertices[0].color, [0, 85, 255]);
+    assert_eq!(part(1).vertices[0].color, [255, 0, 0]);
+    assert_eq!(part(3).vertices[0].color, [103, 145, 69]);
+    assert_eq!(part(0).vertices[0].position.x, -0.5);
+    assert_eq!(part(1).vertices[0].position.x, 2.);
+    assert_eq!(part(0).vertices[0].normal, part(1).vertices[0].normal);
+    assert!(
+        part(2)
+            .vertices
+            .iter()
+            .all(|v| (v.position.x - 3.).abs() < 1e-5)
+    );
+    assert_eq!(
+        image_for(&p, &part(2).surface).unwrap()[(0, 0)].0,
+        [124, 54, 10, 255]
+    );
+
+    p.remember(&items[2]).unwrap();
+    let library = p.catalogue().unwrap();
+    let mut other = Project::blank();
+    other.import_catalogue(&library).unwrap();
+    let key = other.custom[0].library_key().to_owned();
+    let id = other.add_item(0, &key, Point::ZERO).unwrap();
+    let clip = Clipboard::copy(&p, 0, &[items[2].id]).unwrap();
+    clip.paste(&mut other, 0, pt(5000., 0.)).unwrap();
+    other.remove_unused_assets();
+    let reopened = storage::decode(Cursor::new(storage::bytes(&other).unwrap())).unwrap();
+    let (built, warning) = furniture_mesh(reopened.levels[0].item(id).unwrap(), &reopened);
+    assert!(warning.is_none());
+    assert_eq!(
+        image_for(&reopened, &built.surface).unwrap()[(0, 0)].0,
+        [124, 54, 10, 255]
+    );
+}

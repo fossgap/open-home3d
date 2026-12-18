@@ -1,9 +1,16 @@
 use super::*;
 use crate::{exchange, scene};
 
+struct MaterialInfo {
+    texture: Option<String>,
+    colored: bool,
+}
+
 pub(super) struct Contents<'a> {
     zip: zip::ZipArchive<Cursor<&'a [u8]>>,
     images: HashMap<String, Option<(String, u32)>>,
+    models: HashMap<String, Option<String>>,
+    variants: HashMap<String, Option<MaterialInfo>>,
     budget: usize,
     pub warnings: Vec<String>,
 }
@@ -12,6 +19,8 @@ impl<'a> Contents<'a> {
         Self {
             zip,
             images: HashMap::new(),
+            models: HashMap::new(),
+            variants: HashMap::new(),
             budget: PROJECT_LIMIT.saturating_sub(metadata),
             warnings: vec![],
         }
@@ -52,9 +61,9 @@ impl<'a> Contents<'a> {
         entry
     }
     pub fn texture(&mut self, n: Node, attribute: &str, p: &mut Project) -> Option<Surface> {
-        let node = n
-            .children()
-            .find(|c| c.has_tag_name("texture") && c.attribute("attribute") == Some(attribute))?;
+        let node = n.children().find(|c| {
+            c.has_tag_name("texture") && c.attribute("attribute").unwrap_or("texture") == attribute
+        })?;
         let (key, _) = self.image(node, p)?;
         let mut surface = Surface::new([255; 3], Finish::Matte);
         surface.texture = Some(key);
@@ -153,4 +162,157 @@ pub(super) fn viewpoint(n: Node, p: &mut Project) -> Result<()> {
         });
     }
     Ok(())
+}
+
+pub(super) fn orientation(
+    rotation: Option<&str>,
+    mirror: bool,
+    pitch: f32,
+    roll: f32,
+) -> Result<[f32; 9]> {
+    use glam::{Mat3, Vec3};
+    let mut m = if let Some(raw) = rotation {
+        let a = raw
+            .split_ascii_whitespace()
+            .take(10)
+            .map(|s| s.parse::<f32>().map_err(err))
+            .collect::<Result<Vec<_>>>()?;
+        if a.len() != 9 {
+            return Err("Expected nine model rotation values.".into());
+        }
+        Mat3::from_cols_slice(&a).transpose()
+    } else {
+        Mat3::IDENTITY
+    };
+    m = Mat3::from_rotation_z(-roll) * Mat3::from_rotation_x(-pitch) * m;
+    if mirror {
+        m = Mat3::from_diagonal(Vec3::new(-1., 1., 1.)) * m;
+    }
+    if !m.is_finite()
+        || m.determinant().abs() < 0.0001
+        || m.to_cols_array().iter().any(|x| x.abs() > 10.)
+    {
+        return Err("Invalid model rotation.".into());
+    }
+    Ok(m.to_cols_array())
+}
+
+impl Contents<'_> {
+    fn original(&mut self, model: &str, credit: &str, p: &mut Project) -> Result<String> {
+        let data = self.take(model, ASSET_LIMIT)?;
+        let (mime, bytes) =
+            exchange::mesh::legacy::bundle(model, data, |file, limit| self.take(file, limit))?;
+        p.asset(bytes, model.into(), mime, credit, "Check source licence")
+    }
+    pub fn dress(&mut self, node: Node, p: &mut Project, i: &mut Item) -> Result<()> {
+        let paint = color(node, "color");
+        let texture = self.texture(node, "texture", p);
+        if let Some(tx) = &texture {
+            i.surface = tx.clone();
+        }
+        let Some(model) = node
+            .attribute("model")
+            .filter(|_| i.name != "White light source")
+        else {
+            return Ok(());
+        };
+        if !self.models.contains_key(model) {
+            let hash = match self.original(
+                model,
+                node.attribute("creator").unwrap_or("Imported model"),
+                p,
+            ) {
+                Ok(key) => Some(key),
+                Err(_) => {
+                    self.warnings.push(format!(
+                        "The 3D model for {} was missing. Its saved dimensions were used.",
+                        i.name
+                    ));
+                    None
+                }
+            };
+            self.models.insert(model.to_owned(), hash);
+        }
+        let Some(hash) = &self.models[model] else {
+            return Ok(());
+        };
+        i.model = Some(hash.clone());
+        let axes = orientation(
+            node.attribute("modelRotation"),
+            node.attribute("modelMirrored") == Some("true"),
+            attr(node, "pitch", 0.)? as f32,
+            attr(node, "roll", 0.)? as f32,
+        )
+        .unwrap_or_else(|e| {
+            self.warnings.push(format!("{} · {e}", i.name));
+            ModelStyle::default().axes
+        });
+        let mut style = ModelStyle {
+            axes,
+            repaint: paint.is_some() || texture.is_some(),
+            ..Default::default()
+        };
+        if !style.repaint {
+            for mat in node.children().filter(|n| n.has_tag_name("material")) {
+                if let Some(name) = mat.attribute("name")
+                    && let Some(s) = self
+                        .texture(mat, "texture", p)
+                        .or_else(|| color(mat, "color").map(|c| Surface::new(c, Finish::Matte)))
+                {
+                    style.materials.insert(name.to_owned(), s);
+                }
+            }
+        }
+        if !style.valid() {
+            self.warnings
+                .push(format!("Skipped invalid material settings for {}.", i.name));
+            style.materials.clear();
+        }
+        if style != ModelStyle::default() {
+            i.model_style = Some(Box::new(style));
+        }
+        let key = i.model_key().unwrap();
+        if !self.variants.contains_key(&key) {
+            let material = match exchange::mesh::item_geometry(p, i) {
+                Ok(mesh) => {
+                    let colored =
+                        mesh.texture.is_some() || mesh.vertices.iter().any(|v| v.color != [255; 3]);
+                    let map = mesh
+                        .texture
+                        .map(|img| {
+                            p.asset(
+                                exchange::png(&img)?,
+                                format!("{model} · colour map"),
+                                "image/png",
+                                "Imported colour map",
+                                "Check source licence",
+                            )
+                        })
+                        .transpose()?;
+                    Some(MaterialInfo {
+                        texture: map,
+                        colored,
+                    })
+                }
+                Err(reason) => {
+                    self.warnings.push(format!("The 3D model for {} is unsupported. Its saved dimensions were used. {reason}",i.name));
+                    None
+                }
+            };
+            self.variants.insert(key.clone(), material);
+        }
+        if let Some(info) = &self.variants[&key] {
+            if texture.is_none() {
+                i.surface = Surface::new(
+                    paint.unwrap_or(if info.colored { [255; 3] } else { [211; 3] }),
+                    Finish::Matte,
+                );
+                i.surface.texture = info.texture.clone();
+            }
+        } else {
+            i.model = None;
+            i.model_style = None;
+        }
+        Ok(())
+    }
 }

@@ -361,6 +361,39 @@ impl Default for LampSettings {
         }
     }
 }
+/// Per-instance edits travel with the placement. Assets can stay shared even
+/// when two copies have different orientations or named material overrides.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelStyle {
+    /// Column-major matrix in the source model's Y-up frame, before fitting.
+    pub axes: [f32; 9],
+    #[serde(default)]
+    pub repaint: bool,
+    #[serde(default)]
+    pub materials: BTreeMap<String, Surface>,
+}
+impl Default for ModelStyle {
+    fn default() -> Self {
+        Self {
+            axes: glam::Mat3::IDENTITY.to_cols_array(),
+            repaint: false,
+            materials: BTreeMap::new(),
+        }
+    }
+}
+impl ModelStyle {
+    pub fn valid(&self) -> bool {
+        let m = glam::Mat3::from_cols_array(&self.axes);
+        m.is_finite()
+            && m.determinant().abs() > 0.0001
+            && self.axes.iter().all(|n| n.abs() <= 10.)
+            && self.materials.len() <= 128
+            && self
+                .materials
+                .keys()
+                .all(|k| !k.is_empty() && k.len() <= 512)
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub id: Id,
@@ -378,6 +411,8 @@ pub struct Item {
     pub locked: bool,
     pub group: Option<Id>,
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_style: Option<Box<ModelStyle>>,
     #[serde(default = "default_sections")]
     pub sections: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -391,6 +426,22 @@ fn default_sections() -> u8 {
     3
 }
 impl Item {
+    pub fn asset_keys(&self) -> impl Iterator<Item = &String> {
+        self.model.iter().chain(self.surface.texture.iter()).chain(
+            self.model_style
+                .iter()
+                .flat_map(|m| m.materials.values())
+                .filter_map(|s| s.texture.as_ref()),
+        )
+    }
+    pub(crate) fn model_key(&self) -> Option<String> {
+        let model = self.model.as_ref()?;
+        Some(if let Some(style) = &self.model_style {
+            format!("{model}:{style:?}")
+        } else {
+            model.clone()
+        })
+    }
     pub fn lighting(&self) -> Option<LampSettings> {
         matches!(self.kind.as_str(), "lamp" | "light").then(|| self.lamp.unwrap_or_default())
     }
@@ -427,6 +478,10 @@ impl Item {
             && !self.kind.is_empty()
             && self.kind.len() <= 1024
             && self.library_key().len() <= 1024
+            && self
+                .model_style
+                .as_ref()
+                .is_none_or(|s| self.model.is_some() && s.valid())
             && self.photo_mask.as_ref().is_none_or(|m| {
                 m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
             })
@@ -843,7 +898,13 @@ impl Project {
             .flat_map(|l| &l.items)
             .chain(&self.custom)
         {
-            if !i.valid() || !asset_ok(&i.model) || !surface_ok(&i.surface) {
+            if !i.valid()
+                || !asset_ok(&i.model)
+                || !surface_ok(&i.surface)
+                || i.model_style
+                    .as_ref()
+                    .is_some_and(|s| !s.materials.values().all(&surface_ok))
+            {
                 return Err(format!(
                     "Invalid dimensions or missing asset for {}",
                     i.name

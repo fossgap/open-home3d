@@ -322,9 +322,15 @@ fn materials(scene: &mut SceneData, doc: &Document) -> Result<BTreeMap<String, M
                 .and_then(|k| effects.get(k))
                 .copied()
                 .unwrap_or_else(|| Material::named(id));
-            library.insert(id.to_owned(), mat);
+            let paint = material
+                .attribute("name")
+                .and_then(|n| scene.overrides.get(n))
+                .copied()
+                .unwrap_or(mat);
+            library.insert(id.to_owned(), paint);
         }
     }
+    library.extend(scene.overrides.clone());
     Ok(library)
 }
 fn local_matrix(n: Node) -> Result<Mat4> {

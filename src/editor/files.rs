@@ -428,7 +428,7 @@ impl Editor {
                     exchange::import_mesh(&mut p, &path, [w, d, h])?
                 };
                 let item = p.custom.last().ok_or("Missing catalogue piece")?.clone();
-                for hash in item.model.iter().chain(&item.surface.texture) {
+                for hash in item.asset_keys() {
                     if let Some(asset) = p.assets.get_mut(hash) {
                         asset.credit.clone_from(&credit);
                         asset.license.clone_from(&license);

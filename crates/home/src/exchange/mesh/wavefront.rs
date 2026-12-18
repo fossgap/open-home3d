@@ -145,7 +145,7 @@ pub(in crate::exchange) fn bundle(
     Ok((BUNDLE, out.finish().map_err(err)?.into_inner()))
 }
 
-pub(super) fn read(bytes: &[u8]) -> Result<Imported> {
+pub(super) fn read(bytes: &[u8], decor: Decor) -> Result<Imported> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(err)?;
     if archive.len() > 1024 {
         return Err("Use a ZIP with one OBJ and at most 1,024 entries.".into());
@@ -163,8 +163,8 @@ pub(super) fn read(bytes: &[u8]) -> Result<Imported> {
     let mut remaining = ASSET_LIMIT - obj.len();
     let mut materials: BTreeMap<String, Material> = BTreeMap::new();
     let mut map_ids: BTreeMap<String, usize> = BTreeMap::new();
-    let mut images = BTreeMap::new();
-    let mut pixels = 0usize;
+    let mut images = decor.images;
+    let mut pixels = decor.pixels * 4;
     for key in libraries(name, &obj) {
         let Ok(data) = storage::member(&mut archive, &key, remaining.min(MTL_LIMIT)) else {
             continue;
@@ -228,5 +228,6 @@ pub(super) fn read(bytes: &[u8]) -> Result<Imported> {
             }
         }
     }
+    materials.extend(decor.paint);
     obj_vertices(&obj, &materials, images)
 }

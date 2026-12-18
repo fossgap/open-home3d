@@ -9,7 +9,7 @@ pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
     let model = i
         .model
         .as_ref()
-        .map(|key| imports::load(p, key, imports::MAX_DETAIL));
+        .map(|_| imports::load(p, i, imports::MAX_DETAIL));
     build(i, p, model.as_ref(), false)
 }
 /// Reduced-detail shape for a distant built-in. Keep the same dimensions,

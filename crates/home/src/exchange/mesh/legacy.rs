@@ -133,6 +133,7 @@ pub(in crate::exchange) fn bundle(
 #[derive(Default)]
 struct SceneData {
     out: Vec<ModelVertex>,
+    overrides: BTreeMap<String, Material>,
     spans: Vec<(std::ops::Range<usize>, Option<usize>)>,
     images: BTreeMap<usize, RgbaImage>,
     maps: BTreeMap<String, usize>,
@@ -213,8 +214,13 @@ impl SceneData {
         pack(self.out, self.spans, self.images)
     }
 }
-pub(super) fn read(mime: &str, bytes: &[u8]) -> Result<Imported> {
-    let mut scene = SceneData::default();
+pub(super) fn read(mime: &str, bytes: &[u8], decor: Decor) -> Result<Imported> {
+    let mut scene = SceneData {
+        overrides: decor.paint,
+        images: decor.images,
+        pixels: decor.pixels,
+        ..SceneData::default()
+    };
     if !matches!(mime, KMZ | ARCHIVE) {
         scene.read(mime, bytes, Mat4::IDENTITY)?;
         return Ok(scene.finish());
@@ -308,7 +314,14 @@ pub(super) fn read(mime: &str, bytes: &[u8]) -> Result<Imported> {
         }
     };
     if file.to_lowercase().ends_with(".obj") {
-        return wavefront::read(bytes);
+        return wavefront::read(
+            bytes,
+            Decor {
+                paint: scene.overrides,
+                images: scene.images,
+                pixels: scene.pixels,
+            },
+        );
     }
     let data = storage::member(&mut archive, &file, remaining)?;
     remaining -= data.len();

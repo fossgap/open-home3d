@@ -71,7 +71,7 @@ impl Project {
                 continue;
             }
             preset.preset = Some(format!("preset-{}", storage::digest(text.as_bytes())));
-            keys.extend(item.model.iter().chain(item.surface.texture.iter()));
+            keys.extend(item.asset_keys());
             if self.custom.len() >= 5000 {
                 return Err("The catalogue exceeds 5,000 pieces.".into());
             }
@@ -89,12 +89,7 @@ impl Project {
         }
         let mut library = Self::blank();
         library.name = format!("{} furniture", self.name);
-        library.copy_assets(
-            self,
-            self.custom
-                .iter()
-                .flat_map(|i| i.model.iter().chain(i.surface.texture.iter())),
-        )?;
+        library.copy_assets(self, self.custom.iter().flat_map(|i| i.asset_keys()))?;
         library.custom = self.custom.clone();
         library.validate()?;
         Ok(library)
@@ -113,7 +108,7 @@ impl Project {
             }
         }
         for i in &l.items {
-            keys.extend(i.model.iter().chain(i.surface.texture.iter()))
+            keys.extend(i.asset_keys())
         }
         if let Some(b) = &l.blueprint {
             keys.push(&b.asset);
@@ -186,8 +181,7 @@ impl Project {
             .flat_map(|l| &l.items)
             .chain(&self.custom)
         {
-            used.extend(item.surface.texture.as_deref());
-            used.extend(item.model.as_deref())
+            used.extend(item.asset_keys().map(String::as_str))
         }
         used
     }

@@ -1,7 +1,7 @@
 //! The originals stay in the archive. Instances share one decoded, normalised
 //! model, rebuilt only when the set of imported contents or detail budget changes.
 use super::*;
-use crate::exchange::{ModelVertex, model_vertices};
+use crate::exchange::{ModelVertex, item_geometry};
 use std::collections::HashSet;
 
 pub(super) const MAX_DETAIL: usize = 40_000;
@@ -13,10 +13,10 @@ pub(super) struct Imports {
 }
 impl Imports {
     pub fn prepare(&mut self, p: &Project, l: &Level) -> bool {
-        let keys: HashSet<_> = l
+        let keys: HashMap<_, _> = l
             .items
             .iter()
-            .filter_map(|item| item.model.as_deref())
+            .filter_map(|item| Some((item.model_key()?, item)))
             .collect();
         if keys.is_empty() || l.layers[1].hidden {
             self.entries.clear();
@@ -34,22 +34,21 @@ impl Imports {
             self.detail = detail;
             self.entries.clear()
         }
-        self.entries.retain(|key, _| keys.contains(key.as_str()));
-        for key in keys {
-            if !self.entries.contains_key(key) {
-                self.entries.insert(key.to_owned(), load(p, key, detail));
-            }
+        self.entries.retain(|key, _| keys.contains_key(key));
+        for (key, item) in keys {
+            self.entries
+                .entry(key)
+                .or_insert_with(|| load(p, item, detail));
         }
         changed
     }
     pub fn get(&self, item: &Item) -> Option<&Result<Vec<ModelVertex>>> {
-        self.entries.get(item.model.as_ref()?)
+        self.entries.get(&item.model_key()?)
     }
 }
 
-pub(super) fn load(p: &Project, key: &str, budget: usize) -> Result<Vec<ModelVertex>> {
-    let asset = p.assets.get(key).ok_or("Missing model")?;
-    let vertices = model_vertices(asset)?;
+pub(super) fn load(p: &Project, item: &Item, budget: usize) -> Result<Vec<ModelVertex>> {
+    let vertices = item_geometry(p, item)?.vertices;
     Ok(cluster(vertices, budget))
 }
 

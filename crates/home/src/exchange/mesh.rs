@@ -28,24 +28,94 @@ pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
 pub fn model_vertices(asset: &Asset) -> Result<Vec<ModelVertex>> {
     Ok(read_model(&asset.media, &asset.bytes)?.vertices)
 }
-pub(super) struct Imported {
+pub(crate) struct Imported {
     pub vertices: Vec<ModelVertex>,
     pub texture: Option<RgbaImage>,
 }
+#[derive(Default)]
+struct Decor {
+    paint: BTreeMap<String, wavefront::Material>,
+    images: BTreeMap<usize, RgbaImage>,
+    pixels: usize,
+}
+pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
+    let a = p
+        .assets
+        .get(i.model.as_ref().ok_or("Missing model")?)
+        .ok_or("Missing model asset")?;
+    let Some(style) = &i.model_style else {
+        return read_model(&a.media, &a.bytes);
+    };
+    if !style.valid() {
+        return Err("Invalid model style".into());
+    }
+    let mut decor = Decor::default();
+    let mut known = BTreeMap::new();
+    for (name, m) in &style.materials {
+        let image = if let Some(hash) = &m.texture {
+            if let Some(&id) = known.get(hash) {
+                Some(id)
+            } else {
+                let img =
+                    decode_image(&p.assets.get(hash).ok_or("Missing model colour map")?.bytes)?;
+                decor.pixels += img.as_raw().len() / 4;
+                if decor.images.len() >= 64 || decor.pixels > 24_000_000 {
+                    return Err("Too many model colour maps.".into());
+                }
+                let id = 1000 + decor.images.len();
+                decor.images.insert(id, img);
+                known.insert(hash, id);
+                Some(id)
+            }
+        } else {
+            None
+        };
+        decor.paint.insert(
+            name.clone(),
+            wavefront::Material {
+                color: m.color,
+                image,
+            },
+        );
+    }
+    read_styled(&a.media, &a.bytes, decor, style)
+}
 pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
+    read_styled(media, bytes, Decor::default(), &ModelStyle::default())
+}
+fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> Result<Imported> {
     if bytes.len() > ASSET_LIMIT {
         return Err("Model is larger than 48 MiB".into());
     }
     let Imported {
         mut vertices,
-        texture,
+        mut texture,
     } = match media {
-        "model/obj" => obj_vertices(bytes, &BTreeMap::new(), BTreeMap::new())?,
-        wavefront::BUNDLE => wavefront::read(bytes)?,
-        legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => legacy::read(media, bytes)?,
+        "model/obj" => obj_vertices(bytes, &decor.paint, decor.images)?,
+        wavefront::BUNDLE => wavefront::read(bytes, decor)?,
+        legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => {
+            legacy::read(media, bytes, decor)?
+        }
         "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
         _ => return Err("Unsupported mesh".into()),
     };
+    if style.repaint {
+        texture = None;
+        for v in &mut vertices {
+            v.color = [255; 3];
+        }
+    }
+    let axes = glam::Mat3::from_cols_array(&style.axes);
+    if axes != glam::Mat3::IDENTITY {
+        for v in &mut vertices {
+            v.point = axes * v.point;
+        }
+        if axes.determinant() < 0. {
+            for tri in vertices.chunks_exact_mut(3) {
+                tri.swap(1, 2);
+            }
+        }
+    }
     if vertices.is_empty()
         || vertices.iter().any(|v| {
             !v.point.is_finite()

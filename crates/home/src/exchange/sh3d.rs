@@ -197,10 +197,6 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         }
     }
     let mut groups = HashMap::new();
-    // The stored model, optional diffuse atlas and whether the model has its own colours.
-    type ModelImport = (String, Option<String>, bool);
-    let mut models: HashMap<&str, Option<ModelImport>> = HashMap::new();
-
     for n in root.descendants().filter(Node::is_element) {
         let t = n.tag_name().name();
         let index = level(n);
@@ -239,9 +235,9 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         }
         let name = n.attribute("name").unwrap_or("Furniture");
         let at = pos(n, "")?;
-        let width = attr(n, "width", 50.)? * 10.;
-        let height = attr(n, "height", 50.)? * 10.;
-        let depth = attr(n, "depth", 50.)? * 10.;
+        let width = attr(n, "widthInPlan", attr(n, "width", 50.)?)? * 10.;
+        let height = attr(n, "heightInPlan", attr(n, "height", 50.)?)? * 10.;
+        let depth = attr(n, "depthInPlan", attr(n, "depth", 50.)?)? * 10.;
         let elevation = attr(n, "elevation", 0.)? * 10.;
         let angle = attr(n, "angle", 0.)?.to_degrees();
         if t == "doorOrWindow" || n.attribute("doorOrWindow") == Some("true") {
@@ -314,59 +310,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         if let Some(group) = n.ancestors().find(|p| p.has_tag_name("furnitureGroup")) {
             i.group = Some(*groups.entry(group.id()).or_insert_with(|| p.id()))
         }
-        if let Some(model) = n
-            .attribute("model")
-            .filter(|_| name != "White light source")
-        {
-            if !models.contains_key(model) {
-                let mut key = None;
-                if let Ok(data) = contents.take(model, ASSET_LIMIT) {
-                    let (mime, bytes) = super::mesh::legacy::bundle(model, data, |file, limit| {
-                        contents.take(file, limit)
-                    })?;
-                    let result = super::mesh::read_model(mime, &bytes);
-                    let hash = p.asset(
-                        bytes,
-                        model.into(),
-                        mime,
-                        "Imported model",
-                        "Check source licence",
-                    )?;
-                    if let Ok(geometry) = result {
-                        let map = geometry
-                            .texture
-                            .map(|image| {
-                                p.asset(
-                                    super::png(&image)?,
-                                    format!("{model} · colour map"),
-                                    "image/png",
-                                    "Imported colour map",
-                                    "Check source licence",
-                                )
-                            })
-                            .transpose()?;
-                        let colored =
-                            map.is_some() || geometry.vertices.iter().any(|v| v.color != [255; 3]);
-                        key = Some((hash, map, colored));
-                    } else {
-                        warnings.push(format!("The 3D model for {name} is unsupported. Its saved dimensions were used."));
-                    }
-                } else {
-                    warnings.push(format!(
-                        "The 3D model for {name} was missing. Its saved dimensions were used."
-                    ))
-                }
-                models.insert(model, key);
-            }
-            if let Some((hash, map, colored)) = models[model].clone() {
-                i.model = Some(hash);
-                if colored && n.attribute("color").is_none() {
-                    i.surface.color = [255; 3];
-                }
-                i.surface.finish = Finish::Matte;
-                i.surface.texture = map;
-            }
-        }
+        contents.dress(n, &mut p, &mut i)?;
         p.levels[index].items.push(i)
     }
     warnings.extend(contents.warnings);

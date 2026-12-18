@@ -8,7 +8,7 @@ pub(in crate::editor) fn icon_texture(
     plan: bool,
 ) -> TextureId {
     let key = format!(
-        "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}",
+        "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}-{:?}",
         if plan { "top" } else { "tile" },
         i.library_key(),
         i.surface,
@@ -17,6 +17,7 @@ pub(in crate::editor) fn icon_texture(
         i.depth,
         i.height,
         i.model,
+        i.model_style,
         i.lamp,
         i.photo_mask
     );

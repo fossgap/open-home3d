@@ -125,6 +125,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
             _ => {}
         }
     }
+    materials.extend(scene.overrides.clone());
     for mesh in meshes {
         let mut points = vec![];
         let mut coords = vec![];

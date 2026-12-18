@@ -18,7 +18,7 @@ pub fn credits(p: &Project, scene: &Scene) -> Vec<String> {
                 .iter()
                 .flat_map(|l| &l.items)
                 .filter(|i| visible.contains(&i.id))
-                .filter_map(|i| i.model.as_ref()),
+                .flat_map(Item::asset_keys),
         )
         .collect();
     used.into_iter()
