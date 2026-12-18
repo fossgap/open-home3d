@@ -190,6 +190,16 @@ fn cli_render_includes_the_building_from_an_upstairs_view() {
         );
         std::fs::read(&output).unwrap()
     };
+    let missing = tmp.path().join("missing/house.png");
+    let error = app()
+        .arg("render")
+        .arg(&file)
+        .arg(&missing)
+        .output()
+        .unwrap();
+    assert!(!error.status.success());
+    assert!(String::from_utf8_lossy(&error.stderr).contains("Folder unavailable"));
+    assert!(!missing.exists());
     let upstairs = render(&["--all", "--panorama", "--level", "2", "--shot", "1"]);
     assert_ne!(
         upstairs,

@@ -501,7 +501,14 @@ def exercise_duplex(root):
         window.shot("duplex-render")
         window.click(550, 626)
         window.click(630, 592)
-        # Key down and up can both arrive in one editor update.
+        # Key down and up can both arrive in one editor update. A missing
+        # folder must leave the field ready to correct without another click.
+        xdo("key", "--delay", "1", "ctrl+a")
+        missing = root / "missing" / "both-floors.png"
+        xdo("type", "--delay", "32", str(missing))
+        window.key("Return")
+        window.shot("duplex-invalid-folder")
+        assert not missing.exists()
         xdo("key", "--delay", "1", "ctrl+a")
         image = root / "both-floors.png"
         xdo("type", "--delay", "32", str(image))

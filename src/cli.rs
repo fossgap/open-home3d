@@ -126,6 +126,12 @@ fn output(path: &str, force: bool, native: bool) -> Result<&Path> {
     if native && !extension(out).eq_ignore_ascii_case("oh3d") {
         return Err("Project files must end in .oh3d".into());
     }
+    if !storage::parent(out).is_dir() {
+        return Err(format!(
+            "Folder unavailable. Choose an existing folder. {}",
+            storage::parent(out).display()
+        ));
+    }
     if out.exists() && !force {
         return Err(format!(
             "{} already exists. Choose a new name or pass --force.",

@@ -1,4 +1,5 @@
 use super::*;
+mod browser;
 mod recovery;
 mod report;
 use recovery::Journal;
@@ -61,6 +62,8 @@ pub(super) struct Files {
     op: Option<FileOp>,
     report: Option<report::Report>,
     dir: PathBuf,
+    directory: Option<browser::Directory>,
+    refocus: bool,
     name: String,
     error: String,
     overwrite: bool,
@@ -81,6 +84,8 @@ impl Default for Files {
             report: None,
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             name: String::new(),
+            directory: None,
+            refocus: false,
             error: String::new(),
             overwrite: false,
             recovery: None,
@@ -92,6 +97,53 @@ impl Default for Files {
             auto_height: true,
             license: "Private".into(),
             credit: "Owner".into(),
+        }
+    }
+}
+impl Files {
+    fn import_controls(&mut self, ui: &mut Ui, op: FileOp) {
+        if matches!(op, FileOp::Photo | FileOp::Model | FileOp::Blueprint) {
+            ui.horizontal(|ui| {
+                ui.label(tr("Width"));
+                ui.add(
+                    egui::DragValue::new(&mut self.width)
+                        .speed(10.)
+                        .range(10.0..=100_000.)
+                        .suffix(" mm"),
+                );
+                if op != FileOp::Blueprint {
+                    ui.label(tr("Depth"));
+                    ui.add(
+                        egui::DragValue::new(&mut self.depth)
+                            .speed(10.)
+                            .range(1.0..=100_000.)
+                            .suffix(" mm"),
+                    );
+                    ui.label(tr("Height"));
+                    ui.add_enabled(
+                        op == FileOp::Model || !self.auto_height,
+                        egui::DragValue::new(&mut self.height)
+                            .speed(10.)
+                            .range(1.0..=100_000.)
+                            .suffix(" mm"),
+                    );
+                }
+            });
+            if op == FileOp::Photo {
+                ui.checkbox(
+                    &mut self.auto_height,
+                    tr("Estimate height from image proportions"),
+                );
+                ui.label(sub("Choose a front view. Next you can correct the outline and set the scale from two points."));
+            }
+            if op != FileOp::Blueprint {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Credit"));
+                    ui.add(egui::TextEdit::singleline(&mut self.credit).desired_width(140.));
+                    ui.label(tr("Licence"));
+                    ui.add(egui::TextEdit::singleline(&mut self.license).desired_width(140.));
+                });
+            }
         }
     }
 }
@@ -184,8 +236,9 @@ impl Editor {
     }
     pub(super) fn file(&mut self, op: FileOp) {
         self.files.op = Some(op);
-        self.files.overwrite = false;
-        self.files.error.clear();
+        self.files.directory = None;
+        self.files.refocus = false;
+        self.files.changed();
         if let Some(path) = &self.path {
             self.files.dir = storage::parent(path).to_owned()
         }
@@ -402,94 +455,75 @@ impl Editor {
         let f = &mut self.files;
         let mut cancel = false;
         let mut confirm = false;
-        dialog(ctx,op.title(),590.).id("file_dialog".into()).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false)
-            .default_width(510.).show(ctx,|ui|{
-            ui.set_width(510.);
-            ui.horizontal(|ui|{
-                if ui.button(tr("Parent folder")).clicked(){f.dir.pop();f.overwrite=false}
-                if ui.button(tr("Home")).clicked()&&let Some(home)=std::env::var_os("HOME"){f.dir=home.into();f.overwrite=false}
-                if ui.button(tr("Working folder")).clicked()&&let Ok(dir)=std::env::current_dir(){f.dir=dir;f.overwrite=false}
-            });
-            ui.add(egui::Label::new(sub(f.dir.to_string_lossy())).truncate());
-            let mut rows:Vec<_>=fs::read_dir(&f.dir).into_iter().flatten().filter_map(|entry|entry.ok()).map(|e|e.path())
-                .filter(|path|!exchange::asset_name(path).starts_with('.')&&(path.is_dir()||op.extensions().contains(&extension(path).as_str()))).collect();
-            rows.sort_by_cached_key(|p|(!p.is_dir(),exchange::asset_name(p).to_lowercase()));
-            egui::Frame::new().fill(PAPER).inner_margin(5).corner_radius(5).show(ui,|ui|{
-                ui.set_width(500.);
-                egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-420.).clamp(96.,230.)).auto_shrink([false,false]).show(ui,|ui|{
-                    ui.set_min_width(482.);
-                    if rows.is_empty(){ui.label(sub("No matching files here."));}
-                    for path in rows.iter().take(1000){
-                        let name=exchange::asset_name(path);
-                        if path.is_dir(){
-                            if ui.selectable_label(false,RichText::new(format!("{name}/")).color(BLUE)).clicked(){f.dir=path.clone();f.overwrite=false}
-                        }else{
-                            let r=ui.selectable_label(f.name==name,&name);
-                            if r.clicked(){f.name=name;f.overwrite=false}
-                            if r.double_clicked()&&!op.writing(){confirm=true}
-                        }
-                    }
+        dialog(ctx, op.title(), 590.)
+            .id("file_dialog".into())
+            .anchor(Align2::CENTER_CENTER, [0., 0.])
+            .collapsible(false)
+            .resizable(false)
+            .default_width(510.)
+            .show(ctx, |ui| {
+                ui.set_width(510.);
+                confirm = f.browse(ui, op);
+                let text = ui.add(
+                    egui::TextEdit::singleline(&mut f.name)
+                        .desired_width(f32::INFINITY)
+                        .hint_text(tr("File name or absolute path")),
+                );
+                if std::mem::take(&mut f.refocus) {
+                    text.request_focus();
+                }
+                if text.changed() {
+                    f.changed()
+                }
+                ui.label(sub(format!(
+                    "{}   {}",
+                    tr("Supported files"),
+                    op.extensions().join(", ")
+                )));
+                f.import_controls(ui, op);
+                if !f.error.is_empty() {
+                    ui.colored_label(RED, &f.error);
+                }
+                if f.overwrite {
+                    ui.colored_label(RED, tr("This file exists. Replace it?"));
+                }
+                ui.horizontal(|ui| {
+                    cancel = ui.button(tr("Cancel")).clicked()
+                        || ctx.input(|i| i.key_pressed(Key::Escape));
+                    let label = if f.overwrite {
+                        "Replace"
+                    } else if op.writing() {
+                        "Save"
+                    } else {
+                        "Open"
+                    };
+                    confirm |= primary(ui, label).clicked()
+                        || text.lost_focus() && ctx.input(|i| i.key_pressed(Key::Enter));
                 });
             });
-            let text=ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(f32::INFINITY).hint_text(tr("File name or absolute path")));
-            if text.changed(){f.overwrite=false}
-            ui.label(sub(format!("Supported files   {}",op.extensions().join(", "))));
-            if matches!(op,FileOp::Photo|FileOp::Model|FileOp::Blueprint){
-                ui.horizontal(|ui|{
-                    ui.label(tr("Width"));ui.add(egui::DragValue::new(&mut f.width).speed(10.).range(10.0..=100_000.).suffix(" mm"));
-                    if op!=FileOp::Blueprint{
-                        ui.label(tr("Depth"));ui.add(egui::DragValue::new(&mut f.depth).speed(10.).range(1.0..=100_000.).suffix(" mm"));
-                        ui.label(tr("Height"));ui.add_enabled(op==FileOp::Model||!f.auto_height,egui::DragValue::new(&mut f.height).speed(10.).range(1.0..=100_000.).suffix(" mm"));
-                    }
-                });
-                if op==FileOp::Photo{
-                    ui.checkbox(&mut f.auto_height,tr("Estimate height from image proportions"));
-                    ui.label(sub("Choose a front view. Next you can correct the outline and set the scale from two points."));
-                }
-                if op!=FileOp::Blueprint{
-                    ui.horizontal(|ui|{
-                        ui.label(tr("Credit"));ui.add(egui::TextEdit::singleline(&mut f.credit).desired_width(140.));
-                        ui.label(tr("Licence"));ui.add(egui::TextEdit::singleline(&mut f.license).desired_width(140.));
-                    });
-                }
-            }
-            if !f.error.is_empty(){ui.colored_label(RED,&f.error);}
-            if f.overwrite{ui.colored_label(RED,"This file exists. Replace it?");}
-            ui.horizontal(|ui|{
-                cancel=ui.button(tr("Cancel")).clicked()||ctx.input(|i|i.key_pressed(Key::Escape));
-                let label=if f.overwrite{"Replace"}else if op.writing(){"Save"}else{"Open"};
-                confirm|=primary(ui,label).clicked()||text.lost_focus()&&ctx.input(|i|i.key_pressed(Key::Enter));
-            });
-        });
         if cancel {
             f.op = None;
+            f.directory = None;
             if op == FileOp::Save {
                 self.pending = None
             }
             return;
         }
         if confirm {
-            if f.name.trim().is_empty() {
-                f.error = "Enter a file name".into();
-                return;
-            }
-            let mut path = f.dir.join(f.name.trim());
-            if path.is_dir() {
-                f.dir = path;
-                f.name.clear();
-                f.overwrite = false;
-                return;
-            }
-            if op.writing() && !op.extensions().contains(&extension(&path).as_str()) {
-                path = storage::sidecar(&path, &format!(".{}", op.extensions()[0]))
-            }
-            if op.writing() && path.exists() && !f.overwrite {
-                f.overwrite = true;
-                return;
-            }
+            let path = match f.target(op) {
+                Ok(Some(path)) => path,
+                Ok(None) => return,
+                Err(error) => {
+                    f.error = error;
+                    f.refocus = true;
+                    return;
+                }
+            };
             f.op = None;
+            f.directory = None;
             if let Err(e) = self.perform_file(op, path) {
                 self.files.op = Some(op);
+                self.files.refocus = true;
                 self.files.error = e
             }
         }

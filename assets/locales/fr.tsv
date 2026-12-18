@@ -256,6 +256,10 @@ Working folder	Dossier courant
 Open	Ouvrir
 Replace	Remplacer
 File name or absolute path	Nom du fichier ou chemin absolu
+Supported files	Types de fichiers
+Enter a file name.	Saisissez un nom de fichier.
+Folder unavailable. Choose an existing folder.	Dossier inaccessible. Choisissez un dossier existant.
+This file exists. Replace it?	Ce fichier existe déjà. Le remplacer ?
 No matching files here.	Aucun fichier correspondant.
 Estimate height from image proportions	Estimer la hauteur selon les proportions de l’image
 Choose a front view. Next you can correct the outline and set the scale from two points.	Choisissez une vue de face, puis corrigez le contour et l’échelle avec deux points.
