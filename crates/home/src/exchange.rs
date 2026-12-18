@@ -1,4 +1,6 @@
 mod assets;
+mod blueprint;
+pub use blueprint::*;
 mod photo;
 pub use photo::*;
 mod drawing;

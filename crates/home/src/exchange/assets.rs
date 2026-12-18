@@ -1,6 +1,6 @@
 use crate::{storage::*, *};
 
-use image::{DynamicImage, ImageFormat, ImageReader, Limits, RgbaImage};
+use image::{ImageFormat, ImageReader, Limits, RgbaImage};
 use std::io::Cursor;
 use std::path::Path;
 use std::process::Command as Process;
@@ -154,115 +154,6 @@ pub fn calibrate(image_span: f64, reference_span: f64, reference_mm: f64) -> Res
         return Err("Reference would put the image outside the supported range".into());
     }
     Ok(width)
-}
-/// Recover long horizontal and vertical dark runs. Accumulate parallel pixel rows
-/// into a stroke before extending corners to the crossing of their centrelines.
-pub fn trace_blueprint(
-    p: &Project,
-    level: usize,
-    threshold: u8,
-    min_mm: f64,
-) -> Result<Vec<crate::Command>> {
-    let b = p.levels[level]
-        .blueprint
-        .as_ref()
-        .ok_or("Load a blueprint before tracing")?;
-    let mut image = decode_image(&p.assets.get(&b.asset).ok_or("Missing blueprint")?.bytes)?;
-    // Transparent SVG/PNG backgrounds should be traced as white paper.
-    for pixel in image.pixels_mut() {
-        let alpha = pixel.0[3] as u16;
-        for value in &mut pixel.0[..3] {
-            *value = (((*value as u16) * alpha + 255 * (255 - alpha)) / 255) as u8
-        }
-    }
-    let gray = DynamicImage::ImageRgba8(image).to_luma8();
-    let scale = b.width / gray.width() as f64;
-    let min = (min_mm / scale).ceil().max(5.) as u32;
-    let mut lines: Vec<(Point, Point)> = vec![];
-    for swap in [false, true] {
-        let (w, h) = if swap {
-            (gray.height(), gray.width())
-        } else {
-            gray.dimensions()
-        };
-        let mut strokes: Vec<[u32; 4]> = vec![];
-        for j in 0..h {
-            let mut start = 0;
-            for x in 0..=w {
-                if x < w
-                    && if swap {
-                        gray[(j, x)][0]
-                    } else {
-                        gray[(x, j)][0]
-                    } < threshold
-                {
-                    continue;
-                }
-                if x - start >= min {
-                    if let Some(s) = strokes.iter_mut().rev().take(100).find(|s| {
-                        s[3] + 1 == j && s[0].abs_diff(start) <= 4 && s[1].abs_diff(x) <= 4
-                    }) {
-                        s[3] = j
-                    } else if strokes.len() < 4096 {
-                        strokes.push([start, x, j, j])
-                    }
-                }
-                start = x + 1;
-            }
-        }
-        for [a, z, y0, y1] in strokes {
-            if (y1 - y0 + 1) as f64 * scale > 700. {
-                continue;
-            }
-            let y = (y0 + y1 + 1) as f64 / 2.;
-            let pos = |x: u32| {
-                b.origin
-                    + scale
-                        * if swap {
-                            pt(y, x as f64)
-                        } else {
-                            pt(x as f64, y)
-                        }
-            };
-            lines.push((pos(a), pos(z)));
-            if lines.len() > 256 {
-                return Err(
-                    "Too many lines. Increase the minimum wall length or reduce contrast.".into(),
-                );
-            }
-        }
-    }
-    let raw = lines.clone();
-    for (a, z) in &mut lines {
-        for (c, d) in &raw {
-            if (*z - *a).perp_dot(*d - *c).abs() < 0.1 {
-                continue;
-            }
-            let cross = if (z.x - a.x).abs() < 1. {
-                pt(a.x, c.y)
-            } else {
-                pt(c.x, a.y)
-            };
-            if segment_projection(cross, *c, *d).1 < 160. {
-                if a.distance(cross) < 160. {
-                    *a = cross
-                }
-                if z.distance(cross) < 160. {
-                    *z = cross
-                }
-            }
-        }
-    }
-    let commands: Vec<_> = lines
-        .into_iter()
-        .filter(|(a, b)| a.distance(*b) > 100.)
-        .map(|(a, b)| crate::Command::AddWall { a, b })
-        .collect();
-    if commands.is_empty() {
-        Err("No long, dark wall strokes found".into())
-    } else {
-        Ok(commands)
-    }
 }
 
 pub fn import_photo(

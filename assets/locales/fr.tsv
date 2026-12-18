@@ -375,3 +375,23 @@ Editing both replaces the separate finishes.	Modifier les deux côtés remplace 
 One offline HTML file with saved viewpoints.	Un fichier HTML hors ligne avec les points de vue enregistrés.
 Current floor	Niveau actuel
 All floors with visible geometry	Tous les niveaux ayant des éléments visibles
+Estimate wall thickness	Estimer l’épaisseur des murs
+Find doors and windows	Repérer portes et fenêtres
+Look for gaps between aligned wall strokes. Check the opening types in the preview.	Repère les espaces entre deux murs alignés. Vérifiez le type des ouvertures dans l’aperçu.
+Review traced walls	Vérifier les murs détectés
+Review plugin changes	Vérifier les modifications du module
+Hover over a wall to locate it. Clear its box to leave it out.	Survolez un mur pour le repérer. Décochez-le pour l’exclure.
+Select at least one wall.	Sélectionnez au moins un mur.
+Wall thickness	Épaisseur du mur
+Passage	Passage
+Edit as commands	Modifier les commandes
+Switch to JSON to adjust endpoints and exact opening sizes.	Passez au format JSON pour corriger les extrémités et les dimensions des ouvertures.
+Drag to look around	Glisser pour regarder autour de soi
+Preview   ·   Drag either view to inspect   ·   Esc to cancel	Aperçu   ·   Glisser pour explorer   ·   Échap pour annuler
+3D preview	Aperçu 3D
+wall	mur
+walls	murs
+opening	ouverture
+openings	ouvertures
+edit	modification
+edits	modifications

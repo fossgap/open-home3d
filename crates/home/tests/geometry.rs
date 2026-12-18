@@ -148,6 +148,13 @@ fn neighbour_shares_partial_runs_and_preserves_a_doorway() {
     assert!(can_walk(l, pt(4120., 1560.), 160.));
 }
 #[test]
+fn an_empty_level_shows_a_positive_zero_area() {
+    assert_eq!(
+        area_text(Project::blank().levels[0].area(), false),
+        "0.00 m²"
+    );
+}
+#[test]
 fn corrupt_geometry_and_group_identity_are_rejected() {
     let p = Project::example();
     let mut bad = p.clone();
@@ -158,14 +165,8 @@ fn corrupt_geometry_and_group_identity_are_rejected() {
     assert!(bad.validate().is_err());
     for x in [1.01e6, 1e305, f64::INFINITY, f64::NAN] {
         assert!(
-            p.preview(
-                0,
-                &[Command::AddWall {
-                    a: pt(x, 3.),
-                    b: pt(x, 234.)
-                }]
-            )
-            .is_err()
+            p.preview(0, &[Command::wall(pt(x, 3.), pt(x, 234.))])
+                .is_err()
         );
         assert!(
             p.preview(

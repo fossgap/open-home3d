@@ -17,7 +17,17 @@ fn command_schema() -> Value {
     let text = json!({"type":"string","maxLength":1024});
     let scalar = json!({"type":"number"});
     let options = [
-        ("add_wall", json!({"a":point,"b":point})),
+        (
+            "add_wall",
+            json!({"a":point,"b":point,
+                "thickness":{"type":"number","minimum":5,"maximum":5000,"default":THICKNESS},
+                "openings":{"type":"array","maxItems":512,"items":{
+                    "type":"object","additionalProperties":false,
+                    "properties":{"kind":{"enum":["door","window","passage"]},"offset":length,"width":length},
+                    "required":["kind","offset","width"]
+                }}
+            }),
+        ),
         ("add_room", json!({"a":point,"b":point})),
         (
             "add_measured_room",
@@ -52,7 +62,7 @@ fn command_schema() -> Value {
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
-        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|*k!="angle"&&*k!="end").collect();
+        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings")).collect();
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }).collect();
     json!({"oneOf":schemas})

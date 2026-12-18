@@ -270,7 +270,12 @@ impl Editor {
                         tr(if count == 1 { "room" } else { "rooms" })
                     )));
                     ui.separator();
-                    let (message, c) = if !self.status.is_empty()
+                    let (message, c) = if self.tools.reviewing() {
+                        (
+                            "Preview   ·   Drag either view to inspect   ·   Esc to cancel",
+                            BLUE,
+                        )
+                    } else if !self.status.is_empty()
                         && (self.error || self.status_time.elapsed() < Duration::from_secs(8))
                     {
                         (self.status.as_str(), if self.error { RED } else { BLUE })

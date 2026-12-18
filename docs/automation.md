@@ -26,7 +26,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 
 | `op` | Other fields | Meaning |
 | --- | --- | --- |
-| `add_wall` | `a`, `b` | Two plan points on the centreline |
+| `add_wall` | `a`, `b`, optional `thickness`, `openings` | Centreline endpoints and thickness (default 120 mm). Each opening has `kind`, `offset` and `width` as for `open`. The wall and all openings are added together |
 | `add_room` | `a`, `b` | Opposite centreline corners, reusing shared wall runs |
 | `add_measured_room` | `a`, `clear` | Starting centreline corner and signed inside width and depth, e.g. `[4000,3000]` |
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |

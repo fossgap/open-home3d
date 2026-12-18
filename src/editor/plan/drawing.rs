@@ -624,6 +624,23 @@ impl Editor {
                 MUTED,
             );
         }
+        if let Some((a, b, index)) = self.trace_highlight() {
+            let (a, b) = (map.to_px(a), map.to_px(b));
+            line(p, a, b, 2., BLUE);
+            let offset = if (b - a).x.abs() > (b - a).y.abs() {
+                vec2(0., -16.)
+            } else {
+                vec2(34., 0.)
+            };
+            disc(p, a, 4.);
+            disc(p, b, 4.);
+            badge(
+                p,
+                a + (b - a) * 0.26 + offset,
+                &format!("{} {index}", tr("Wall")),
+                true,
+            );
+        }
         let compass = r.right_top() + vec2(-29., 42.);
         let north = home.sun.north.to_radians() as f32;
         let n = vec2(north.sin(), -north.cos());

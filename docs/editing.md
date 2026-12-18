@@ -20,9 +20,19 @@ Open Home 3D starts with **Alder apartment**. The library, plan and 3D view shar
 - **Floor** draws a custom floor without walls. Click the first point again or press Enter to close a simple polygon. Click within a room to change its name, flooring, ceiling colour and rise.
 - **Door** and **Window** cut an existing wall. The preview snaps to the midpoint within eight screen pixels, capped at 100 mm. Adjust the opening in Inspect. If a change would put it beyond the end of the wall or overlap a second opening, the editor keeps the last valid design.
 - **Measure** adds a dimension between two points. **Text** adds an editable note. The scale, north arrow and automatic dimensions use the current plan.
-- Choose **File → Blueprint from image, SVG or PDF**. Under **Project**, use **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Adjust opacity, threshold and minimum wall length before proposing walls. Inspect the proposal and correct it before accepting. Detection targets clear horizontal and vertical strokes. Trace arcs, complex junctions and noisy scans manually. SVG and PDF import use the first page through MuPDF's `mutool`.
+- To work from a drawing, use the [blueprint tools](#trace-a-blueprint).
 
 The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
+
+## Trace a blueprint
+
+1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. The first page becomes a tracing layer. The width in the file chooser refers to the whole page, including its margins.
+2. In **Project → Blueprint**, click **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Set opacity to make the drawing easy to see. Change **Threshold** for light ink and **Min. wall** to exclude short marks.
+3. **Estimate wall thickness** uses the width of filled strokes and can combine a pair of thin outlines. Turn it off to use 120 mm walls. For a clean plan with breaks between aligned walls, enable **Find doors and windows**. A thin rail across the break suggests a window. An empty gap suggests a door or wider passage. Inference is optional because an empty space may have no connection at all.
+4. Choose **Preview traced walls**. Hover over each row to highlight its wall, uncheck spurious walls or openings, and adjust thickness or opening type. Drag the plan to pan and scroll to zoom. Drag the 3D view to check the cutouts. For precise changes, **Edit as commands** opens the proposed geometry in millimetres. **Refresh preview** validates these changes.
+5. **Apply** adds the approved walls and their openings as a single undo step. **Cancel** returns to the drawing. You can hide the tracing layer under **Project**.
+
+Detection targets horizontal and vertical ink on a light or transparent background. An architectural drawing can include furniture, text and border lines that resemble walls. Check every opening and measured distance. Trace arcs, complex junctions and noisy scans manually.
 
 ## Furnish, light and visit
 

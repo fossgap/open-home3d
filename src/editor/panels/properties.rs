@@ -667,22 +667,20 @@ impl Editor {
                         Ok(())
                     })
                 }
-                ui.add(egui::Slider::new(&mut self.tools.contrast, 10..=230).text(tr("Threshold")));
+                ui.add(egui::Slider::new(&mut self.tools.trace.threshold, 10..=230).text(tr("Threshold")));
                 value(
                     ui,
                     "Min. wall",
-                    &mut self.tools.min_wall,
+                    &mut self.tools.trace.min_mm,
                     150.0..=10000.,
                     imp,
                 );
+                ui.checkbox(&mut self.tools.trace.thickness, tr("Estimate wall thickness"));
+                ui.checkbox(&mut self.tools.trace.openings, tr("Find doors and windows"))
+                    .on_hover_text(tr("Look for gaps between aligned wall strokes. Check the opening types in the preview."));
                 if ui.button(tr("Preview traced walls")).clicked() {
-                    let r = exchange::trace_blueprint(
-                        self.project(),
-                        level,
-                        self.tools.contrast,
-                        self.tools.min_wall,
-                    );
-                    self.propose(r)
+                    let r = exchange::trace_plan(self.project(), level, self.tools.trace);
+                    self.propose_trace(r)
                 }
                 if ui.button(tr("Remove blueprint")).clicked() {
                     self.change("Remove blueprint", |p| {

@@ -682,7 +682,10 @@ impl Editor {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
-                self.protect_workspace(ui);
+                // The proposal is read only, but the views remain navigable.
+                if !self.tools.reviewing() {
+                    self.protect_workspace(ui);
+                }
                 let bounds = ui.max_rect();
                 let x = (bounds.left() + bounds.width() * self.split).round();
                 self.viewport = Rect::NOTHING;

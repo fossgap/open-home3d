@@ -1,0 +1,197 @@
+use super::*;
+
+/// Preserve every candidate so an unchecked wall or cut can be restored.
+struct Candidate {
+    enabled: bool,
+    a: Point,
+    b: Point,
+    thickness: f64,
+    openings: Vec<(bool, WallCut)>,
+}
+pub(super) struct Review {
+    candidates: Vec<Candidate>,
+    highlight: Option<(Point, Point, usize)>,
+}
+impl Candidate {
+    fn command(&self) -> Command {
+        Command::AddWall {
+            a: self.a,
+            b: self.b,
+            thickness: Some(self.thickness),
+            openings: self
+                .openings
+                .iter()
+                .filter(|(on, _)| *on)
+                .map(|(_, cut)| cut.clone())
+                .collect(),
+        }
+    }
+    fn row(&mut self, ui: &mut Ui, index: usize, imperial: bool) -> bool {
+        let mut changed = false;
+        ui.horizontal(|ui| {
+            let label = format!(
+                "{} {index}   ·   {}",
+                tr("Wall"),
+                length_text(self.a.distance(self.b), imperial)
+            );
+            changed |= ui.checkbox(&mut self.enabled, label).changed();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let scale = if imperial { 25.4 } else { 1. };
+                let mut value = self.thickness / scale;
+                if ui
+                    .add_enabled(
+                        self.enabled,
+                        egui::DragValue::new(&mut value)
+                            .speed(1. / scale)
+                            .range(5. / scale..=5000. / scale)
+                            .max_decimals(if imperial { 2 } else { 1 })
+                            .suffix(if imperial { " in" } else { " mm" }),
+                    )
+                    .on_hover_text(tr("Wall thickness"))
+                    .changed()
+                {
+                    self.thickness = value * scale;
+                    changed = true
+                }
+            });
+        });
+        for (i, (on, cut)) in self.openings.iter_mut().enumerate() {
+            ui.add_enabled_ui(self.enabled, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(16.);
+                    changed |= ui.checkbox(on, length_text(cut.width, imperial)).changed();
+                    ui.add_enabled_ui(*on, |ui| {
+                        egui::ComboBox::from_id_salt(("opening", i))
+                            .width(105.)
+                            .selected_text(tr(&format!("{:?}", cut.kind)))
+                            .show_ui(ui, |ui| {
+                                for k in
+                                    [OpeningKind::Door, OpeningKind::Window, OpeningKind::Passage]
+                                {
+                                    changed |= ui
+                                        .selectable_value(&mut cut.kind, k, tr(&format!("{k:?}")))
+                                        .changed();
+                                }
+                            });
+                    });
+                });
+            });
+        }
+        changed
+    }
+}
+impl Editor {
+    pub(in crate::editor) fn trace_highlight(&self) -> Option<(Point, Point, usize)> {
+        self.tools.design.trace.as_ref()?.highlight
+    }
+    pub(in crate::editor) fn propose_trace(&mut self, result: Result<Vec<Command>>) {
+        let candidates = match result {
+            Ok(cmds) => {
+                cmds.into_iter()
+                    .filter_map(|cmd| {
+                        let Command::AddWall {
+                            a,
+                            b,
+                            thickness,
+                            openings,
+                        } = cmd
+                        else {
+                            return None;
+                        };
+                        let covered =
+                            self.floor().walls.iter().any(|w| {
+                                w.arc == 0. && w.project(a).1 < JOIN && w.project(b).1 < JOIN
+                            });
+                        Some(Candidate {
+                            a,
+                            b,
+                            enabled: !covered,
+                            thickness: thickness.unwrap_or(THICKNESS),
+                            openings: openings.into_iter().map(|o| (true, o)).collect(),
+                        })
+                    })
+                    .collect()
+            }
+            Err(problem) => {
+                self.fail(problem);
+                return;
+            }
+        };
+        self.set_tool(Tool::Select);
+        self.sidebar = true;
+        let panel = &mut self.tools.design;
+        panel.previous_fit = Some(std::mem::take(&mut self.plan));
+        panel.trace = Some(Review {
+            candidates,
+            highlight: None,
+        });
+        panel.review = true;
+        panel.source = Source::Trace;
+        panel.warnings.clear();
+        self.update_trace()
+    }
+    fn update_trace(&mut self) {
+        let panel = &mut self.tools.design;
+        let Some(review) = &panel.trace else { return };
+        panel.commands = review
+            .candidates
+            .iter()
+            .filter(|w| w.enabled)
+            .map(Candidate::command)
+            .collect();
+        panel.proposal = serde_json::to_string_pretty(&panel.commands).unwrap();
+        let draft = if panel.commands.is_empty() {
+            Err(tr("Select at least one wall.").to_owned())
+        } else {
+            self.history.project().preview(self.level, &panel.commands)
+        };
+        match draft {
+            Ok(p) => {
+                self.draft = Some(p);
+                panel.problem.clear()
+            }
+            Err(problem) => {
+                self.draft = None;
+                panel.problem = problem
+            }
+        }
+        self.refresh()
+    }
+    pub(super) fn review_trace(&mut self, ui: &mut Ui) {
+        let imperial = self.project().imperial;
+        let panel = &mut self.tools.design;
+        let Some(review) = &mut panel.trace else {
+            return;
+        };
+        review.highlight = None;
+        ui.separator();
+        let mut changed = false;
+        let mut advanced = false;
+        egui::ScrollArea::vertical()
+            .id_salt("traced walls")
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                if !panel.problem.is_empty() {
+                    ui.colored_label(RED, &panel.problem);
+                }
+                for (i, w) in review.candidates.iter_mut().enumerate() {
+                    let row = ui.push_id(i, |ui| w.row(ui, i + 1, imperial));
+                    changed |= row.inner;
+                    if row.response.contains_pointer() {
+                        review.highlight = Some((w.a, w.b, i + 1));
+                    }
+                    ui.separator();
+                }
+                advanced = ui.button(tr("Edit as commands")).clicked();
+                ui.label(sub(
+                    "Switch to JSON to adjust endpoints and exact opening sizes.",
+                ));
+            });
+        if changed {
+            self.update_trace();
+        }
+        if advanced {
+            self.tools.design.trace = None;
+        }
+    }
+}

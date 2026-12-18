@@ -21,7 +21,7 @@ from PIL import Image, ImageChops, ImageStat
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
-tests = ["example", "measured", "finishes", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -456,6 +456,64 @@ def exercise_finishes(root):
         assert "right" in both and both["right"] != both["left"], both
         assert {k: v for k, v in both.items() if k != "right"} == blue
         verify_project(path, 0)
+
+
+def exercise_blueprint(root):
+    """Trace the calibration fixture from raster ink, then undo and reopen it."""
+    from PIL import ImageDraw
+    path = root / "traced.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    sheet = Image.new("RGB", (1000, 500), "white")
+    ink = ImageDraw.Draw(sheet)
+    # 10 mm per pixel, an unmarked 900 mm gap and a 1500 mm window rail.
+    for x, y, w, h in [(20,20,70,12), (240,20,516,12), (90,25,150,2),
+                       (20,332,736,12), (20,20,12,324), (744,20,12,324),
+                       (432,20,12,117), (432,227,12,117), (440,137,2,68)]:
+        ink.rectangle((x+110, y+60, x+w+109, y+h+59), fill="#161616")
+    image = root / "scan.png"
+    sheet.save(image)
+    with editor("blueprint", path) as window:
+        window.click(210, 26)
+        window.click(309, 341)
+        window.click(618, 574)
+        xdo("type", "--delay", "20", str(image))
+        window.key("Return")
+        window.move(130, 777)
+        xdo("click", "--repeat", 14, "--delay", 75, 5)
+        time.sleep(.8)
+        window.shot("scan-loaded")
+        window.click(19, 590)
+        window.click(92, 625)
+        time.sleep(.8)
+        initial = window.shot("traced")
+        window.click(19, 317)  # Temporarily omit the partition
+        removed = window.shot("traced-removed")
+        region = (578, 420, 645, 585)
+        assert sum(ImageStat.Stat(ImageChops.difference(initial, removed).crop(region)).mean) > 10
+        window.click(19, 317)
+        window.click(35, 352)  # Suppress the door cut
+        window.move(1, 150)
+        time.sleep(.45)
+        closed = window.shot("traced-closed")
+        assert sum(ImageStat.Stat(ImageChops.difference(initial, closed).crop(region)).mean) > 1
+        window.click(35, 352)
+        window.drag(1020, 382, 120, 45)
+        rotated = window.shot("traced-rotated")
+        assert sum(ImageStat.Stat(ImageChops.difference(initial, rotated).crop((880,220,1400,800))).mean) > 10
+        window.click(46, 218)  # Apply just once
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        empty = read(path)
+        assert empty["blueprint"] and not empty["walls"] and not empty["rooms"]
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        level = read(path)
+        assert len(level["walls"]) == 5 and len(level["rooms"]) == 2
+        cuts = {o["kind"]: o["width"] for w in level["walls"] for o in w["openings"]}
+        assert cuts == {"door": 900, "window": 1500}, cuts
+    with editor("reopen-traced", path) as window:
+        window.shot("traced-reopened")
+        assert read(path) == level
 
 
 def exercise_locale(root):

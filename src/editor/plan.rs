@@ -319,7 +319,7 @@ impl Editor {
                         return;
                     }
                     let cmd = match self.tool {
-                        Tool::Wall => Command::AddWall { a, b: at },
+                        Tool::Wall => Command::wall(a, at),
                         Tool::Room => Command::AddRoom { a, b: at },
                         _ => Command::Note {
                             at: a,
@@ -623,17 +623,21 @@ impl Editor {
                 ui.label(title("Floor plan"));
                 ui.separator();
             }
-            let mut level = self.level;
-            egui::ComboBox::from_id_salt("level")
-                .width(124.)
-                .selected_text(&self.floor().name)
-                .show_ui(ui, |ui| {
-                    for (idx, l) in self.project().levels.iter().enumerate() {
-                        ui.selectable_value(&mut level, idx, &l.name);
-                    }
-                });
-            if level != self.level {
-                self.choose_level(level)
+            if self.tools.reviewing() {
+                ui.add(egui::Label::new(&self.floor().name).truncate());
+            } else {
+                let mut level = self.level;
+                egui::ComboBox::from_id_salt("level")
+                    .width(124.)
+                    .selected_text(&self.floor().name)
+                    .show_ui(ui, |ui| {
+                        for (idx, l) in self.project().levels.iter().enumerate() {
+                            ui.selectable_value(&mut level, idx, &l.name);
+                        }
+                    });
+                if level != self.level {
+                    self.choose_level(level)
+                }
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 1.;
@@ -680,7 +684,19 @@ impl Editor {
         }
         let map = self.plan.map(r);
         let response = panel.allocate_rect(r, Sense::click_and_drag());
-        if !self.modal() {
+        if self.tools.reviewing() {
+            if response.dragged() {
+                self.plan.pan += response.drag_delta();
+            }
+            if response.hovered()
+                && let Some(mouse) = response.hover_pos()
+            {
+                let scroll = response.ctx.input(|i| i.smooth_scroll_delta.y);
+                if scroll != 0. {
+                    self.plan.zoom((scroll * 0.003).exp(), mouse, r);
+                }
+            }
+        } else if !self.modal() {
             self.input_plan(&response, map)
         }
         if response.hovered() && self.tool != Tool::Select {
@@ -768,10 +784,11 @@ impl Editor {
         let mut panel = area(ui, "model panel", rect);
         panel.painter().rect_filled(header, 0, WHITE);
         let mut top = area(&mut panel, "model title", header.shrink2(vec2(10., 6.)));
+        let review = self.tools.reviewing();
         top.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
-            if header.width() > 436. {
-                ui.label(title("3D view"));
+            if header.width() > 436. || review {
+                ui.label(title(if review { "3D preview" } else { "3D view" }));
                 ui.add_space(8.);
             }
             for (mode, label, hint) in [
@@ -779,9 +796,10 @@ impl Editor {
                 (View::Walk, "Walk", "First person. Move with WASD."),
                 (View::Follow, "Follow", "Third person. Move with WASD."),
             ] {
-                if control(ui, "", label, self.view == mode, false)
-                    .on_hover_text(tr(hint))
-                    .clicked()
+                if !review
+                    && control(ui, "", label, self.view == mode, false)
+                        .on_hover_text(tr(hint))
+                        .clicked()
                 {
                     let from_orbit = self.view == View::Orbit;
                     if mode == View::Orbit {
@@ -811,7 +829,8 @@ impl Editor {
                 {
                     self.reset_camera()
                 }
-                if header.width() > 302.
+                if !review
+                    && header.width() > 302.
                     && control(ui, "Sun", "", self.tools.light, false)
                         .on_hover_text(tr("Daylight and shadows"))
                         .clicked()
@@ -827,14 +846,14 @@ impl Editor {
         let response = panel.allocate_rect(self.viewport, Sense::click_and_drag());
         let ctx = ui.ctx();
         let mut motion = Point::ZERO;
-        if !self.modal() {
+        if review || !self.modal() {
             if response.hovered() {
                 let delta = ctx.input(|i| i.smooth_scroll_delta.y);
                 if self.view == View::Orbit {
                     self.distance = (self.distance * (delta * 0.0025).exp()).clamp(0.18, 12.)
                 }
             }
-            if !self.drag_furnishing(&response) && response.dragged() {
+            if (review || !self.drag_furnishing(&response)) && response.dragged() {
                 let d = response.drag_delta();
                 if self.view == View::Orbit {
                     if response.dragged_by(PointerButton::Middle)
@@ -854,7 +873,8 @@ impl Editor {
                     self.look = (self.look - d.y * 0.005).clamp(-1.3, 1.3)
                 }
             }
-            if self.view != View::Orbit
+            if !review
+                && self.view != View::Orbit
                 && !ctx.wants_keyboard_input()
                 && !ctx.input(|i| i.modifiers.command)
             {
@@ -902,7 +922,8 @@ impl Editor {
                     ctx.request_repaint()
                 }
             }
-            if let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
+            if !review
+                && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
                 && (response.clicked()
                     || response.contains_pointer()
                         && self.drag_key.is_some()
@@ -950,12 +971,15 @@ impl Editor {
         }
         let p = panel.painter_at(self.viewport);
         self.paint_model(&p);
-        let hint = if self.view != View::Orbit {
+        let hint = if review && self.view != View::Orbit {
+            "Drag to look around"
+        } else if self.view != View::Orbit {
             "WASD to move   ·   Drag to look"
-        } else if self
-            .selection
-            .first()
-            .is_some_and(|id| self.floor().item(*id).is_some())
+        } else if !review
+            && self
+                .selection
+                .first()
+                .is_some_and(|id| self.floor().item(*id).is_some())
         {
             "Drag selected furniture to move"
         } else {

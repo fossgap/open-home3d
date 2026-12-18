@@ -488,7 +488,9 @@ impl Level {
         }
     }
     pub fn area(&self) -> f64 {
-        self.rooms.iter().map(Room::area).sum()
+        self.rooms
+            .iter()
+            .fold(0., |total, room| total + room.area())
     }
     pub fn wall(&self, id: Id) -> Option<&Wall> {
         self.walls.iter().find(|w| w.id == id)

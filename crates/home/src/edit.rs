@@ -2,12 +2,26 @@ use crate::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// An opening on a wall created in the same command. Offsets are measured
+/// from the start, so an imported run never has to predict allocated IDs.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WallCut {
+    pub kind: OpeningKind,
+    pub offset: f64,
+    pub width: f64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
     AddWall {
         a: Point,
         b: Point,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thickness: Option<f64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        openings: Vec<WallCut>,
     },
     AddRoom {
         a: Point,
@@ -72,6 +86,14 @@ pub enum Command {
     },
 }
 impl Command {
+    pub fn wall(a: Point, b: Point) -> Self {
+        Self::AddWall {
+            a,
+            b,
+            thickness: None,
+            openings: Vec::new(),
+        }
+    }
     pub fn target(&self) -> Option<Id> {
         match self {
             Self::Open { wall, .. } => Some(*wall),
@@ -101,14 +123,31 @@ impl Command {
         }
         let mut selected = self.target();
         match self {
-            Self::AddWall { a, b } => {
+            Self::AddWall {
+                a,
+                b,
+                thickness,
+                openings,
+            } => {
                 if l.walls
                     .iter()
                     .any(|w| w.project(*a).1 < JOIN && w.project(*b).1 < JOIN && w.arc == 0.)
                 {
                     return Err("There is already a wall here".into());
                 }
-                let id = p.add_wall(level, *a, *b);
+                if openings.len() > 512 {
+                    return Err("Use up to 512 openings per wall".into());
+                }
+                let id = p.id();
+                let mut wall = Wall::new(id, *a, *b);
+                wall.thickness = thickness.unwrap_or(THICKNESS);
+                for cut in openings {
+                    let mut o = Opening::new(p.id(), cut.kind, cut.offset);
+                    o.width = cut.width;
+                    wall.openings.push(o);
+                }
+                wall.validate()?;
+                p.levels[level].walls.push(wall);
                 p.detect_rooms(level)?;
                 selected = Some(id);
             }

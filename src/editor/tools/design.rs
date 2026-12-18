@@ -1,4 +1,5 @@
 use super::*;
+mod trace;
 use home_model::assistant::{self, Proposal};
 #[derive(Default)]
 pub(super) struct Panel {
@@ -13,11 +14,13 @@ pub(super) struct Panel {
     problem: String,
     warnings: Vec<String>,
     previous_fit: Option<PlanState>,
+    trace: Option<trace::Review>,
 }
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Source {
     #[default]
-    Manual,
+    Plugin,
+    Trace,
     Agent,
     Suggestion,
 }
@@ -60,13 +63,14 @@ impl Editor {
             ))
         }) {
             Ok((preview, commands)) => {
-                self.set_tool(Tool::Select);
+                if !self.tools.reviewing() {
+                    self.set_tool(Tool::Select);
+                }
                 self.sidebar = true;
                 let panel = &mut self.tools.design;
                 if !panel.review {
                     panel.previous_fit = Some(std::mem::take(&mut self.plan))
                 }
-                self.plan = PlanState::default();
                 panel.review = true;
                 panel.source = source;
                 panel.proposal = serde_json::to_string_pretty(&commands).unwrap();
@@ -83,7 +87,7 @@ impl Editor {
         }
     }
     pub(in crate::editor) fn propose(&mut self, result: Result<Vec<Command>>) {
-        self.show_proposal(result, Source::Manual)
+        self.show_proposal(result, Source::Plugin)
     }
     fn suggest(&mut self, variant: usize) {
         let command = assistant::suggest(
@@ -144,6 +148,7 @@ impl Editor {
         }
         let panel = &mut self.tools.design;
         panel.review = false;
+        panel.trace = None;
         panel.problem.clear();
         panel.proposal.clear();
         panel.commands.clear();
@@ -234,7 +239,8 @@ impl Editor {
         ui.label(title(match source {
             Source::Suggestion => "Preview changes",
             Source::Agent => "Review agent edits",
-            Source::Manual => "Review traced walls",
+            Source::Plugin => "Review plugin changes",
+            Source::Trace => "Review traced walls",
         }));
         if source == Source::Suggestion {
             ui.add(egui::Label::new(sub(&self.tools.design.request)).truncate());
@@ -272,16 +278,40 @@ impl Editor {
         let previous = &self.history.project().levels[self.level];
         let count = self.tools.design.commands.len();
         let delta = floor.items.len() as i64 - previous.items.len() as i64;
-        let extra = if delta != 0 {
+        let extra = if source == Source::Trace {
+            let cuts: usize = self
+                .tools
+                .design
+                .commands
+                .iter()
+                .map(|cmd| match cmd {
+                    Command::AddWall { openings, .. } => openings.len(),
+                    _ => 0,
+                })
+                .sum();
+            format!(
+                "   ·   {cuts} {}",
+                tr(if cuts == 1 { "opening" } else { "openings" })
+            )
+        } else if delta != 0 {
             format!("   ·   {delta:+} items")
         } else {
             String::new()
         };
         ui.label(format!(
             "{count} {}{extra}",
-            if count == 1 { "edit" } else { "edits" }
+            tr(match (source, count) {
+                (Source::Trace, 1) => "wall",
+                (Source::Trace, _) => "walls",
+                (_, 1) => "edit",
+                _ => "edits",
+            })
         ));
-        if self.draft.is_some() {
+        if source == Source::Trace {
+            ui.label(sub(
+                "Hover over a wall to locate it. Clear its box to leave it out.",
+            ));
+        } else if self.draft.is_some() {
             ui.label(sub("The plan and model show your preview."));
         } else {
             ui.colored_label(RED, "Refresh to check your corrections.");
@@ -299,6 +329,10 @@ impl Editor {
             }
         });
         if !self.tools.reviewing() {
+            return;
+        }
+        if self.tools.design.trace.is_some() {
+            self.review_trace(ui);
             return;
         }
         if ui.button(tr("Refresh preview")).clicked() {
@@ -340,7 +374,7 @@ impl Editor {
                         Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => {
                             "Draw a room".into()
                         }
-                        Command::AddWall { a, b } => {
+                        Command::AddWall { a, b, .. } => {
                             format!("Draw a {:.2} m wall", a.distance(*b) / 1000.)
                         }
                         Command::AddFloor { .. } => "Draw a floor".into(),
