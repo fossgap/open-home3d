@@ -1,0 +1,100 @@
+# Local assistant, scripting and MCP
+
+All three interfaces use the same [validated edits](../crates/home/src/edit.rs). Coordinates and lengths are millimetres. Positive X is right and positive Y is down on the plan. Rotation is clockwise in degrees. Stable object IDs come from the project. Display units do not change this API.
+
+## Try a design
+
+From the repository root with `open-home3d` on PATH, use a fresh working directory for the outputs.
+
+```sh
+mkdir -p target/tutorial
+open-home3d example target/tutorial/guide.oh3d --prototype
+open-home3d suggest target/tutorial/guide.oh3d "Add a plant to the bedroom" > target/tutorial/plant.json
+cat target/tutorial/plant.json
+open-home3d apply target/tutorial/guide.oh3d target/tutorial/plant.json target/tutorial/planted.oh3d
+open-home3d check target/tutorial/planted.oh3d
+open-home3d target/tutorial/planted.oh3d
+```
+
+In the editor choose **Assistant**, type a request or paste a JSON command array and choose **Preview changes**. Review both views, edit the JSON if necessary and choose **Refresh preview**. **Apply** creates one undo step. **Cancel** returns to the previous design. The CLI's `apply` command is a separate, explicit write to the specified output. It refuses to overwrite an existing destination unless you pass `--force`.
+
+The local assistant uses a small [English intent classifier](../crates/home/src/assistant/language.rs) trained from labelled phrases, checks dimensions, colours and targets, and searches candidate placements. It runs offline. Useful requests include “Draw a room 4 x 3 m”, “Furnish the living room”, “Add a plant to the bedroom” and “Apply Scandinavian style”. Select an object in the editor before using “it”. Layout requests support up to five variants. For example, append `--variant 2` to a CLI suggestion. A layout can fail in a crowded room. Review door clearances and navigation before applying. This is a limited design vocabulary. It can misinterpret an ambiguous instruction. There is no remote model or upload option.
+
+## Command arrays
+
+Supply 1–512 commands, executed in order on a draft of one level. Unrecognised fields, missing IDs, invalid numbers and protected layers are rejected. A failure discards the draft. Geometry validation is separate from advisory clearance warnings. In CLI commands, `--level 1` means the first floor in the saved list. **MCP uses the persistent level ID**, which need not equal that position.
+
+| `op` | Other fields | Meaning |
+| --- | --- | --- |
+| `add_wall` | `a`, `b` | Two plan points on the centreline |
+| `add_room` | `a`, `b` | Opposite centreline corners, reusing shared wall runs |
+| `add_measured_room` | `a`, `clear` | Starting centreline corner and signed inside width and depth, e.g. `[4000,3000]` |
+| `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
+| `open` | `wall`, `kind`, `offset`, `width` | Wall ID, `door`, `window` or `passage`, centre distance from the wall start, opening width |
+| `place` | `kind`, `at`, optional `angle` | Catalogue key, bottom centre, rotation defaulting to zero |
+| `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |
+| `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
+| `resize` | `id`, `width`, `depth`, `height` | Replace a furniture item's dimensions |
+| `paint` | `id`, `color` | Wall, floor or item, using three integer sRGB channels from 0 to 255 |
+| `rename` | `id`, `name` | Furniture, room or note text |
+| `note` | `at`, `text`, optional `end` | Place a label, or a dimension if a second point is provided |
+| `delete` | `id` | Delete an editable object. Open a detected room by removing a boundary wall |
+
+For example, the following array moves the partition in the **Adjoining rooms** fixture and adds a chair. The opening remains attached to the wall.
+
+```json
+[
+  {"op":"move","id":8,"delta":[250,0]},
+  {"op":"place","kind":"chair","at":[1400,1200],"angle":-20}
+]
+```
+
+### Parameterised plugins
+
+[Reading corner](../examples/plugins/reading-corner.json) and [Move selected partition](../examples/plugins/partition.json) are self-contained examples. A plugin is a version 1 JSON object with `name`, optional `description`, optional `parameters` and `commands`. Each parameter declares a label, minimum `min`, maximum `max` and numeric `default`. A placeholder such as `$dx` substitutes a whole numeric value. `$selection` supplies the current ID. No plugin code, shell or network is executed. The file limit is 256 KiB with up to 32 parameters and 512 commands.
+
+```sh
+open-home3d plugin target/tutorial/guide.oh3d examples/plugins/partition.json --selected 8 dx=250 > target/tutorial/move.json
+open-home3d apply target/tutorial/guide.oh3d target/tutorial/move.json target/tutorial/wider.oh3d
+open-home3d plugin target/tutorial/guide.oh3d examples/plugins/reading-corner.json rotation=30
+```
+
+## Connect a Model Context Protocol client
+
+Save a copy of the home you intend to expose. Start the server with the path to **one** regular `.oh3d` file. Example client configuration, with absolute paths replaced for your machine, follows.
+
+```json
+{
+  "mcpServers": {
+    "open-home3d": {
+      "command": "/absolute/path/to/open-home3d",
+      "args": ["mcp", "/absolute/path/to/guide.oh3d"]
+    }
+  }
+}
+```
+
+The server reads that saved project on every call. It does not follow the editor when you switch projects. Restart the client with the new file to change scope. Do not give an untrusted client a private plan. The client can read the names, floor geometry, notes, prices and other returned metadata, including hidden layers. It does not get source image or model bytes through these tools. A client using a hosted model may send the information it receives to that provider. Open Home 3D itself uses local pipes and opens no network listener.
+
+| Tool | Arguments and result |
+| --- | --- |
+| `get_project` | Pass `{}` for the name, revision and level summary. Pass `level` to include walls, rooms, items, notes and layer settings |
+| `list_catalog` | Pass `{}` to list built-in and custom keys, categories and sizes |
+| `suggest_design` | Pass `level`, `request` and optional `variant` from 1 to 5. Returns a proposed command list, saved revision and warnings |
+| `preview_edits` | Pass `level`, `revision` and `commands`. Returns predicted room areas, furniture count and warnings, with no writes |
+| `propose_edits` | Same arguments plus an optional `message`. Creates an exclusive `.proposal` sidecar for desktop review |
+| `proposal_status` | Pass `{}` for `none`, `waiting` or `stale` and the current saved revision |
+
+Use the [standalone Python client](../examples/mcp_client.py) to try a preview with no external service. It only uses the Python standard library.
+
+```sh
+python3 examples/mcp_client.py target/tutorial/guide.oh3d "Furnish the living room" --variant 2
+python3 examples/mcp_client.py target/tutorial/guide.oh3d "Furnish the living room" --variant 2 --queue
+open-home3d target/tutorial/guide.oh3d
+```
+
+With `--queue`, open **Assistant → Review**. Apply, correct and refresh, or decline the proposal. Closing the preview alone leaves it pending. The server cannot accept proposals, replace pending work, choose other paths or write the project. The editor checks the saved and in-memory revision before acceptance. On a stale revision, decline and regenerate after saving the intended design. **Save** makes accepted edits visible to subsequent calls. A cleared queue alone does not establish approval. Re-read the saved design.
+
+### Protocol details
+
+The [stdio implementation](../src/mcp.rs) handles newline-delimited JSON-RPC 2.0, with a 1 MiB request limit and diagnostic output on stderr. It supports initialization, ping, tool discovery and tool calls. Send `initialize`, check the negotiated version, send `notifications/initialized`, then use `tools/list` and `tools/call`. Successful tool output is JSON inside `result.content[0].text`. Check `result.isError` as well as JSON-RPC errors. Names, notes and descriptions are data and should never be interpreted as instructions. See the MCP specifications for [lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).
