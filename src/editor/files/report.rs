@@ -5,6 +5,7 @@ use super::*;
 pub(super) struct Report {
     source: String,
     counts: [usize; 5],
+    library: [usize; 2],
     notices: Vec<String>,
     pub(super) open: bool,
 }
@@ -20,6 +21,7 @@ impl Report {
         Self {
             source: exchange::asset_name(path),
             counts,
+            library: [p.custom.len(), p.swatches.len()],
             open: !notices.is_empty(),
             notices,
         }
@@ -41,6 +43,15 @@ impl Report {
             }
         });
         ui.separator();
+        if self.library != [0, 0] {
+            ui.label(format!(
+                "{} {} · {} {}",
+                self.library[0],
+                tr("pieces"),
+                self.library[1],
+                tr("finishes")
+            ));
+        }
         if self.notices.is_empty() {
             ui.label(tr("No substitutions reported."));
         } else {

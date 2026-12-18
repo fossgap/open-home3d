@@ -1,6 +1,7 @@
 use super::*;
 use egui::{Align, Frame, Layout as Flow, Margin, ScrollArea};
 mod properties;
+mod swatches;
 
 impl Editor {
     pub(super) fn header(&mut self, ctx: &egui::Context) {
@@ -422,7 +423,8 @@ impl Editor {
                     }
                     if ui
                         .add_enabled(
-                            !self.project().custom.is_empty(),
+                            !self.project().custom.is_empty()
+                                || !self.project().swatches.is_empty(),
                             egui::Button::new(tr("Export custom catalogue…")),
                         )
                         .clicked()

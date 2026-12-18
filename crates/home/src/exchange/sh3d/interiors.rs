@@ -198,7 +198,12 @@ pub(super) fn orientation(
 }
 
 impl Contents<'_> {
-    fn original(&mut self, model: &str, credit: &str, p: &mut Project) -> Result<String> {
+    pub(super) fn original(
+        &mut self,
+        model: &str,
+        credit: &str,
+        p: &mut Project,
+    ) -> Result<String> {
         let data = self.take(model, ASSET_LIMIT)?;
         let (mime, bytes) =
             exchange::mesh::legacy::bundle(model, data, |file, limit| self.take(file, limit))?;

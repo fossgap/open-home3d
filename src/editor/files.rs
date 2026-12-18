@@ -26,7 +26,7 @@ impl FileOp {
         match self {
             Self::Plugin => "Open a design plugin",
             Self::Open => "Open a home",
-            Self::LoadLibrary => "Import furniture from a project",
+            Self::LoadLibrary => "Import furniture and materials",
             Self::SaveLibrary => "Save custom furniture",
             Self::Template => "Add the first floor of a template",
             Self::Save => "Save project",
@@ -41,7 +41,8 @@ impl FileOp {
     fn extensions(self) -> &'static [&'static str] {
         match self {
             Self::Plugin => &["json", "rhai"],
-            Self::Open | Self::LoadLibrary | Self::Template => &["oh3d", "sh3d"],
+            Self::Open | Self::Template => &["oh3d", "sh3d"],
+            Self::LoadLibrary => &["oh3d", "sh3d", "sh3f", "sh3t"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
             Self::Photo | Self::Texture(..) => &["png", "jpg", "jpeg", "webp"],
@@ -339,16 +340,29 @@ impl Editor {
             }
             FileOp::LoadLibrary => {
                 let other = crate::read_home(&path)?;
+                let prior = self.project().swatches.len();
                 let n = self.history.change("Import furniture catalogue", |p| {
                     p.import_catalogue(&other.project)
                 })?;
-                self.side = Side::Catalog;
-                self.category = "Custom".into();
-                self.search.clear();
-                self.sidebar = true;
+                let swatches = self.project().swatches.len() - prior;
+                if n > 0 {
+                    self.side = Side::Catalog;
+                    self.category = "Custom".into();
+                    self.search.clear();
+                    self.sidebar = true;
+                }
                 self.refresh();
                 self.record_import(&path, &other);
-                self.message(format!("Added {n} pieces to the custom library."))
+                if swatches > 0 {
+                    self.message(format!(
+                        "{n} {} · {swatches} {}. {}",
+                        tr("pieces"),
+                        tr("finishes"),
+                        tr("Choose Saved finishes in the inspector.")
+                    ))
+                } else {
+                    self.message(format!("Added {n} pieces to the custom library."))
+                }
             }
             FileOp::SaveLibrary => {
                 if self
@@ -396,23 +410,7 @@ impl Editor {
                     let key = exchange::load_texture(p, &path)?;
                     let mut paint = Surface::new([255; 3], Finish::Matte);
                     paint.texture = Some(key);
-                    if let Some(w) = p.levels[idx].walls.iter_mut().find(|w| w.id == id) {
-                        if let Some(side) = side {
-                            w.set_face(side, Some(paint));
-                        } else {
-                            w.surface = paint;
-                            w.left = None;
-                            w.right = None;
-                        }
-                    } else {
-                        let surface = p.levels[idx]
-                            .surface_mut(id)
-                            .ok_or("Select a wall, room or furnishing first")?;
-                        surface.texture = paint.texture;
-                        surface.repeat = None;
-                        surface.color = paint.color;
-                    }
-                    Ok(())
+                    p.levels[idx].apply_finish(id, side, paint)
                 })?;
                 self.refresh()
             }

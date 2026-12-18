@@ -4,7 +4,9 @@ use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::Path;
+mod catalogue;
 mod interiors;
+pub use catalogue::import_collection;
 mod java;
 
 pub struct Migration {

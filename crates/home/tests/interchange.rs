@@ -342,3 +342,103 @@ fn shared_models_keep_distinct_axes_finishes_and_dependencies_across_documents()
         [124, 54, 10, 255]
     );
 }
+
+#[test]
+fn libraries_are_local_measured_and_portable() {
+    let dir = tempfile::tempdir().unwrap();
+    let textures = dir.path().join("tiles.sh3t");
+    let furniture = dir.path().join("shelf.sh3f");
+    let map = png(&RgbaImage::from_pixel(8, 8, Rgba([204, 185, 173, 255]))).unwrap();
+    let text = br#"# Comment
+name=Tiles
+name#1: Gris \u00e9c\
+ lair
+category#1=Interior
+image#1=/tiles/grey%20tile.png
+width#1=42.5
+height#1=60
+creator#1=Pat
+license#1=CC0
+name#3=Outside
+image#3=https://example.org/a.png
+width#3=20
+height#3=30
+"#;
+    let props = br#"name=Local furnishings
+name#2=Shelf
+model#2=/panel.3ds
+modelRotation#2=0 0 -1 0 1 0 1 0 0
+width#2=140
+height#2=87
+depth#2=41.5
+price#2=156
+license#2=CC0
+creator#2=Test
+name#4=Light
+lightSourceColor#4=#95aacc
+model#4=bulb.obj
+width#4=10
+depth#4=10
+height#4=10
+elevation#4=200
+"#;
+    std::fs::write(
+        &textures,
+        archive(&[
+            ("PluginTexturesCatalog.properties", text),
+            ("tiles/grey tile.png", &map),
+        ]),
+    )
+    .unwrap();
+    std::fs::write(
+        &furniture,
+        archive(&[
+            ("PluginFurnitureCatalog.properties", props),
+            ("panel.3ds", &studio(2)),
+            ("bulb.obj", b"g sweethome3d_light_source\nv 1 2 3"),
+        ]),
+    )
+    .unwrap();
+    let tiles = import_collection(&textures).unwrap();
+    assert_eq!(tiles.warnings.len(), 1);
+    let lib = import_collection(&furniture).unwrap();
+    assert!(lib.warnings.is_empty(), "{:?}", lib.warnings);
+    let mut p = Project::prototype();
+    assert_eq!(p.import_catalogue(&tiles.project).unwrap(), 0);
+    assert_eq!(p.import_catalogue(&lib.project).unwrap(), 2);
+    assert_eq!(p.custom[0].name, "Shelf");
+    assert_eq!(p.custom[0].depth, 415.);
+    assert_eq!(p.custom[0].price, 156.);
+    assert_eq!(p.custom[1].lighting().unwrap().color, [149, 170, 204]);
+    assert_eq!(p.custom[1].elevation, 2000.);
+    assert_eq!(p.swatches.len(), 1);
+    let tile = p.swatches[0].clone();
+    assert_eq!(tile.name, "Gris éclair");
+    assert_eq!(tile.surface.repeat, Some([425., 600.]));
+    assert_eq!(
+        p.assets[tile.surface.texture.as_ref().unwrap()].license,
+        "CC0"
+    );
+    let id = p.levels[0].walls[0].id;
+    let other = p.levels[0]
+        .finish_at(id, Some(WallSide::Left))
+        .unwrap()
+        .clone();
+    p.levels[0]
+        .apply_finish(id, Some(WallSide::Right), tile.surface.clone())
+        .unwrap();
+    assert_eq!(
+        p.levels[0].finish_at(id, Some(WallSide::Left)),
+        Some(&other)
+    );
+    assert_eq!(
+        p.levels[0].finish_at(id, Some(WallSide::Right)),
+        Some(&tile.surface)
+    );
+    let mut catalog = p.catalogue().unwrap();
+    assert_eq!(catalog.remove_unused_assets(), 0);
+    assert_eq!(catalog.assets.len(), 2);
+    let restored = storage::decode(Cursor::new(storage::bytes(&catalog).unwrap())).unwrap();
+    assert_eq!(restored.swatches, p.swatches);
+    assert_eq!(restored.custom, p.custom);
+}

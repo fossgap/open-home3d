@@ -8,7 +8,7 @@ const HELP:&str="Open Home 3D
   open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --duplex | --stress COUNT]
   open-home3d --benchmark COUNT [FRAMES]
   open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --stress COUNT]
-  open-home3d convert IN.sh3d OUT.oh3d
+  open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]

@@ -243,7 +243,7 @@ Open a home	Ouvrir un logement
 Save project	Enregistrer le projet
 Save custom furniture	Enregistrer les meubles personnalisés
 Add the first floor of a template	Ajouter le premier niveau d’un modèle
-Import furniture from a project	Importer des meubles depuis un projet
+Import furniture and materials	Importer des meubles et des matériaux
 Import blueprint	Importer un plan de fond
 Import texture	Importer une texture
 Model furniture from a photo	Créer un meuble depuis une photo
@@ -455,3 +455,11 @@ Clearance	Dégagement
 Overlaps the stair opening	Empiète sur la trémie d’escalier
 Overlaps the stairs	Empiète sur l’escalier
 Blocks the stair landing	Bloque le palier de l’escalier
+pieces	meubles
+finishes	finitions
+Choose Saved finishes in the inspector.	Choisissez Finitions enregistrées dans l’inspecteur.
+Saved finishes	Finitions enregistrées
+Save current finish	Enregistrer cette finition
+Or use Furniture → Import to add a texture library.	Utilisez Meubles → Importer pour ajouter une bibliothèque de textures.
+Remove saved finish	Retirer cette finition
+Apply saved finish	Appliquer la finition

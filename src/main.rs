@@ -14,11 +14,17 @@ struct Loaded {
     conversion: Option<Vec<String>>,
 }
 fn read_home(path: &Path) -> Result<Loaded> {
-    if path
+    let ext = path
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("sh3d"))
-    {
-        let migration = exchange::import_sh3d(path)?;
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    if matches!(ext.as_str(), "sh3d" | "sh3f" | "sh3t") {
+        let migration = if ext == "sh3d" {
+            exchange::import_sh3d(path)?
+        } else {
+            exchange::import_collection(path)?
+        };
         Ok(Loaded {
             project: migration.project,
             conversion: Some(migration.warnings),

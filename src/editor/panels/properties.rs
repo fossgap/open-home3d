@@ -515,9 +515,12 @@ impl Editor {
                 })
             }
         }
-        if surface && ui.button(tr("Load texture…")).clicked() {
+        if surface {
             let face = self.floor().wall(id).and(self.tools.wall_side);
-            self.file(FileOp::Texture(id, face))
+            self.saved_finishes(ui, id, face);
+            if ui.button(tr("Load texture…")).clicked() {
+                self.file(FileOp::Texture(id, face))
+            }
         }
         if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {
             ui.separator();

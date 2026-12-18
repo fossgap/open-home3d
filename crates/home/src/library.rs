@@ -54,6 +54,7 @@ impl Project {
     pub fn import_catalogue(&mut self, source: &Project) -> Result<usize> {
         source.validate()?;
         let initial = self.custom.len();
+        let swatches = self.swatches.len();
         let candidates = source
             .custom
             .iter()
@@ -77,20 +78,36 @@ impl Project {
             }
             self.custom.push(preset);
         }
+        for s in &source.swatches {
+            if !self.swatches.contains(s) {
+                if self.swatches.len() >= 4096 {
+                    return Err("The material library is full.".into());
+                }
+                keys.extend(s.surface.texture.iter());
+                self.swatches.push(s.clone());
+            }
+        }
         self.copy_assets(source, keys.into_iter())?;
-        if self.custom.len() == initial {
-            return Err("No new furniture in this catalogue.".into());
+        if self.custom.len() == initial && self.swatches.len() == swatches {
+            return Err("No new furniture or materials in this catalogue.".into());
         }
         Ok(self.custom.len() - initial)
     }
     pub fn catalogue(&self) -> Result<Project> {
-        if self.custom.is_empty() {
-            return Err("Save a piece to the custom library first.".into());
+        if self.custom.is_empty() && self.swatches.is_empty() {
+            return Err("Save a piece or finish to the custom library first.".into());
         }
         let mut library = Self::blank();
         library.name = format!("{} furniture", self.name);
         library.copy_assets(self, self.custom.iter().flat_map(|i| i.asset_keys()))?;
         library.custom = self.custom.clone();
+        library.copy_assets(
+            self,
+            self.swatches
+                .iter()
+                .filter_map(|s| s.surface.texture.as_ref()),
+        )?;
+        library.swatches.clone_from(&self.swatches);
         library.validate()?;
         Ok(library)
     }
@@ -160,6 +177,11 @@ impl Project {
     /// remove a source only when no live part of the project needs its bytes.
     pub fn used_assets(&self) -> BTreeSet<&str> {
         let mut used = BTreeSet::new();
+        used.extend(
+            self.swatches
+                .iter()
+                .filter_map(|s| s.surface.texture.as_deref()),
+        );
         for l in &self.levels {
             for w in &l.walls {
                 used.extend(w.surfaces().filter_map(|s| s.texture.as_deref()))
@@ -198,5 +220,33 @@ impl Project {
             self.assets.remove(key);
         }
         stale.len()
+    }
+}
+
+impl Level {
+    pub fn finish_at(&self, id: Id, side: Option<WallSide>) -> Option<&Surface> {
+        if let Some(w) = self.wall(id) {
+            return Some(side.map_or(&w.surface, |s| w.face(s)));
+        }
+        self.item(id)
+            .map(|i| &i.surface)
+            .or_else(|| self.room(id).map(|r| &r.surface))
+    }
+    pub fn apply_finish(&mut self, id: Id, side: Option<WallSide>, paint: Surface) -> Result<()> {
+        self.editable(id)?;
+        if let Some(w) = self.walls.iter_mut().find(|w| w.id == id) {
+            if let Some(face) = side {
+                w.set_face(face, Some(paint));
+            } else {
+                w.surface = paint;
+                w.left = None;
+                w.right = None;
+            }
+        } else {
+            *self
+                .surface_mut(id)
+                .ok_or("Select a wall, room or furnishing first")? = paint;
+        }
+        Ok(())
     }
 }

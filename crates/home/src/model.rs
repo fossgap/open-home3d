@@ -36,6 +36,13 @@ impl Finish {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Swatch {
+    pub name: String,
+    #[serde(default)]
+    pub category: String,
+    pub surface: Surface,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Surface {
     pub color: Paint,
     pub finish: Finish,
@@ -719,6 +726,8 @@ pub struct Project {
     pub assets: BTreeMap<String, Asset>,
     #[serde(default)]
     pub custom: Vec<Item>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub swatches: Vec<Swatch>,
     #[serde(default)]
     pub floor_cost: f64,
     #[serde(default)]
@@ -741,6 +750,7 @@ impl Project {
             assets: BTreeMap::new(),
             next_id: 2,
             custom: vec![],
+            swatches: vec![],
             floor_cost: 0.,
             paint_cost: 0.,
         }
@@ -814,6 +824,16 @@ impl Project {
                 && s.repeat
                     .is_none_or(|size| size.iter().all(|v| (1.0..=100_000.).contains(v)))
         };
+        if self.swatches.len() > 4096
+            || self.swatches.iter().any(|entry| {
+                entry.name.trim().is_empty()
+                    || entry.name.len() > 1024
+                    || entry.category.len() > 1024
+                    || !surface_ok(&entry.surface)
+            })
+        {
+            return Err("Invalid material library.".into());
+        }
         for l in &self.levels {
             if l.walls.len() > 4096
                 || l.items.len() > 20000
