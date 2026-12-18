@@ -11,10 +11,12 @@ mod furnishings;
 mod imports;
 mod materials;
 mod primitives;
+mod scenery;
 pub use architecture::wall_cells;
 pub use furnishings::{distant_furniture, furniture_mesh};
 pub use materials::{image_for, pattern};
 use primitives::*;
+pub use scenery::{scenery, sky_color, sky_tint};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {
@@ -30,7 +32,26 @@ pub enum Role {
     /// Exterior wall normal facing outwards in plan space.
     Exterior(Vec2),
     Ceiling,
-    Glass,
+    /// A pane follows the same cutaway rule as its frame.
+    Glass(Option<Vec2>),
+}
+impl Role {
+    pub fn is_glass(self) -> bool {
+        matches!(self, Self::Glass(_))
+    }
+    pub fn exterior(self) -> Option<Vec2> {
+        match self {
+            Self::Exterior(n) | Self::Glass(Some(n)) => Some(n),
+            _ => None,
+        }
+    }
+    pub fn visible(self, to_eye: Vec3, cutaway: bool) -> bool {
+        !cutaway
+            || (self != Self::Ceiling
+                && self
+                    .exterior()
+                    .is_none_or(|dir| dir.dot(vec2(to_eye.x, to_eye.z)) < 0.08))
+    }
 }
 #[derive(Clone, Debug)]
 pub struct Part {
@@ -53,12 +74,7 @@ impl Part {
         }
     }
     pub fn visible(&self, to_eye: Vec3, cutaway: bool) -> bool {
-        !cutaway
-            || match self.role {
-                Role::Ceiling => false,
-                Role::Exterior(dir) => dir.dot(vec2(to_eye.x, to_eye.z)) < 0.08,
-                _ => true,
-            }
+        self.role.visible(to_eye, cutaway)
     }
     pub fn triangle_count(&self) -> usize {
         self.vertices.len() / 3

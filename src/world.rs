@@ -1,5 +1,6 @@
 use crate::editor::{Editor, View};
 mod avatar;
+mod environment;
 mod resources;
 mod shortcuts;
 use avatar::Avatar;
@@ -138,7 +139,7 @@ fn setup(
             ..default()
         },
         Tonemapping::TonyMcMapface,
-        if editor.software {
+        if editor.speed && editor.floor().items.len() >= 120 {
             Msaa::Off
         } else {
             Msaa::Sample4
@@ -211,7 +212,7 @@ fn draw(
     mut commands: Commands,
     e: Res<Editor>,
     mut cache: ResMut<Cache>,
-    mut cam: Single<(&mut Camera, &mut Projection, &mut Transform), With<Viewer>>,
+    mut cam: Single<(&mut Camera, &mut Projection, &mut Transform, &mut Msaa), With<Viewer>>,
     mut sun: Single<(&mut DirectionalLight, &mut Transform), (With<Daylight>, Without<Viewer>)>,
     mut ambient: ResMut<AmbientLight>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -234,7 +235,7 @@ fn draw(
     >,
 ) {
     let rect = e.viewport;
-    let (cam, proj, transform) = &mut *cam;
+    let (cam, proj, transform, msaa) = &mut *cam;
     cam.is_active = rect.width() > 2. && rect.height() > 2.;
     if !cam.is_active {
         cache.pause();
@@ -252,6 +253,14 @@ fn draw(
         return;
     }
     let (width, height) = e.render_size();
+    let samples = if e.speed && (!e.render_shadows() || width * height > 1_000_000) {
+        Msaa::Off
+    } else {
+        Msaa::Sample4
+    };
+    if **msaa != samples {
+        **msaa = samples;
+    }
     let size = Extent3d {
         width,
         height,
@@ -272,6 +281,14 @@ fn draw(
         lens.far = 5000.;
     }
     let dir = Vec3::from_array(e.project().sun.direction());
+    cache.environment.update(
+        (e.view != View::Orbit).then_some(pose.eye),
+        dir,
+        &mut commands,
+        &mut meshes,
+        &mut surfaces,
+        &mut images,
+    );
     let daylight = dir.y.max(0.);
     let (sun, rotation) = &mut *sun;
     **rotation = Transform::from_translation(dir * 20.).looking_at(
@@ -303,13 +320,7 @@ fn draw(
             commands.entity(entity).despawn();
             continue;
         }
-        let v = show(
-            !cut || match shape.role {
-                Role::Ceiling => false,
-                Role::Exterior(n) => n.dot(Vec2::new(normal.x, normal.z)) < 0.08,
-                _ => true,
-            },
-        );
+        let v = show(shape.role.visible(normal, cut));
         if *visible != v {
             *visible = v
         }
@@ -366,7 +377,7 @@ fn draw(
                 MeshMaterial3d(mat),
                 show(part.visible(normal, cut)),
             ));
-            if part.role == Role::Glass {
+            if part.role.is_glass() {
                 ent.insert(NotShadowCaster);
             }
         }

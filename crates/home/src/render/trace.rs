@@ -2,7 +2,7 @@
 //! median-split BVH is built once per job and reused throughout a camera tour.
 use crate::{
     Finish, Project, Result,
-    scene::{self, Role, Scene, Shot},
+    scene::{self, Scene, Shot},
 };
 use glam::{Vec2, Vec3, vec3};
 use image::RgbaImage;
@@ -155,7 +155,7 @@ impl<'a> World<'a> {
             }
             material.push(Material {
                 texture,
-                glass: part.role == Role::Glass,
+                glass: part.role.is_glass(),
                 reflect: if mirrors.contains(&part.id) {
                     0.92
                 } else {
@@ -294,14 +294,11 @@ impl View<'_> {
         (hit.index != usize::MAX).then_some(hit)
     }
     fn background(&self, ray: Vec3) -> Vec3 {
-        let night = vec3(0.017, 0.026, 0.055);
-        let sky = if self.studio {
-            vec3(0.75, 0.808, 0.863)
+        if self.studio {
+            vec3(0.017, 0.026, 0.055).lerp(vec3(0.75, 0.808, 0.863), self.world.day)
         } else {
-            vec3(0.94, 1., 1.02).lerp(vec3(0.24, 0.55, 0.95), ray.y.clamp(0., 1.))
-                + vec3(1., 0.78, 0.52) * ray.dot(self.world.sun).max(0.).powi(180) * 1.6
-        };
-        night.lerp(sky, self.world.day)
+            scene::sky_color(ray, self.world.sun)
+        }
     }
     pub fn sample(&self, eye: Vec3, dir: Vec3, random: &mut Rng, depth: u8) -> Vec3 {
         let Some(hit) = self.cast(eye, dir, 5000., false) else {

@@ -229,3 +229,28 @@ fn distant_models_preserve_origin_and_scale_without_touching_exports() {
         assert_eq!(full.vertices, furniture_mesh(&item, &p).0.vertices);
     }
 }
+
+#[test]
+fn glass_and_frame_have_one_cutaway_rule() {
+    let p = Project::example();
+    let scene = Scene::build(&p, 0);
+    let mut checked = 0;
+    for glass in scene.parts.iter().filter(|p| p.role.is_glass()) {
+        let frame = scene
+            .parts
+            .iter()
+            .find(|f| f.id == glass.id && !f.role.is_glass())
+            .unwrap();
+        let normal = frame
+            .role
+            .exterior()
+            .expect("windows in the example are exterior");
+        let eye = glam::vec3(normal.x, 0., normal.y);
+        assert!(glass.visible(eye, false));
+        assert!(glass.visible(-eye, true));
+        assert!(!glass.visible(eye, true));
+        assert_eq!(frame.visible(eye, true), glass.visible(eye, true));
+        checked += 1;
+    }
+    assert!(checked >= 3);
+}

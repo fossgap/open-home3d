@@ -18,6 +18,7 @@ struct Frame {
 #[derive(Resource, Default)]
 pub(super) struct Cache {
     pub target: Handle<Image>,
+    pub environment: environment::Environment,
     textures: HashMap<String, Handle<Image>>,
     // Shared handles let Bevy batch identical pieces of furniture.
     models: HashMap<String, Handle<Mesh>>,
@@ -138,7 +139,7 @@ impl Cache {
         images: &mut Assets<Image>,
         surfaces: &mut Assets<StandardMaterial>,
     ) -> [Handle<StandardMaterial>; 2] {
-        let glass = part.role == Role::Glass;
+        let glass = part.role.is_glass();
         let surface = &part.surface;
         let texture = surface
             .texture
@@ -162,11 +163,13 @@ impl Cache {
                 TextureFormat::Rgba8UnormSrgb,
                 RenderAssetUsages::RENDER_WORLD,
             );
+            mipmaps(&mut image);
             image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
                 address_mode_u: ImageAddressMode::Repeat,
                 address_mode_v: ImageAddressMode::Repeat,
                 mag_filter: ImageFilterMode::Linear,
                 min_filter: ImageFilterMode::Linear,
+                mipmap_filter: ImageFilterMode::Linear,
                 ..default()
             });
             self.textures.insert(texture.clone(), images.add(image));
@@ -206,12 +209,27 @@ impl Cache {
     }
 }
 fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
-    let mut positions = Vec::with_capacity(part.vertices.len());
+    // Deduplicate only bit-identical vertices. Hard edges and UV seams must keep
+    // separate normals and texture coordinates. Share the result across instances.
+    let mut unique = HashMap::with_capacity(part.vertices.len().min(4096));
+    let mut indices = Vec::with_capacity(part.vertices.len());
+    let mut positions = Vec::with_capacity(part.vertices.len() * 2 / 3);
     let mut normals = Vec::with_capacity(positions.capacity());
     let mut colors = Vec::with_capacity(positions.capacity());
     let mut uv = Vec::with_capacity(positions.capacity());
     let inverse = transform.rotation.inverse();
     for v in &part.vertices {
+        let key = (
+            v.position.to_array().map(f32::to_bits),
+            v.normal.to_array().map(f32::to_bits),
+            v.color,
+            v.uv.to_array().map(f32::to_bits),
+        );
+        let index = *unique.entry(key).or_insert(positions.len() as u32);
+        indices.push(index);
+        if index != positions.len() as u32 {
+            continue;
+        }
         positions.push((inverse * (v.position - transform.translation)).to_array());
         normals.push((inverse * v.normal).to_array());
         colors.push(scene::linear(v.color));
@@ -225,4 +243,79 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
     .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
     .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, colors)
     .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+    .with_inserted_indices(if unique.len() <= u16::MAX as usize {
+        bevy::mesh::Indices::U16(indices.into_iter().map(|n| n as u16).collect())
+    } else {
+        bevy::mesh::Indices::U32(indices)
+    })
+}
+
+/// Generate packed RGBA8 mip levels for repeating surfaces. A single bilinear
+/// sample makes the floor grain sparkle at oblique angles. Average RGB in
+/// approximately linear light, with linear alpha. Include odd image edges.
+fn mipmaps(image: &mut Image) {
+    let (mut width, mut height) = (image.width() as usize, image.height() as usize);
+    let Some(data) = image.data.as_mut() else {
+        return;
+    };
+    let mut start = 0;
+    while width > 1 || height > 1 {
+        let next = data.len();
+        let w = (width / 2).max(1);
+        let h = (height / 2).max(1);
+        data.reserve(w * h * 4);
+        for y in 0..h {
+            for x in 0..w {
+                let mut sums = [0u32; 4];
+                let mut count = 0;
+                for sy in y * height / h..(y + 1) * height / h {
+                    for sx in x * width / w..(x + 1) * width / w {
+                        let j = start + 4 * (sy * width + sx);
+                        for (c, sum) in sums.iter_mut().enumerate() {
+                            let value = data[j + c] as u32;
+                            *sum += if c == 3 { value } else { value * value };
+                        }
+                        count += 1;
+                    }
+                }
+                for v in &sums[..3] {
+                    data.push((*v as f32 / count as f32).sqrt().round() as u8);
+                }
+                data.push(((sums[3] + count / 2) / count) as u8);
+            }
+        }
+        start = next;
+        (width, height) = (w, h);
+        image.texture_descriptor.mip_level_count += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn odd_rectangular_textures_keep_edges_and_opaque_alpha() {
+        let mut bytes = vec![0; 5 * 3 * 4];
+        for p in bytes.chunks_exact_mut(4) {
+            p[3] = 255
+        }
+        bytes[56] = 255;
+        let mut img = Image::new(
+            Extent3d {
+                width: 5,
+                height: 3,
+                depth_or_array_layers: 1,
+            },
+            TextureDimension::D2,
+            bytes,
+            TextureFormat::Rgba8UnormSrgb,
+            RenderAssetUsages::default(),
+        );
+        mipmaps(&mut img);
+        assert_eq!(img.texture_descriptor.mip_level_count, 3);
+        let bytes = img.data.unwrap();
+        assert_eq!(bytes.len(), (15 + 2 + 1) * 4);
+        assert!(bytes[68] > 0);
+        assert!(bytes.chunks_exact(4).all(|p| p[3] == 255));
+    }
 }

@@ -129,7 +129,7 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
         let mut frame = Part::new(o.id, &Surface::new(PLASTER, Finish::Matte));
         frame.role = role;
         let mut glass = Part::new(o.id, &Surface::new([173, 209, 221], Finish::Gloss));
-        glass.role = Role::Glass;
+        glass.role = Role::Glass(role.exterior());
         let (left, right) = o.range();
         let a = w.point(left);
         let b = w.point(right);

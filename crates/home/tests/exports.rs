@@ -101,6 +101,6 @@ fn offline_page_is_self_contained_and_does_not_inject_names() {
     assert!(!page.contains(&p.name));
     assert_eq!(page.matches("</script>").count(), 1);
     assert!(page.contains("WebAssembly.instantiate") && page.contains("getContext('webgl2'"));
-    assert!(!page.contains("@MODEL@") && !page.contains("https://"));
+    assert!(!page.contains("@MODEL@") && !page.contains("@SKY@") && !page.contains("https://"));
     assert!(!page.contains("fetch("))
 }

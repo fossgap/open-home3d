@@ -58,17 +58,8 @@ pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
         .parts
         .iter()
         .map(|part| match part.role {
-            Role::Exterior(dir) => json!(dir),
             Role::Ceiling => json!("ceiling"),
-            Role::Glass => scene
-                .parts
-                .iter()
-                .find_map(|other| match other.role {
-                    Role::Exterior(n) if part.id == other.id => Some(json!(n)),
-                    _ => None,
-                })
-                .unwrap_or_default(),
-            Role::Solid => serde_json::Value::Null,
+            role => json!(role.exterior()),
         })
         .collect();
     let (a, b) = l.bounds();
@@ -87,13 +78,16 @@ pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
     let meta = json!({
         "name":p.name,"level":l.name,"area":if l.layers[0].hidden{0.}else{l.area()},"bounds":[a*0.001,b*0.001],
         "start":start*0.001,"heading":heading,"boxes":obstacles(l)?,"roles":roles,"rooms":rooms,
+        "skyTint":scene::sky_tint(glam::Vec3::from_array(p.sun.direction())),
         "sun":p.sun.direction(),"lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
         "lightColors":scene.lights.iter().take(8).map(|l|l.radiance()).collect::<Vec<_>>(),
     });
     let meta = serde_json::to_vec(&meta).map_err(storage::err)?;
     // Base64 is deliberate. No user-controlled text is interpolated into markup or JS.
+    let sky = super::png(scene::scenery())?;
     let page = include_str!("../../../../viewer/index.html")
         .replace("@DATA@", &STANDARD.encode(meta))
+        .replace("@SKY@", &STANDARD.encode(sky))
         .replace(
             "@MODULE@",
             &STANDARD.encode(include_bytes!("../../../../viewer/navigation.wasm")),

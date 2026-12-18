@@ -1,5 +1,5 @@
 use crate::{
-    scene::{self, Role, Scene},
+    scene::{self, Scene},
     *,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -95,7 +95,7 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
             "metallicFactor":if m.finish==Finish::Metal{0.6}else{0.0},
             "roughnessFactor":if matches!(m.finish,Finish::Gloss|Finish::Metal){0.22}else{0.72}
         });
-        if part.role == Role::Glass {
+        if part.role.is_glass() {
             props["baseColorFactor"] = json!([1., 1., 1., 0.28])
         }
         let key = m
@@ -116,7 +116,7 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
             props["baseColorTexture"] = json!({"index":id});
         }
         let material = materials.len();
-        materials.push(json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role==Role::Glass{"BLEND"}else{"OPAQUE"}}));
+        materials.push(json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role.is_glass(){"BLEND"}else{"OPAQUE"}}));
         nodes.push(json!({"mesh":meshes.len(),"name":format!("Object {}",part.id)}));
         meshes.push(json!({"primitives":[{"attributes":{"POSITION":base,"NORMAL":base+1,"COLOR_0":base+2,"TEXCOORD_0":base+3},"material":material}]}));
     }

@@ -96,6 +96,41 @@ pub fn thumbnail_textured(
             }
         }
     }
+    if plan {
+        // The pale ceramic of a bath or basin can almost match the floor.
+        // Trace the silhouette and recesses on the high side of depth steps.
+        // This keeps the contour inside the item's exact footprint.
+        let radius = (w.max(h) / 55).clamp(1, 4) as i32;
+        for (x, y, px) in image.enumerate_pixels_mut() {
+            if px[3] == 0 {
+                continue;
+            }
+            let i = (y * w + x) as usize;
+            let mut contour = 0.0f32;
+            for (dx, dy) in [(0, 1), (1, 0), (0, -1), (-1, 0)] {
+                let xx = x as i32 + dx * radius;
+                let yy = y as i32 + dy * radius;
+                if xx < 0 || yy < 0 || xx >= w as i32 || yy >= h as i32 {
+                    contour = 1.;
+                    break;
+                }
+                let near = depth[(yy as u32 * w + xx as u32) as usize];
+                if !near.is_finite() {
+                    contour = 1.;
+                    break;
+                }
+                if depth[i] - near > 0.06 {
+                    contour = 0.64;
+                }
+            }
+            if contour > 0. {
+                let [r, g, b, _] = px.0;
+                let light = (r as f32 + g as f32 + b as f32) / 765.;
+                let [r, g, b] = tint([r, g, b], [29, 47, 63], contour * (0.14 + 0.38 * light));
+                *px = Rgba([r, g, b, 255]);
+            }
+        }
+    }
     image
 }
 

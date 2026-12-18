@@ -66,6 +66,63 @@ fn polygon(p: &Painter, pts: Vec<Pos2>, fill: Color, stroke: Stroke) {
     }
     p.add(Shape::closed_line(pts, stroke));
 }
+/// Choose a label position inside the room, preferring open floor near its centre.
+/// Keep the candidate count independent of zoom, even for long, narrow rooms.
+fn label_position(room: &Room, map: Map, size: Vec2, obstacles: &[Rect]) -> Option<Pos2> {
+    let center = map.to_px(room.center());
+    let (a, b) = bounds(room.points.iter().copied())?;
+    let rect = Rect::from_min_max(map.to_px(a), map.to_px(b));
+    let safe = rect.shrink2(size * 0.5 + vec2(4., 4.));
+    if safe.is_negative() {
+        return None;
+    }
+    let mut best = None;
+    let mut score = f32::MAX;
+    let evaluate = |pos: Pos2| -> Option<f32> {
+        if !safe.contains(pos) {
+            return None;
+        }
+        let box_ = Rect::from_center_size(pos, size);
+        if ![
+            pos,
+            box_.left_top(),
+            box_.left_bottom(),
+            box_.right_top(),
+            box_.right_bottom(),
+        ]
+        .into_iter()
+        .all(|point| inside(map.world(point), &room.points))
+        {
+            return None;
+        }
+        let distance = pos.distance(center) / rect.size().length().max(1.);
+        let area = obstacles
+            .iter()
+            .map(|o| o.intersect(box_).area())
+            .sum::<f32>();
+        Some(distance + area / box_.area() * 1.25)
+    };
+    if let Some(s) = evaluate(center) {
+        if s == 0. || obstacles.is_empty() || room.points.len() > 150 {
+            return Some(center);
+        }
+        score = s;
+        best = Some(center)
+    }
+    let divisions = if room.points.len() > 150 { 2 } else { 6 };
+    for j in 0..=divisions {
+        for i in 0..=divisions {
+            let at = safe.min + safe.size() * vec2(i as f32, j as f32) / divisions as f32;
+            if let Some(value) = evaluate(at)
+                && value < score
+            {
+                score = value;
+                best = Some(at)
+            }
+        }
+    }
+    best
+}
 fn badge(p: &Painter, at: Pos2, text: &str, accent: bool) {
     let galley = p.layout_no_wrap(text.into(), bold(12.5), if accent { WHITE } else { MUTED });
     let r = Rect::from_center_size(at, galley.size() + vec2(9., 3.));
@@ -303,11 +360,37 @@ impl Editor {
                 }
             }
             if self.labels {
+                // In dense overviews the labels stay fixed while furniture moves.
+                let mut obstacles = Vec::new();
+                if !l.layers[1].hidden && l.items.len() < 120 {
+                    obstacles.extend(
+                        l.items.iter().filter(|i| i.kind != "rug").map(|i| {
+                            Rect::from_points(&i.points().map(|q| map.to_px(q))).expand(3.)
+                        }),
+                    );
+                }
+                if l.walls.len() < 150 {
+                    for wall in &l.walls {
+                        for o in &wall.openings {
+                            if o.kind == OpeningKind::Door {
+                                let half = (o.width as f32 * map.k) * 0.5;
+                                let start = map.to_px(wall.point(o.offset));
+                                let end = map.to_px(wall.point(o.offset + o.width * 0.5));
+                                let axis = (end - start).normalized();
+                                let dir = if o.flip { -1. } else { 1. };
+                                let midpoint = start - axis.rot90() * dir * half;
+                                obstacles.push(Rect::from_center_size(
+                                    midpoint,
+                                    Vec2::splat(2. * half + 4.),
+                                ));
+                            }
+                        }
+                    }
+                }
                 for room in &l.rooms {
-                    let center = map.to_px(room.center());
                     let (lo, hi) = bounds(room.points.iter().copied()).unwrap();
                     let width = (hi.x - lo.x) as f32 * map.k;
-                    if width < 62. || !inside(room.center(), &room.points) {
+                    if width < 62. {
                         continue;
                     }
                     let label = p.layout_no_wrap(room.name.clone(), bold(13.5), INK);
@@ -322,6 +405,9 @@ impl Editor {
                         },
                         height,
                     );
+                    let Some(center) = label_position(room, map, size, &obstacles) else {
+                        continue;
+                    };
                     let rect = Rect::from_center_size(center, size);
                     p.rect_filled(rect, 4, Color::from_white_alpha(231));
                     if show_name {
