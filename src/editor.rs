@@ -539,15 +539,13 @@ impl Editor {
         match action {
             Pending::Quit => self.exit = true,
             Pending::New(p) => self.replace(p, None),
-            Pending::Open(path) => match crate::load_home(&path) {
-                Ok(p) => {
-                    let native = path
-                        .extension()
-                        .is_some_and(|e| e.eq_ignore_ascii_case("oh3d"));
-                    self.replace(p, native.then_some(path));
-                    if !native {
-                        self.history.mark_unsaved();
-                        self.message("Imported a copy. Save as an Open Home project.")
+            Pending::Open(path) => match crate::read_home(&path) {
+                Ok(home) => {
+                    if let Some(notices) = home.conversion {
+                        self.replace(home.project, None);
+                        self.imported(&path, notices);
+                    } else {
+                        self.replace(home.project, Some(path));
                     }
                 }
                 Err(e) => self.fail(e),

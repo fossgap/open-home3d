@@ -1,5 +1,6 @@
 use super::*;
 mod recovery;
+mod report;
 use recovery::Journal;
 use std::ffi::OsStr;
 use std::fs;
@@ -58,6 +59,7 @@ impl FileOp {
 }
 pub(super) struct Files {
     op: Option<FileOp>,
+    report: Option<report::Report>,
     dir: PathBuf,
     name: String,
     error: String,
@@ -76,6 +78,7 @@ impl Default for Files {
     fn default() -> Self {
         Self {
             op: None,
+            report: None,
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             name: String::new(),
             error: String::new(),
@@ -169,6 +172,7 @@ impl Editor {
     }
     pub(super) fn modal(&self) -> bool {
         self.files.op.is_some()
+            || self.files.report.as_ref().is_some_and(|r| r.open)
             || self.job.as_ref().is_some_and(media::Job::closing)
             || self.pending.is_some()
             || self.files.recovery.is_some()
@@ -281,15 +285,16 @@ impl Editor {
                 }
             }
             FileOp::LoadLibrary => {
-                let other = crate::load_home(&path)?;
-                let n = self
-                    .history
-                    .change("Import furniture catalogue", |p| p.import_catalogue(&other))?;
+                let other = crate::read_home(&path)?;
+                let n = self.history.change("Import furniture catalogue", |p| {
+                    p.import_catalogue(&other.project)
+                })?;
                 self.side = Side::Catalog;
                 self.category = "Custom".into();
                 self.search.clear();
                 self.sidebar = true;
                 self.refresh();
+                self.record_import(&path, &other);
                 self.message(format!("Added {n} pieces to the custom library."))
             }
             FileOp::SaveLibrary => {
@@ -304,7 +309,7 @@ impl Editor {
                 self.message(format!("Saved library to {}", path.display()))
             }
             FileOp::Template => {
-                let other = crate::load_home(&path)?;
+                let other = crate::read_home(&path)?;
                 let new_height = self
                     .project()
                     .levels
@@ -313,9 +318,10 @@ impl Editor {
                     .fold(f64::NEG_INFINITY, f64::max)
                     + 2800.;
                 let dest = self.history.change("Import floor template", |p| {
-                    p.import_floor(&other, 0, new_height)
+                    p.import_floor(&other.project, 0, new_height)
                 })?;
                 self.choose_level(dest);
+                self.record_import(&path, &other);
                 self.message("Added a copy of the first floor. Set its elevation under Project.")
             }
             FileOp::Blueprint => {
@@ -493,6 +499,9 @@ impl Editor {
             self.file_dialog(ctx, op);
             return;
         }
+        if self.files.recovery.is_none() {
+            self.import_report(ctx);
+        }
         if let Some(file) = self.files.recovery.clone() {
             egui::Window::new(tr("Recover unsaved work"))
                 .collapsible(false)
@@ -507,6 +516,7 @@ impl Editor {
                                     self.history.mark_unsaved();
                                     self.choose_level(0);
                                     self.files.recovery = None;
+                                    self.files.report = None;
                                     self.autosaved = Some(self.history.revision())
                                 }
                                 Err(e) => self.fail(e),
@@ -532,10 +542,9 @@ impl Editor {
                 .collapsible(false)
                 .anchor(Align2::CENTER_CENTER, [0., 0.])
                 .show(ctx, |ui| {
-                    ui.label(format!(
-                        "Save changes to {} before leaving?",
-                        self.project().name
-                    ));
+                    ui.set_max_width(448.);
+                    let prompt = tr("Save changes to {project} before leaving?");
+                    ui.label(prompt.replace("{project}", &self.project().name));
                     ui.horizontal(|ui| {
                         if primary(ui, "Save").clicked() {
                             self.save(false);
@@ -551,7 +560,9 @@ impl Editor {
                             self.clear_checkpoint();
                             self.proceed(p)
                         }
-                        if ui.button(tr("Cancel")).clicked() {
+                        if ui.button(tr("Cancel")).clicked()
+                            || ctx.input(|i| i.key_pressed(Key::Escape))
+                        {
                             self.pending = None
                         }
                     });

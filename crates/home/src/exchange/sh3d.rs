@@ -342,10 +342,12 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
                             map.is_some() || geometry.vertices.iter().any(|v| v.color != [255; 3]);
                         key = Some((hash, map, colored));
                     } else {
-                        warnings.push(format!("Using dimensions for unsupported mesh {name}"));
+                        warnings.push(format!("The 3D model for {name} is unsupported. Its saved dimensions were used."));
                     }
                 } else {
-                    warnings.push(format!("Using dimensions for missing mesh {name}"))
+                    warnings.push(format!(
+                        "The 3D model for {name} was missing. Its saved dimensions were used."
+                    ))
                 }
                 models.insert(model, key);
             }

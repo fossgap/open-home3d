@@ -7,19 +7,35 @@ mod world;
 
 use home_model::{Project, Result, exchange, storage};
 use std::path::Path;
-fn load_home(path: &Path) -> Result<Project> {
+// A conversion is a new document even if the source needed no repairs.
+// Both desktop entry points retain its notices for review.
+struct Loaded {
+    project: Project,
+    conversion: Option<Vec<String>>,
+}
+fn read_home(path: &Path) -> Result<Loaded> {
     if path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("sh3d"))
     {
         let migration = exchange::import_sh3d(path)?;
-        for w in migration.warnings {
-            eprintln!("{w}")
-        }
-        Ok(migration.project)
+        Ok(Loaded {
+            project: migration.project,
+            conversion: Some(migration.warnings),
+        })
     } else {
-        storage::load(path)
+        Ok(Loaded {
+            project: storage::load(path)?,
+            conversion: None,
+        })
     }
+}
+fn load_home(path: &Path) -> Result<Project> {
+    let home = read_home(path)?;
+    for warning in home.conversion.into_iter().flatten() {
+        eprintln!("{warning}");
+    }
+    Ok(home.project)
 }
 fn main() {
     if let Err(message) = run() {
@@ -35,6 +51,7 @@ fn run() -> Result<()> {
         return Ok(());
     }
     let mut path = None;
+    let mut imported = None;
     let project = match args.first().map(String::as_str) {
         Some("--blank") => Project::blank(),
         Some("--prototype") => Project::prototype(),
@@ -42,20 +59,25 @@ fn run() -> Result<()> {
         Some("--stress" | "--benchmark") => Project::stress(cli::count(args.get(1))?),
         Some(file) => {
             let file = Path::new(file);
-            let project = load_home(file)?;
-            if file
+            let home = read_home(file)?;
+            if let Some(notices) = home.conversion {
+                imported = Some((file.to_owned(), notices));
+            } else if file
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("oh3d"))
             {
                 path = Some(file.to_owned())
             }
-            project
+            home.project
         }
         None => Project::example(),
     };
     #[cfg(feature = "desktop")]
     {
         let mut editor = editor::Editor::new(project, path);
+        if let Some((source, notices)) = imported {
+            editor.imported(&source, notices)
+        }
         if args.first().is_some_and(|s| s == "--benchmark") {
             let frames: usize = args
                 .get(2)
@@ -73,7 +95,7 @@ fn run() -> Result<()> {
     }
     #[cfg(not(feature = "desktop"))]
     {
-        let _ = (project, path);
+        let _ = (project, path, imported);
         Err("This build has no desktop feature. Run --help for headless commands.".into())
     }
 }

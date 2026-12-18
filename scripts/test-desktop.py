@@ -24,7 +24,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "recovery", "concurrent", "model", "photo", "navigation", "duplex", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -232,6 +232,50 @@ def exercise_example():
         xdo("windowsize", window.id, 980, 650)
         time.sleep(1)
         window.shot("compact")
+
+
+def exercise_migration(root):
+    """Review a missing SH3D model and save its editable, dimensioned copy."""
+    source = root / "original.sh3d"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("Home.xml", """<home name="Converted house">
+    <wall xStart="0" yStart="0" xEnd="400" yEnd="0"/>
+    <wall xStart="400" yStart="0" xEnd="400" yEnd="300"/>
+    <wall xStart="400" yStart="300" xEnd="0" yEnd="300"/>
+    <wall xStart="0" yStart="300" xEnd="0" yEnd="0"/>
+    <doorOrWindow name="Door" x="200" y="0" width="90" height="210" depth="12"/>
+    <pieceOfFurniture name="Reading chair" x="300" y="150" width="79" depth="68" height="85" model="missing.obj"/>
+</home>""")
+    original = source.read_bytes()
+    with editor("migration", source) as window:
+        report = window.shot("migration-report")
+        window.key("Escape")
+        plan = window.shot("migration-plan")
+        region = (515, 360, 925, 535)
+        diff = ImageChops.difference(report.crop(region), plan.crop(region))
+        assert sum(ImageStat.Stat(diff).mean) > 25
+        window.key("ctrl+n")
+        guard = window.shot("migration-guard")
+        area = (570, 405, 854, 498)
+        assert sum(ImageStat.Stat(ImageChops.difference(
+            guard.crop(area), plan.crop(area))).mean) > 25
+        window.key("Escape")
+        resumed = window.shot("migration-resume")
+        assert sum(ImageStat.Stat(ImageChops.difference(
+            resumed.crop(area), plan.crop(area))).mean) < 3
+        window.key("ctrl+s")
+        window.shot("migration-save")
+        window.click(565, 648)
+        path = root / "Converted house.oh3d"
+        assert path.exists()
+        level = read(path)
+        assert len(level["walls"]) == 4 and len(level["rooms"]) == 1
+        assert level["walls"][0]["openings"][0]["width"] == 900
+        piece, = level["items"]
+        assert piece["name"] == "Reading chair"
+        assert (piece["width"], piece["depth"], piece["height"]) == (790, 680, 850)
+        assert source.read_bytes() == original
+        sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
 
 
 def exercise_agent(root):

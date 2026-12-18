@@ -36,8 +36,12 @@ impl Editor {
                                 ("3D furniture from file…", 8),
                                 ("Print preview…    Ctrl+P", 9),
                                 ("Project history…", 10),
+                                ("Import report…", 13),
                                 ("Quit", 11),
                             ] {
+                                if cmd == 13 && !self.has_import_report() {
+                                    continue;
+                                }
                                 if matches!(cmd, 3 | 6 | 9 | 11) {
                                     ui.separator();
                                 }
@@ -56,6 +60,7 @@ impl Editor {
                                         8 => self.file(FileOp::Model),
                                         9 => self.tools.print = true,
                                         10 => self.tools.versions = true,
+                                        13 => self.show_import_report(),
                                         _ => self.request_close(),
                                     }
                                 }

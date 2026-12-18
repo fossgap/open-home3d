@@ -2,6 +2,8 @@
 
 Open Home 3D starts with **Alder apartment**. The library, plan and 3D view share the same editable project. Drag the divider to change the view sizes. **Plan**, **Split** and **3D** change the layout. Click the button at the left of the second toolbar to hide or reopen the sidebar.
 
+To move an existing project from Sweet Home 3D, open the `.sh3d` archive and check **File → Import report**. Save the editable copy as an `.oh3d` project. See the [migration guide](reference.md#review-the-converted-home) for compatibility details.
+
 ## Draw two rooms with a shared door
 
 1. Choose **File → New blank home**. Choose **Room**. In **Inspect**, set Width to 4000 mm and Depth to 3000 mm. Leave the starting corner at (0, 0), with Right and Down selected. Click **Add room**. The clear floor area is 12 m².
