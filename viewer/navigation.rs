@@ -2,6 +2,8 @@
 //! Build with scripts/build-viewer.sh. No imports, host calls or allocation.
 #![no_std]
 
+#[path = "../crates/home/src/footprint/contact.rs"]
+mod contact;
 #[path = "../crates/home/src/stairs/step.rs"]
 mod step;
 
@@ -18,7 +20,7 @@ pub extern "C" fn barriers() -> *mut f32 {
     (&raw mut BARRIERS).cast()
 }
 
-/// Bounds are oriented boxes. A rounded 16 cm body can pass through doors
+/// Bounds are oriented boxes or ellipses (negative half-width). A 16 cm body passes through doors
 /// and slides along solid edges. Each step from the host is at most 6 cm.
 #[unsafe(no_mangle)]
 pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
@@ -29,6 +31,18 @@ pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
         // Only the single-threaded loader writes to the region, before navigation starts.
         let [cx, cz, c, s, w, d] = unsafe { BARRIERS[i] };
         let (dx, dz) = (x - cx, z - cz);
+        if w < 0. {
+            if contact::ellipse(
+                (dx * c + dz * s) as f64,
+                (dz * c - dx * s) as f64,
+                -w as f64,
+                d as f64,
+                radius as f64,
+            ) {
+                return false;
+            }
+            continue;
+        }
         let u = ((dx * c + dz * s).abs() - w).max(0.);
         let v = ((dz * c - dx * s).abs() - d).max(0.);
         if u * u + v * v < radius * radius {

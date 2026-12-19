@@ -132,8 +132,7 @@ impl Stairway {
         if !self.connects(level) || self.item == item.id || item.elevation >= 2000. {
             return None;
         }
-        let shape = item.points();
-        if self.overlaps(&shape) {
+        if self.parts.iter().any(|rect| item.intersects_rect(rect)) {
             return Some(if level == self.upper {
                 "Overlaps the stair opening"
             } else {
@@ -145,7 +144,7 @@ impl Stairway {
             pt(self.path.width, 720.),
             self.end(level).1.perp().to_angle(),
         );
-        if !item.walkable() && overlap(&shape, &zone) {
+        if !item.walkable() && item.intersects_rect(&zone) {
             return Some("Blocks the stair landing");
         }
         None

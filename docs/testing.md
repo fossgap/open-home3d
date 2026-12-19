@@ -14,6 +14,8 @@ The [viewer comparison](../scripts/test-viewer-render.py) captures Alder at the 
 
 The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR device](../scripts/xr-fixture.js) in Chromium. It renders to a real colour and depth buffer with two asymmetric projections. It verifies a 64 mm eye separation, distinct images in both viewports, floor and local reference spaces, tracked translation, snap turning, collision with a wall, denied sessions, tracking loss, exit and WebGL context restoration. The device simulator stays out of exports. This test does not measure optical comfort, motion latency or physical headset support.
 
+[Clearance tests](../crates/home/tests/footprints.rs) cover 96 approaches to a rotated oval, circle and ellipse contacts, turning into corner units, thin objects between door swing samples, millimetre changes at a sloping wall and an entrance in a continuous wall spanning two rooms. The [browser checks](../scripts/test-viewer.py) use eight points around an oval table, a corner desk and a corner sofa. Chromium with WebGL 2 and Firefox with Canvas both matched the expected results. The [assistant tests](../crates/home/tests/assistant.rs) check passage through divided rooms, a 65 × 41 m hall and a floor with 500 unrelated items.
+
 ## Two-room acceptance exercise
 
 | Check | Exercise | Observed result |

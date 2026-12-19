@@ -269,7 +269,8 @@ pub fn check_placement(before: &Project, after: &Project, level: usize) -> Resul
 pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> {
     let l = &after.levels[level];
     let links = after.stair_links(false);
-    l.items
+    let changed = l
+        .items
         .iter()
         .filter(|i| {
             before.levels[level].item(i.id).is_none_or(|a| {
@@ -282,11 +283,25 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
                     || a.construction != i.construction
             })
         })
+        .collect::<Vec<_>>();
+    let mut list = changed
+        .iter()
         .flat_map(|i| {
             clearance(l, level, i, &links)
                 .into_iter()
                 .map(|issue| format!("{} · {issue}", i.name))
         })
         .take(12)
-        .collect()
+        .collect::<Vec<_>>();
+    if list.len() < 12 {
+        list.extend(placement::circulation(
+            &before.levels[level],
+            l,
+            &changed,
+            level,
+            &links,
+        ));
+        list.truncate(12);
+    }
+    list
 }

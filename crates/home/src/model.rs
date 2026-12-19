@@ -632,8 +632,7 @@ impl Item {
                 .progress((self.local(p) * 0.001).to_array())
                 >= 0.;
         }
-        let local = self.local(p).abs();
-        local.x <= self.width / 2. && local.y <= self.depth / 2.
+        self.pads().any(|pad| pad.contains(p))
     }
     pub fn walkable(&self) -> bool {
         self.height + self.elevation < 65.

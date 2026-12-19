@@ -2,25 +2,66 @@
 //! constraints apply only while choosing a spot for a suggested furnishing.
 use super::*;
 
+mod grid;
+use grid::Grid;
+
+/// Dining and office chairs normally pull up to a table. Reserve the
+/// approach in front of free-standing seating and working appliances.
 fn seat(i: &Item) -> bool {
-    matches!(i.kind.as_str(), "sofa" | "chair" | "bench")
+    matches!(
+        i.kind.as_str(),
+        "sofa"
+            | "chair"
+            | "bench"
+            | "chaise"
+            | "loveseat"
+            | "corner-sofa"
+            | "sofa-bed"
+            | "recliner"
+            | "wingback"
+            | "rocker"
+            | "cane-chair"
+            | "patio-chair"
+            | "garden-bench"
+            | "adirondack"
+            | "lounger"
+    )
+}
+
+fn face(i: &Item) -> (Point, f64) {
+    if i.kind == "corner-sofa" {
+        // Use the seating in the recess, beside the projecting chaise.
+        let mut pads = i.pads();
+        if let (Some(back), Some(arm)) = (pads.next(), pads.next()) {
+            let width = i.width * 0.5 + (arm.center - i.pos).dot(back.axis) - arm.half.x;
+            let left = back.center - back.axis * back.half.x + back.axis.perp() * back.half.y;
+            return (left + back.axis * (width * 0.5), width);
+        }
+    }
+    (
+        i.pos + rotate(pt(0., i.depth * 0.5), i.angle.to_radians()),
+        i.width,
+    )
 }
 
 fn front(i: &Item, other: &Item) -> Option<[Point; 4]> {
     let (width, depth) = match i.kind.as_str() {
-        "sofa" | "chair" | "bench" => match other.kind.as_str() {
-            "coffee" => (i.width * 0.8, 320.),
-            "lamp" | "plant" | "pot" => (i.width * 0.9, 620.),
-            _ => (i.width * 0.75, 390.),
+        _ if seat(i) => match other.kind.as_str() {
+            "coffee" | "nesting" => (0.8, 320.),
+            "lamp" | "plant" | "pot" | "fig" | "cactus" | "snake-plant" => (0.9, 620.),
+            _ => (0.75, 390.),
         },
-        "wardrobe" | "fridge" | "washer" => (i.width * 0.86, 530.),
-        "stove" | "sink" | "basin" => (i.width * 0.8, 450.),
+        "wardrobe" | "fridge" | "washer" | "dryer" | "laundry-stack" | "pantry" | "dishwasher"
+        | "wine-fridge" | "double-fridge" | "oven-tower" | "linen-cupboard" => (0.86, 530.),
+        "stove" | "sink" | "basin" | "twin-basin" | "pedestal-basin" | "wall-basin"
+        | "utility-sink" | "toilet" | "wall-toilet" | "bidet" => (0.8, 450.),
         _ => return None,
     };
     let angle = i.angle.to_radians();
+    let (origin, w) = face(i);
     Some(rectangle(
-        i.pos + rotate(pt(0., (i.depth + depth) * 0.5), angle),
-        pt(width, depth),
+        origin + rotate(pt(0., depth * 0.5), angle),
+        pt(width * w, depth),
         angle,
     ))
 }
@@ -31,11 +72,7 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
     }
     if seat(candidate)
         && !inside(
-            candidate.pos
-                + rotate(
-                    pt(0., candidate.depth * 0.5 + 380.),
-                    candidate.angle.to_radians(),
-                ),
+            face(candidate).0 + rotate(pt(0., 380.), candidate.angle.to_radians()),
             &room.points,
         )
     {
@@ -48,21 +85,17 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
 }
 
 pub(super) fn compatible(i: &Item, candidate: &Item) -> bool {
-    !front(i, candidate).is_some_and(|zone| overlap(&candidate.points(), &zone))
-        && !front(candidate, i).is_some_and(|zone| overlap(&i.points(), &zone))
+    !front(i, candidate).is_some_and(|zone| candidate.intersects_rect(&zone))
+        && !front(candidate, i).is_some_and(|zone| i.intersects_rect(&zone))
 }
 
-// A 125 mm grid and conservative 195 mm radius leave some leeway for the
-// 160 mm walking camera between adjacent samples. Bound the total probe work
-// on exhibition-size projects. Direct footprint and door tests always run.
-const STEP: f64 = 125.;
-const RADIUS: f64 = 195.;
 pub(super) struct Routes {
-    grid: Vec<Point>,
+    grid: Grid,
     free: Vec<bool>,
-    width: usize,
-    entry: usize,
-    destinations: Vec<Vec<usize>>,
+    entries: Vec<usize>,
+    connections: Vec<usize>,
+    seats: Vec<(Id, usize)>,
+    destinations: Vec<(usize, Vec<usize>)>,
 }
 impl Routes {
     pub(super) fn new(
@@ -71,13 +104,6 @@ impl Routes {
         index: usize,
         stairs: &[Stairway],
     ) -> Option<Self> {
-        let (lo, hi) = bounds(room.points.iter().copied())?;
-        let size = (hi - lo) / STEP;
-        let width = (size.x.ceil() as usize).max(1);
-        let count = width * (size.y.ceil() as usize).max(1);
-        if count > 6400 || count.saturating_mul(level.items.len() + level.walls.len()) > 1_200_000 {
-            return None;
-        }
         let flights: Vec<_> = stairs
             .iter()
             .filter(|s| s.connects(index) && (s.top_room == room.id || s.bottom_room == room.id))
@@ -104,87 +130,122 @@ impl Routes {
         if landings.is_empty() {
             return None;
         }
-        let grid: Vec<_> = (0..count)
-            .map(|id| {
-                lo + (pt((id % width) as f64, (id / width) as f64) + Point::splat(0.5)) * STEP
-            })
-            .collect();
-        let free: Vec<_> = grid
+        let grid = Grid::new(room)?;
+        let mut free = grid.floor(level, room, &flights);
+        let mut connected = vec![0; grid.count];
+        let mut entries = Vec::new();
+        let mut destinations = Vec::new();
+        let doors = landings
             .iter()
-            .map(|&q| {
-                inside(q, &room.points)
-                    && can_walk(level, q, RADIUS)
-                    && !flights.iter().any(|s| s.blocks_path(q, RADIUS))
-            })
-            .collect();
-        let mut entrances = landings.iter().filter_map(|&door| {
-            grid.iter()
-                .enumerate()
-                .filter(|(id, _)| free[*id])
-                .map(|(id, &q)| (id, q.distance_squared(door)))
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .filter(|&(_, dist)| dist < 250. * 250.)
-                .map(|(id, _)| id)
-        });
-        let entry = entrances.next()?;
-        let destinations = entrances.map(|node| vec![node]).collect();
+            .map(|&door| grid.entrance(door, &free))
+            .collect::<Vec<_>>();
+        for &entry in doors.iter().flatten() {
+            if free[entry] {
+                entries.push(entry);
+                Self::reach(grid.width, entry, &mut free, &mut connected, entries.len());
+            } else {
+                destinations.push((connected[entry], vec![entry]));
+            }
+        }
+        if entries.is_empty() {
+            return None;
+        }
         let mut routes = Self {
+            connections: doors
+                .into_iter()
+                .map(|d| d.map_or(0, |id| connected[id]))
+                .collect(),
+            seats: Vec::new(),
             grid,
-            free,
-            width,
-            entry,
+            free: connected.iter().map(|&v| v > 0).collect(),
+            entries,
             destinations,
         };
-        let reachable = routes.reach(routes.free.clone());
-        // Do not demand that a new arrangement repair unrelated existing
-        // blockages. Keep the connections that were available before this edit.
-        routes.destinations.retain(|d| reachable[d[0]]);
         for item in level
             .items
             .iter()
             .filter(|i| seat(i) && inside(i.pos, &room.points))
         {
-            let spots = routes.seat_access(item, &reachable);
-            if !spots.is_empty() {
-                routes.destinations.push(spots);
+            let spots = routes.seat_access(item, &connected);
+            if let Some(&first) = spots.first() {
+                routes.seats.push((item.id, connected[first]));
+                routes.destinations.push((connected[first], spots));
             }
         }
-        routes.free = reachable;
         Some(routes)
     }
-    fn seat_access(&self, item: &Item, clear: &[bool]) -> Vec<usize> {
+
+    /// Compare complete proposals, including explicit moves and resizes.
+    /// Landings may shift to a neighbouring grid point after moving a piece.
+    /// Connected components can merge but no original connection may vanish.
+    pub(super) fn kept_in(
+        &self,
+        after: &Level,
+        room: &Room,
+        index: usize,
+        stairs: &[Stairway],
+    ) -> bool {
+        let Some(next) = Self::new(after, room, index, stairs) else {
+            return false;
+        };
+        if self.connections.len() != next.connections.len() {
+            return true;
+        }
+        let mut to = vec![0; self.entries.len() + 1];
+        for (&prev, &now) in self.connections.iter().zip(&next.connections) {
+            if prev == 0 {
+                continue;
+            }
+            if now == 0 || (to[prev] != 0 && to[prev] != now) {
+                return false;
+            }
+            to[prev] = now;
+        }
+        self.seats.iter().all(|&(id, group)| {
+            after
+                .item(id)
+                .is_none_or(|i| !inside(i.pos, &room.points) || i.walkable())
+                || next.seats.contains(&(id, to[group]))
+        })
+    }
+
+    fn seat_access(&self, item: &Item, clear: &[usize]) -> Vec<usize> {
         let forward = rotate(Point::Y, item.angle.to_radians());
+        let (origin, width) = face(item);
+        let distance = 550_f64.max(self.grid.radius + 200.);
+        let extent = Point::splat(width * 0.5 + distance);
         self.grid
-            .iter()
-            .enumerate()
-            .filter(|(idx, p)| {
-                if !clear[*idx] {
-                    return false;
-                }
-                let delta = **p - item.pos;
-                let gap = delta.dot(forward) - item.depth * 0.5;
-                (RADIUS..=550.).contains(&gap)
-                    && delta.dot(forward.perp()).abs() < item.width * 0.44
+            .region(origin - extent, origin + extent)
+            .filter(|&(idx, p)| {
+                let delta = p - origin;
+                // An angled armchair can be approached diagonally around
+                // either front corner, but a route to its back is useless.
+                let front = delta.dot(forward);
+                let side = (delta.dot(forward.perp()).abs() - width * 0.5).max(0.);
+                clear[idx] != 0
+                    && front >= 0.
+                    && side <= self.grid.radius + 125.
+                    && (self.grid.radius..=distance).contains(&front.hypot(side))
             })
             .map(|(idx, _)| idx)
             .collect()
     }
-    fn reach(&self, mut open: Vec<bool>) -> Vec<bool> {
-        let n = self.grid.len();
-        let mut reached = vec![false; n];
-        if !open[self.entry] {
-            return reached;
+
+    fn reach(width: usize, entry: usize, open: &mut [bool], reached: &mut [usize], group: usize) {
+        let n = open.len();
+        if !open[entry] {
+            return;
         }
-        let mut stack = vec![self.entry];
-        open[self.entry] = false;
+        let mut stack = vec![entry];
+        open[entry] = false;
         while let Some(here) = stack.pop() {
-            reached[here] = true;
-            let col = here % self.width;
+            reached[here] = group;
+            let col = here % width;
             for next in [
                 if col > 0 { here - 1 } else { n },
-                if col + 1 < self.width { here + 1 } else { n },
-                here.wrapping_sub(self.width),
-                here + self.width,
+                if col + 1 < width { here + 1 } else { n },
+                here.wrapping_sub(width),
+                here + width,
             ] {
                 if next < n && open[next] {
                     open[next] = false;
@@ -192,31 +253,30 @@ impl Routes {
                 }
             }
         }
-        reached
     }
     pub(super) fn preserves(&self, i: &Item) -> bool {
         self.preserves_all(std::slice::from_ref(i))
     }
     pub(super) fn preserves_all(&self, items: &[Item]) -> bool {
+        let mut clear = self.free.clone();
+        for i in items {
+            for pad in i.visitor_pads() {
+                self.grid.exclude(pad, &mut clear);
+            }
+        }
+        if !self.entries.iter().all(|&id| clear[id]) {
+            return false;
+        }
         if self.destinations.is_empty() && !items.iter().any(seat) {
             return true;
         }
-        let mut clear = self.free.clone();
-        for i in items.iter().filter(|i| !i.walkable()) {
-            let u = rotate(Point::X, i.angle.to_radians());
-            let half = pt(i.width, i.depth) * 0.5;
-            for (&q, open) in self.grid.iter().zip(&mut clear) {
-                if *open {
-                    let v = q - i.pos;
-                    let offset = (pt(v.dot(u), v.dot(u.perp())).abs() - half).max(Point::ZERO);
-                    *open = offset.length_squared() >= RADIUS * RADIUS;
-                }
-            }
+        let mut reached = vec![0; self.grid.count];
+        for (n, &entry) in self.entries.iter().enumerate() {
+            Self::reach(self.grid.width, entry, &mut clear, &mut reached, n + 1);
         }
-        let reached = self.reach(clear);
         self.destinations
             .iter()
-            .all(|spots| spots.iter().any(|&spot| reached[spot]))
+            .all(|(group, spots)| spots.iter().any(|&spot| reached[spot] == *group))
             && items
                 .iter()
                 .filter(|i| seat(i))

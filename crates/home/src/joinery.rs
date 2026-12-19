@@ -106,18 +106,61 @@ impl Leaf {
         bounds((0..=12).flat_map(|k| self.at(k as f64 / 12.))).unwrap()
     }
     pub fn obstructed(&self, footprint: &[Point; 4]) -> bool {
-        let n = if matches!(self.motion, Motion::Slide(_)) {
-            2
-        } else {
-            16
+        self.hits(crate::footprint::Pad::rect(footprint))
+    }
+
+    pub(crate) fn hits(&self, pad: crate::footprint::Pad) -> bool {
+        use crate::footprint::Pad;
+        let length = self.arm.length();
+        if let Motion::Slide(shift) = self.motion {
+            // Both extreme positions and all translations between them.
+            return pad.intersects(Pad {
+                center: self.hinge + (self.arm + shift) * 0.5,
+                axis: self.arm.normalize_or_zero(),
+                half: pt((length + shift.length()) * 0.5, 19.),
+                ellipse: false,
+            });
+        }
+        let speed = match self.motion {
+            Motion::Swing(a) => a.abs() * (length + 19.),
+            Motion::Return(a) => a.abs() * (length * 2. + 19.),
+            Motion::Slide(_) => unreachable!(),
         };
-        (0..=n).any(|k| {
-            let [a, b] = self.at(k as f64 / n as f64);
-            overlap(
-                footprint,
-                &rectangle((a + b) * 0.5, pt(a.distance(b), 38.), (b - a).to_angle()),
-            )
-        })
+        self.sweep(pad, length, speed, 0.5, 0.5, 0)
+    }
+
+    /// The furthest point travels at most speed * dt. An enlarged midpoint
+    /// panel rejects an entire time interval. Subdivide only near a possible
+    /// contact, so even thin obstacles between samples cannot be skipped.
+    fn sweep(
+        &self,
+        pad: crate::footprint::Pad,
+        length: f64,
+        speed: f64,
+        mid: f64,
+        dt: f64,
+        depth: u8,
+    ) -> bool {
+        let [a, b] = self.at(mid);
+        let panel = crate::footprint::Pad {
+            center: (a + b) * 0.5,
+            axis: (b - a).normalize_or_zero(),
+            half: pt(length * 0.5, 19.),
+            ellipse: false,
+        };
+        let margin = speed * dt;
+        if !pad.intersects(crate::footprint::Pad {
+            half: panel.half + Point::splat(margin),
+            ..panel
+        }) {
+            return false;
+        }
+        if margin < 0.25 || depth >= 18 || pad.intersects(panel) {
+            return true;
+        }
+        let h = dt * 0.5;
+        self.sweep(pad, length, speed, mid - h, h, depth + 1)
+            || self.sweep(pad, length, speed, mid + h, h, depth + 1)
     }
 }
 

@@ -534,20 +534,12 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
         return vec![];
     }
     let mut warnings = vec![];
-    let points = item.points();
     for other in &l.items {
         if other.id != item.id
             && (item.group.is_none() || item.group != other.group)
             && other.height + other.elevation > item.elevation.max(65.)
             && other.elevation < item.elevation + item.height
-            && (if other.kind == "stairs" && other.stair_options().layout.quarter() {
-                crate::stairs::StairPath::new(other)
-                    .rectangles(other.pos, other.angle.to_radians())
-                    .iter()
-                    .any(|r| overlap(&points, r))
-            } else {
-                overlap(&points, &other.points())
-            })
+            && item.overlaps_item(other)
         {
             warnings.push(format!("Overlaps {}", other.name))
         }
@@ -556,65 +548,44 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
         if item.elevation >= w.height.max(w.height_at(w.length())) - 0.01 {
             continue;
         }
-        for (a, b) in w.spans() {
-            if overlap(
-                &points,
-                &rectangle(
-                    (a + b) / 2.,
-                    pt(a.distance(b), w.thickness),
-                    (b - a).to_angle(),
-                ),
-            ) {
-                warnings.push(format!("Touches wall {}", w.id));
-                break;
-            }
+        if item.touches_wall(w) {
+            warnings.push(format!("Touches wall {}", w.id));
         }
         for o in &w.openings {
-            if o.kind != OpeningKind::Door
-                || item.elevation >= o.sill + o.height
-                || item.elevation + item.height <= o.sill
-            {
+            if item.elevation >= o.sill + o.height || item.elevation + item.height <= o.sill {
                 continue;
             }
-            if o.leaves(w).iter().any(|leaf| leaf.obstructed(&points)) {
-                warnings.push(format!("Blocks door {}", o.id))
+            let (x, y) = o.range();
+            let (a, b) = (w.point(x), w.point(y));
+            let hit = item.intersects_rect(&rectangle(
+                (a + b) * 0.5,
+                pt(a.distance(b), w.thickness),
+                (b - a).to_angle(),
+            ));
+            match o.kind {
+                OpeningKind::Door
+                    if hit
+                        || o.leaves(w)
+                            .iter()
+                            .any(|leaf| item.pads().any(|pad| leaf.hits(pad))) =>
+                {
+                    warnings.push(format!("Blocks door {}", o.id))
+                }
+                OpeningKind::Passage if hit => warnings.push(format!("Blocks passage {}", o.id)),
+                OpeningKind::Window if hit => warnings.push(format!("Touches window {}", o.id)),
+                _ => (),
             }
         }
     }
     warnings
 }
 pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
-    if !l.layers[0].hidden
-        && l.walls.iter().any(|w| {
-            let (s, d) = w.project(p);
-            let blocked = d < w.thickness / 2. + radius
-                && w.height_at(s) > 100.
-                && !w.openings.iter().any(|o| o.permits(s, radius));
-            blocked
-                || w.openings.iter().any(|o| {
-                    o.kind == OpeningKind::Door
-                        && d < w.thickness / 2. + o.width + radius + 60.
-                        && o.barriers(w)
-                            .into_iter()
-                            .any(|[a, b]| segment_projection(p, a, b).1 < radius + 19.)
-                })
-        })
-    {
-        return false;
-    }
-    l.layers[1].hidden
-        || !l.items.iter().any(|i| {
-            if i.kind == "balcony" && i.elevation <= 35. {
-                let q = i.local(p);
-                return i
-                    .balcony_edges()
-                    .any(|[a, b]| segment_projection(q, a, b).1 < radius + 24.);
-            }
-            !i.walkable() && {
-                let delta = i.local(p).abs() - pt(i.width, i.depth) * 0.5;
-                delta.max(Point::ZERO).length_squared() < radius * radius
-            }
-        })
+    (l.layers[0].hidden
+        || !l
+            .walls
+            .iter()
+            .any(|w| w.may_reach(p, radius) && w.visitor_pads().any(|pad| pad.blocks(p, radius))))
+        && (l.layers[1].hidden || !l.items.iter().any(|i| i.blocks_visitor(p, radius)))
 }
 pub fn walk(l: &Level, mut p: Point, delta: Point) -> Point {
     let steps = (delta.length() / 60.).ceil().clamp(1., 200.) as usize;
@@ -666,23 +637,28 @@ pub fn visit_start(l: &Level) -> (Point, f32) {
     let heading = |d: Point| d.x.atan2(-d.y) as f32;
     let mut entry: Option<(f64, Point, f32)> = None;
     let mut internal = vec![];
-    if !l.layers[0].hidden {
+    if !l.layers[0].hidden && l.walls.iter().any(|w| !w.openings.is_empty()) {
+        let runs = l.wall_runs();
         for w in &l.walls {
             if w.openings.is_empty() {
                 continue;
             }
-            let mut touching = l.rooms.iter().filter(|r| r.boundary.contains(&w.id));
-            let Some(room) = touching.next() else {
-                continue;
-            };
-            let shared = touching.next().is_some();
             for o in w
                 .openings
                 .iter()
                 .filter(|o| o.walkable() && o.width >= 375.)
             {
+                let mut touching = runs
+                    .get(&w.id)
+                    .into_iter()
+                    .flatten()
+                    .filter(|r| r.from <= o.offset && o.offset < r.to)
+                    .filter_map(|r| l.room(r.room?));
+                let Some(room) = touching.next() else {
+                    continue;
+                };
                 let middle = w.point(o.offset);
-                if shared {
+                if touching.next().is_some() {
                     internal.push(middle);
                     continue;
                 }

@@ -1172,3 +1172,6 @@ Invalid recovery file.	Fichier de récupération non valide.
 Autosave is already running.	Sauvegarde automatique en cours.
 The autosave worker stopped.	Sauvegarde automatique interrompue.
 The project is read-only. Use Save as to keep your changes.	Le projet est en lecture seule. Utilisez Enregistrer sous pour conserver les modifications.
+Blocks passage {value}	Bloque le passage {value}
+Touches window {value}	Touche la fenêtre {value}
+Blocks a walking route in {value}	Bloque le passage dans {value}

@@ -220,7 +220,10 @@ function drawMap(){
   g.fillStyle='#839098';
   for(const [x,z,c,s,w,d] of meta.boxes){
     g.save();g.translate(...plan(x,z));g.rotate(Math.atan2(s,c));
-    g.fillRect(-w*unit,-d*unit,w*unit*2,d*unit*2);g.restore();
+    if(w<0){
+      g.beginPath();g.ellipse(0,0,-w*unit,d*unit,0,0,2*Math.PI);g.fill();
+    }else g.fillRect(-w*unit,-d*unit,w*unit*2,d*unit*2);
+    g.restore();
   }
   g.save();g.translate(...plan(...position));g.rotate(heading);
   g.beginPath();g.moveTo(-10,10);g.lineTo(0,-16);g.lineTo(10,10);g.lineTo(0,6);g.closePath();

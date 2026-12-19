@@ -204,24 +204,11 @@ impl Drawing {
                     if flights.iter().any(|f| f.item == item.id) {
                         continue;
                     }
-                    let mut pts = item.points().to_vec();
+                    let mut pts = item.footprint();
                     if item.kind == "roof" {
                         pts.push(pts[0]);
                         d.path(&pts, None, DIM, 0.15);
                         continue;
-                    }
-                    if matches!(
-                        item.kind.as_str(),
-                        "round" | "lamp" | "plant" | "pot" | "stool"
-                    ) {
-                        pts = (0..32)
-                            .map(|i| {
-                                item.pos
-                                    + Point::from_angle(std::f64::consts::TAU * i as f64 / 32.)
-                                        * pt(item.width, item.depth)
-                                        * 0.5
-                            })
-                            .collect()
                     }
                     d.path(
                         &pts,

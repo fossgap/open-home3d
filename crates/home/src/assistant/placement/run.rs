@@ -73,7 +73,7 @@ pub(in crate::assistant) fn kitchen(
                 && inside(i.pos, &room.points)
                 && run
                     .iter()
-                    .any(|r| overlap(&r.points(), &i.points()) || !access::compatible(i, r))
+                    .any(|r| r.overlaps_item(i) || !access::compatible(i, r))
             {
                 moved.push(i.clone());
                 false
@@ -83,7 +83,7 @@ pub(in crate::assistant) fn kitchen(
         });
         if moved.len() > 8
             || run.iter().any(|r| {
-                !r.points().iter().all(|&q| inside(q, &room.points))
+                !r.fits_room(room)
                     || !clear_entry(&fixed, r)
                     || !access::usable(&fixed, room, r)
                     || !clearance(&fixed, idx, r, &stairs).is_empty()

@@ -113,30 +113,6 @@ impl Opening {
             signed_area(&outline).abs()
         }
     }
-    pub(crate) fn permits(&self, at: f64, radius: f64) -> bool {
-        if !self.walkable() || (at - self.offset).abs() + radius > self.width * 0.5 {
-            return false;
-        }
-        let outline = self.outline();
-        if outline.is_empty() {
-            return true;
-        }
-        // A shoulder or head must clear the shaped jamb, including peaks
-        // inside the visitor's span, not just the centre of the passage.
-        let l = at - radius;
-        let r = at + radius;
-        let mut cuts = vec![l, r];
-        cuts.extend(outline.iter().map(|p| p.x).filter(|x| *x > l && *x < r));
-        cuts.sort_by(f64::total_cmp);
-        cuts.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
-        cuts.windows(2).all(|pair| {
-            bands(&outline, pair[0], pair[1])
-                .chunks_exact(2)
-                .any(|hole| {
-                    hole[0][0].max(hole[0][1]) <= 35. && hole[1][0].min(hole[1][1]) >= 1800.
-                })
-        })
-    }
 }
 
 /// X coordinates of vertices subdivide the profile so that edge order is

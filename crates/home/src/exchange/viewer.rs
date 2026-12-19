@@ -1,5 +1,5 @@
 use crate::{
-    scene::{Role, Scene, wall_cells},
+    scene::{Role, Scene},
     *,
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -18,52 +18,24 @@ fn barrier(pos: Point, angle: f64, width: f64, depth: f64) -> [f32; 6] {
     .map(|v| v as f32)
 }
 fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
-    let mut boxes = vec![];
-    if !l.layers[0].hidden {
-        for w in &l.walls {
-            for o in &w.openings {
-                for [a, b] in o.barriers(w) {
-                    boxes.push(barrier(
-                        (a + b) * 0.5,
-                        (b - a).to_angle(),
-                        a.distance(b),
-                        38.,
-                    ));
-                }
-            }
-            for cell in wall_cells(w) {
-                if cell.bottom.min(cell.end_bottom) >= 1800. || cell.top[0].max(cell.top[1]) <= 35.
-                {
-                    continue;
-                }
-                let a = w.point(cell.left);
-                let b = w.point(cell.right);
-                boxes.push(barrier(
-                    (a + b) * 0.5,
-                    (b - a).to_angle(),
-                    a.distance(b),
-                    w.thickness,
-                ));
-            }
-        }
-    }
-    if !l.layers[1].hidden {
-        for i in &l.items {
-            if i.kind == "balcony" && i.elevation <= 35. {
-                let angle = i.angle.to_radians();
-                for [a, b] in i.balcony_edges() {
-                    boxes.push(barrier(
-                        i.pos + rotate((a + b) * 0.5, angle),
-                        angle + (b - a).to_angle(),
-                        a.distance(b),
-                        48.,
-                    ));
-                }
-            } else if !i.walkable() {
-                boxes.push(barrier(i.pos, i.angle.to_radians(), i.width, i.depth))
-            }
-        }
-    }
+    // A negative width marks the ellipse variant of the six-float
+    // obstacle record in navigation.wasm. Use the same solids as Walk.
+    let boxes = l
+        .visitor_pads()
+        .take(65537)
+        .map(|p| {
+            barrier(
+                p.center,
+                p.axis.to_angle(),
+                if p.ellipse {
+                    -p.half.x * 2.
+                } else {
+                    p.half.x * 2.
+                },
+                p.half.y * 2.,
+            )
+        })
+        .collect::<Vec<_>>();
     if boxes.len() > 65536 {
         return Err("This floor has too many obstacles for the offline viewer".into());
     }

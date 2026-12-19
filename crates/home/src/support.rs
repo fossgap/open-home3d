@@ -51,6 +51,8 @@ impl Item {
                 | "table"
                 | "round"
                 | "desk"
+                | "corner-desk"
+                | "corner-unit"
                 | "counter"
                 | "island"
                 | "console"
@@ -75,25 +77,7 @@ impl Item {
         if self.id == object.id || !self.has_work_surface() || !self.contains(object.pos) {
             return false;
         }
-        let ellipse = matches!(
-            self.kind.as_str(),
-            "round" | "oval" | "tulip" | "bistro" | "side-table"
-        );
-        let depth = if self.kind == "picnic" {
-            self.depth * 0.506
-        } else {
-            self.depth
-        };
-        let scale = pt(self.width, depth) * 0.5;
-        let fits = |q: Point| {
-            let p = self.local(q) / scale;
-            if ellipse {
-                p.length_squared() <= 1.00001
-            } else {
-                p.abs().max_element() <= 1.00001
-            }
-        };
-        object.points().into_iter().all(fits)
+        self.within_worktop(object)
     }
 }
 impl Room {

@@ -8,6 +8,7 @@ mod cutout;
 mod finishes;
 pub use finishes::{SurfacePart, WallRun};
 mod fittings;
+mod footprint;
 pub use fittings::*;
 pub mod geometry;
 mod joinery;

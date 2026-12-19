@@ -67,7 +67,7 @@ fn cells(w: &Wall, boundaries: impl Iterator<Item = f64>) -> Vec<Cell> {
     cells
 }
 /// End caps, curve mitres and thickness are shared with printed sections.
-pub(crate) fn wall_span(w: &Wall, cell: &Cell) -> (Point, Point, Point) {
+pub(crate) fn wall_span(w: &Wall, cell: &mut Cell) -> (Point, Point, Point) {
     let half = w.thickness * 0.5;
     let mut a = w.point(cell.left);
     let mut b = w.point(cell.right);
@@ -87,6 +87,14 @@ pub(crate) fn wall_span(w: &Wall, cell: &Cell) -> (Point, Point, Point) {
         b += unit * half
     } else {
         b += unit * k
+    }
+    // Centreline heights are measured at the two handles. Extending a
+    // sloped wall for its end caps must not change its pitch or move the
+    // roof line at those handles. Sills keep their own opening profiles.
+    if w.height != w.end_height && cell.top == [w.height_at(cell.left), w.height_at(cell.right)] {
+        let slope = (w.end_height - w.height) / w.length();
+        cell.top[0] = (cell.top[0] - a.distance(w.point(cell.left)) * slope).max(cell.bottom);
+        cell.top[1] = (cell.top[1] + b.distance(w.point(cell.right)) * slope).max(cell.end_bottom);
     }
     let n = normal * half;
     (a, b, n)
@@ -133,8 +141,8 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
         })
         .collect::<Vec<_>>();
     let cuts = painted.iter().flat_map(|(r, _)| [r.from, r.to]);
-    for cell in cells(w, cuts) {
-        let (a, b, n) = wall_span(w, &cell);
+    for mut cell in cells(w, cuts) {
+        let (a, b, n) = wall_span(w, &mut cell);
         let unit = (b - a).normalize_or_zero();
         let [h1, h2] = cell.top;
         let q = [

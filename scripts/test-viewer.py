@@ -6,6 +6,7 @@ fixtures, or let this script create them using the specified executable.
 """
 from pathlib import Path
 import argparse
+import json
 import os
 import subprocess
 import time
@@ -28,6 +29,20 @@ if args.binary:
         subprocess.run([args.binary, "example", fixture, *flags, "--force"], check=True)
         levels = ["--all"] if name in ("duplex", "townhouse") else []
         subprocess.run([args.binary, "export", fixture, root / (name + ".html"), *levels, "--force"], check=True)
+
+    # A rotated ellipse and the empty returns of an L desk and a sofa
+    # exercise the actual obstacle table loaded by the embedded WebAssembly.
+    empty = root / "blank.oh3d"
+    fixture = root / "clearance.oh3d"
+    edits = root / "clearance.json"
+    edits.write_text(json.dumps([
+        {"op": "place", "kind": "oval", "at": [0, 0], "angle": 37},
+        {"op": "place", "kind": "corner-desk", "at": [4000, 0]},
+        {"op": "place", "kind": "corner-sofa", "at": [8000, 0]}
+    ]))
+    subprocess.run([args.binary, "example", empty, "--blank", "--force"], check=True)
+    subprocess.run([args.binary, "apply", empty, edits, fixture, "--force"], check=True)
+    subprocess.run([args.binary, "export", fixture, root / "clearance.html", "--force"], check=True)
 
 
 def test(browser, kind):
@@ -147,6 +162,21 @@ def test(browser, kind):
         page.set_viewport_size({"width": 1240, "height": 780})
         page.locator("#orbit").click()
         assert page.locator("#map").is_hidden()
+        assert not errors, errors
+        assert not requests, requests
+    if (root / "clearance.html").exists():
+        page.goto((root / "clearance.html").as_uri())
+        page.locator("#view[data-renderer]").wait_for(timeout=18000)
+        page.locator("#walk").click()
+        probes = page.evaluate("""() => {
+            const n = meta.boxes.length, ok = (x,z) => nav.clear(x,z,.16,n);
+            const c = Math.cos(37*Math.PI/180), s = Math.sin(37*Math.PI/180);
+            const oval = (u,v) => ok(c*u-s*v,s*u+c*v);
+            return [n,oval(0,0),oval(.90,.46),oval(1.109,0),oval(1.111,0),
+                ok(4.4,.4),ok(3.5,.4),ok(7.5,.45),ok(8.76,.45)];
+        }""")
+        assert probes == [5, 0, 1, 0, 1, 1, 0, 1, 0], probes
+        print(kind, "rotated ellipse and corner clearances", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

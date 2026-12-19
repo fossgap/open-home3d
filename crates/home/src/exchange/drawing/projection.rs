@@ -125,8 +125,8 @@ impl Projection {
                 && let Some(cut) = basis.cut
             {
                 for w in &l.walls {
-                    for cell in scene::wall_cells(w) {
-                        let (a, b, n) = scene::wall_span(w, &cell);
+                    for mut cell in scene::wall_cells(w) {
+                        let (a, b, n) = scene::wall_span(w, &mut cell);
                         let mut hits = Vec::new();
                         for (v, u) in edges(&[a - n, b - n, b + n, a + n]) {
                             let d = v.dot(basis.toward) - cut;

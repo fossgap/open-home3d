@@ -1172,3 +1172,6 @@ Invalid recovery file.	Ungültige Wiederherstellungsdatei.
 Autosave is already running.	Automatisches Speichern läuft bereits.
 The autosave worker stopped.	Automatisches Speichern wurde unterbrochen.
 The project is read-only. Use Save as to keep your changes.	Das Projekt ist schreibgeschützt. Änderungen mit „Speichern unter“ sichern.
+Blocks passage {value}	Versperrt Durchgang {value}
+Touches window {value}	Berührt Fenster {value}
+Blocks a walking route in {value}	Versperrt einen Weg in {value}

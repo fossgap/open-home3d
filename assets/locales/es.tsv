@@ -1172,3 +1172,6 @@ Invalid recovery file.	Archivo de recuperación no válido.
 Autosave is already running.	Ya se está guardando automáticamente.
 The autosave worker stopped.	Se ha interrumpido el guardado automático.
 The project is read-only. Use Save as to keep your changes.	El proyecto es de solo lectura. Usa Guardar como para conservar los cambios.
+Blocks passage {value}	Bloquea el paso {value}
+Touches window {value}	Toca la ventana {value}
+Blocks a walking route in {value}	Bloquea el paso en {value}

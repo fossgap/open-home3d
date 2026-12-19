@@ -187,3 +187,86 @@ fn conflicting_language_is_rejected_and_explicit_json_stays_reviewable() {
     assert!(chair.pos.y < 530.);
     assert!(warnings(&p, &q, 0).is_empty());
 }
+
+#[test]
+fn the_proposal_cannot_block_a_route_on_a_large_or_busy_floor() {
+    for (width, depth, extras) in [
+        (18000., 12000., 0),
+        (7800., 6000., 500),
+        (65000., 41000., 0),
+    ] {
+        let mut p = Project::blank();
+        p.room_rect(0, Point::ZERO, pt(width, depth)).unwrap();
+        for j in [1, 3] {
+            let id = p.id();
+            p.levels[0].walls[j]
+                .openings
+                .push(Opening::new(id, OpeningKind::Passage, depth * 0.5));
+        }
+        let id = p.id();
+        let mut divider = make("screen-divider", id, pt(width * 0.5, depth * 0.5)).unwrap();
+        divider.angle = 90.;
+        divider.width = depth - 2000.;
+        p.levels[0].items.push(divider);
+        for k in 0..extras {
+            let id = p.id();
+            // The total floor occupancy must not disable route checks here.
+            let i = make(
+                "stool",
+                id,
+                pt(-1000. - 500. * (k % 100) as f64, 500. * (k / 100) as f64),
+            )
+            .unwrap();
+            p.levels[0].items.push(i);
+        }
+        let resize = |width| Command::Resize {
+            id,
+            width,
+            depth: 220.,
+            height: 1700.,
+        };
+        let blocked = p.preview(0, &[resize(depth - 400.)]).unwrap();
+        let level = &blocked.levels[0];
+        assert!(collisions(level, level.item(id).unwrap()).is_empty());
+        assert_eq!(
+            warnings(&p, &blocked, 0),
+            [format!("Blocks a walking route in {}", level.rooms[0].name)]
+        );
+        assert!(check_placement(&p, &blocked, 0).is_err());
+        let open = p.preview(0, &[resize(depth - 1800.)]).unwrap();
+        assert!(check_placement(&p, &open, 0).is_ok());
+    }
+}
+
+#[test]
+fn preserve_the_connections_in_both_halves_of_a_divided_room() {
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(8000., 6000.)).unwrap();
+    // Two pairs of doors, with an existing divider between the west
+    // and east pairs. A new divider in either half would cut its route.
+    for j in [0, 2] {
+        for offset in [2000., 6000.] {
+            let id = p.id();
+            p.levels[0].walls[j]
+                .openings
+                .push(Opening::new(id, OpeningKind::Passage, offset));
+        }
+    }
+    let id = p.id();
+    let mut spine = make("block", id, pt(4000., 3000.)).unwrap();
+    spine.width = 90.;
+    spine.depth = 5700.;
+    p.levels[0].items.push(spine);
+    for x in [2000., 6000.] {
+        let mut divided = p.clone();
+        let mut barrier = make("block", divided.id(), pt(x, 3000.)).unwrap();
+        barrier.width = 3650.;
+        barrier.depth = 90.;
+        divided.levels[0].items.push(barrier);
+        assert!(
+            check_placement(&p, &divided, 0)
+                .unwrap_err()
+                .contains("walking route")
+        );
+    }
+}

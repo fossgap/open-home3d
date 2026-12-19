@@ -240,6 +240,9 @@ fn describe(language: Language, message: &str) -> String {
     for key in [
         "Touches wall {value}",
         "Blocks door {value}",
+        "Blocks passage {value}",
+        "Blocks a walking route in {value}",
+        "Touches window {value}",
         "Two openings overlap on wall {value}",
         "Overlaps {value}",
         "Invalid dimensions or missing asset for {value}",

@@ -1,6 +1,39 @@
 use super::*;
 mod access;
 mod run;
+
+/// Report circulation problems for a complete proposal, including direct
+/// dimensional edits that do not call the automatic placement search.
+pub(super) fn circulation(
+    base: &Level,
+    next: &Level,
+    changed: &[&Item],
+    level: usize,
+    stairs: &[Stairway],
+) -> Vec<String> {
+    if changed.is_empty()
+        || changed.iter().any(|i| i.kind == "stairs")
+        || base.walls != next.walls
+        || base.layers[1].hidden
+        || next.layers[1].hidden
+    {
+        return Vec::new();
+    }
+    base.rooms
+        .iter()
+        .filter(|r| {
+            changed
+                .iter()
+                .any(|i| !i.walkable() && inside(i.pos, &r.points))
+        })
+        .filter(|r| {
+            access::Routes::new(base, r, level, stairs)
+                .is_some_and(|routes| !routes.kept_in(next, r, level, stairs))
+        })
+        .map(|r| format!("Blocks a walking route in {}", r.name))
+        .take(12)
+        .collect()
+}
 pub(super) use run::kitchen;
 
 /// A preferential sample is cheaper than an exhaustive walk over very large
@@ -30,7 +63,6 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
     if i.walkable() {
         return true;
     }
-    let shape = i.points();
     l.walls.iter().all(|w| {
         w.openings
             .iter()
@@ -39,7 +71,7 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
                 let a = w.point(o.range().0);
                 let b = w.point(o.range().1);
                 let zone = rectangle((a + b) * 0.5, pt(o.width, 1700.), (b - a).to_angle());
-                !overlap(&shape, &zone)
+                !i.intersects_rect(&zone)
             })
     })
 }
@@ -115,9 +147,7 @@ pub(super) fn on_surface(
                 {
                     continue;
                 }
-                if item.points().iter().all(|q| inside(*q, &room.points))
-                    && collisions(l, &item).is_empty()
-                {
+                if item.fits_room(room) && collisions(l, &item).is_empty() {
                     return Ok((item.pos, item.angle));
                 }
             }
@@ -216,7 +246,7 @@ pub(super) fn find_slot(
                 if item.overhead() {
                     item.elevation = l.drop_height(&item);
                 }
-                if !item.points().into_iter().all(|q| inside(q, &room.points))
+                if !item.fits_room(room)
                     || !clear_entry(l, &item)
                     || stairs.iter().any(|f| f.obstruction(level, &item).is_some())
                 {
