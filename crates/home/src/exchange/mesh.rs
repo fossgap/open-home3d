@@ -20,6 +20,8 @@ pub struct ModelVertex {
     pub uv: Option<Vec2>,
     /// A translucent pane is drawn separately from the solid frame.
     pub glass: bool,
+    /// One-based leaf index in a model that declares moving components.
+    pub hinge: u8,
 }
 pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
     Ok(model_vertices(asset)?
@@ -147,6 +149,50 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
     Ok(Imported { vertices, texture })
 }
 
+/// A fan triangulation fills the empty centre of a U-shaped door frame.
+/// Project the face along its dominant normal and preserve its winding.
+fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([ModelVertex; 3])) -> Result<()> {
+    if vertices
+        .iter()
+        .any(|v| !v.point.is_finite() || v.point.abs().max_element() > 1e9)
+    {
+        return Err("Invalid face coordinates.".into());
+    }
+    if vertices.len() == 3 {
+        emit([vertices[0], vertices[1], vertices[2]]);
+        return Ok(());
+    }
+    let normal = vertices
+        .iter()
+        .zip(vertices.iter().cycle().skip(1))
+        .fold(Vec3::ZERO, |n, (v, w)| n + v.point.cross(w.point));
+    let m = normal.abs();
+    let indices = if m.x >= m.y && m.x >= m.z {
+        [1, 2]
+    } else if m.y >= m.z {
+        [2, 0]
+    } else {
+        [0, 1]
+    };
+    let flat: Vec<_> = vertices
+        .iter()
+        .flat_map(|v| indices.map(|i| v.point[i] as f64))
+        .collect();
+    let ids = earcutr::earcut(&flat, &[], 2).map_err(err)?;
+    for tri in ids.chunks_exact(3) {
+        let mut face = [vertices[tri[0]], vertices[tri[1]], vertices[tri[2]]];
+        if (face[1].point - face[0].point)
+            .cross(face[2].point - face[0].point)
+            .dot(normal)
+            < 0.
+        {
+            face.swap(1, 2);
+        }
+        emit(face);
+    }
+    Ok(())
+}
+
 fn obj_index(value: &str, count: usize) -> Result<usize> {
     let n = value.parse::<i64>().map_err(err)?;
     let index = if n < 0 { count as i64 + n } else { n - 1 };
@@ -162,6 +208,7 @@ fn obj_vertices(
 ) -> Result<Imported> {
     let mut material = wavefront::Material::default();
     let mut pane = false;
+    let mut hinge = 0;
     let mut spans: Vec<(std::ops::Range<usize>, Option<usize>)> = vec![];
     let text = String::from_utf8_lossy(data);
     let mut points = vec![];
@@ -203,6 +250,7 @@ fn obj_vertices(
                 points.push(ModelVertex {
                     point,
                     color,
+                    hinge: 0,
                     glass: false,
                     uv: None,
                 });
@@ -211,7 +259,21 @@ fn obj_vertices(
                 }
             }
             Some("g" | "o") => {
-                pane = tokens.any(|s| s.starts_with("sweethome3d_window_pane"));
+                pane = false;
+                hinge = 0;
+                for g in tokens {
+                    pane |= g.starts_with("sweethome3d_window_pane");
+                    if let Some(suffix) = g
+                        .strip_prefix("sweethome3d_opening_on_hinge_")
+                        .or_else(|| g.strip_prefix("sweethome3d_window_pane_on_hinge_"))
+                    {
+                        hinge = suffix
+                            .split('_')
+                            .next()
+                            .and_then(|n| n.parse::<u8>().ok())
+                            .unwrap_or(0);
+                    }
+                }
             }
             Some("usemtl") => {
                 let name = line
@@ -254,6 +316,7 @@ fn obj_vertices(
                         (vertex.color[i] as u16 * material.color[i] as u16 / 255) as u8
                     });
                     vertex.glass = material.glass || pane;
+                    vertex.hinge = hinge;
                     face.push(vertex);
                     if face.len() > 8192 {
                         return Err("Oversized OBJ polygon".into());
@@ -268,11 +331,9 @@ fn obj_vertices(
                 if spans.last().is_none_or(|(_, entry)| *entry != map) {
                     spans.push((out.len()..out.len(), map));
                 }
-                for j in 2..face.len() {
-                    out.extend([face[0], face[j - 1], face[j]]);
-                    if out.len() > MAX_VERTICES {
-                        return Err("Use a mesh with at most 200,000 triangles".into());
-                    }
+                triangulate(&face, |tri| out.extend(tri))?;
+                if out.len() > MAX_VERTICES {
+                    return Err("Use a mesh with at most 200,000 triangles".into());
                 }
                 spans.last_mut().unwrap().0.end = out.len();
             }
@@ -475,6 +536,7 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                         color: color.to_array().map(srgb),
                         uv,
                         glass,
+                        hinge: 0,
                     }
                 })
                 .collect();

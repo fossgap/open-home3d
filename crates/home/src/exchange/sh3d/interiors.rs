@@ -2,6 +2,8 @@ use super::*;
 use crate::{exchange, scene};
 
 struct MaterialInfo {
+    closed: bool,
+    rest: Option<u8>,
     texture: Option<String>,
     colored: bool,
 }
@@ -276,7 +278,10 @@ impl Contents<'_> {
         if style != ModelStyle::default() {
             i.model_style = Some(Box::new(style));
         }
-        let key = i.model_key().unwrap();
+        let mut key = i.model_key().unwrap();
+        if let Some(m) = &i.mount {
+            key.push_str(&format!("{m:?}:{}:{}", i.width, i.depth))
+        }
         if !self.variants.contains_key(&key) {
             let material = match exchange::mesh::item_geometry(p, i) {
                 Ok(mesh) => {
@@ -295,6 +300,10 @@ impl Contents<'_> {
                         })
                         .transpose()?;
                     Some(MaterialInfo {
+                        closed: i.mount.is_some() && WallMount::is_closed(&mesh.vertices),
+                        rest: i.mount.as_ref().and_then(|m| {
+                            m.initial_pose(&mesh.vertices, i.width, i.depth, i.height)
+                        }),
                         texture: map,
                         colored,
                     })
@@ -307,6 +316,10 @@ impl Contents<'_> {
             self.variants.insert(key.clone(), material);
         }
         if let Some(info) = &self.variants[&key] {
+            if let Some(m) = &mut i.mount {
+                m.closed = info.closed;
+                m.rest = info.rest;
+            }
             if texture.is_none() {
                 i.surface = Surface::new(
                     paint.unwrap_or(if info.colored { [255; 3] } else { [211; 3] }),

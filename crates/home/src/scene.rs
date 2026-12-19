@@ -167,6 +167,7 @@ impl Scene {
         let mut scene = Self::default();
         let mut reusable: HashMap<Id, (Item, Vec<Part>)> = HashMap::new();
         let mut architecture = false;
+        let mut cached = vec![];
         if let Some((before, old)) = previous
             && before.id == l.id
             && old.warnings.is_empty()
@@ -183,9 +184,16 @@ impl Scene {
                 } else if let Some(i) = placed.remove(&part.id) {
                     reusable.insert(part.id, (i, vec![part]));
                 } else if architecture {
-                    scene.parts.push(part)
+                    cached.push(part)
                 }
             }
+        }
+        if scene.models.prepare(p, l) {
+            reusable.retain(|_, (item, _)| item.model.is_none());
+            architecture &= l.fittings().next().is_none();
+        }
+        if architecture {
+            scene.parts = cached;
         }
         if !architecture && !l.layers[0].hidden {
             for room in &l.rooms {
@@ -199,9 +207,6 @@ impl Scene {
             for wall in &l.walls {
                 architecture::wall(&mut scene, wall, l)
             }
-        }
-        if scene.models.prepare(p, l) {
-            reusable.retain(|_, (item, _)| item.model.is_none());
         }
         if !l.layers[1].hidden {
             let build = |i: &&Item| {

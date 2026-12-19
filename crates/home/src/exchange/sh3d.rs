@@ -33,6 +33,42 @@ fn color(n: Node, key: &str) -> Option<Paint> {
     let v = u32::from_str_radix(n.attribute(key)?.trim_start_matches('#'), 16).ok()?;
     Some([(v >> 16) as u8, (v >> 8) as u8, v as u8])
 }
+fn fixture_kind(name: &str, elevation: f64) -> OpeningKind {
+    let name = name.to_lowercase();
+    if name.contains("door frame") || name.contains("doorway") || name.contains("passage") {
+        OpeningKind::Passage
+    } else if elevation > 350.
+        || [
+            "window", "fenêtre", "fenster", "ventana", "finestra", "janela", "raam",
+        ]
+        .iter()
+        .any(|needle| name.contains(needle))
+    {
+        OpeningKind::Window
+    } else {
+        OpeningKind::Door
+    }
+}
+
+fn project_mount(n: Node, item: &Item) -> Result<WallMount> {
+    let mut m = WallMount::new(fixture_kind(&item.name, item.elevation));
+    m.thickness = attr(n, "wallThickness", 1.)?;
+    m.distance = attr(n, "wallDistance", 0.)?;
+    m.mirrored = n.attribute("modelMirrored") == Some("true");
+    for sash in n.children().filter(|s| s.has_tag_name("sash")).take(17) {
+        m.sashes.push(Sash {
+            x: attr(sash, "xAxis", 0.)?,
+            y: attr(sash, "yAxis", 0.)?,
+            width: attr(sash, "width", 1.)?,
+            start: attr(sash, "startAngle", 0.)?,
+            end: attr(sash, "endAngle", 0.)?,
+        });
+    }
+    m.normalize_hinges();
+    m.valid()
+        .then_some(m)
+        .ok_or("Unsupported wall depth or hinge measurements.".into())
+}
 fn kind(name: &str) -> &'static str {
     let lower = name.to_lowercase();
     [
@@ -242,50 +278,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         let depth = attr(n, "depthInPlan", attr(n, "depth", 50.)?)? * 10.;
         let elevation = attr(n, "elevation", 0.)? * 10.;
         let angle = attr(n, "angle", 0.)?.to_degrees();
-        if t == "doorOrWindow" || n.attribute("doorOrWindow") == Some("true") {
-            let opening = if elevation > 350. || name.to_lowercase().contains("window") {
-                OpeningKind::Window
-            } else {
-                OpeningKind::Door
-            };
-            let mut o = Opening::new(p.id(), opening, 0.);
-            o.sill = elevation.max(0.);
-            o.height = height;
-            o.width = width;
-            o.flip = n.attribute("modelMirrored") == Some("true");
-            let l = &mut p.levels[index];
-            let mut choices: Vec<_> = l
-                .walls
-                .iter()
-                .enumerate()
-                .map(|(i, w)| {
-                    let (s, d) = w.project(at);
-                    let bad_angle = ((w.b - w.a).to_angle() - angle.to_radians()).sin().abs();
-                    (i, s, d + bad_angle * 500.)
-                })
-                .collect();
-            choices.sort_by(|a, b| a.2.total_cmp(&b.2));
-            let mut found = false;
-            for (idx, s, d) in choices {
-                let w = &mut l.walls[idx];
-                if d > w.thickness + depth / 2. || width > w.length() {
-                    continue;
-                }
-                o.offset = s.clamp(width / 2., w.length() - width / 2.);
-                w.openings.push(o.clone());
-                if w.validate().is_ok() {
-                    found = true;
-                    break;
-                }
-                w.openings.pop();
-            }
-            if found {
-                continue;
-            }
-            warnings.push(format!(
-                "{name} did not fit a wall and was kept as furniture"
-            ));
-        }
+        let fitted = t == "doorOrWindow" || n.attribute("doorOrWindow") == Some("true");
         let mut i = make(if t == "light" { "light" } else { kind(name) }, p.id(), at).unwrap();
         i.name = name.into();
         i.angle = angle;
@@ -295,6 +288,14 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         i.elevation = elevation.max(0.);
         i.price = attr(n, "price", 0.)?.max(0.);
         i.locked = n.attribute("movable") == Some("false");
+        if fitted {
+            let mut mount = project_mount(n, &i).unwrap_or_else(|e| {
+                warnings.push(format!("{name} · {e}"));
+                WallMount::new(fixture_kind(name, i.elevation))
+            });
+            mount.read_profile(name, n.attribute("cutOutShape"), &mut warnings);
+            i.mount = Some(Box::new(mount));
+        }
         if let Some(c) = color(n, "color") {
             i.surface.color = c
         }
@@ -313,6 +314,28 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             i.group = Some(*groups.entry(group.id()).or_insert_with(|| p.id()))
         }
         contents.dress(n, &mut p, &mut i)?;
+        if fitted {
+            match p.levels[index].fit_piece(&i, true) {
+                Ok((id, mut opening)) => {
+                    if i.model.is_none()
+                        && (n.attribute("color").is_some() || i.surface.texture.is_some())
+                    {
+                        opening.finish = Some(i.surface);
+                    }
+                    p.levels[index]
+                        .walls
+                        .iter_mut()
+                        .find(|w| w.id == id)
+                        .unwrap()
+                        .openings
+                        .push(opening);
+                    continue;
+                }
+                Err(reason) => warnings.push(format!(
+                    "{name} did not fit a wall and was kept as furniture. {reason}"
+                )),
+            }
+        }
         p.levels[index].items.push(i)
     }
     warnings.extend(contents.warnings);

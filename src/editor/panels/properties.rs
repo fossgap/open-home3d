@@ -553,6 +553,21 @@ impl Editor {
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
             joinery(ui, &mut o, imp, &mut self.cache);
             surface = true;
+            if let Some(mut item) = self
+                .floor()
+                .wall(parent)
+                .and_then(|wall| o.fitted_piece(wall))
+                && ui.button(tr("Save fitting to library")).clicked()
+            {
+                item.angle = 0.;
+                if self
+                    .change("Save fitting to library", move |p| p.remember(&item))
+                    .is_some()
+                {
+                    self.message("Saved to Library → Custom.")
+                }
+                return;
+            }
             if o != before {
                 self.modified(ui, "Change opening", move |p| {
                     *p.levels[level]
@@ -802,8 +817,43 @@ impl Editor {
 
 fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
     let visible_columns = o.columns();
+    let original = o
+        .mount()
+        .filter(|m| m.kind == o.kind)
+        .map(|m| (m.rest, m.closed));
     let j = &mut o.joinery;
-    if o.kind == OpeningKind::Door {
+    if let Some((rest, closed)) = original {
+        if ui
+            .checkbox(&mut j.original, tr("Use imported model"))
+            .changed()
+        {
+            if j.original {
+                j.open = rest.unwrap_or(100);
+            } else if o.kind != OpeningKind::Door {
+                *j = Joinery {
+                    price: j.price,
+                    ..Default::default()
+                };
+            } else if rest.is_none() {
+                j.open = 100;
+            }
+        }
+        if j.original {
+            if rest.is_some() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(tr("Open by"));
+                    ui.add(egui::Slider::new(&mut j.open, 0..=100).suffix(" %"));
+                });
+            } else if closed && o.kind == OpeningKind::Door {
+                ui.label(sub(
+                    "This model is closed. Switch off the imported model to use an opening door.",
+                ));
+            }
+            ui.checkbox(&mut j.right, tr("Mirror across width"));
+            ui.checkbox(&mut o.flip, tr("Opposite face"));
+        }
+    }
+    if o.kind == OpeningKind::Door && !j.original {
         let style_label = |style| {
             tr(match style {
                 DoorStyle::Hinged => "Hinged",
@@ -851,7 +901,7 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
         );
         ui.checkbox(&mut j.glazed, tr("Glazed panels"));
     }
-    if o.kind == OpeningKind::Window || j.glazed {
+    if !j.original && (o.kind == OpeningKind::Window || j.glazed) {
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Panes across"));
             let mut shown = visible_columns as u8;
@@ -877,6 +927,9 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
     architectural_finish(ui, &mut surface, imp, cache);
     if previous != surface {
         o.finish = Some(surface)
+    }
+    if o.finish.is_some() && ui.button(tr("Restore original finish")).clicked() {
+        o.finish = None
     }
     ui.menu_button(tr("Convert opening"), |ui| {
         for kind in [OpeningKind::Door, OpeningKind::Window, OpeningKind::Passage] {

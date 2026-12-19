@@ -133,7 +133,7 @@ impl Xml {
         };
         self.open(tag)?;
         self.level(item)?;
-        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator")?;
+        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape")?;
         self.asset(item, "model")?;
         let matrix = item
             .child("modelRotation")
@@ -159,6 +159,11 @@ impl Xml {
             self.out.push('>');
             self.textures(m, "texture")?;
             self.close("material");
+        }
+        for sash in item.child("sashes").members() {
+            self.open("sash")?;
+            self.fields(sash, "xAxis yAxis width startAngle endAngle")?;
+            self.out.push_str("/>");
         }
         for light in item.child("lightSources").members() {
             self.open("lightSource")?;

@@ -17,6 +17,8 @@ pub enum DoorStyle {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Joinery {
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub original: bool,
     pub style: DoorStyle,
     pub right: bool,
     pub glazed: bool,
@@ -30,6 +32,7 @@ pub struct Joinery {
 impl Default for Joinery {
     fn default() -> Self {
         Self {
+            original: false,
             style: DoorStyle::Hinged,
             right: false,
             glazed: false,
@@ -49,7 +52,8 @@ impl Joinery {
             && (1..=8).contains(&self.rows)
             && self.open <= 100
             && (0.0..=1e9).contains(&self.price)
-            && (kind == OpeningKind::Door
+            && (self.original
+                || kind == OpeningKind::Door
                 || self.style == DoorStyle::Hinged
                     && !self.right
                     && !self.glazed
@@ -119,6 +123,11 @@ impl Leaf {
 
 impl Opening {
     pub fn label(&self) -> String {
+        if self.original().is_some()
+            && let Some(s) = &self.source
+        {
+            return s.name.clone();
+        }
         format!("{:?}", self.kind)
     }
     /// Keep the opening and lintel fixed. A door or passage reaches the
@@ -142,6 +151,11 @@ impl Opening {
         self.flip = false;
     }
     pub fn default_surface(&self) -> Surface {
+        if self.original().is_some()
+            && let Some(s) = &self.source
+        {
+            return s.surface.clone();
+        }
         match self.kind {
             OpeningKind::Window => Surface::new([72, 81, 83], Finish::Matte),
             _ => Surface::new([191, 157, 117], Finish::Matte),
@@ -162,10 +176,13 @@ impl Opening {
         self.kind != OpeningKind::Window
             && self.sill <= 35.
             && self.height >= 1800.
+            && self
+                .original()
+                .is_none_or(|m| m.rest.is_some() || !m.closed)
             && (self.kind == OpeningKind::Passage || self.joinery.open > 0)
     }
     pub fn leaves(&self, wall: &Wall) -> Vec<Leaf> {
-        if self.kind != OpeningKind::Door {
+        if self.kind != OpeningKind::Door && self.original().is_none() {
             return vec![];
         }
         let (left, right) = self.range();
@@ -173,6 +190,41 @@ impl Opening {
         let b = wall.point(right);
         let axis = (b - a).normalize_or_zero();
         let normal = axis.perp();
+        if let Some(m) = self.original() {
+            let depth = wall.thickness / m.thickness;
+            let horizontal = if self.joinery.right ^ m.mirrored {
+                -axis
+            } else {
+                axis
+            };
+            let vertical = if self.flip { -normal } else { normal };
+            let width = a.distance(b);
+            let center = (a + b) * 0.5;
+            return m
+                .sashes
+                .iter()
+                .map(|s| {
+                    let hinge = center
+                        + horizontal * (s.x - 0.5) * width
+                        + vertical * (s.y - m.distance - 0.5 * m.thickness) * depth;
+                    let arm =
+                        (horizontal * s.start.cos() - vertical * s.start.sin()) * (s.width * width);
+                    let angle = (s.start - s.end) * horizontal.perp_dot(vertical);
+                    Leaf {
+                        hinge,
+                        arm,
+                        motion: Motion::Swing(angle),
+                        amount: if m.rest.is_some() {
+                            self.joinery.open as f64 / 100.
+                        } else if m.closed {
+                            0.
+                        } else {
+                            1.
+                        },
+                    }
+                })
+                .collect();
+        }
         let edge = 42_f64.min(self.height * 0.1).min(a.distance(b) * 0.1);
         let inset = if self.joinery.style == DoorStyle::Sliding {
             0.
@@ -224,7 +276,11 @@ impl Opening {
         if self.sill >= 1800. || self.sill + self.height <= 35. {
             return vec![];
         }
-        if self.kind == OpeningKind::Window {
+        if self.kind == OpeningKind::Window
+            || self
+                .original()
+                .is_some_and(|m| m.rest.is_none() && m.closed)
+        {
             let (l, r) = self.range();
             return vec![[wall.point(l), wall.point(r)]];
         }

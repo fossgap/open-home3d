@@ -639,7 +639,11 @@ impl Editor {
                                     length_text(item.width, self.project().imperial),
                                     length_text(item.depth, self.project().imperial),
                                     length_text(item.height, self.project().imperial),
-                                    tr("Drag into either view or click to place")
+                                    tr(if item.mount.is_some() {
+                                        "Place the opening on a wall"
+                                    } else {
+                                        "Drag into either view or click to place"
+                                    })
                                 ));
                         }
                     });

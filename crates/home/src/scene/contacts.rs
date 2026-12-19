@@ -44,7 +44,10 @@ impl ContactMap {
             budget: 2_000_000,
         };
         for w in &l.walls {
-            for cell in wall_cells(w).into_iter().filter(|c| c.bottom < 60.) {
+            for cell in wall_cells(w)
+                .into_iter()
+                .filter(|c| c.bottom.min(c.end_bottom) < 60.)
+            {
                 let (from, to) = (w.point(cell.left), w.point(cell.right));
                 map.cast(
                     (from + to) * 0.5,

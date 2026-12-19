@@ -216,6 +216,16 @@ impl Editor {
             return body(i.id);
         }
         if !l.layers[0].hidden {
+            for w in &l.walls {
+                for o in &w.openings {
+                    if o.leaves(w).iter().any(|leaf| {
+                        let [a, b] = leaf.panel();
+                        segment_projection(p, a, b).1 < slop
+                    }) {
+                        return body(o.id);
+                    }
+                }
+            }
             if let Some((w, _, d)) = l.nearest_wall(p)
                 && d <= w.thickness / 2. + slop
             {
@@ -413,7 +423,17 @@ impl Editor {
         } else {
             1.
         };
-        delta = (delta / grid).round() * grid;
+        // A small depth error in a perspective drag must not skew both
+        // neighbouring rooms. Alt intentionally releases this constraint.
+        if self.model_drag.is_some()
+            && !free
+            && let Some(w) = l.wall(id)
+        {
+            let normal = (w.b - w.a).normalize_or_zero().perp();
+            delta = normal * (delta.dot(normal) / grid).round() * grid;
+        } else {
+            delta = (delta / grid).round() * grid;
+        }
         let result = (|| -> Result<()> {
             l.editable(id)?;
             match drag.kind {
@@ -734,7 +754,7 @@ impl Editor {
             .filter_map(|part| part.intersect(pose.eye, ray).map(|d| (part.id, d)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
-    fn drag_furnishing(&mut self, response: &egui::Response) -> bool {
+    fn drag_model(&mut self, response: &egui::Response) -> bool {
         let ctx = &response.ctx;
         if self.view != View::Orbit || self.tool != Tool::Select {
             return false;
@@ -755,7 +775,10 @@ impl Editor {
             let ray = self.ray_at(pose, origin);
             if let Some((id, distance)) = self.hit_model(pose, ray)
                 && self.selection.contains(&id)
-                && self.floor().item(id).is_some()
+                && (self.floor().item(id).is_some()
+                    || self.floor().wall(id).is_some()
+                    || self.floor().opening(id).is_some())
+                && self.floor().editable(id).is_ok()
             {
                 let hit = pose.eye + ray * distance;
                 let drag = Drag {
@@ -869,7 +892,7 @@ impl Editor {
                     self.distance = (self.distance * (delta * 0.0025).exp()).clamp(0.18, 12.)
                 }
             }
-            if (review || !self.drag_furnishing(&response)) && response.dragged() {
+            if (review || !self.drag_model(&response)) && response.dragged() {
                 let d = response.drag_delta();
                 if self.view == View::Orbit {
                     if response.dragged_by(PointerButton::Middle)
@@ -947,7 +970,41 @@ impl Editor {
             {
                 let pose = self.pose();
                 let ray = self.ray_at(pose, pos);
-                if let Some(key) = self.drag_key.take().or_else(|| {
+                let wall_target = || {
+                    self.hit_model(pose, ray).and_then(|(id, distance)| {
+                        let wall = self
+                            .floor()
+                            .wall(id)
+                            .or_else(|| self.floor().opening(id).map(|p| p.0))?;
+                        let (offset, _) = wall.project(scene::on_plan(pose.eye + ray * distance));
+                        Some(wall.point(offset))
+                    })
+                };
+                let fitting = self
+                    .drag_key
+                    .as_deref()
+                    .or(match &self.tool {
+                        Tool::Place(key) => Some(key.as_str()),
+                        _ => None,
+                    })
+                    .is_some_and(|key| self.project().fitting(key).is_some());
+                if (matches!(self.tool, Tool::Door | Tool::Window) || fitting)
+                    && let Some(at) = wall_target()
+                {
+                    if let Some(key) = self.drag_key.take() {
+                        self.drop_item(key, at);
+                    } else {
+                        self.place_tool(
+                            at,
+                            at,
+                            self.plan.map(self.viewport),
+                            false,
+                            ctx.input(|i| i.modifiers.alt),
+                        );
+                    }
+                } else if matches!(self.tool, Tool::Door | Tool::Window) {
+                    self.fail("Place the opening on a wall");
+                } else if let Some(key) = self.drag_key.take().or_else(|| {
                     if let Tool::Place(key) = &self.tool {
                         Some(key.clone())
                     } else {
@@ -1008,6 +1065,22 @@ impl Editor {
             "Drag to look around"
         } else if self.view != View::Orbit {
             "WASD to move   ·   Drag to look"
+        } else if !review && matches!(self.tool, Tool::Door | Tool::Window) {
+            "Place the opening on a wall"
+        } else if !review
+            && self.selection.first().is_some_and(|id| {
+                self.floor().wall(*id).is_some() || self.floor().opening(*id).is_some()
+            })
+        {
+            if self
+                .selection
+                .first()
+                .is_some_and(|id| self.floor().wall(*id).is_some())
+            {
+                "Drag across wall   ·   Alt for free movement"
+            } else {
+                "Drag the selection to move it"
+            }
         } else if !review
             && self
                 .selection

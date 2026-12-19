@@ -134,7 +134,7 @@ fn command_schema() -> Value {
             "fit",
             json!({"id":id,"flip":{"type":"boolean"},"settings":{
                 "type":"object","additionalProperties":false,
-                "properties":{"style":{"enum":["hinged","double","sliding","folding"]},
+                "properties":{"original":{"type":"boolean"},"style":{"enum":["hinged","double","sliding","folding"]},
                     "right":{"type":"boolean"},"glazed":{"type":"boolean"},
                     "columns":{"type":"integer","minimum":0,"maximum":8},
                     "rows":{"type":"integer","minimum":1,"maximum":8},

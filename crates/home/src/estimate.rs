@@ -376,6 +376,13 @@ impl Project {
                         pt(0., w.height),
                     ]];
                     rings.extend(w.openings.iter().map(|o| {
+                        let mut outline = o.outline();
+                        if !outline.is_empty() {
+                            for p in &mut outline {
+                                p.x *= factor;
+                            }
+                            return outline;
+                        }
                         rectangle(
                             pt(o.offset * factor, o.sill + o.height * 0.5),
                             pt(o.width * factor, o.height),

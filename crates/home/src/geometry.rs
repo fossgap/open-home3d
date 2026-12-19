@@ -550,10 +550,7 @@ pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
             let (s, d) = w.project(p);
             let blocked = d < w.thickness / 2. + radius
                 && w.height_at(s) > 100.
-                && !w
-                    .openings
-                    .iter()
-                    .any(|o| o.walkable() && (s - o.offset).abs() + radius <= o.width / 2.);
+                && !w.openings.iter().any(|o| o.permits(s, radius));
             blocked
                 || w.openings.iter().any(|o| {
                     o.kind == OpeningKind::Door

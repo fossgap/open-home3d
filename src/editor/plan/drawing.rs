@@ -200,7 +200,8 @@ fn opening(p: &Painter, map: Map, w: &Wall, o: &Opening, selected: bool) {
             let at = a + axis * k as f32 / o.columns() as f32;
             line(p, at - offset, at + offset, 1., color);
         }
-    } else if o.kind == OpeningKind::Door {
+    }
+    if o.kind == OpeningKind::Door || o.original().is_some() {
         for leaf in o.leaves(w) {
             let path = leaf.trace();
             if path.len() > 1 {
@@ -630,13 +631,39 @@ impl Editor {
                     None
                 }
             }) {
-                if let Some(item) = make(key, 0, cursor)
+                if let Some(mut item) = make(key, 0, cursor)
                     .or_else(|| home.custom.iter().find(|i| i.library_key() == key).cloned())
                 {
-                    let size = vec2(item.width as f32, item.depth as f32) * map.k;
-                    let rect = Rect::from_center_size(x, size);
-                    p.rect_filled(rect, 2, Color::from_rgba_unmultiplied(25, 92, 190, 43));
-                    outline(p, rect, 2, Stroke::new(2.0_f32, BLUE));
+                    if item.mount.is_some() {
+                        item.pos = if self.snapping {
+                            (cursor / self.grid).round() * self.grid
+                        } else {
+                            cursor
+                        };
+                        if let Ok((id, o)) = l.fit_piece(&item, false)
+                            && let Some(w) = l.wall(id)
+                        {
+                            opening(p, map, w, &o, true);
+                            badge(
+                                p,
+                                map.to_px(w.point(o.offset)) - vec2(0., 24.),
+                                &length_text(o.width, home.imperial),
+                                true,
+                            );
+                        } else {
+                            badge(
+                                p,
+                                x - vec2(0., 24.),
+                                tr("Place the opening on a wall"),
+                                false,
+                            );
+                        }
+                    } else {
+                        let size = vec2(item.width as f32, item.depth as f32) * map.k;
+                        let rect = Rect::from_center_size(x, size);
+                        p.rect_filled(rect, 2, Color::from_rgba_unmultiplied(25, 92, 190, 43));
+                        outline(p, rect, 2, Stroke::new(2.0_f32, BLUE));
+                    }
                 }
             } else if matches!(self.tool, Tool::Door | Tool::Window)
                 && let Some((id, o)) = &self.plan.opening

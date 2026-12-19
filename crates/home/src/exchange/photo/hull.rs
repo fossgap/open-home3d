@@ -79,6 +79,7 @@ impl Shell {
                                 point,
                                 color: [255; 3],
                                 glass: false,
+                                hinge: 0,
                                 uv: Some(photos.uv(axis, point)),
                             });
                             let normal = (points[1] - points[0]).cross(points[2] - points[0]);

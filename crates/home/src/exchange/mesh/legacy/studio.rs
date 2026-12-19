@@ -190,6 +190,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                     point: *points.get(i).ok_or("Invalid 3DS face index.")?,
                     color: [255; 3],
                     glass: false,
+                    hinge: 0,
                     uv: coords.get(i).copied(),
                 })
             };

@@ -314,6 +314,7 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
             group: None,
             model: None,
             model_style: None,
+            mount: None,
             sections: 3,
             construction: None,
         };

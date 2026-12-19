@@ -16,16 +16,18 @@ impl Imports {
         let keys: HashMap<_, _> = l
             .items
             .iter()
+            .filter(|_| !l.layers[1].hidden)
+            .chain(l.fittings().filter(|_| !l.layers[0].hidden))
             .filter_map(|item| Some((item.model_key()?, item)))
             .collect();
-        if keys.is_empty() || l.layers[1].hidden {
+        if keys.is_empty() {
             self.entries.clear();
             return false;
         }
         let count = p
             .levels
             .iter()
-            .flat_map(|l| &l.items)
+            .flat_map(|l| l.items.iter().chain(l.fittings()))
             .filter(|i| i.model.is_some() || i.photo_views.is_some())
             .count();
         let detail = (1_500_000 / count.max(1)).clamp(72, MAX_DETAIL);

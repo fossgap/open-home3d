@@ -93,39 +93,7 @@ impl Batch {
         if !(3..=4096).contains(&vertices.len()) {
             return Err("Invalid COLLADA polygon size.".into());
         }
-        if vertices.len() == 3 {
-            self.faces.push([vertices[0], vertices[1], vertices[2]]);
-            return Ok(());
-        }
-        let normal = vertices
-            .iter()
-            .zip(vertices.iter().cycle().skip(1))
-            .fold(Vec3::ZERO, |n, (v, w)| n + v.point.cross(w.point));
-        let m = normal.abs();
-        let indices = if m.x >= m.y && m.x >= m.z {
-            [1, 2]
-        } else if m.y >= m.z {
-            [2, 0]
-        } else {
-            [0, 1]
-        };
-        let flat: Vec<_> = vertices
-            .iter()
-            .flat_map(|v| indices.map(|i| v.point[i] as f64))
-            .collect();
-        let ids = earcutr::earcut(&flat, &[], 2).map_err(err)?;
-        for tri in ids.chunks_exact(3) {
-            let mut face = [vertices[tri[0]], vertices[tri[1]], vertices[tri[2]]];
-            if (face[1].point - face[0].point)
-                .cross(face[2].point - face[0].point)
-                .dot(normal)
-                < 0.
-            {
-                face.swap(1, 2);
-            }
-            self.faces.push(face);
-        }
-        Ok(())
+        triangulate(vertices, |face| self.faces.push(face))
     }
 }
 
@@ -202,6 +170,7 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
                 uv,
                 color,
                 glass: false,
+                hinge: 0,
             })
         };
         let counts = primitive

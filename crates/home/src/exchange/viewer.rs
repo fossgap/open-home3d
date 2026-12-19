@@ -32,7 +32,8 @@ fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
                 }
             }
             for cell in wall_cells(w) {
-                if cell.bottom >= 1800. || cell.top[0].max(cell.top[1]) <= 35. {
+                if cell.bottom.min(cell.end_bottom) >= 1800. || cell.top[0].max(cell.top[1]) <= 35.
+                {
                     continue;
                 }
                 let a = w.point(cell.left);

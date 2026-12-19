@@ -7,7 +7,7 @@ impl Item {
     pub fn library_key(&self) -> &str {
         self.preset.as_deref().unwrap_or(&self.kind)
     }
-    fn neutral(&self) -> Self {
+    pub(crate) fn neutral(&self) -> Self {
         Self {
             id: 0,
             pos: Point::ZERO,
@@ -55,10 +55,12 @@ impl Project {
         source.validate()?;
         let initial = self.custom.len();
         let swatches = self.swatches.len();
-        let candidates = source
-            .custom
-            .iter()
-            .chain(source.levels.iter().flat_map(|l| &l.items));
+        let candidates = source.custom.iter().chain(
+            source
+                .levels
+                .iter()
+                .flat_map(|l| l.items.iter().chain(l.fittings())),
+        );
         let mut known: BTreeSet<_> = self
             .custom
             .iter()
@@ -124,7 +126,7 @@ impl Project {
                 keys.extend(c.texture.iter())
             }
         }
-        for i in &l.items {
+        for i in l.items.iter().chain(l.fittings()) {
             keys.extend(i.asset_keys())
         }
         if let Some(b) = &l.blueprint {
@@ -200,7 +202,7 @@ impl Project {
         for item in self
             .levels
             .iter()
-            .flat_map(|l| &l.items)
+            .flat_map(|l| l.items.iter().chain(l.fittings()))
             .chain(&self.custom)
         {
             used.extend(item.asset_keys().map(String::as_str))

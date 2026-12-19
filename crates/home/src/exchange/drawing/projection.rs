@@ -141,18 +141,14 @@ impl Projection {
                             let t = ((q - a).dot(b - a) / a.distance_squared(b).max(0.001))
                                 .clamp(0., 1.);
                             let height = cell.top[0] + (cell.top[1] - cell.top[0]) * t;
-                            hits.push(pt(q.dot(basis.right), -floor - height));
+                            let base = cell.bottom + (cell.end_bottom - cell.bottom) * t;
+                            hits.push((pt(q.dot(basis.right), -floor - height), -floor - base));
                         }
-                        hits.sort_by(|x, y| x.x.total_cmp(&y.x));
-                        if let (Some(a), Some(b)) = (hits.first(), hits.last())
+                        hits.sort_by(|x, y| x.0.x.total_cmp(&y.0.x));
+                        if let (Some((a, y1)), Some((b, y2))) = (hits.first(), hits.last())
                             && b.x - a.x > 0.01
                         {
-                            walls.push([
-                                pt(a.x, -floor - cell.bottom),
-                                *a,
-                                *b,
-                                pt(b.x, -floor - cell.bottom),
-                            ]);
+                            walls.push([pt(a.x, *y1), *a, *b, pt(b.x, *y2)]);
                         }
                     }
                 }

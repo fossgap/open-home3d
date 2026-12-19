@@ -1027,3 +1027,13 @@ Type	Typ
 Select a door, window or passage.	Tür, Fenster oder Durchgang auswählen.
 These settings do not fit this opening.	Diese Einstellungen passen nicht zur Öffnung.
 Convert opening	Öffnung umwandeln
+Save fitting to library	In Bibliothek speichern
+Use imported model	Importiertes Modell
+This model is closed. Switch off the imported model to use an opening door.	Dieses Modell ist geschlossen. Schalten Sie es für eine bewegliche Tür aus.
+Mirror across width	Horizontal spiegeln
+Restore original finish	Oberfläche zurücksetzen
+Drag the selection to move it	Auswahl zum Verschieben ziehen
+Choose a door or window from the library.	Tür oder Fenster aus der Bibliothek wählen.
+Invalid frame dimensions.	Ungültige Rahmenmaße.
+Unknown fitting.	Unbekanntes Bauteil.
+Drag across wall   ·   Alt for free movement	Wand verschieben   ·   Alt für freie Bewegung

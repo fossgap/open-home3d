@@ -293,7 +293,7 @@ impl Drawing {
                         let b = w.point(o.range().1);
                         let t = (b - a).normalize_or_zero().perp() * w.thickness * 0.55;
                         d.path(&[a - t, b - t, b + t, a + t], Some([255; 3]), DIM, 0.14);
-                        if o.kind == OpeningKind::Door {
+                        if o.kind == OpeningKind::Door || o.original().is_some() {
                             for leaf in o.leaves(w) {
                                 if objects.len() < 512 {
                                     let (lo, hi) = leaf.envelope();
@@ -309,7 +309,8 @@ impl Drawing {
                                 }
                                 d.path(&leaf.panel(), None, DIM, 0.28);
                             }
-                        } else if o.kind == OpeningKind::Window {
+                        }
+                        if o.kind == OpeningKind::Window {
                             d.path(&[a, b], None, [52, 136, 188], 0.4);
                             for column in 1..o.columns() {
                                 let at = a.lerp(b, column as f64 / o.columns() as f64);

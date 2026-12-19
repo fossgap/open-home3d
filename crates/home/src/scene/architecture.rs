@@ -7,6 +7,7 @@ pub struct Cell {
     pub left: f64,
     pub right: f64,
     pub bottom: f64,
+    pub end_bottom: f64,
     pub top: [f64; 2],
 }
 pub fn wall_cells(w: &Wall) -> Vec<Cell> {
@@ -14,41 +15,50 @@ pub fn wall_cells(w: &Wall) -> Vec<Cell> {
     let mut cuts: Vec<_> = (0..=w.steps())
         .map(|i| length * i as f64 / w.steps() as f64)
         .collect();
-    for o in &w.openings {
-        let (a, b) = o.range();
-        cuts.extend([a, b])
-    }
+    let holes: Vec<_> = w
+        .openings
+        .iter()
+        .map(|o| {
+            let (a, b) = o.range();
+            let profile = o.outline();
+            cuts.extend([a, b]);
+            cuts.extend(profile.iter().map(|p| p.x));
+            (o, profile)
+        })
+        .collect();
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
     let mut cells = vec![];
     for pair in cuts.windows(2) {
         let (left, right) = (pair[0], pair[1]);
-        let center = (left + right) / 2.;
-        let mut bottom = 0.;
-        if let Some(o) = w
-            .openings
-            .iter()
-            .find(|o| (center - o.offset).abs() < o.width / 2.)
-        {
-            if o.sill > 0. {
+        let center = (left + right) * 0.5;
+        let mut bottom = [0.; 2];
+        let mut fill = |lo: [f64; 2], top: [f64; 2]| {
+            if top[0] > lo[0] + 1e-6 || top[1] > lo[1] + 1e-6 {
                 cells.push(Cell {
                     left,
                     right,
-                    bottom,
-                    top: [o.sill; 2],
-                })
+                    bottom: lo[0],
+                    end_bottom: lo[1],
+                    top,
+                });
             }
-            bottom = o.height + o.sill;
+        };
+        if let Some((o, profile)) = holes
+            .iter()
+            .find(|(o, _)| (center - o.offset).abs() < o.width * 0.5)
+        {
+            if profile.is_empty() {
+                fill(bottom, [o.sill; 2]);
+                bottom = [o.height + o.sill; 2];
+            } else {
+                for cut in crate::cutout::bands(profile, left, right).chunks_exact(2) {
+                    fill(bottom, cut[0]);
+                    bottom = cut[1];
+                }
+            }
         }
-        let top = [w.height_at(left), w.height_at(right)];
-        if top[0] > bottom || top[1] > bottom {
-            cells.push(Cell {
-                left,
-                right,
-                bottom,
-                top,
-            })
-        }
+        fill(bottom, [w.height_at(left), w.height_at(right)]);
     }
     cells
 }
@@ -62,7 +72,7 @@ pub(crate) fn wall_span(w: &Wall, cell: &Cell) -> (Point, Point, Point) {
     let k = if w.arc == 0. {
         0.
     } else {
-        half * (w.arc.to_radians().abs() / w.steps() as f64 * 0.5).tan()
+        half * (w.arc.to_radians().abs() * (cell.right - cell.left) / w.length() * 0.5).tan()
     };
     if cell.left < 0.01 {
         a -= unit * half
@@ -117,8 +127,8 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
         let [h1, h2] = cell.top;
         let q = [
             xyz(a - n, cell.bottom),
-            xyz(b - n, cell.bottom),
-            xyz(b + n, cell.bottom),
+            xyz(b - n, cell.end_bottom),
+            xyz(b + n, cell.end_bottom),
             xyz(a + n, cell.bottom),
             xyz(a - n, h1),
             xyz(b - n, h2),
@@ -138,7 +148,9 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
             let tint = part.surface.color;
             let mut wall = Builder::new(part, Vec3::ZERO, 0.);
             let [v0, v1, v2, v3] = face.map(|i| q[i]);
-            let normal = (v1 - v0).cross(v2 - v0).normalize_or_zero();
+            let n1 = (v1 - v0).cross(v2 - v0);
+            let n2 = (v2 - v0).cross(v3 - v0);
+            let normal = (n1 + n2).normalize_or_zero();
             if normal == Vec3::ZERO {
                 continue;
             }
@@ -152,10 +164,14 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
                     -q[i].y,
                 )
             });
-            wall.tri_uv([v0, v1, v2], normal, tint, [t0, t1, t2]);
-            wall.tri_uv([v0, v2, v3], normal, tint, [t0, t2, t3]);
+            if n1 != Vec3::ZERO {
+                wall.tri_uv([v0, v1, v2], normal, tint, [t0, t1, t2]);
+            }
+            if n2 != Vec3::ZERO {
+                wall.tri_uv([v0, v2, v3], normal, tint, [t0, t2, t3]);
+            }
         }
-        if cell.bottom == 0. {
+        if cell.bottom == 0. && cell.end_bottom == 0. && h1.min(h2) > 84. {
             let mut rail = Builder::new(&mut trim, xyz((a + b) * 0.5, 42.), unit.to_angle() as f32);
             for side in [-1., 1.] {
                 rail.block(

@@ -125,7 +125,7 @@ impl Command {
             l.editable(id)?
         } else {
             let layer = match self {
-                Self::Place { .. } => 1,
+                Self::Place { kind, .. } if p.fitting(kind).is_none() => 1,
                 Self::Note { .. } => 2,
                 _ => 0,
             };
@@ -217,6 +217,9 @@ impl Command {
                 selected = Some(*id);
             }
             Self::Place { kind, at, angle } => {
+                if p.fitting(kind).is_some() {
+                    return p.place_fitting(level, kind, *at, *angle).map(Some);
+                }
                 let id = p.add_item(level, kind, *at)?;
                 let l = &mut p.levels[level];
                 l.items.last_mut().unwrap().angle = *angle;

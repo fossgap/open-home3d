@@ -111,6 +111,49 @@ impl Entry<'_> {
         }
         Ok(n)
     }
+    fn mount(&self, item: &Item) -> Result<WallMount> {
+        let mut m = WallMount::new(fixture_kind(&item.name, item.elevation));
+        let ratio = |name: &str, default| -> Result<f64> {
+            match self.get(name) {
+                Some(s) => Ok(s.parse::<f64>().map_err(err)? * 10. / item.depth),
+                None => Ok(default),
+            }
+        };
+        m.thickness = ratio("doorOrWindowWallThickness", 1.)?;
+        m.distance = ratio("doorOrWindowWallDistance", 0.)?;
+        let values = |key: &str| {
+            self.get(key)
+                .unwrap_or("")
+                .split_ascii_whitespace()
+                .take(17)
+                .map(|s| s.parse::<f64>().map_err(err))
+                .collect::<Result<Vec<_>>>()
+        };
+        let x = values("doorOrWindowSashXAxis")?;
+        let y = values("doorOrWindowSashYAxis")?;
+        let widths = values("doorOrWindowSashWidth")?;
+        let start = values("doorOrWindowSashStartAngle")?;
+        let end = values("doorOrWindowSashEndAngle")?;
+        if [&y, &widths, &start, &end]
+            .iter()
+            .any(|v| v.len() != x.len())
+        {
+            return Err("Inconsistent opening hinge data.".into());
+        }
+        for k in 0..x.len() {
+            m.sashes.push(Sash {
+                x: x[k] * 10. / item.width,
+                y: y[k] * 10. / item.depth,
+                width: widths[k] * 10. / item.width,
+                start: start[k].to_radians(),
+                end: end[k].to_radians(),
+            });
+        }
+        m.normalize_hinges();
+        m.valid()
+            .then_some(m)
+            .ok_or("Unsupported wall depth or hinge measurements.".into())
+    }
     fn add(&self, textures: bool, source: &mut interiors::Contents, p: &mut Project) -> Result<()> {
         let name = self.text("name")?;
         let credit = self
@@ -206,6 +249,23 @@ impl Entry<'_> {
         }
         item.model = Some(key);
         let mesh = exchange::mesh::item_geometry(p, &item)?;
+        if self
+            .get("doorOrWindow")
+            .is_some_and(|s| s.eq_ignore_ascii_case("true"))
+        {
+            let mut mount = self.mount(&item).unwrap_or_else(|e| {
+                source.warnings.push(format!("{name} · {e}"));
+                WallMount::new(fixture_kind(name, item.elevation))
+            });
+            mount.read_profile(
+                name,
+                self.get("doorOrWindowCutOutShape"),
+                &mut source.warnings,
+            );
+            mount.closed = WallMount::is_closed(&mesh.vertices);
+            mount.rest = mount.initial_pose(&mesh.vertices, item.width, item.depth, item.height);
+            item.mount = Some(Box::new(mount));
+        }
         let colored = mesh.texture.is_some() || mesh.vertices.iter().any(|v| v.color != [255; 3]);
         item.surface = Surface::new(if colored { [255; 3] } else { [211; 3] }, Finish::Matte);
         if let Some(img) = mesh.texture {
@@ -281,6 +341,7 @@ pub fn import_collection(path: &Path) -> Result<Migration> {
             .next()
             .unwrap_or_else(|| "This library has no entries.".into()));
     }
+    warnings.extend(source.warnings);
     project.remove_unused_assets();
     project.validate()?;
     Ok(Migration { project, warnings })

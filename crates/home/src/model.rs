@@ -229,6 +229,8 @@ pub struct Opening {
     pub joinery: Joinery,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub finish: Option<Surface>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Box<Item>>,
 }
 impl Opening {
     pub fn new(id: Id, kind: OpeningKind, offset: f64) -> Self {
@@ -247,6 +249,7 @@ impl Opening {
             flip: false,
             joinery: Joinery::default(),
             finish: None,
+            source: None,
         }
     }
     pub fn range(&self) -> (f64, f64) {
@@ -406,7 +409,17 @@ impl Wall {
         }
         for (i, o) in self.openings.iter().enumerate() {
             let (l, r) = o.range();
-            if !o.joinery.valid(o.kind) {
+            if !o.joinery.valid(o.kind)
+                || (o.joinery.original && o.original().is_none())
+                || o.source.as_ref().is_some_and(|s| {
+                    s.mount.is_none()
+                        || s.id != 0
+                        || s.model.is_none()
+                        || s.group.is_some()
+                        || o.mount()
+                            .is_some_and(|m| self.thickness / m.thickness > 100_000.)
+                })
+            {
                 return Err(format!(
                     "Invalid frame, panel or price for opening {}",
                     o.id
@@ -535,6 +548,8 @@ pub struct Item {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_style: Option<Box<ModelStyle>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<Box<crate::WallMount>>,
     #[serde(default = "default_sections")]
     pub sections: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -632,6 +647,7 @@ impl Item {
                 .cabinet()
                 .is_none_or(|c| c.bays.len() == self.sections as usize)
             && self.construction.as_ref().is_none_or(|s| s.valid(self))
+            && self.mount.as_ref().is_none_or(|m| m.valid())
             && self.name.len() <= 1024
             && !self.kind.is_empty()
             && self.kind.len() <= 1024
@@ -930,6 +946,9 @@ impl Project {
         id
     }
     pub fn add_item(&mut self, level: usize, kind: &str, pos: Point) -> Result<Id> {
+        if self.fitting(kind).is_some() {
+            return self.place_fitting(level, kind, pos, 0.);
+        }
         let id = self.id();
         let mut item = catalog::make(kind, id, pos)
             .or_else(|| {
@@ -1006,7 +1025,13 @@ impl Project {
             }
             if l.walls
                 .iter()
-                .map(|w| w.steps() + w.openings.len() * 2)
+                .map(|w| {
+                    w.steps()
+                        + w.openings
+                            .iter()
+                            .map(|o| 2 + o.original().map_or(0, |m| m.profile.len()))
+                            .sum::<usize>()
+                })
                 .sum::<usize>()
                 > 16000
                 || l.rooms.iter().map(|r| r.points.len()).sum::<usize>() > 64000
@@ -1074,7 +1099,7 @@ impl Project {
         for i in self
             .levels
             .iter()
-            .flat_map(|l| &l.items)
+            .flat_map(|l| l.items.iter().chain(l.fittings()))
             .chain(&self.custom)
         {
             if !i.valid()

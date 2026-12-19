@@ -32,6 +32,8 @@ The model stores millimetres. Use **Metric** in the status bar to switch to feet
 
 Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line shows the current position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use its current position. Open the doors on your route before exporting.
 
+In Orbit, select **Door** or **Window**, then click a visible wall on the current floor. Drag an already selected opening along its wall. Drag a selected wall to move it perpendicular to its length. Hold Alt to move the wall freely. Dragging elsewhere rotates the view. [Imported library doors and windows](reference.md#furniture-and-texture-libraries) also fit directly into either view. **Save fitting to library** keeps the model for another wall.
+
 Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. A price above zero adds this fitting to **Costs → Furniture** and the shopping CSV. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
 
 ## Trace a blueprint

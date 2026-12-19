@@ -91,6 +91,26 @@ fn official_example_when_available() {
     );
     let l = &migrated.project.levels[0];
     let other = &old.project.levels[0];
+    for (w, v) in l.walls.iter().zip(&other.walls) {
+        assert_eq!(w.openings.len(), v.openings.len());
+        for (a, b) in w.openings.iter().zip(&v.openings) {
+            let ia = a.fitted_piece(w).unwrap();
+            let ib = b.fitted_piece(v).unwrap();
+            assert_eq!(ia.model, ib.model);
+            assert!(
+                ia.pos.distance(ib.pos) < 0.05 && (ia.depth - ib.depth).abs() < 0.05,
+                "{ia:?} {ib:?}"
+            );
+            assert_eq!(a.joinery, b.joinery);
+            assert_eq!(a.flip, b.flip);
+            assert_eq!(a.leaves(w).len(), b.leaves(v).len());
+            for (p, q) in a.leaves(w).iter().zip(b.leaves(v)) {
+                for (u, z) in p.panel().iter().zip(q.panel()) {
+                    assert!(u.distance(z) < 0.05);
+                }
+            }
+        }
+    }
     for (a, b) in l.items.iter().zip(&other.items) {
         assert_eq!(a.name, b.name);
         assert_eq!(a.model, b.model);
@@ -109,6 +129,26 @@ fn verify_guide(migrated: &Migration) {
         migrated.warnings
     );
     assert_eq!(l.walls.len(), 19);
+    assert_eq!(migrated.project.assets.len(), 66);
+    assert_eq!(l.fittings().count(), 7);
+    let doors = l
+        .walls
+        .iter()
+        .flat_map(|w| &w.openings)
+        .filter(|o| o.label() == "Open door")
+        .collect::<Vec<_>>();
+    assert_eq!(doors.len(), 3);
+    assert!(
+        doors
+            .iter()
+            .all(|o| o.walkable() && (48..=54).contains(&o.joinery.open))
+    );
+    assert_eq!(
+        l.fittings()
+            .filter(|s| s.mount.as_ref().unwrap().mirrored)
+            .count(),
+        1
+    );
     assert!(l.notes.iter().any(|label| label.text == "My home"));
     assert!(
         l.blueprint

@@ -4,6 +4,27 @@ const GLASS: Paint = [167, 205, 220];
 const BRONZE: Paint = [95, 76, 51];
 
 pub(super) fn opening(scene: &mut Scene, w: &Wall, o: &Opening, role: Role) {
+    if let Some(item) = o.fitted_piece(w) {
+        match scene.models.get(&item) {
+            Some(Ok(vertices)) => {
+                let sign = |flip: bool| if flip { -1. } else { 1. };
+                let signs = vec3(sign(o.joinery.right), 1., sign(o.flip));
+                let data = articulated(o, &item, vertices);
+                scene
+                    .parts
+                    .extend(imports::parts(&item, &data, role, signs));
+                return;
+            }
+            Some(Err(message)) => scene.warnings.push(format!("{} · {message}", item.name)),
+            None => scene
+                .warnings
+                .push(format!("{} · Missing opening model", item.name)),
+        }
+        let mut fallback = o.clone();
+        fallback.joinery = Joinery::default();
+        opening(scene, w, &fallback, role);
+        return;
+    }
     let finish = o.finish.clone().unwrap_or_else(|| o.default_surface());
     let trim = finish.color;
     let mut frame = Part::new(o.id, &finish);
@@ -161,4 +182,53 @@ fn glazing(
         f.block(vec3(0., y, 0.), vec3(width, bar, 0.033), trim);
     }
     g.block(vec3(0., mid, 0.), vec3(width, height, 0.008), GLASS);
+}
+
+/// Undo the imported rest angle before rescaling the frame and leaf, then
+/// rotate the panel, pane and handle about the same vertical hinge. Fixed
+/// hardware and trim retain their source coordinates.
+fn articulated<'a>(
+    o: &Opening,
+    item: &Item,
+    vertices: &'a [exchange::ModelVertex],
+) -> std::borrow::Cow<'a, [exchange::ModelVertex]> {
+    let Some(m) = o.original() else {
+        return vertices.into();
+    };
+    let Some(rest) = m.rest else {
+        return vertices.into();
+    };
+    let source = o.source.as_ref().unwrap();
+    let original = pt(source.width, source.depth);
+    let target = pt(item.width, item.depth);
+    if rest == o.joinery.open && ((target / original).x - (target / original).y).abs() < 0.0001 {
+        return vertices.into();
+    }
+    let hinges: Vec<_> = m
+        .sashes
+        .iter()
+        .map(|s| {
+            let sign = if m.mirrored { -1. } else { 1. };
+            let center = pt((s.x - 0.5) * sign, s.y - 0.5);
+            let turn = sign * (s.start - s.end) / 100.;
+            let undo = Point::from_angle(-turn * rest as f64);
+            let pose = Point::from_angle(turn * o.joinery.open as f64);
+            (center, undo, pose)
+        })
+        .collect();
+    let mut data = vertices.to_vec();
+    for v in &mut data {
+        let Some(index) = v.hinge.checked_sub(1) else {
+            continue;
+        };
+        let Some(&(center, undo, pose)) = hinges.get(index as usize) else {
+            continue;
+        };
+        let offset = pt(v.point.x as f64, v.point.z as f64) - center;
+        let size = undo.rotate(offset * original) / original * target;
+        let q = center + pose.rotate(size) / target;
+        v.point.x = q.x as f32;
+        v.point.z = q.y as f32;
+    }
+    data.into()
 }

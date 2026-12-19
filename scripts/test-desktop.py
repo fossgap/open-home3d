@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "architecture", "fittings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -303,6 +303,122 @@ def exercise_openings(root):
     with editor("doors-reopen", path) as window:
         window.shot("door-reopened")
         assert closed == current()
+
+
+def exercise_architecture(root):
+    path = prototype(root, "architecture")
+    def by_id(level, wall):
+        return next(w for w in level["walls"] if w["id"] == wall)
+    with editor("architecture", path) as window:
+        window.click(492, 77)
+        window.click(1096, 395)
+        window.key("ctrl+s")
+        window.shot("architecture-window")
+        first = read(path)
+        fixture, = by_id(first, 2)["openings"]
+        assert fixture["kind"] == "window" and fixture["offset"] == 2060, fixture
+        window.drag(1096, 395, 30, 12)
+        window.key("ctrl+s")
+        shifted = read(path)
+        moved, = by_id(shifted, 2)["openings"]
+        assert 400 <= moved["offset"] - fixture["offset"] <= 700
+        assert {**fixture,"offset":moved["offset"]} == moved
+        window.click(1145, 552)
+        window.drag(1145, 552, 26, 9)
+        window.key("ctrl+s")
+        window.shot("architecture-moved")
+        edited = read(path)
+        wall = by_id(edited, 8)
+        prior = by_id(first, 8)
+        for key in ["a","b"]:
+            assert wall[key][1] == prior[key][1] and wall[key][0] > prior[key][0], wall
+        assert wall["openings"] == prior["openings"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == shifted
+        before = window.shot("architecture-restored")
+        window.drag(1001, 200, 80, 35)
+        after = window.shot("architecture-orbit")
+        frame = (860,270,1440,800)
+        assert sum(ImageStat.Stat(ImageChops.difference(before, after).crop(frame)).mean) > 5
+        window.key("ctrl+s")
+        assert read(path) == shifted
+
+
+def exercise_fittings(root):
+    path = prototype(root, "fittings")
+    library = root / "joinery.sh3f"
+    with zipfile.ZipFile(library, "w") as archive:
+        archive.writestr("PluginFurnitureCatalog.properties", """name#1=Oak door
+model#1=/door.obj
+width#1=100
+depth#1=20
+height#1=210
+price#1=198.50
+doorOrWindow#1=true
+doorOrWindowWallThickness#1=10
+doorOrWindowWallDistance#1=5
+doorOrWindowSashXAxis#1=5
+doorOrWindowSashYAxis#1=10
+doorOrWindowSashWidth#1=90
+doorOrWindowSashStartAngle#1=0
+doorOrWindowSashEndAngle#1=-90
+""")
+        archive.writestr("door.obj","""v 0 0 0
+v 5 0 0
+v 5 200 0
+v 95 200 0
+v 95 0 0
+v 100 0 0
+v 100 210 0
+v 0 210 0
+v 0 0 20
+v 5 0 20
+v 5 0 10
+v 95 0 10
+v 95 200 10
+v 5 200 10
+g frame
+f 1 2 3 4 5 6 7 8
+f 1 9 10 2
+g sweethome3d_opening_on_hinge_1
+usemtl brown
+f 11 12 13 14""")
+    def current():
+        floor = read(path)
+        assert not floor["items"]
+        return [o for w in floor["walls"] if w["id"] == 2 for o in w["openings"]]
+    with editor("fittings", path) as window:
+        window.click(207, 179)
+        window.click(263, 295)
+        window.click(642, 594)
+        xdo("type", "--delay", "20", str(library))
+        window.key("Return")
+        window.shot("fittings-library")
+        window.drag(60, 308, 1036, 87)
+        window.shot("fittings-placed")
+        window.key("ctrl+s")
+        door, = current()
+        assert door["source"]["name"] == "Oak door"
+        assert door["joinery"]["original"] and door["joinery"]["open"] == 0
+        assert door["joinery"]["price"] == 198.5
+        window.drag(82, 410, 104, 0)
+        window.key("ctrl+s")
+        raised, = current()
+        assert raised["joinery"]["open"] == 100, raised
+        window.click(20, 447)
+        window.key("ctrl+s")
+        mirrored, = current()
+        assert mirrored["joinery"]["right"] and mirrored["source"] == door["source"]
+        window.shot("fittings-mirrored")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert current() == [raised]
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+    with editor("fittings-reopen", path) as window:
+        assert current() == [mirrored]
+        window.shot("fittings-reopened")
 
 
 def exercise_editing(root):

@@ -1027,3 +1027,13 @@ Type	Type
 Select a door, window or passage.	Sélectionnez une porte, une fenêtre ou un passage.
 These settings do not fit this opening.	Ces réglages ne conviennent pas à cette ouverture.
 Convert opening	Convertir l’ouverture
+Save fitting to library	Ajouter à la bibliothèque
+Use imported model	Utiliser le modèle importé
+This model is closed. Switch off the imported model to use an opening door.	Ce modèle est fermé. Désactivez-le pour utiliser une porte mobile.
+Mirror across width	Symétrie gauche-droite
+Restore original finish	Rétablir la finition
+Drag the selection to move it	Glissez la sélection pour la déplacer
+Choose a door or window from the library.	Choisissez une porte ou une fenêtre dans la bibliothèque.
+Invalid frame dimensions.	Dimensions du cadre incorrectes.
+Unknown fitting.	Ouverture inconnue.
+Drag across wall   ·   Alt for free movement	Déplacer le mur   ·   Alt pour un déplacement libre
