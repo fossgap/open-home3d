@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod architecture;
 mod casework;
+mod collection;
 mod contacts;
 pub use contacts::ContactMap;
 mod furnishings;
@@ -230,7 +231,7 @@ impl Scene {
                         id: i.id,
                         radius: (i.width.min(i.depth).min(i.height) * 0.00022).clamp(0.005, 0.3)
                             as f32,
-                        position: xyz(i.pos, i.elevation + i.height * 0.84),
+                        position: collection::bulb(i),
                         settings,
                     })
                 }

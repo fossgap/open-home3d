@@ -40,6 +40,8 @@ Detection targets horizontal and vertical ink on a light or transparent backgrou
 
 ## Furnish, light and visit
 
+The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
+
 Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price. The rotation handle sits outside the footprint and the opposite corner resizes it. Inspect shows possible overlaps and door swings. These are design aids based on footprints and height ranges. Some overlaps, such as a chair tucked under a table, are intentional.
 
 Import a front photograph with a clear background or transparent outline. Correct the outline, mark a known horizontal distance, set the scale and supply a depth. The result is a textured extrusion. One view cannot establish the back shape or hidden details. For a detailed model import GLB, self-contained glTF, OBJ, 3DS or DAE. ZIP a single model together with its MTL libraries and diffuse image files, keeping the relative paths intact. A KMZ can contain one KML model with a local DAE file, orientation, scale and resource aliases. Standalone files never read neighbouring files. Use a dedicated archive because its original bytes are embedded. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.

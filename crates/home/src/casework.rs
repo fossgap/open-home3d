@@ -101,7 +101,25 @@ impl Cabinet {
             "nightstand" => 1,
             _ => i.sections,
         };
-        c.bays = vec![bay; count as usize];
+        c.bays = vec![bay; count.clamp(1, 20) as usize];
+        match i.kind.as_str() {
+            "pantry" => {
+                c.bays[0].shelves = 5;
+                c.bays[0].drawers = 2;
+            }
+            "sideboard" if c.bays.len() > 1 => {
+                c.plinth = 135.;
+                c.pull = Pull::Recess;
+                c.bays[1].drawers = 3;
+                c.bays[1].shelves = 0;
+                c.bays[1].front = Front::Open;
+            }
+            "wall-cabinet" => {
+                c.plinth = 0.;
+                c.pull = Pull::None;
+            }
+            _ => {}
+        }
         if i.kind == "closet" && c.bays.len() >= 3 {
             c.bays[0] = Bay {
                 weight: 2,

@@ -47,7 +47,21 @@ pub(super) fn build(b: &mut Builder, i: &Item, c: &Cabinet) {
     let [w, d, h] = [i.width, i.depth, i.height].map(|n| n as f32 * 0.001);
     let z = (c.plinth as f32 * 0.001).min(h * 0.32);
     let t = c.board_size(i) as f32 * 0.001;
-    let pull = (d * 0.05).min(0.025);
+    // Only protruding hardware needs clearance. Keep the cap at full
+    // depth so the specified outside dimension survives both LODs.
+    let hardware = c
+        .bays
+        .iter()
+        .any(|b| b.drawers > 0 || (c.show_doors && b.front != Front::Open));
+    let pull = if hardware {
+        match c.pull {
+            Pull::Bar | Pull::Knob => (d * 0.05).min(0.025),
+            Pull::Recess => d * 0.001,
+            Pull::None => 0.,
+        }
+    } else {
+        0.
+    };
     let face = d * 0.5 - pull;
     let depth = d - t - pull;
     let average = (face - t - d * 0.5) * 0.5;
@@ -62,9 +76,12 @@ pub(super) fn build(b: &mut Builder, i: &Item, c: &Cabinet) {
             shade(paint, 0.67),
         );
     }
-    for y in [z + t * 0.5, h - t * 0.5] {
-        b.block(vec3(0., y, -pull * 0.5), vec3(w, t, d - pull), paint);
-    }
+    b.block(
+        vec3(0., z + t * 0.5, -pull * 0.5),
+        vec3(w, t, d - pull),
+        paint,
+    );
+    b.block(vec3(0., h - t * 0.5, 0.), vec3(w, t, d), paint);
     b.block(
         vec3(0., floor + available * 0.5, -d * 0.5 + t * 0.22),
         vec3(w, available, t * 0.44),

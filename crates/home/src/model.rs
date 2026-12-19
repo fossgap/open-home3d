@@ -589,7 +589,22 @@ impl Item {
         })
     }
     pub fn lighting(&self) -> Option<LampSettings> {
-        matches!(self.kind.as_str(), "lamp" | "light").then(|| self.lamp.unwrap_or_default())
+        matches!(
+            self.kind.as_str(),
+            "lamp"
+                | "light"
+                | "pendant"
+                | "globe"
+                | "chandelier"
+                | "track"
+                | "flush"
+                | "sconce"
+                | "task-lamp"
+                | "tripod"
+                | "arc-lamp"
+                | "lantern"
+        )
+        .then(|| self.lamp.unwrap_or_default())
     }
     pub fn points(&self) -> [Point; 4] {
         rectangle(

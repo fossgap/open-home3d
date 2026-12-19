@@ -542,11 +542,14 @@ impl Editor {
                             } else {
                                 &item.name
                             };
-                            let name = p.layout_no_wrap(
+                            let mut job = egui::text::LayoutJob::simple(
                                 localized.to_owned(),
                                 bold(13.5),
                                 if selected { BLUE } else { INK },
+                                name_w,
                             );
+                            job.wrap = egui::text::TextWrapping::truncate_at_width(name_w);
+                            let name = p.layout_job(job);
                             let bottom = rect.left_bottom();
                             let text_at = bottom + vec2(2., -35.);
                             let clip = p.with_clip_rect(
@@ -602,8 +605,13 @@ impl Editor {
                             response
                                 .on_hover_cursor(egui::CursorIcon::Grab)
                                 .on_hover_text(format!(
-                                    "{}  ·  Drag into either view or click to place",
-                                    item.name
+                                    "{}  ·  {:.0} €\n{} × {} × {}\n{}",
+                                    localized,
+                                    item.price,
+                                    length_text(item.width, self.project().imperial),
+                                    length_text(item.depth, self.project().imperial),
+                                    length_text(item.height, self.project().imperial),
+                                    tr("Drag into either view or click to place")
                                 ));
                         }
                     });

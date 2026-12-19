@@ -125,6 +125,9 @@ pub(super) fn build(
         }
         return (part, None);
     }
+    if loaded.is_none() && collection::build(&mut b, i) {
+        return (part, None);
+    }
     let legs = |b: &mut Builder, height: f32, r: f32, splay: f32, color: Paint| {
         for x in [-1., 1.] {
             for z in [-1., 1.] {

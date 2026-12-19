@@ -158,7 +158,12 @@ impl<'a> World<'a> {
             .levels
             .iter()
             .flat_map(|l| &l.items)
-            .filter(|i| i.kind == "mirror")
+            .filter(|i| {
+                matches!(
+                    i.kind.as_str(),
+                    "mirror" | "arched-mirror" | "round-mirror" | "medicine"
+                )
+            })
             .map(|i| i.id)
             .collect();
         let lamps: HashSet<_> = p

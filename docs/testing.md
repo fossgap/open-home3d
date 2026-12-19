@@ -1,5 +1,7 @@
 # Workflow checks and performance
 
+To regenerate the [catalogue gallery](images/catalogue.png), run `OH3D_GALLERY="$PWD/docs/images/catalogue.png" cargo test -p home-model --test catalogue`. The suite checks all thumbnails and adjustable lamps. It also checks the 162 new models for duplicate geometry, degenerate normals and changes to the measured envelope at reduced detail.
+
 These checks use the [original prototype criteria](../document.md#prototype-checks), the [reference application workflows](reference.md) and real exports from the editor. Each generated fixture can be opened as an editable home. Use the same binary for the examples, desktop tests and exports.
 
 ## Verified build
