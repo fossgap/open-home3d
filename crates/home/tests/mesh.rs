@@ -395,3 +395,47 @@ fn obj_smooth_groups_use_shared_indices_and_respect_explicit_normals() {
     assert_eq!(v[4].normal, glam::Vec3::Y);
     assert_eq!(v[6].normal, glam::Vec3::ZERO);
 }
+
+#[test]
+fn self_lit_panels_keep_distinct_colours_and_emissive_strength_after_storage() {
+    let dir = tempfile::tempdir().unwrap();
+    let (source, mut scene) = textile_fixture();
+    let light = [
+        glam::vec3(3.2, 0.2, 0.1),
+        glam::vec3(0., 0.125, 0.75),
+        glam::Vec3::ZERO,
+    ];
+    for (p, n) in scene.parts.iter_mut().zip(light) {
+        p.emission = n
+    }
+    for (file, data) in [
+        ("lights.glb", gltf(&source, &scene, true).unwrap()),
+        ("lights.gltf", gltf(&source, &scene, false).unwrap()),
+        ("lights.zip", obj_bundle(&source, &scene).unwrap()),
+    ] {
+        let path = dir.path().join(file);
+        fs::write(&path, data).unwrap();
+        let mut p = Project::blank();
+        let kind = import_mesh(&mut p, &path, [3000., 100., 1000.]).unwrap();
+        let id = p.add_item(0, &kind, Point::ZERO).unwrap();
+        let q = storage::decode(Cursor::new(storage::bytes(&p).unwrap())).unwrap();
+        let saved = Scene::all_levels(&q);
+        assert!(saved.lights.is_empty());
+        let panels: Vec<_> = saved.parts.iter().filter(|p| p.id == id).collect();
+        assert_eq!(panels.len(), 3, "{file}");
+        for part in panels {
+            let at = (part.bounds().0.x + 1.5).round() as usize;
+            assert!(
+                part.emission.distance(light[at]) < 1e-5,
+                "{file} {at} {:?}",
+                part.emission
+            );
+        }
+        let json: Value = serde_json::from_slice(&gltf(&q, &saved, false).unwrap()).unwrap();
+        assert!(json["materials"].as_array().unwrap().iter().any(|m| {
+            m["extensions"]["KHR_materials_emissive_strength"]["emissiveStrength"]
+                .as_f64()
+                .is_some_and(|s| (s - 3.2).abs() < 0.0001)
+        }));
+    }
+}

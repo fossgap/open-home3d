@@ -10,6 +10,7 @@ const MTL_LIMIT: usize = 2 * 1024 * 1024;
 #[derive(Clone, Copy)]
 pub(super) struct Material {
     pub color: Paint,
+    pub emission: Vec3,
     pub image: Option<usize>,
     pub glass: bool,
     pub hidden: bool,
@@ -22,6 +23,7 @@ impl Default for Material {
     fn default() -> Self {
         Self {
             color: [255; 3],
+            emission: Vec3::ZERO,
             image: None,
             glass: false,
             hidden: false,
@@ -63,6 +65,7 @@ impl Material {
         v.glass = self.glass;
         v.hidden = self.hidden;
         v.diffuser = self.diffuser;
+        v.emission = self.emission;
         if let (Some(uv), Some(map)) = (v.uv, self.mapping) {
             v.uv = Some(map.authored(uv));
         }
@@ -240,7 +243,7 @@ pub(super) fn read(bytes: &[u8], decor: Decor, poses: &pose::Poses) -> Result<Im
                 continue;
             };
             match field {
-                "Kd" => {
+                "Kd" | "Ke" => {
                     let components: Vec<_> = value
                         .split_whitespace()
                         .take(3)
@@ -249,7 +252,12 @@ pub(super) fn read(bytes: &[u8], decor: Decor, poses: &pose::Poses) -> Result<Im
                     if let [r, g, b] = components.as_slice()
                         && components.iter().all(|n| n.is_finite())
                     {
-                        mat.color = [*r, *g, *b].map(srgb);
+                        if field == "Ke" {
+                            mat.emission =
+                                Vec3::new(*r, *g, *b).clamp(Vec3::ZERO, Vec3::splat(1e4));
+                        } else {
+                            mat.color = [*r, *g, *b].map(srgb);
+                        }
                     }
                 }
                 "Ns" | "Pr" | "Pm" => {

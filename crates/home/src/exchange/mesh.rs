@@ -19,6 +19,8 @@ pub struct ModelVertex {
     pub point: Vec3,
     /// In the same local frame as the point. Zero selects the geometric normal.
     pub normal: Vec3,
+    /// Linear radiance of a self-lit model material, independent of lamp state.
+    pub emission: Vec3,
     pub color: Paint,
     pub uv: Option<Vec2>,
     /// A translucent pane is drawn separately from the solid frame.
@@ -148,6 +150,7 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
         texture = None;
         for v in &mut vertices {
             v.color = [255; 3];
+            v.emission = Vec3::ZERO;
             v.optics = None;
         }
     }
@@ -305,6 +308,7 @@ fn obj_vertices(
                 points.push(ModelVertex {
                     point,
                     normal: Vec3::ZERO,
+                    emission: Vec3::ZERO,
                     color,
                     hinge: 0,
                     hidden: false,
@@ -610,6 +614,11 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
             let glass = primitive.material().alpha_mode() == gltf::material::AlphaMode::Blend
                 && alpha < 0.99;
             let material = Vec3::new(r, g, b);
+            let emission = Vec3::from(primitive.material().emissive_factor())
+                * primitive.material().emissive_strength().unwrap_or(1.);
+            if !emission.is_finite() || emission.min_element() < 0. {
+                return Err("Invalid glTF emissive colour or strength".into());
+            }
             let texture = pbr.base_color_texture();
             let uv_set = texture.as_ref().map_or(0, |t| t.tex_coord());
             for (semantic, acc) in primitive.attributes() {
@@ -683,6 +692,7 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                             .as_mut()
                             .and_then(Iterator::next)
                             .map_or(Vec3::ZERO, |n| normal_transform * Vec3::from(n)),
+                        emission: emission.min(Vec3::splat(1e4)),
                         color: color.to_array().map(srgb),
                         uv,
                         glass,

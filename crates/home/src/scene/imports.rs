@@ -192,13 +192,22 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
             && data[end].glass == v.glass
             && data[end].optics == v.optics
             && data[end].diffuser == v.diffuser
+            && data[end].emission == v.emission
         {
             end += 3;
         }
         let response = i.surface.optics.or(v.optics);
-        let mut key = (v.glass, response, v.diffuser);
+        let mut key = (
+            v.glass,
+            response,
+            v.diffuser,
+            v.emission.to_array().map(f32::to_bits),
+        );
         // Keep 64 exact responses, then group further values by broad ranges.
         if keys.len() >= 64 && !keys.contains_key(&key) {
+            if keys.len() >= 128 {
+                key.3 = [0; 3];
+            }
             key.1 = key.1.map(|o| Optics {
                 roughness: (o.roughness / 64) * 64 + 32,
                 metallic: (o.metallic / 64) * 85,
@@ -213,6 +222,7 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
                 role
             };
             part.surface.optics = key.1;
+            part.emission = Vec3::from_array(key.3.map(f32::from_bits));
             if v.diffuser
                 && let Some(lamp) = i.lighting()
             {

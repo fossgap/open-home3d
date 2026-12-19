@@ -190,6 +190,7 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
             Ok(ModelVertex {
                 point,
                 normal,
+                emission: Vec3::ZERO,
                 uv,
                 color,
                 glass: false,
@@ -322,6 +323,16 @@ fn materials(scene: &mut SceneData, doc: &Document) -> Result<BTreeMap<String, M
             .filter(|v| v.is_finite())
         {
             mat.optics = Some(Optics::phong(v));
+        }
+        if let Some(rgb) = fx
+            .descendants()
+            .find(|c| c.has_tag_name("emission"))
+            .and_then(|n| n.children().find(|c| c.has_tag_name("color")))
+        {
+            let rgba = floats(rgb, 4)?;
+            if rgba.len() >= 3 {
+                mat.emission = Vec3::from_slice(&rgba).clamp(Vec3::ZERO, Vec3::splat(1e4));
+            }
         }
         if let Some(diffuse) = fx.descendants().find(|c| c.has_tag_name("diffuse")) {
             if let Some(rgb) = diffuse.children().find(|c| c.has_tag_name("color")) {

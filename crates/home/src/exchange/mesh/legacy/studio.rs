@@ -210,6 +210,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                             .sum::<Vec3>()
                             .normalize_or_zero()
                     }),
+                    emission: Vec3::ZERO,
                     color: [255; 3],
                     glass: false,
                     hinge: 0,

@@ -829,3 +829,18 @@ fn three_ds_smoothing_masks_merge_only_faces_with_a_shared_bit() {
     assert_eq!(v[0].normal, v[3].normal);
     assert_eq!(v[6].normal, glam::Vec3::X);
 }
+
+#[test]
+fn collada_emission_is_independent_of_diffuse_paint() {
+    let xml = CHAIR.replace(
+        "<phong>",
+        "<phong><emission><color>1.5 0.25 0 1</color></emission>",
+    );
+    let (_, v) = imported("screen.dae", xml.as_bytes()).unwrap();
+    assert!(v[..6].iter().all(|v| v.emission == glam::Vec3::ZERO));
+    assert!(
+        v[6..]
+            .iter()
+            .all(|v| v.emission == glam::vec3(1.5, 0.25, 0.) && v.color == [0, 0, 255])
+    );
+}

@@ -166,6 +166,7 @@ impl Shell {
                             let quad = points.map(|point| ModelVertex {
                                 point,
                                 normal: Vec3::ZERO,
+                                emission: Vec3::ZERO,
                                 color: [255; 3],
                                 glass: false,
                                 hinge: 0,
