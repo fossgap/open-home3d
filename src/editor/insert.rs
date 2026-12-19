@@ -106,6 +106,8 @@ fn cut_fields(
         ),
         ("Centre", display(offset, imperial)),
         ("Width", display(o.width, imperial)),
+        ("Height", display(o.height, imperial)),
+        ("Sill", display(o.sill, imperial)),
     ]
 }
 
@@ -221,6 +223,8 @@ impl Fields {
                     .map_err(|_| "Enter the wall ID.")?,
                 offset: mm(1)?,
                 width: mm(2)?,
+                height: Some(mm(3)?),
+                sill: Some(mm(4)?),
                 kind: if self.mode == Door {
                     OpeningKind::Door
                 } else {
@@ -646,6 +650,8 @@ mod tests {
             kind: OpeningKind::Window,
             offset: 2700.,
             width: 1500.,
+            height: None,
+            sill: None,
         }
         .apply(&mut p, 0)
         .unwrap();
@@ -657,7 +663,9 @@ mod tests {
                 wall: id,
                 kind: OpeningKind::Door,
                 offset: 4725.,
-                width: 900.
+                width: 900.,
+                height: Some(2100.),
+                sill: Some(0.),
             }
         );
         let after = p.preview(0, &[c]).unwrap();

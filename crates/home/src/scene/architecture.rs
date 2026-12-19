@@ -19,7 +19,7 @@ fn cells(w: &Wall, boundaries: impl Iterator<Item = f64>) -> Vec<Cell> {
         .map(|i| length * i as f64 / w.steps() as f64)
         .collect();
     cuts.extend(boundaries);
-    let holes: Vec<_> = w
+    let mut holes: Vec<_> = w
         .openings
         .iter()
         .map(|o| {
@@ -30,6 +30,8 @@ fn cells(w: &Wall, boundaries: impl Iterator<Item = f64>) -> Vec<Cell> {
             (o, profile)
         })
         .collect();
+    // In a given strip, disjoint openings can occur at several heights.
+    holes.sort_by(|(a, _), (b, _)| a.sill.total_cmp(&b.sill));
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() < 0.0001);
     let mut cells = vec![];
@@ -48,9 +50,9 @@ fn cells(w: &Wall, boundaries: impl Iterator<Item = f64>) -> Vec<Cell> {
                 });
             }
         };
-        if let Some((o, profile)) = holes
+        for (o, profile) in holes
             .iter()
-            .find(|(o, _)| (center - o.offset).abs() < o.width * 0.5)
+            .filter(|(o, _)| (center - o.offset).abs() < o.width * 0.5)
         {
             if profile.is_empty() {
                 fill(bottom, [o.sill; 2]);

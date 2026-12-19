@@ -42,6 +42,8 @@ fn oblique_sections_cut_wall_solids_and_preserve_openings() {
     let apparent = p.levels[0].walls[0].thickness * 2.0_f64.sqrt();
     assert!((cells[0].x - apparent).abs() < 0.001);
     let cmd = Command::Open {
+        height: None,
+        sill: None,
         wall,
         kind: OpeningKind::Door,
         offset: 2200.,

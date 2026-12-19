@@ -87,7 +87,7 @@ impl Room {
             .walls
             .iter()
             .filter(|w| self.boundary.contains(&w.id))
-            .map(|w| w.height)
+            .map(|w| w.height.max(w.end_height))
             .reduce(f64::max)
             .unwrap_or(HEIGHT);
         let rise = self.slope / (hi.x - lo.x).max(1.);

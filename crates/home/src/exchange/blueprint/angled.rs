@@ -415,6 +415,8 @@ impl Scan {
                             break;
                         }
                         s.cuts.push(WallCut {
+                            height: None,
+                            sill: None,
                             swing: None,
                             offset: s.len() + from + gap * 0.5,
                             width: gap,

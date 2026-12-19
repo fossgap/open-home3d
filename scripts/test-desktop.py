@@ -213,6 +213,18 @@ def exercise_insert(root):
         door, = read(path)["walls"][0]["openings"]
         assert door["offset"] == 1524, door
         key("ctrl+k")
+        key("alt+5")
+        replace(str(floor["walls"][0]["id"]))
+        for field in ("1524", "900", "250", "2200"):
+            key("Tab")
+            replace(field)
+        window.shot("insert-fanlight")
+        key("Return")
+        key("ctrl+s")
+        old, fan = read(path)["walls"][0]["openings"]
+        assert old == door and fan["kind"] == "window" and fan["sill"] == 2200
+        assert fan["width"] == door["width"] and fan["offset"] == 1524 and fan["height"] == 250
+        key("ctrl+k")
         key("alt+6")
         replace("Entrance")
         key("Return")

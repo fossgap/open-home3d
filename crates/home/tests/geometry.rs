@@ -126,6 +126,8 @@ fn neighbour_shares_partial_runs_and_preserves_a_doorway() {
     p.room_rect(0, Point::ZERO, pt(4120., 3120.)).unwrap();
     let shared = p.levels[0].walls[1].id;
     Command::Open {
+        height: None,
+        sill: None,
         wall: shared,
         kind: OpeningKind::Door,
         offset: 1560.,
@@ -233,6 +235,8 @@ fn exact_rooms_from_blank_share_a_partition_and_retain_true_areas() {
         .unwrap()
         .id;
     let opening = Command::Open {
+        height: None,
+        sill: None,
         wall,
         kind: OpeningKind::Door,
         offset: 1560.,

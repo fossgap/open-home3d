@@ -230,6 +230,8 @@ impl Scan {
                         b,
                         weight: thickness,
                         cuts: vec![WallCut {
+                            height: None,
+                            sill: None,
                             offset: mid.distance(a),
                             width,
                             kind: OpeningKind::Door,

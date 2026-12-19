@@ -445,8 +445,8 @@ impl Editor {
                     w.b = w.a + (w.b - w.a) * (length / w.length())
                 }
                 value(ui, "Thickness", &mut w.thickness, 5.0..=5000., imp);
-                value(ui, "Start height", &mut w.height, 10.0..=50000., imp);
-                value(ui, "End height", &mut w.end_height, 10.0..=50000., imp);
+                value(ui, "Start height", &mut w.height, 0.0..=50000., imp);
+                value(ui, "End height", &mut w.end_height, 0.0..=50000., imp);
                 number(ui, "Arc", &mut w.arc, -340.0..=340., "°");
                 value(ui, "Start X", &mut w.a.x, -1e6..=1e6, imp);
                 value(ui, "Start Y", &mut w.a.y, -1e6..=1e6, imp);

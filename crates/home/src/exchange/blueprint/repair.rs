@@ -222,6 +222,8 @@ impl Scan {
                     }
                 }
                 joined.cuts.push(WallCut {
+                    height: None,
+                    sill: None,
                     offset: joined.project((p + q) * 0.5),
                     width: span,
                     kind: OpeningKind::Door,

@@ -113,6 +113,7 @@ fn command_schema() -> Value {
                 "openings":{"type":"array","maxItems":512,"items":{
                     "type":"object","additionalProperties":false,
                     "properties":{"kind":{"enum":["door","window","passage"]},"offset":length,"width":length,
+                        "height":length,"sill":{"type":"number","minimum":0,"maximum":50000},
                         "swing":{"type":"object","additionalProperties":false,
                             "description":"Door only. Reverse swing, hinge at the far end, or fit two leaves.",
                             "properties":{"flip":{"type":"boolean"},"right":{"type":"boolean"},"double":{"type":"boolean"}}}},
@@ -131,7 +132,7 @@ fn command_schema() -> Value {
         ),
         (
             "open",
-            json!({"wall":id,"kind":{"enum":["door","window","passage"]},"offset":length,"width":length}),
+            json!({"wall":id,"kind":{"enum":["door","window","passage"]},"offset":length,"width":length,"height":length,"sill":{"type":"number","minimum":0,"maximum":50000}}),
         ),
         (
             "fit",
@@ -184,7 +185,11 @@ fn command_schema() -> Value {
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
-        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish")).collect();
+        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
+            "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"=>false,
+            "sill"|"height"=>op!="open",
+            _=>true,
+        }).collect();
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }).collect();
     json!({"oneOf":schemas})

@@ -366,6 +366,8 @@ impl Editor {
                     }
                 };
                 if let Some(id) = self.execute(Command::Open {
+                    height: None,
+                    sill: None,
                     wall,
                     kind: o.kind,
                     offset: o.offset,

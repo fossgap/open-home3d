@@ -61,6 +61,8 @@ fn wall_faces_deduct_actual_openings_and_price_coats_without_multiplying_labour(
         .preview(
             0,
             &[Command::Open {
+                height: None,
+                sill: None,
                 wall: id,
                 kind: OpeningKind::Door,
                 offset: 1400.,

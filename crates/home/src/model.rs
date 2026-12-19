@@ -395,9 +395,10 @@ impl Wall {
             || !(5.0..=5000.).contains(&self.thickness)
             || self.arc.abs() > 350.
             || !self.arc.is_finite()
+            || self.height.max(self.end_height) < 10.
             || [self.height, self.end_height]
                 .iter()
-                .any(|h| !(10.0..=50000.).contains(h))
+                .any(|h| !(0.0..=50000.).contains(h))
         {
             return Err(format!(
                 "Wall {} needs a valid length, height and thickness",
@@ -438,10 +439,15 @@ impl Wall {
                     o.kind, o.id, self.id
                 ));
             }
-            if self.openings[..i]
-                .iter()
-                .any(|b| l < b.range().1 && r > b.range().0)
-            {
+            if self.openings[..i].iter().any(|b| {
+                let (lo, hi) = b.range();
+                // A fanlight can share a jamb with the door below it.
+                // Sub-micron differences occur on imported frame edges.
+                l < hi - 0.001
+                    && r > lo + 0.001
+                    && o.sill < b.sill + b.height - 0.001
+                    && b.sill < o.sill + o.height - 0.001
+            }) {
                 return Err(format!("Two openings overlap on wall {}", self.id));
             }
         }

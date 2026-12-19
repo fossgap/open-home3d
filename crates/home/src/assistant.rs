@@ -91,6 +91,8 @@ fn phrase(
                 .copied()
                 .unwrap_or(Opening::new(0, kind, 0.).width);
             Command::Open {
+                height: None,
+                sill: None,
                 wall: wall.id,
                 kind,
                 offset: wall.length() / 2.,

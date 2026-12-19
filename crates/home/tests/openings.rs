@@ -6,6 +6,8 @@ fn example(kind: OpeningKind) -> (Project, Id) {
     let mut p = Project::blank();
     let wall = p.add_wall(0, Point::ZERO, pt(5000., 0.));
     let id = Command::Open {
+        height: None,
+        sill: None,
         wall,
         kind,
         width: 1200.,
@@ -217,4 +219,62 @@ fn convert_preserves_the_lintel_finish_cost_and_wall_link() {
     assert_eq!(frame.joinery.price, 210.);
     assert!(p.levels[0].opening(id).unwrap().1.walkable());
     p.validate().unwrap();
+}
+
+#[test]
+fn a_fanlight_and_door_share_the_same_run_without_losing_the_lintel() {
+    let (mut p, id) = example(OpeningKind::Door);
+    let mut glass = Opening::new(p.id(), OpeningKind::Window, 2500.);
+    glass.width = 900.;
+    glass.sill = 2190.;
+    glass.height = 280.;
+    let wall = &mut p.levels[0].walls[0];
+    wall.height = 2700.;
+    wall.end_height = 2700.;
+    wall.openings.insert(0, glass);
+    let area = 5. * 2.7 - 1.2 * 2.1 - 0.9 * 0.28;
+    let cells = wall_cells(wall);
+    let spans: Vec<_> = cells
+        .iter()
+        .filter(|c| c.left < 2500. && c.right > 2500.)
+        .map(|c| (c.bottom, c.top[0]))
+        .collect();
+    assert_eq!(spans, [(2100., 2190.), (2470., 2700.)]);
+    wall.openings.reverse();
+    assert_eq!(cells, wall_cells(wall));
+    p.validate().unwrap();
+    assert!((p.estimate().walls - 2. * area).abs() < 1e-8);
+    assert!(p.levels[0].opening(id).is_some());
+    let saved = storage::decode(Cursor::new(storage::bytes(&p).unwrap())).unwrap();
+    assert_eq!(p, saved);
+    p.levels[0].walls[0].openings[1].sill = 2000.;
+    assert!(p.validate().unwrap_err().contains("overlap"));
+}
+
+#[test]
+fn a_gable_or_ramp_can_taper_all_the_way_to_the_ground_at_either_end() {
+    let mut p = Project::blank();
+    p.add_wall(0, Point::ZERO, pt(3000., 0.));
+    for (a, b) in [(0., 1700.), (1700., 0.)] {
+        let w = &mut p.levels[0].walls[0];
+        w.height = a;
+        w.end_height = b;
+        w.validate().unwrap();
+        assert_eq!(wall_cells(w)[0].top, [a, b]);
+        assert!((p.estimate().walls - 5.1).abs() < 1e-8);
+        let mesh = Scene::build(&p, 0);
+        assert!(mesh.triangles() > 0);
+        assert!(
+            mesh.parts
+                .iter()
+                .flat_map(|p| &p.vertices)
+                .all(|v| v.normal.is_finite() && v.position.is_finite())
+        );
+    }
+    let wall = &mut p.levels[0].walls[0];
+    wall.height = 0.;
+    assert!(wall.validate().is_err());
+    wall.height = -0.1;
+    wall.end_height = 3000.;
+    assert!(wall.validate().is_err());
 }

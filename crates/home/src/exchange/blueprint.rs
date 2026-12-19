@@ -284,6 +284,8 @@ impl Scan {
                     })
                 {
                     run.cuts.push(WallCut {
+                        height: None,
+                        sill: None,
                         swing: None,
                         kind: self.gap_kind(run, line.start),
                         offset: (run.end + line.start) * 0.5,

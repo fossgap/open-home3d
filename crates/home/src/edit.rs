@@ -25,6 +25,10 @@ pub struct WallCut {
     pub width: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swing: Option<DoorSwing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sill: Option<f64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -56,6 +60,10 @@ pub enum Command {
         kind: OpeningKind,
         offset: f64,
         width: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sill: Option<f64>,
     },
     Fit {
         id: Id,
@@ -200,6 +208,8 @@ impl Command {
                 for cut in openings {
                     let mut o = Opening::new(p.id(), cut.kind, cut.offset);
                     o.width = cut.width;
+                    o.height = cut.height.unwrap_or(o.height);
+                    o.sill = cut.sill.unwrap_or(o.sill);
                     if let Some(s) = cut.swing {
                         if o.kind != OpeningKind::Door {
                             return Err("Only a door can have a swing direction.".into());
@@ -243,6 +253,8 @@ impl Command {
                 kind,
                 offset,
                 width,
+                height,
+                sill,
             } => {
                 let id = p.id();
                 let w = p.levels[level]
@@ -252,6 +264,8 @@ impl Command {
                     .ok_or("Choose a wall first")?;
                 let mut o = Opening::new(id, *kind, *offset);
                 o.width = *width;
+                o.height = height.unwrap_or(o.height);
+                o.sill = sill.unwrap_or(o.sill);
                 w.openings.push(o);
                 w.validate()?;
                 selected = Some(id)

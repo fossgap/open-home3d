@@ -27,6 +27,7 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 ## Draw freely or trace a plan
 
 - **Wall** draws connected segments. Click to set successive endpoints and press Esc to finish. Select a wall to edit its endpoints, centreline length, thickness, arc or end heights. Moving a connected endpoint also moves the neighbouring ends.
+- Set a wall’s **Start height** or **End height** to zero for a triangular gable or the side of a ramp. The other end must be at least 10 mm tall.
 - **Inspect → Wall finish** can change both faces or just one. Left and Right are relative to the direction from the wall's start to its end. The plan marks the two sides. Choose **Room** to finish just the stretch inside a particular room. The paint line follows the partition as you move it. **Use wall finish** restores the face underneath. Replacing the whole face also clears individual room finishes on that side. Use **Load texture** for a picture and set the real width and height of a single repeating tile. **Use base finish** removes the override for one face.
 - **Room** also works by clicking opposite corners or dragging a rectangle. These gestures define wall centrelines. The numeric Add room fields specify the finished **inside** size. The four direction buttons refer to the plan on screen.
 - **Floor** draws a custom floor without walls. Click the first point again or press Enter to close a simple polygon. Click within a room to change its name, flooring, ceiling colour and rise.
@@ -37,6 +38,8 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
 
 ### Fit a door, window or passage
+
+To add a fanlight over a 2,100 mm door, select the door and press **Ctrl+K**, then **Alt+5**. Keep the same wall ID, enter the door's centre distance and width, then set **Height** to 250 mm and **Sill** to 2,200 mm. Press Enter. The wall needs at least 2,450 mm of height at both ends of the window. Select either frame in 3D or use **Ctrl+F** to select it by ID.
 
 Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line shows the current position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use its current position. Open the doors on your route before exporting.
 

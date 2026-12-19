@@ -161,6 +161,8 @@ fn drawing_does_not_bridge_corner_gaps_and_legacy_commands_still_work() {
         b: pt(1800., 0.),
         thickness: Some(95.),
         openings: vec![WallCut {
+            height: None,
+            sill: None,
             swing: None,
             kind: OpeningKind::Door,
             offset: 10.,
