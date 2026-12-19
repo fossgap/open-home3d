@@ -256,7 +256,7 @@ impl Editor {
         });
         let note = match cfg.media {
             Media::Still => {
-                "Save a 16∶9 PNG with daylight and lamps. Follow uses the walker’s eye level."
+                "Save a 16:9 PNG with daylight and lamps. Follow uses the walker’s eye level."
             }
             Media::Panorama if self.view == View::Orbit => {
                 "Start from a clear spot in a room. To set the camera position, switch to Walk before exporting."

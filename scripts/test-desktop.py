@@ -582,9 +582,9 @@ def exercise_duplex(root):
         # must agree on camera framing, floor scope, lighting and settings.
         window.click(1357, 27)
         window.click(600, 421)
-        window.click(515, 391)  # Include all levels for the still, too.
+        window.click(515, 373)  # Include all levels for the still, too.
         window.shot("duplex-render")
-        window.click(550, 626)
+        window.click(550, 642)
         window.click(630, 592)
         # Key down and up can both arrive in one editor update. A missing
         # folder must leave the field ready to correct without another click.
@@ -606,6 +606,7 @@ def exercise_duplex(root):
         expected = root / "reference.png"
         sp.run([binary, "example", project, "--duplex"], check=True)
         sp.run([binary, "render", project, expected, "--all"], check=True)
+        assert image.exists(), "Desktop render did not produce its file. Inspect duplex-rendered.png"
         assert image.read_bytes() == expected.read_bytes(), "Desktop and CLI render disagree"
 
 

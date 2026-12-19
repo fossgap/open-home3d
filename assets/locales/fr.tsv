@@ -288,7 +288,7 @@ Discard	Abandonner
 Interactive walkthrough	Visite interactive
 Save walkthrough	Enregistrer la visite
 Render a view	Rendu d’une vue
-Save a 16∶9 PNG with daylight and lamps. Follow uses the walker’s eye level.	Enregistrez une image PNG 16∶9 avec éclairage naturel et lampes. En mode Suivi, la vue est à hauteur des yeux.
+Save a 16:9 PNG with daylight and lamps. Follow uses the walker’s eye level.	Enregistrez une image PNG 16:9 avec éclairage naturel et lampes. En mode Suivi, la vue est à hauteur des yeux.
 Start from a clear spot in a room. To set the camera position, switch to Walk before exporting.	Le panorama part d’une zone dégagée. Pour choisir le point de vue, passez en mode Visite avant l’export.
 Save a 2∶1 panorama from your walking position.	Enregistrez un panorama 2∶1 à partir de votre position.
 The camera will orbit the model. Save two or more views for a custom path. Requires FFmpeg.	La caméra tournera autour de la maquette. Ajoutez au moins deux vues pour définir son trajet. Nécessite FFmpeg.
