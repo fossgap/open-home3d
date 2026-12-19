@@ -98,27 +98,69 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
         if part.role.is_glass() {
             props["baseColorFactor"] = json!([1., 1., 1., 0.28])
         }
-        let key = m
-            .texture
-            .clone()
-            .unwrap_or_else(|| format!("{:?}", m.finish));
-        if let Some(idx) = keys.iter().position(|k| k == &key) {
-            props["baseColorTexture"] = json!({"index":idx})
-        } else if let Some(image) = scene::image_for(p, m) {
+        let mut map = |relief: bool| -> Result<Option<usize>> {
+            let key = if relief {
+                format!("Relief:{:?}", m.finish)
+            } else {
+                m.texture
+                    .clone()
+                    .unwrap_or_else(|| format!("{:?}", m.finish))
+            };
+            if let Some(id) = keys.iter().position(|k| k == &key) {
+                return Ok(Some(id));
+            }
+            let blob = if relief {
+                let Some(image) = scene::normal_map(m) else {
+                    return Ok(None);
+                };
+                super::png(image)?
+            } else {
+                let Some(image) = scene::image_for(p, m) else {
+                    return Ok(None);
+                };
+                super::png(&image)?
+            };
             let id = images.len();
             keys.push(key);
-            let blob = super::png(&image)?;
             images.push(json!({"bufferView":views.len(),"mimeType":"image/png"}));
             views.push(json!({"buffer":0,"byteOffset":data.len(),"byteLength":blob.len()}));
             data.extend(blob);
             padded(&mut data, 0);
             textures.push(json!({"source":id}));
-            props["baseColorTexture"] = json!({"index":id});
+            Ok(Some(id))
+        };
+        if let Some(idx) = map(false)? {
+            props["baseColorTexture"] = json!({"index":idx});
+        }
+        let mut spec = json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role.is_glass(){"BLEND"}else{"OPAQUE"}});
+        let mut attrs =
+            json!({"POSITION":base,"NORMAL":base+1,"COLOR_0":base+2,"TEXCOORD_0":base+3});
+        if !part.role.is_glass()
+            && m.texture.is_none()
+            && let Some(index) = map(true)?
+        {
+            // Keep the 36-byte position/colour record intact. Tangents are
+            // an optional parallel stream for materials with a normal map.
+            spec["normalTexture"] = json!({"index":index});
+            attrs["TANGENT"] = json!(accessors.len());
+            accessors.push(
+                json!({"bufferView":views.len(),"count":count,"type":"VEC4","componentType":5126}),
+            );
+            views.push(
+                json!({"buffer":0,"byteOffset":data.len(),"byteLength":count*16,"target":34962}),
+            );
+            for tri in part.vertices.chunks_exact(3) {
+                for v in tri {
+                    for t in scene::tangent(tri, v.normal) {
+                        data.extend(t.to_le_bytes());
+                    }
+                }
+            }
         }
         let material = materials.len();
-        materials.push(json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role.is_glass(){"BLEND"}else{"OPAQUE"}}));
+        materials.push(spec);
         nodes.push(json!({"mesh":meshes.len(),"name":format!("Object {}",part.id)}));
-        meshes.push(json!({"primitives":[{"attributes":{"POSITION":base,"NORMAL":base+1,"COLOR_0":base+2,"TEXCOORD_0":base+3},"material":material}]}));
+        meshes.push(json!({"primitives":[{"attributes":attrs,"material":material}]}));
     }
     let mut root = json!({"asset":{"version":"2.0","generator":"Open Home 3D","copyright":credits(p,scene).join(" / ")},
         "scene":0,"scenes":[{"nodes":(0..nodes.len()).collect::<Vec<_>>()}],"nodes":nodes,"meshes":meshes,

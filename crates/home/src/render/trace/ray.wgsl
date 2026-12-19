@@ -38,7 +38,7 @@ struct Material {
     reflection: f32,
     roughness: f32,
     emitter: u32,
-    pad: u32,
+    relief: u32,
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
@@ -114,7 +114,9 @@ fn sphere() -> vec3f {
 }
 
 fn linear(encoded:u32)->vec3f {
-    let c=unpack4x8unorm(encoded).rgb;
+    return to_light(unpack4x8unorm(encoded).rgb);
+}
+fn to_light(c:vec3f)->vec3f {
     return c*(c*(c*0.305306+vec3f(0.682171))+vec3f(0.012523));
 }
 fn sky(ray:vec3f)->vec3f {
@@ -131,6 +133,37 @@ struct Surface {
     normal:vec3f,
     colour:vec3f,
 }
+fn filtered(start:u32, ext:vec2u, uv:vec2f)->vec3f {
+    let point=fract(uv)*vec2f(ext)+vec2f(0.5);
+    let at=min(vec2u(point),ext);
+    let lo=select(at-vec2u(1),ext-vec2u(1),at==vec2u(0));
+    let hi=select(at,vec2u(0),at==ext);
+    let a=start+lo.y*ext.x;
+    let b=start+hi.y*ext.x;
+    let t=fract(point);
+    let top=mix(unpack4x8unorm(pixels[a+lo.x]).xyz,unpack4x8unorm(pixels[a+hi.x]).xyz,t.x);
+    let bottom=mix(unpack4x8unorm(pixels[b+lo.x]).xyz,unpack4x8unorm(pixels[b+hi.x]).xyz,t.x);
+    return mix(top,bottom,t.y);
+}
+fn detail_normal(hit:Hit, n:vec3f, dir:vec3f, mat:Material)->vec3f {
+    let a=vertices[hit.face*3u].uv;
+    let b=vertices[hit.face*3u+1u].uv;
+    let c=vertices[hit.face*3u+2u].uv;
+    let st=b-a;
+    let pq=c-a;
+    let det=st.x*pq.y-st.y*pq.x;
+    let u=faces[hit.face].u.xyz;
+    let v=faces[hit.face].v.xyz;
+    let tangent=(u*pq.y-v*st.y)*sign(det);
+    let axis=tangent-n*dot(n,tangent);
+    if abs(det)<=1e-12 || dot(axis,axis)<=1e-18 {return n;}
+    let right=normalize(axis);
+    let up=cross(n,right)*select(1.0,-1.0,dot(cross(u,v),n)*det<0.0);
+    let uv=a*(1.0-hit.uv.x-hit.uv.y)+b*hit.uv.x+c*hit.uv.y;
+    let local=filtered(mat.relief,mat.map.yz,uv)*2.0-vec3f(1.0);
+    let mapped=normalize(right*local.x+up*local.y+n*local.z);
+    return select(n,mapped,dot(mapped,dir)< -0.001);
+}
 fn fetch(hit:Hit,dir:vec3f,mat:Material)->Surface {
     let a=vertices[hit.face*3u];
     let b=vertices[hit.face*3u+1u];
@@ -143,9 +176,8 @@ fn fetch(hit:Hit,dir:vec3f,mat:Material)->Surface {
     n=normalize(select(n,-n,dot(dir,n)>0.0));
     var colour=linear(a.rgb)*w.x+linear(b.rgb)*w.y+linear(c.rgb)*w.z;
     if mat.map.y!=0u {
-        let uv=fract(a.uv*w.x+b.uv*w.y+c.uv*w.z);
-        let coord=min(vec2u(uv*vec2f(mat.map.yz)),mat.map.yz-vec2u(1));
-        colour*=linear(pixels[mat.map.x+coord.x+coord.y*mat.map.y]);
+        let uv=a.uv*w.x+b.uv*w.y+c.uv*w.z;
+        colour*=to_light(filtered(mat.map.x,mat.map.yz,uv));
     }
     return Surface(n,colour);
 }
@@ -167,7 +199,17 @@ fn specular(n:vec3f,v:vec3f,l:vec3f,m:Material) -> f32 {
     let fresnel=f0+(1.0-f0)*pow(clamp(1.0-dot(v,h),0.0,1.0),5.0);
     return min(1.8,distribution*visibility*fresnel)*nl;
 }
-fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary:bool)->vec3f {
+fn tint(mat:Material,colour:vec3f)->vec3f {
+    return mix(vec3f(1.0),colour,f32((mat.flags>>8u)&255u)/255.0);
+}
+fn reflectance(s:Surface,mat:Material,ray:vec3f,mirror:bool)->vec3f {
+    if mirror {return vec3f(0.94);}
+    if mat.reflection==0.0 {return vec3f(0.0);}
+    let normal=mat.reflection*tint(mat,s.colour);
+    let edge=pow(1.0-clamp(-dot(ray,s.normal),0.0,1.0),5.0)*(1.0-mat.roughness)*0.68;
+    return mix(normal,vec3f(0.94),edge);
+}
+fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary:bool,weight:vec3f)->vec3f {
     let quality=cam.image.z>1u;
     var irradiance=ambient;
     var shine=vec3f(0.0);
@@ -207,7 +249,11 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
     if (mat.flags&4u)!=0u && s.colour.x>0.68 {
         result+=s.colour*vec3f(1.0,0.78,0.45)*0.75;
     }
-    return result*select(1.0,1.0-mat.reflection,primary)+shine;
+    if (mat.flags&8u)!=0u && primary && quality {
+        let grazing=1.0-clamp(-dot(ray,n),0.0,1.0);
+        result+=(vec3f(0.3)+s.colour*0.7)*irradiance*grazing*grazing*grazing*0.26;
+    }
+    return result*(vec3f(1.0)-weight)+shine*tint(mat,s.colour);
 }
 struct Ray {
     origin:vec3f,
@@ -306,7 +352,7 @@ fn diffuse_probe(index:u32) {
                 let surface=fetch(indirect,d,m);
                 let pt=origin+d*indirect.t+3.0*EPS*surface.normal;
                 let ambient=mix(vec3f(0.115,0.135,0.21),vec3f(0.75,0.79,0.86),cam.sun.w)*(0.81+surface.normal.y*0.19);
-                incoming=illuminate(pt,surface,d,m,ambient,false);
+                incoming=illuminate(pt,surface,d,m,ambient,false,vec3f(0.0));
             }
             sum+=min(incoming,vec3f(2.5))/f32(cam.batch.w);
         }
@@ -328,11 +374,17 @@ fn integrate(direction:vec3f,uv:vec2f)->vec3f {
             total+=ray.weight*sky(ray.dir);
         } else {
             let mat=paints[faces[hit.face].part];
-            let s=fetch(hit,ray.dir,mat);
+            var s=fetch(hit,ray.dir,mat);
+            let macro_normal=s.normal;
+            let mirror=faces[hit.face].u.w>0.5;
+            if depth==0u && mat.relief!=0u && cam.image.z>1u && !mirror {
+                s.normal=detail_normal(hit,s.normal,ray.dir,mat);
+            }
             let n=s.normal;
             let pos=ray.origin+ray.dir*hit.t;
-            let origin=pos+3.0*EPS*n;
-            let reflected=reflect(ray.dir,n);
+            let origin=pos+3.0*EPS*macro_normal;
+            var reflected=reflect(ray.dir,n);
+            if dot(reflected,macro_normal)<=0.0 {reflected=reflect(ray.dir,macro_normal);}
             if (mat.flags&2u)!=0u {
                 if depth<3u {
                     let fresnel=0.09+0.7*pow(clamp(1.0+dot(ray.dir,n),0.0,1.0),5.0);
@@ -352,7 +404,7 @@ fn integrate(direction:vec3f,uv:vec2f)->vec3f {
                 let bounce=primary && cam.image.z>=4u && (cam.image.w&2u)==0u;
                 var attenuation=vec3f(1.0);
                 if primary && cam.image.z>1u {
-                    let hemi=normalize(n+sphere());
+                    let hemi=normalize(macro_normal+sphere());
                     let contact=trace_ray(origin,hemi,1.15,0u,0u);
                     if contact.face!=INVALID && (paints[faces[contact.face].part].flags&2u)==0u {
                         let other=linear(vertices[contact.face*3u].rgb);
@@ -361,20 +413,21 @@ fn integrate(direction:vec3f,uv:vec2f)->vec3f {
                 }
                 if bounce {
                     let grid=grid_size();
-                    let indirect=gather(uv,pos,n,1,grid.x*grid.y);
+                    let indirect=gather(uv,pos,macro_normal,1,grid.x*grid.y);
                     if indirect.w>0.001 {
                         ambient=ambient*0.43+indirect.xyz*0.85;
                     }
                 }
                 ambient*=attenuation;
-                total+=ray.weight*illuminate(origin,s,ray.dir,mat,ambient,primary);
-                if primary && mat.reflection>0.0 {
+                let weight=select(vec3f(0.0),reflectance(s,mat,ray.dir,mirror),primary);
+                total+=ray.weight*illuminate(origin,s,ray.dir,mat,ambient,primary,weight);
+                if primary && (mirror || mat.reflection>0.0) {
                     var r=reflected;
-                    if cam.image.z>1u && mat.reflection<0.9 {
+                    if cam.image.z>1u && !mirror {
                         let scattered=normalize(r+sphere()*mat.roughness*mat.roughness);
-                        r=select(r,scattered,dot(n,scattered)>0.0);
+                        r=select(r,scattered,dot(macro_normal,scattered)>0.0);
                     }
-                    second=Ray(origin,r,ray.weight*mat.reflection);
+                    second=Ray(origin,r,ray.weight*weight);
                     pending=true;
                 }
 

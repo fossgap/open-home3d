@@ -64,66 +64,86 @@ impl Scene {
                     let c = &self.vertices[i + 2];
                     let interpolate =
                         |x: f32, y: f32, z: f32| x + (y - x) * hit.u + (z - x) * hit.v;
-                    let (light, spec) =
-                        if camera.moving && cached_face == hit.first && col < next_light {
-                            cached_light
+                    let uv = [0, 1].map(|j| interpolate(a.uv[j], b.uv[j], c.uv[j]));
+                    let density = face.texels * axes / hit.z;
+                    let (light, spec) = if camera.moving
+                        && cached_face == hit.first
+                        && col < next_light
+                    {
+                        cached_light
+                    } else {
+                        let mut normal = normalized(
+                            [0, 1, 2].map(|j| interpolate(a.normal[j], b.normal[j], c.normal[j])),
+                        );
+                        let reverse = dot(normal, ray) > 0.;
+                        if reverse {
+                            normal = scaled(normal, -1.)
+                        }
+                        let direct = if day > 0. {
+                            self.shadow.visibility(add(p, scaled(normal, 0.006))) * day
                         } else {
-                            let mut normal = normalized(
-                                [0, 1, 2]
-                                    .map(|j| interpolate(a.normal[j], b.normal[j], c.normal[j])),
-                            );
-                            if dot(normal, ray) > 0. {
-                                normal = scaled(normal, -1.)
-                            }
-                            let nd = dot(normal, self.sun).max(0.);
-                            let direct = if day > 0. {
-                                self.shadow.visibility(add(p, scaled(normal, 0.006))) * day
-                            } else {
-                                0.
-                            };
-                            let mut light = add(
-                                scaled(fill, 0.82 + 0.18 * normal[1]),
-                                scaled([1., 0.89, 0.72], nd * direct),
-                            );
-                            for &(at, tint) in &self.lights {
-                                let delta = sub(at, p);
-                                let d2 = dot(delta, delta);
-                                let gain = (1. - day * 0.55) / (0.4 + d2)
-                                    * (0.25 + dot(normal, delta).max(0.) / d2.max(1e-10).sqrt());
-                                light = add(light, scaled(tint, gain));
-                            }
-                            let height = (p[1] - self.level).abs();
-                            if height < 0.12
-                                && let Some(map) = mask
-                            {
-                                let contact = map.opacity((p[0] - ox) / wc, (p[2] - oz) / hc);
-                                let t = ((height - 0.021) / 0.099).clamp(0., 1.);
-                                light = scaled(
-                                    light,
-                                    1. - contact
-                                        * (1. - t * t * (3. - 2. * t))
-                                        * (0.89 - 0.38 * direct * nd),
-                                );
-                            }
-                            let spec = if !camera.moving && mat.gloss > 0. && direct > 0. {
-                                let halfway = normalized(sub(self.sun, normalized(ray)));
-                                dot(normal, halfway).max(0.).powi(48)
-                                    * direct
-                                    * mat.gloss
-                                    * mat.gloss
-                                    * 0.65
-                            } else {
-                                0.
-                            };
-                            cached_face = hit.first;
-                            next_light = col + 4;
-                            cached_light = (light, spec);
-                            cached_light
+                            0.
                         };
+                        if !camera.moving
+                            && face.tangent[3] != 0.
+                            && let Some(map) = self.images.get(mat.relief)
+                        {
+                            let [x, y, z, w] = face.tangent;
+                            let axis = [x, y, z];
+                            let right = normalized(sub(axis, scaled(normal, dot(axis, normal))));
+                            let up = scaled(cross(normal, right), if reverse { -w } else { w });
+                            let [t, b, n] = map.material(uv, density).map(|v| 2. * v - 1.);
+                            let bent = normalized(add(
+                                add(scaled(right, t), scaled(up, b)),
+                                scaled(normal, n),
+                            ));
+                            if dot(bent, ray) < -0.001 {
+                                normal = bent
+                            }
+                        }
+                        let nd = dot(normal, self.sun).max(0.);
+                        let mut light = add(
+                            scaled(fill, 0.82 + 0.18 * normal[1]),
+                            scaled([1., 0.89, 0.72], nd * direct),
+                        );
+                        for &(at, tint) in &self.lights {
+                            let delta = sub(at, p);
+                            let d2 = dot(delta, delta);
+                            let gain = (1. - day * 0.55) / (0.4 + d2)
+                                * (0.25 + dot(normal, delta).max(0.) / d2.max(1e-10).sqrt());
+                            light = add(light, scaled(tint, gain));
+                        }
+                        let height = (p[1] - self.level).abs();
+                        if height < 0.12
+                            && let Some(map) = mask
+                        {
+                            let contact = map.opacity((p[0] - ox) / wc, (p[2] - oz) / hc);
+                            let t = ((height - 0.021) / 0.099).clamp(0., 1.);
+                            light = scaled(
+                                light,
+                                1. - contact
+                                    * (1. - t * t * (3. - 2. * t))
+                                    * (0.89 - 0.38 * direct * nd),
+                            );
+                        }
+                        let spec = if !camera.moving && mat.gloss > 0. && direct > 0. {
+                            let halfway = normalized(sub(self.sun, normalized(ray)));
+                            dot(normal, halfway).max(0.).powi(48)
+                                * direct
+                                * mat.gloss
+                                * mat.gloss
+                                * 0.65
+                        } else {
+                            0.
+                        };
+                        cached_face = hit.first;
+                        next_light = col + 4;
+                        cached_light = (light, spec);
+                        cached_light
+                    };
                     let tex = if let Some(texture) = self.images.get(mat.texture) {
-                        let uv = [0, 1].map(|j| interpolate(a.uv[j], b.uv[j], c.uv[j]));
                         texture
-                            .material(uv, face.texels * axes / hit.z)
+                            .material(uv, density)
                             .map(|s| transfer.linear[(s * 255. + 0.5) as u8 as usize])
                     } else {
                         [1.; 3]

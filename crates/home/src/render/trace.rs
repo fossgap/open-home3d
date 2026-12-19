@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 #[cfg(feature = "gpu")]
 pub(super) mod gpu;
 mod indirect;
+mod response;
 
 #[derive(Clone, Copy)]
 pub(super) enum Path<'a> {
@@ -23,6 +24,7 @@ const EPS: f32 = 0.00045;
 struct Triangle {
     part: usize,
     vertex: usize,
+    mirror: bool,
     a: Vec3,
     u: Vec3,
     v: Vec3,
@@ -112,6 +114,9 @@ pub(super) struct World<'a> {
 }
 struct Material {
     texture: Option<usize>,
+    relief: Option<usize>,
+    metallic: f32,
+    fabric: bool,
     glass: bool,
     reflect: f32,
     roughness: f32,
@@ -154,7 +159,7 @@ impl<'a> World<'a> {
         let mut images = BTreeMap::new();
         let mut textures = vec![];
         let mut bytes = 0;
-        let mirrors: HashSet<_> = p
+        let mirrors: BTreeMap<_, _> = p
             .levels
             .iter()
             .flat_map(|l| &l.items)
@@ -164,7 +169,7 @@ impl<'a> World<'a> {
                     "mirror" | "arched-mirror" | "round-mirror" | "medicine"
                 )
             })
-            .map(|i| i.id)
+            .map(|i| (i.id, i))
             .collect();
         let lamps: HashSet<_> = p
             .levels
@@ -186,17 +191,32 @@ impl<'a> World<'a> {
                     textures.len() - 1
                 })
             });
+            let relief = if texture.is_some() && surface.texture.is_none() {
+                *images
+                    .entry(format!("Relief:{:?}", surface.finish))
+                    .or_insert_with(|| {
+                        scene::normal_map(surface).map(|normal| {
+                            bytes += normal.as_raw().len();
+                            textures.push(normal.clone());
+                            textures.len() - 1
+                        })
+                    })
+            } else {
+                None
+            };
             if bytes > 384 * 1024 * 1024 {
                 return Err("Reduce texture sizes or render one level at a time.".into());
             }
             material.push(Material {
                 texture,
                 glass: part.role.is_glass(),
-                reflect: if mirrors.contains(&part.id) {
-                    0.92
-                } else {
-                    surface.reflection()
-                },
+                relief,
+                reflect: surface.reflection(),
+                metallic: surface.metallic(),
+                fabric: matches!(
+                    surface.finish,
+                    crate::Finish::Linen | crate::Finish::Velvet | crate::Finish::Carpet
+                ),
                 roughness: surface.roughness(),
                 emit: lamps.contains(&part.id),
             });
@@ -205,6 +225,9 @@ impl<'a> World<'a> {
                 tris.push(Triangle {
                     part: index,
                     vertex: i * 3,
+                    mirror: mirrors
+                        .get(&part.id)
+                        .is_some_and(|item| response::mirror(item, t)),
                     a,
                     u: t[1].position - a,
                     v: t[2].position - a,
@@ -267,7 +290,9 @@ impl Rng {
     }
 }
 fn rgb([r, g, b]: [u8; 3]) -> Vec3 {
-    let c = vec3(r as f32, g as f32, b as f32) / 255.;
+    linear(vec3(r as f32, g as f32, b as f32) / 255.)
+}
+fn linear(c: Vec3) -> Vec3 {
     c * (c * (c * 0.305306 + Vec3::splat(0.682171)) + Vec3::splat(0.012523))
 }
 impl View<'_> {
@@ -368,12 +393,14 @@ impl View<'_> {
         };
         let tr = &w.tris[hit.index];
         let mat = &w.material[tr.part];
-        let tri = &w.scene.parts[tr.part].vertices[tr.vertex..tr.vertex + 3];
-        let [a, b, c] = [1. - hit.local.x - hit.local.y, hit.local.x, hit.local.y];
-        let n = self.normal(hit, dir);
+        let smooth = self.normal(hit, dir);
+        let (base, n) = self.finish(hit, smooth, dir, self.quality && depth == 0);
         let pos = eye + dir * hit.depth;
-        let origin = pos + n * EPS * 3.;
-        let reflected = dir - 2. * dir.dot(n) * n;
+        let origin = pos + smooth * EPS * 3.;
+        let mut reflected = dir - 2. * dir.dot(n) * n;
+        if reflected.dot(smooth) <= 0. {
+            reflected = dir - 2. * dir.dot(smooth) * smooth;
+        }
         if mat.glass {
             if depth >= 3 {
                 return self.background(dir);
@@ -387,28 +414,17 @@ impl View<'_> {
             return (through * vec3(0.84, 0.93, 0.98))
                 .lerp(reflection, 0.09 + 0.7 * (1. + dir.dot(n)).powi(5));
         }
-        let mut base = rgb(tri[0].color);
-        if tri[1].color != tri[0].color || tri[2].color != tri[0].color {
-            base = base * a + rgb(tri[1].color) * b + rgb(tri[2].color) * c;
-        }
-        if let Some(tex) = mat.texture {
-            let tex = &w.textures[tex];
-            let uv = tri[0].uv * a + tri[1].uv * b + tri[2].uv * c;
-            let coord = |f: f32, size: u32| ((f.rem_euclid(1.) * size as f32) as u32).min(size - 1);
-            let [r, g, b, _] = tex[(coord(uv.x, tex.width()), coord(uv.y, tex.height()))].0;
-            base *= rgb([r, g, b]);
-        }
         let mut ambient =
             vec3(0.115, 0.135, 0.21).lerp(vec3(0.75, 0.79, 0.86), w.day) * (0.81 + n.y * 0.19);
         if let Path::Camera(Some(grid), uv) = path
-            && let Some(indirect) = grid.estimate(uv, pos, n)
+            && let Some(indirect) = grid.estimate(uv, pos, smooth)
         {
             ambient = ambient * 0.43 + indirect * 0.85;
         }
         if self.quality && depth == 0 {
             // Recover contact shading and nearby reflected colour on details
             // smaller than the indirect lighting grid.
-            let hemi = (n + random.unit()).normalize_or_zero();
+            let hemi = (smooth + random.unit()).normalize_or_zero();
             if let Some(probe) = self.cast(origin, hemi, 1.15, Ray::Nearest) {
                 let t = w.tris[probe.index];
                 if !w.material[t.part].glass {
@@ -467,16 +483,22 @@ impl View<'_> {
         if mat.emit && base.x > 0.68 {
             color += base * vec3(1., 0.78, 0.45) * 0.75
         }
-        if depth == 0 && mat.reflect > 0. {
+        let facing = (-dir.dot(n)).clamp(0., 1.);
+        if mat.fabric && depth == 0 && self.quality {
+            color += (Vec3::splat(0.3) + base * 0.7) * irradiance * (1. - facing).powi(3) * 0.26;
+        }
+        if depth == 0 && (tr.mirror || mat.reflect > 0.) {
             let mut r = reflected;
-            if self.quality && mat.reflect < 0.9 {
+            if self.quality && !tr.mirror {
                 let rough = (r + random.unit() * mat.roughness.powi(2)).normalize_or_zero();
-                if rough.dot(n) > 0. {
+                if rough.dot(smooth) > 0. {
                     r = rough;
                 }
             }
             let reflection = self.sample(origin, r, random, Path::Reflection(depth + 1));
-            color = color.lerp(reflection, mat.reflect) + shine;
+            let weight = mat.reflection(base, facing, tr.mirror);
+            let tint = Vec3::ONE.lerp(base, mat.metallic);
+            color += (reflection - color) * weight + shine * tint;
         }
         color
     }

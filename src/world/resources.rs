@@ -160,32 +160,36 @@ impl Cache {
         if !self.textures.contains_key(&texture)
             && let Some(img) = scene::image_for(editor.project(), surface)
         {
-            let mut image = Image::new(
-                Extent3d {
-                    width: img.width(),
-                    height: img.height(),
-                    depth_or_array_layers: 1,
-                },
-                TextureDimension::D2,
+            let image = repeating(
+                img.width(),
+                img.height(),
                 img.into_raw(),
                 TextureFormat::Rgba8UnormSrgb,
-                RenderAssetUsages::RENDER_WORLD,
             );
-            mipmaps(&mut image);
-            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::Repeat,
-                address_mode_v: ImageAddressMode::Repeat,
-                mag_filter: ImageFilterMode::Linear,
-                min_filter: ImageFilterMode::Linear,
-                mipmap_filter: ImageFilterMode::Linear,
-                ..default()
-            });
             self.textures.insert(texture.clone(), images.add(image));
         }
+        let normal_map_texture = if glass {
+            None
+        } else {
+            scene::normal_map(surface).map(|normal| {
+                self.textures
+                    .entry(format!("Relief:{texture}"))
+                    .or_insert_with(|| {
+                        images.add(repeating(
+                            normal.width(),
+                            normal.height(),
+                            normal.as_raw().clone(),
+                            TextureFormat::Rgba8Unorm,
+                        ))
+                    })
+                    .clone()
+            })
+        };
         let handles = [false, true].map(|selected| {
             surfaces.add(StandardMaterial {
                 base_color: Color::srgba(1., 1., 1., if glass { 0.25 } else { 1. }),
                 base_color_texture: self.textures.get(&texture).cloned(),
+                normal_map_texture: normal_map_texture.clone(),
                 alpha_mode: if glass {
                     AlphaMode::Blend
                 } else {
@@ -207,6 +211,29 @@ impl Cache {
         handles
     }
 }
+fn repeating(width: u32, height: u32, bytes: Vec<u8>, format: TextureFormat) -> Image {
+    let mut image = Image::new(
+        Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        TextureDimension::D2,
+        bytes,
+        format,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    mipmaps(&mut image);
+    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+        address_mode_u: ImageAddressMode::Repeat,
+        address_mode_v: ImageAddressMode::Repeat,
+        mag_filter: ImageFilterMode::Linear,
+        min_filter: ImageFilterMode::Linear,
+        mipmap_filter: ImageFilterMode::Linear,
+        ..default()
+    });
+    image
+}
 fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
     // Deduplicate only bit-identical vertices. Hard edges and UV seams must keep
     // separate normals and texture coordinates. Share the result across instances.
@@ -217,24 +244,34 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
     let mut colors = Vec::with_capacity(positions.capacity());
     let mut uv = Vec::with_capacity(positions.capacity());
     let inverse = transform.rotation.inverse();
-    for v in &part.vertices {
-        let key = (
-            v.position.to_array().map(f32::to_bits),
-            v.normal.to_array().map(f32::to_bits),
-            v.color,
-            v.uv.to_array().map(f32::to_bits),
-        );
-        let index = *unique.entry(key).or_insert(positions.len() as u32);
-        indices.push(index);
-        if index != positions.len() as u32 {
-            continue;
+    let relief =
+        !part.role.is_glass() && part.surface.finish.textured() && part.surface.texture.is_none();
+    let mut tangents = Vec::new();
+    for tri in part.vertices.chunks_exact(3) {
+        for v in tri {
+            let tangent = relief.then(|| scene::tangent(tri, v.normal));
+            let key = (
+                v.position.to_array().map(f32::to_bits),
+                v.normal.to_array().map(f32::to_bits),
+                v.color,
+                v.uv.to_array().map(f32::to_bits),
+                tangent.map(|t| t.map(f32::to_bits)),
+            );
+            let index = *unique.entry(key).or_insert(positions.len() as u32);
+            indices.push(index);
+            if index != positions.len() as u32 {
+                continue;
+            }
+            positions.push((inverse * (v.position - transform.translation)).to_array());
+            normals.push((inverse * v.normal).to_array());
+            colors.push(scene::linear(v.color));
+            uv.push(v.uv.to_array());
+            if let Some([x, y, z, sign]) = tangent {
+                tangents.push((inverse * Vec3::new(x, y, z)).extend(sign).to_array());
+            }
         }
-        positions.push((inverse * (v.position - transform.translation)).to_array());
-        normals.push((inverse * v.normal).to_array());
-        colors.push(scene::linear(v.color));
-        uv.push(v.uv.to_array())
     }
-    Mesh::new(
+    let mut mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::RENDER_WORLD,
     )
@@ -246,7 +283,11 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
         bevy::mesh::Indices::U16(indices.into_iter().map(|n| n as u16).collect())
     } else {
         bevy::mesh::Indices::U32(indices)
-    })
+    });
+    if relief {
+        mesh.insert_attribute(Mesh::ATTRIBUTE_TANGENT, tangents);
+    }
+    mesh
 }
 
 /// Generate packed RGBA8 mip levels for repeating surfaces. A single bilinear
@@ -255,10 +296,18 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
 fn mipmaps(image: &mut Image) {
     let (width, height) = (image.width(), image.height());
     if let Some(data) = image.data.as_mut() {
-        image.texture_descriptor.mip_level_count = mip_chain(data, width, height);
+        image.texture_descriptor.mip_level_count = downsample(
+            data,
+            width,
+            height,
+            image.texture_descriptor.format.is_srgb(),
+        );
     }
 }
 pub(super) fn mip_chain(data: &mut Vec<u8>, width: u32, height: u32) -> u32 {
+    downsample(data, width, height, true)
+}
+fn downsample(data: &mut Vec<u8>, width: u32, height: u32, srgb: bool) -> u32 {
     let (mut width, mut height) = (width as usize, height as usize);
     let mut levels = 1;
     let mut start = 0;
@@ -276,13 +325,18 @@ pub(super) fn mip_chain(data: &mut Vec<u8>, width: u32, height: u32) -> u32 {
                         let j = start + 4 * (sy * width + sx);
                         for (c, sum) in sums.iter_mut().enumerate() {
                             let value = data[j + c] as u32;
-                            *sum += if c == 3 { value } else { value * value };
+                            *sum += if c == 3 || !srgb {
+                                value
+                            } else {
+                                value * value
+                            };
                         }
                         count += 1;
                     }
                 }
                 for v in &sums[..3] {
-                    data.push((*v as f32 / count as f32).sqrt().round() as u8);
+                    let mean = *v as f32 / count as f32;
+                    data.push(if srgb { mean.sqrt() } else { mean }.round() as u8);
                 }
                 data.push(((sums[3] + count / 2) / count) as u8);
             }
@@ -297,6 +351,16 @@ pub(super) fn mip_chain(data: &mut Vec<u8>, width: u32, height: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn normal_map_mips_average_signed_directions_in_linear_space() {
+        let map = repeating(
+            2,
+            1,
+            vec![39, 127, 219, 255, 217, 129, 219, 255],
+            TextureFormat::Rgba8Unorm,
+        );
+        assert_eq!(&map.data.unwrap()[8..], &[128, 128, 219, 255]);
+    }
     #[test]
     fn odd_rectangular_textures_keep_edges_and_opaque_alpha() {
         let mut bytes = vec![0; 5 * 3 * 4];

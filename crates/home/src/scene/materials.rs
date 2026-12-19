@@ -1,5 +1,8 @@
 use super::*;
+mod relief;
 use image::{Rgba, RgbaImage};
+pub(crate) use relief::tangent_frame;
+pub use relief::{normal_map, tangent};
 use std::sync::OnceLock;
 
 // Pattern coordinates wrap at 512 texels. Keep patterns neutral so a single
@@ -51,12 +54,26 @@ fn sample(finish: Finish, x: u32, y: u32) -> Rgba<u8> {
         Oak => {
             let row = y / 64;
             let offset = (x + (row * 197) % 512) % 512;
-            let flow = py + 2. * (px * 0.0245 + row as f32).sin();
-            let grain = (flow * 1.9 + (flow * 0.32).sin() * 3.).sin();
+            let sw = noise(row, 2);
+            let across = (y % 64) as f32 - 24. - sw * 21.;
+            let along = (offset as f32 - 76. - noise(row, 8) * 330.) / 5.5;
+            let knot = (along * along + across * across).sqrt();
+            let distortion = (1. - knot / 34.).max(0.).powi(2);
+            let flow = py
+                + 3.2 * (u * 2. + row as f32).sin()
+                + (u * 5. + 2.4 * sw).cos()
+                + across * distortion * 1.8;
+            let ring = flow * 0.49 + (flow * 0.18 + u).sin() + 0.36 * (flow * 1.2).sin();
+            let grain = (flow * 2.4 + (flow * 0.32).sin() * 4.).sin();
+            let pores = (noise(x / 9, y) - 0.77).max(0.) * 71.;
             if y.is_multiple_of(64) || offset == 0 {
-                157.
+                142.
             } else {
-                226. + noise(row, 2) * 19. + grain * 5. + noise(x / 7, y) * 6.
+                222. + sw * 25. + grain * 6. + ring.sin() * 4. - ring.cos().max(0.).powi(8) * 12.
+                    + sp * 6.
+                    - pores
+                    - distortion * (12. + (knot * 1.55).cos() * 15.)
+                    - (1. - knot / 5.).max(0.) * 72.
             }
         }
         Bamboo | Walnut => {
@@ -86,7 +103,15 @@ fn sample(finish: Finish, x: u32, y: u32) -> Rgba<u8> {
                 243. + noise(x / 256, y / 256) * 10. + sp * 2.
             }
         }
-        Linen => 225. + ((x + y) % 3) as f32 * 6. + sp * 18.,
+        Linen => {
+            let strand = if (x / 4 + y / 4).is_multiple_of(2) {
+                x
+            } else {
+                y
+            };
+            let dye = noise(x / 5, 39) + noise(52, y / 6);
+            213. + (1.5 - (strand as f32 % 4. - 1.5).abs()) * 14. + sp * 17. + dye * 11.
+        }
         Stone => 205. + noise(x / 3, y / 4) * 24. + sp * 23.,
         Brick | Slate | Subway | Mosaic | Marble | Terrazzo => {
             let [cols, rows] = finish.tiles().unwrap();

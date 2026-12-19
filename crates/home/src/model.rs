@@ -100,6 +100,7 @@ impl Finish {
             Marble => 0.19,
             Terrazzo | Subway | Mosaic => 0.29,
             Slate | Leather => 0.46,
+            Oak => 0.43,
             Walnut | Herringbone | Parquet | Bamboo => 0.4,
             Linen | Velvet | Carpet | Cork => 0.92,
             Brick | Concrete | Plaster | Shingle => 0.84,
@@ -117,6 +118,7 @@ impl Finish {
             Marble => 0.18,
             Terrazzo | Subway | Mosaic => 0.12,
             Slate | Leather => 0.05,
+            Oak => 0.052,
             Walnut | Herringbone | Parquet | Bamboo => 0.045,
             _ => 0.,
         }

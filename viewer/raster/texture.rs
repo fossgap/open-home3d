@@ -65,7 +65,7 @@ impl Image {
     pub fn area(&self) -> f32 {
         self.levels[0].pixels.len() as f32
     }
-    pub fn filter(&mut self) {
+    pub fn filter(&mut self, linear: bool) {
         if !self.filter {
             return;
         }
@@ -82,12 +82,18 @@ impl Image {
                         for i in [2 * x, (2 * x + 1).min(prev.w - 1)] {
                             let p = prev.pixels[j * prev.w + i];
                             for k in 0..4 {
-                                sum[k] += u32::from(p[k]).pow(2)
+                                let v = u32::from(p[k]);
+                                sum[k] += if linear { v } else { v * v }
                             }
                         }
                     }
-                    next.pixels[y * next.w + x] =
-                        sum.map(|s| ((s as f32 * 0.25).sqrt() + 0.5) as u8);
+                    next.pixels[y * next.w + x] = sum.map(|s| {
+                        if linear {
+                            ((s + 2) / 4) as u8
+                        } else {
+                            ((s as f32 * 0.25).sqrt() + 0.5) as u8
+                        }
+                    });
                 }
             }
             self.levels.push(next)
@@ -123,7 +129,7 @@ mod tests {
     fn repeat_handles_negative_coords_and_keeps_odd_edges() {
         let mut tex = Image::new(3, 1, true);
         tex.levels[0].pixels = vec![[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 128]];
-        tex.filter();
+        tex.filter(false);
         assert_eq!(tex.levels.len(), 3);
         assert!(tex.material([-1. / 6., 0.5], 1.)[2] > 0.999);
         assert!(tex.material([0.5, 0.5], 1.)[1] > 0.999);

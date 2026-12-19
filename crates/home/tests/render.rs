@@ -320,13 +320,13 @@ fn shared_wall_takes_room_specific_paint_without_filling_the_doorway() {
             .color,
         [33, 66, 99]
     );
-    assert!(
-        common.levels[0]
-            .wall(w.id)
-            .unwrap()
-            .surfaces()
-            .all(|s| s.color == [33, 66, 99])
-    );
+    let repainted = common.levels[0].wall(w.id).unwrap();
+    assert_eq!(repainted.surface.color, [33, 66, 99]);
+    for side in [WallSide::Left, WallSide::Right] {
+        assert_eq!(repainted.face(side).color, [33, 66, 99]);
+    }
+    assert_eq!(repainted.baseboards, w.baseboards);
+    assert_eq!(repainted.openings, w.openings);
 }
 
 #[test]

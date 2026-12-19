@@ -208,7 +208,10 @@ impl Gpu {
             let mut raw = Vec::with_capacity(world.tris.len() * 3);
             for t in &world.tris {
                 raw.push(vec_bits(t.a, t.part as u32));
-                raw.push(vec_bits(t.u, 0));
+                raw.push(vec_bits(
+                    t.u,
+                    (if t.mirror { 1.0_f32 } else { 0.0 }).to_bits(),
+                ));
                 raw.push(vec_bits(t.v, 0));
             }
             storage(&device, "Triangles", bytemuck::cast_slice(&raw))
@@ -308,7 +311,9 @@ impl Gpu {
             let [offset, w, h] = mat.texture.map(|n| self.maps[n]).unwrap_or_default();
             let flags = part.visible(dir, shot.cutaway) as u32
                 | ((mat.glass as u32) << 1)
-                | ((mat.emit as u32) << 2);
+                | ((mat.emit as u32) << 2)
+                | ((mat.fabric as u32) << 3)
+                | (((mat.metallic * 255.).round() as u32) << 8);
             let lamp = world
                 .lights
                 .iter()
@@ -316,7 +321,8 @@ impl Gpu {
                 .map_or(0, |i| i as u32 + 1);
             let roughness = mat.roughness;
             packed.push([offset, w, h, flags]);
-            packed.push([mat.reflect.to_bits(), roughness.to_bits(), lamp, 0]);
+            let relief = mat.relief.map_or(0, |n| self.maps[n][0]);
+            packed.push([mat.reflect.to_bits(), roughness.to_bits(), lamp, relief]);
         }
         self.queue
             .write_buffer(&self.materials, 0, bytemuck::cast_slice(&packed));

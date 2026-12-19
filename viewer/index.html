@@ -92,8 +92,10 @@ const parts=model.meshes.map((m,i)=>{
   const primitive=m.primitives[0], attr=model.accessors[primitive.attributes.POSITION];
   const material=model.materials[primitive.material], pbr=material.pbrMetallicRoughness;
   const bytes=model.bufferViews[attr.bufferView];
+  const tangent=model.accessors[primitive.attributes.TANGENT];
   return {offset:bytes.byteOffset,count:attr.count,floor:tour.roles[i][0],role:tour.roles[i][1],landing:tour.roles[i][2],glass:material.alphaMode==='BLEND',
-    image:pbr.baseColorTexture?.index,gloss:1-pbr.roughnessFactor};
+    image:pbr.baseColorTexture?.index,gloss:1-pbr.roughnessFactor,
+    relief:material.normalTexture?.index,tangents:tangent&&model.bufferViews[tangent.bufferView].byteOffset};
 }).sort((a,b)=>Number(a.glass)-Number(b.glass));
 let x0,z0,x1,z1,center,span,unit,links,neighbours,shot,feet=0;
 const plan=(x,z)=>[186+(x-center[0])*unit,126+(z-center[2])*unit];
@@ -348,18 +350,21 @@ async function webGL(gl,scenery){
     layout(location=1) in vec3 normal;
     layout(location=2) in vec4 paint;
     layout(location=3) in vec2 uv;
+    layout(location=4) in vec4 basis;
     uniform vec3 eye,right,up,forward;
     uniform mat4 projection;
     out vec3 pos,n,tint;
+    out vec4 tangent;
     out vec2 tex;
     void main(){
       vec3 v=point-eye;
       float z=dot(v,forward);
       gl_Position=projection*vec4(dot(v,right),dot(v,up),-z,1.);
-      pos=point; n=normal; tint=paint.rgb; tex=uv;
+      pos=point; n=normal; tint=paint.rgb; tex=uv; tangent=basis;
     }
   `,`
     in vec3 pos,n,tint;
+    in vec4 tangent;
     in vec2 tex;
     uniform vec3 eye,sun,center;
     uniform float span,alpha,gloss,day;
@@ -368,7 +373,7 @@ async function webGL(gl,scenery){
     uniform mat3 light;
     uniform sampler2D diffuse;
     uniform highp sampler2D shade;
-    uniform sampler2D contacts;
+    uniform sampler2D contacts,relief;
     uniform vec4 groundRect;
     uniform float groundHeight;
     out vec4 pixel;
@@ -385,8 +390,15 @@ async function webGL(gl,scenery){
     void main(){
       vec3 v=normalize(eye-pos),normal=normalize(n);
       if(dot(normal,v)<0.)normal=-normal;
-      float nd=max(0.,dot(normal,sun));
       float direct=visibility(pos+.006*normal)*day;
+      if(abs(tangent.w)>.5){
+        vec3 local=texture(relief,tex).rgb*2.-1.;
+        vec3 axis=normalize(tangent.xyz-normal*dot(tangent.xyz,normal));
+        vec3 up=cross(normal,axis)*tangent.w*sign(dot(n,normal));
+        vec3 mapped=normalize(local.x*axis+local.y*up+local.z*normal);
+        if(dot(mapped,v)>.001)normal=mapped;
+      }
+      float nd=max(0.,dot(normal,sun));
       vec3 fill=mix(vec3(.11,.135,.21),vec3(.75,.79,.85),day)*(.82+.18*normal.y);
       vec3 illumination=fill+vec3(1.,.89,.72)*nd*direct;
       float spec=pow(max(0.,dot(normal,normalize(sun+v))),48.)*direct;
@@ -422,11 +434,17 @@ async function webGL(gl,scenery){
     gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,p.offset+12);
     gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,true,36,p.offset+24);
     gl.vertexAttribPointer(3,2,gl.FLOAT,false,36,p.offset+28);
+    if(p.tangents!=null){
+      gl.enableVertexAttribArray(4);
+      gl.vertexAttribPointer(4,4,gl.FLOAT,false,16,p.tangents);
+    }else{
+      gl.disableVertexAttribArray(4);gl.vertexAttrib4f(4,0,0,0,0);
+    }
     gl.drawArrays(gl.TRIANGLES,0,p.count);
   }
-  function texture(image){
+  function texture(image,linear=false){
     const tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tex);
-    if(image)gl.texImage2D(gl.TEXTURE_2D,0,gl.SRGB8_ALPHA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
+    if(image)gl.texImage2D(gl.TEXTURE_2D,0,linear?gl.RGBA8:gl.SRGB8_ALPHA8,gl.RGBA,gl.UNSIGNED_BYTE,image);
     else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.generateMipmap(gl.TEXTURE_2D);
     return tex;
@@ -458,10 +476,11 @@ async function webGL(gl,scenery){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
-  const images=await Promise.all((model.images||[]).map(async image=>{
+  const normals=new Set(parts.map(p=>p.relief));
+  const images=await Promise.all((model.images||[]).map(async (image,index)=>{
     const v=model.bufferViews[image.bufferView],bytes=bin.slice(v.byteOffset,v.byteOffset+v.byteLength);
     const bitmap=await createImageBitmap(new Blob([bytes],{type:image.mimeType}));
-    const tex=texture(bitmap);bitmap.close();return tex;
+    const tex=texture(bitmap,normals.has(index));bitmap.close();return tex;
   }));
   const size=min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE));
   gl.activeTexture(gl.TEXTURE1);
@@ -497,7 +516,7 @@ async function webGL(gl,scenery){
     }
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,meta.contact?.texture||white);
-    gl.uniform1i(uniform('contacts'),2);
+    gl.uniform1i(uniform('contacts'),2);gl.uniform1i(uniform('relief'),3);
     gl.uniform1f(uniform('groundHeight'),meta.y);
     gl.uniform4fv(uniform('groundRect'),meta.contact?[...meta.contact.origin,...meta.contact.size]:[0,0,0,0]);
     gl.activeTexture(gl.TEXTURE0);
@@ -541,6 +560,9 @@ async function webGL(gl,scenery){
     gl.uniform1f(alpha,1);
     for(const p of selected){
       if(p.glass){gl.enable(gl.BLEND);gl.depthMask(false);gl.uniform1f(alpha,.21)}
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_2D,images[p.relief]||white);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,images[p.image]||white);
       gl.uniform1f(gloss,p.gloss);submit(p);
     }

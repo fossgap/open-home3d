@@ -37,7 +37,7 @@ async function software(scenery){
   parts.forEach((p,index)=>{
     const bytes=bin.subarray(p.offset,p.offset+36*p.count);
     new Uint8Array(raster.memory.buffer,offset+at*36,bytes.length).set(bytes);
-    raster.part(at,p.count,images[p.image]??-1,p.gloss,p.glass);
+    raster.part(at,p.count,images[p.image]??-1,p.gloss,p.glass,images[p.relief]??-1);
     p.software=index;at+=p.count;
   });
   raster.prepare(...tour.sun,sky,...tour.skyTint);

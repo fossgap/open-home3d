@@ -95,9 +95,29 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 (0.794, 1., 0.885, -0.057, c),
                 (0.795, 0.929, 0.147, 0.419, GLASS),
             ] {
-                m.disc([0., y, z], [r, 0.412 * r, d], p);
-                let h = y - (1. - r) * 0.213;
-                m.rect([0., y - h * 0.5, z], [r, h, d], p)
+                // One closed arch profile keeps the glass and the surround
+                // free from overlapping, coplanar faces at the shoulders.
+                let steps = if m.b.distant { 8 } else { 24 };
+                let floor = (1. - r) * 0.213;
+                let front = z + d * 0.5;
+                let pivot = m.p([0., y * 0.5, front]);
+                let back = m.p([0., 0., -d]);
+                let first = m.p([r * 0.5, floor, front]);
+                let mut a = first;
+                for i in 0..=steps + 2 {
+                    let b = if i == steps + 2 {
+                        first
+                    } else if i == steps + 1 {
+                        m.p([-r * 0.5, floor, front])
+                    } else {
+                        let (s, c) = (PI * i as f32 / steps as f32).sin_cos();
+                        m.p([r * 0.5 * c, y + 0.206 * r * s, front])
+                    };
+                    m.b.tri(pivot, a, b, p);
+                    m.b.tri(pivot + back, b + back, a + back, p);
+                    m.b.quad([b, a, a + back, b + back], p);
+                    a = b;
+                }
             }
         }
         "round-mirror" => {

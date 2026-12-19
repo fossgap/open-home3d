@@ -52,7 +52,7 @@ fn exports_keep_measured_repeat_and_finish_properties() {
     let doc: serde_json::Value = serde_json::from_slice(&data).unwrap();
     let materials = doc["materials"].as_array().unwrap();
     assert_eq!(materials.len(), scene.parts.len());
-    for (part, m) in scene.parts.iter().zip(materials) {
+    for (idx, (part, m)) in scene.parts.iter().zip(materials).enumerate() {
         let s = &m["pbrMetallicRoughness"];
         assert!(
             (s["metallicFactor"].as_f64().unwrap() as f32 - part.surface.finish.metallic()).abs()
@@ -64,6 +64,58 @@ fn exports_keep_measured_repeat_and_finish_properties() {
         );
         if part.surface.finish.textured() {
             assert!(s.get("baseColorTexture").is_some());
+            if !part.role.is_glass() {
+                let n = m["normalTexture"]["index"].as_u64().unwrap() as usize;
+                assert_ne!(s["baseColorTexture"]["index"], n);
+                assert!(doc["images"][n]["bufferView"].is_number());
+                let tangent = doc["meshes"][idx]["primitives"][0]["attributes"]["TANGENT"]
+                    .as_u64()
+                    .unwrap() as usize;
+                assert_eq!(doc["accessors"][tangent]["count"], part.vertices.len());
+                assert_eq!(doc["accessors"][tangent]["type"], "VEC4");
+            }
         }
     }
+}
+
+#[test]
+fn pattern_relief_uses_unit_normals_and_leaves_custom_photographs_alone() {
+    for f in Finish::ALL {
+        let mut s = Surface::new([230; 3], f);
+        let image = normal_map(&s);
+        assert_eq!(image.is_some(), f.textured());
+        if let Some(map) = image {
+            let mut varied = false;
+            for pixel in map.pixels().step_by(17) {
+                let [r, g, b, a] = pixel.0;
+                let [x, y, z] = [r, g, b].map(|c| c as f32 / 127.5 - 1.);
+                assert!(
+                    ((x * x + y * y + z * z).sqrt() - 1.).abs() < 0.008 && z > 0.45 && a == 255,
+                    "{f:?}"
+                );
+                varied |= (r.abs_diff(128)).max(g.abs_diff(128)) > 3;
+            }
+            assert!(varied, "{f:?}");
+        }
+        s.texture = Some("photograph".into());
+        assert!(normal_map(&s).is_none());
+    }
+}
+
+#[test]
+fn normal_basis_tracks_rotated_and_mirrored_coordinates() {
+    use glam::{Vec2, Vec3};
+    let mut tri = [Vec3::ZERO, Vec3::X, Vec3::Y].map(|position| Vertex {
+        position,
+        normal: Vec3::Z,
+        uv: position.truncate(),
+        color: [255; 3],
+    });
+    assert_eq!(tangent(&tri, Vec3::Z), [1., 0., 0., 1.]);
+    tri[1].uv = Vec2::Y;
+    tri[2].uv = Vec2::X;
+    assert_eq!(tangent(&tri, Vec3::Z), [0., 1., 0., -1.]);
+    tri[1].uv = Vec2::ZERO;
+    let [x, y, z, w] = tangent(&tri, Vec3::Z);
+    assert!((x * x + y * y - 1.).abs() < 1e-5 && z == 0. && w.abs() == 1.);
 }

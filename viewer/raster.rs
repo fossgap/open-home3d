@@ -63,12 +63,14 @@ struct Part {
 #[derive(Clone, Copy, Default)]
 struct Material {
     texture: usize,
+    relief: usize,
     gloss: f32,
 }
 #[derive(Clone, Copy, Default)]
 struct Face {
     material: usize,
     texels: f32,
+    tangent: [f32; 4],
 }
 #[derive(Default)]
 struct Buffer {
@@ -120,18 +122,25 @@ impl Scene {
             let tex = self.images.get(m.texture);
             for i in (p.start..p.end).step_by(3) {
                 let mut texels = 0.;
+                let mut tangent = [0.; 4];
                 if let Some(image) = tex {
                     // World-space texel density sets a mip level for distant surfaces.
                     let [a, b, c] = [self.vertices[i], self.vertices[i + 1], self.vertices[i + 2]];
                     let area = cross(sub(b.p, a.p), sub(c.p, a.p));
-                    let uv = ((b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1])
-                        - (c.uv[0] - a.uv[0]) * (b.uv[1] - a.uv[1]))
-                        .abs();
-                    texels = (uv * image.area() / dot(area, area).sqrt().max(1e-9)).sqrt();
+                    let uv = (b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1])
+                        - (c.uv[0] - a.uv[0]) * (b.uv[1] - a.uv[1]);
+                    texels = (uv.abs() * image.area() / dot(area, area).sqrt().max(1e-9)).sqrt();
+                    if m.relief < self.images.len() && uv.abs() > 1e-12 {
+                        let s = scaled(sub(b.p, a.p), c.uv[1] - a.uv[1]);
+                        let t = scaled(sub(c.p, a.p), b.uv[1] - a.uv[1]);
+                        let [x, y, z] = normalized(scaled(sub(s, t), uv.signum()));
+                        tangent = [x, y, z, (dot(area, a.normal) * uv).signum()];
+                    }
                 }
                 self.faces[i / 3] = Face {
                     material: p.material,
                     texels,
+                    tangent,
                 };
             }
         }
@@ -171,7 +180,14 @@ pub extern "C" fn vertices(len: usize) -> *mut Vertex {
     })
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn part(start: usize, count: usize, texture: usize, gloss: f32, glass: bool) {
+pub extern "C" fn part(
+    start: usize,
+    count: usize,
+    texture: usize,
+    gloss: f32,
+    glass: bool,
+    relief: usize,
+) {
     SCENE.with_borrow_mut(|s| {
         if !start.is_multiple_of(3)
             || !count.is_multiple_of(3)
@@ -180,7 +196,11 @@ pub extern "C" fn part(start: usize, count: usize, texture: usize, gloss: f32, g
             return;
         }
         let material = s.materials.len();
-        s.materials.push(Material { texture, gloss });
+        s.materials.push(Material {
+            texture,
+            gloss,
+            relief,
+        });
         s.parts.push(Part {
             start,
             end: start + count,
@@ -207,8 +227,14 @@ pub extern "C" fn prepare(x: f32, y: f32, z: f32, sky: usize, r: f32, g: f32, b:
         s.sun = [x, y, z];
         s.sky = sky;
         s.tint = [r, g, b].map(|v| v.powf(1. / 2.2));
-        for img in &mut s.images {
-            img.filter()
+        let mut linear = vec![false; s.images.len()];
+        for mat in &s.materials {
+            if let Some(flag) = linear.get_mut(mat.relief) {
+                *flag = true;
+            }
+        }
+        for (img, normal) in s.images.iter_mut().zip(linear) {
+            img.filter(normal)
         }
         s.prepare();
     })
