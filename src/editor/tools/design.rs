@@ -263,7 +263,7 @@ impl Editor {
                 if q.message.is_empty() {
                     "An agent proposed a change.".to_owned()
                 } else {
-                    format!("Agent proposal\n{}", q.message)
+                    format!("{}\n{}", tr("Agent proposal"), q.message)
                 },
             );
             ui.horizontal(|ui| {
@@ -281,14 +281,14 @@ impl Editor {
             ui.separator();
         }
         if !self.tools.design.issue.is_empty() {
-            ui.colored_label(RED, &self.tools.design.issue);
+            ui.colored_label(RED, locale::notice(&self.tools.design.issue));
         }
         if self.tools.design.live.is_some() {
             self.connection_panel(ui);
         }
         ui.label(sub("Local suggestions for this floor. Describe an edit in English or paste a JSON command list."));
         if let Some(&id) = self.selection.first() {
-            ui.label(sub(format!("Selected object   #{id}")));
+            ui.label(sub(locale::with_value("Selected object   #{value}", id)));
         }
         let panel = &mut self.tools.design;
         ui.add(
@@ -307,7 +307,7 @@ impl Editor {
         }
         self.model_controls(ui);
         if !self.tools.design.problem.is_empty() {
-            ui.colored_label(RED, &self.tools.design.problem);
+            ui.colored_label(RED, locale::notice(&self.tools.design.problem));
         }
         ui.separator();
         ui.label(title("Try a request"));
@@ -391,7 +391,7 @@ impl Editor {
         } else if self.draft.is_some() {
             ui.label(sub("The plan and model show your preview."));
         } else {
-            ui.colored_label(RED, "Refresh to check your corrections.");
+            ui.colored_label(RED, tr("Refresh to check your corrections."));
         }
         ui.horizontal(|ui| {
             let apply = ui
@@ -434,10 +434,10 @@ impl Editor {
                 }
                 let panel = &mut self.tools.design;
                 if !panel.problem.is_empty() {
-                    ui.colored_label(RED, &panel.problem);
+                    ui.colored_label(RED, locale::notice(&panel.problem));
                 }
                 for warning in &panel.warnings {
-                    ui.colored_label(RED, warning);
+                    ui.colored_label(RED, locale::notice(warning));
                 }
                 for cmd in panel.commands.iter().take(16) {
                     let label = description(cmd, self.history.project(), self.level);

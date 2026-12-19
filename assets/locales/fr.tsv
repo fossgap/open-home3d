@@ -873,3 +873,143 @@ Add corner	Ajouter un sommet
 Remove last	Retirer le dernier
 Insert	Insérer
 Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1 à 8 change d’outil. Entrée insère. Échap annule.
+Added a copy of the first floor. Set its elevation under Project.	Copie du premier niveau ajoutée. Réglez son altitude dans Projet.
+Agent proposal declined.	Proposition de l’agent refusée.
+An agent proposal is ready in Assistant.	Proposition d’un agent disponible dans Assistant.
+Ask the model a question without editing.	Poser une question au modèle sans modifier le projet.
+Changes applied. Undo with Ctrl+Z.	Modifications appliquées. Ctrl+Z pour annuler.
+Choose a different endpoint	Choisissez une autre extrémité
+Clear answer	Effacer la réponse
+Copy furniture first	Copiez d’abord un meuble
+Copy settings	Copier les réglages
+Disconnect	Déconnecter
+Drop a home, 3D model, picture, SVG or PDF	Déposez un logement, un modèle 3D, une image, un SVG ou un PDF
+Enter the known distance under Blueprint	Entrez la distance connue sous Plan de fond
+Fit	Recadrer
+For multilingual edits and advice, install the optional offline model. See Assistant in the user guide.	Pour modifier le projet en français ou demander conseil, installez le modèle local facultatif. Consultez la rubrique Assistant du guide.
+Furniture copied	Meuble copié
+Get advice	Demander conseil
+Interpret	Interpréter
+Live MCP	MCP en direct
+Live MCP disconnected.	MCP en direct déconnecté.
+Live MCP settings copied.	Réglages MCP en direct copiés.
+Local language model	Modèle de langue local
+Locked	Verrouillé
+Minus	Réduire
+Next	Suivant
+Open design plugin…	Ouvrir une extension…
+Panel	Volet
+Pick at least three corners	Choisissez au moins trois sommets
+Preview closed. The design is unchanged.	Aperçu fermé. Le projet reste intact.
+Previous	Précédent
+Select furniture to duplicate	Sélectionnez un meuble à dupliquer
+Share unsaved geometry, names and prices with a trusted local client. Edits require your review.	Partagez la géométrie, les noms et les prix non enregistrés avec un client local de confiance. Vous validez les modifications.
+Sharing this window’s edits. Changing homes disconnects the session.	Partage de cette fenêtre actif. Changer de logement termine la session.
+Start live session	Démarrer la session
+Stop	Arrêter
+Sun	Soleil
+Thinking locally…	Analyse locale…
+Use the local language model to propose edits.	Proposer des modifications avec le modèle de langue local.
+Search	Recherche
+Undo {value}  Ctrl+Z	Annuler {value}  Ctrl+Z
+Redo  Ctrl+Y	Rétablir  Ctrl+Y
+Latitude	Latitude
+Longitude	Longitude
+Agent proposal	Proposition d’un agent
+Selected object   #{value}	Objet sélectionné   n° {value}
+Refresh to check your corrections.	Actualisez pour vérifier vos corrections.
+Attached to wall {value}	Fixé au mur n° {value}
+{value} selected	{value} sélectionnés
+Autosave unavailable. {value}	Sauvegarde automatique indisponible. {value}
+Could not clear recovery file. {value}	Suppression du fichier de secours impossible. {value}
+Autosave failed. {value}	Échec de la sauvegarde automatique. {value}
+Saved {value}	Enregistré dans {value}
+Added {value} pieces to the custom library.	{value} meubles ajoutés au catalogue personnel.
+Saved library to {value}	Catalogue enregistré dans {value}
+Unused · {value}	Inutilisé · {value}
+Removed {value} unused files. Undo to restore them.	{value} fichiers inutilisés supprimés. Annulez pour les récupérer.
+Select a wall, room, opening or furnishing in either view to edit it.	Sélectionnez un mur, une pièce, une ouverture ou un meuble dans l’une des vues pour le modifier.
+This layer is locked or hidden. Open Project to change it.	Ce calque est verrouillé ou masqué. Ouvrez Projet pour le modifier.
+An agent proposed a change.	Un agent propose une modification.
+Plan	Plan
+Undone	Modification annulée
+Redone	Modification rétablie
+Touches wall {value}	Touche le mur {value}
+Blocks door {value}	Bloque la porte {value}
+Two openings overlap on wall {value}	Deux ouvertures se chevauchent sur le mur {value}
+Overlaps {value}	Chevauche {value}
+Invalid dimensions or missing asset for {value}	Dimensions incorrectes ou fichier manquant pour {value}
+Wall {value} needs a valid length, height and thickness	Vérifiez la longueur, la hauteur et l’épaisseur du mur {value}
+{kind} {number} does not fit on wall {wall}.	{kind} {number} ne tient pas dans le mur {wall}.
+Add to custom catalogue	Ajout au catalogue personnel
+Adjust blueprint	Ajustement du plan de fond
+Align	Alignement
+Apply design proposal	Application de la proposition
+Change furniture	Modification du meuble
+Change layer	Modification du calque
+Change opening	Modification de l’ouverture
+Change room	Modification de la pièce
+Change texture	Modification de la texture
+Change units	Changement d’unités
+Change wall	Modification du mur
+Drag	Déplacement
+Edit credits	Modification des crédits
+Edit level	Modification du niveau
+Edit note	Modification de la note
+Import floor template	Import du modèle d’étage
+Import furniture catalogue	Import du catalogue de meubles
+Load blueprint	Chargement du plan de fond
+Model from photo	Modélisation à partir d’une photo
+Paste furniture	Collage du meuble
+Remove preset	Suppression du modèle
+Rename project	Changement du nom du projet
+Restore saved copy	Restauration de la copie
+Save furnishing	Enregistrement du meuble
+Save viewpoint	Enregistrement du point de vue
+Draw wall	Tracé d’un mur
+Draw room	Tracé d’une pièce
+Draw floor	Tracé d’un sol
+Add furniture	Ajout du meuble
+Cut opening	Création de l’ouverture
+Annotate	Annotation
+Check the state folder permissions.	Vérifiez les droits du dossier de sauvegarde.
+Draw a wall first	Tracez d’abord un mur
+Invalid recovery lease	Verrou de récupération non valide
+Missing autosave name	Nom de sauvegarde automatique manquant
+Missing catalogue piece	Meuble absent du catalogue
+Missing configuration folder	Dossier de configuration introuvable
+Missing note	Note introuvable
+Missing room	Pièce introuvable
+Missing source image	Image source introuvable
+No active saved file.	Aucun fichier enregistré actif.
+No recovery location is available.	Aucun emplacement de récupération disponible.
+No silhouette found. Lower the tolerance or trace the outline.	Aucune silhouette. Réduisez la tolérance ou tracez le contour.
+Place the opening on a wall	Placez l’ouverture sur un mur
+Proposal has expired.	La proposition a expiré.
+Proposal was removed.	La proposition a été retirée.
+Save first.	Enregistrez d’abord.
+Select an existing project	Choisissez un projet existant
+Select furniture	Sélectionnez un meuble
+Select furniture first	Sélectionnez d’abord un meuble
+Select furniture first.	Sélectionnez d’abord un meuble.
+The drawing could not be generated.	Impossible de créer le dessin.
+The export stopped unexpectedly.	L’export s’est arrêté de manière inattendue.
+The local model stopped.	Le modèle local s’est arrêté.
+This wall is shorter than the opening	Ce mur est plus court que l’ouverture
+Trace at least three points without crossing the outline.	Tracez au moins trois points sans croiser le contour.
+Unknown furniture	Meuble introuvable
+Unknown object	Objet introuvable
+Unknown opening	Ouverture introuvable
+Unknown wall	Mur introuvable
+Unlock the blueprint layer first.	Déverrouillez d’abord le calque du plan.
+Use a separate file for the furniture library.	Utilisez un autre fichier pour le catalogue de meubles.
+Use inside dimensions of at least 200 mm.	Entrez des dimensions intérieures de 200 mm au minimum.
+The far corner is outside the plan.	Le coin opposé est en dehors du plan.
+A wall crosses this room or has an incompatible thickness. Choose another corner.	Un mur traverse cette pièce ou son épaisseur est incompatible. Choisissez un autre coin.
+There is already a room here. Choose another corner.	Il y a déjà une pièce ici. Choisissez un autre coin.
+There is already a wall here	Il y a déjà un mur ici
+Show and unlock the destination layer first	Affichez et déverrouillez d’abord le calque de destination
+Unlock and show this object and layer first	Déverrouillez et affichez d’abord cet objet et son calque
+Use a simple, non-crossing floor outline	Utilisez un contour de sol sans croisement
+Choose a wall first	Choisissez d’abord un mur
+Custom block	Bloc personnalisé

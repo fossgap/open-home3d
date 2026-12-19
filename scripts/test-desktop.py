@@ -1078,27 +1078,36 @@ def exercise_blueprint(root):
 
 
 def exercise_locale(root):
-    path = root / "french.oh3d"
-    sp.run([binary, "example", path], check=True)
-    before = read(path)
     lang = os.environ.get("OH3D_LANG", "en")
-    os.environ["OH3D_LANG"] = "fr"
     try:
-        with editor("locale", path) as window:
-            window.key("ctrl+f")
-            xdo("type", "--delay", "60", "canap")
-            window.key("Return")
-            window.shot("french-inspect")
-            window.key("Right")
-            window.key("ctrl+s")
-            after = read(path)
-            edit, = [(a,b) for a,b in zip(before["items"],after["items"]) if a != b]
-            sofa, moved = edit
-            assert sofa["kind"] == "sofa" and sofa["name"] == moved["name"]
-            assert sofa["pos"][0] + 10 == moved["pos"][0]
-            xdo("windowsize", window.id, 860, 550)
-            time.sleep(.75)
-            assert window.shot("french-compact").size == (860, 550)
+        for code, name, query in [("fr", "french", "canap"), ("de_CH.UTF-8", "german", "loungesofa"),
+                                  ("es-MX", "spanish", "sofa de salon")]:
+            path = root / (name + ".oh3d")
+            sp.run([binary, "example", path], check=True)
+            before = read(path)
+            os.environ["OH3D_LANG"] = code
+            with editor("locale-" + name, path) as window:
+                window.shot(name + "-home")
+                window.key("ctrl+f")
+                xdo("type", "--delay", "60", query)
+                window.shot(name + "-search")
+                window.key("Return")
+                window.shot(name + "-inspect")
+                window.key("Right")
+                window.key("ctrl+s")
+                after = read(path)
+                edit, = [(a,b) for a,b in zip(before["items"],after["items"]) if a != b]
+                sofa, moved = edit
+                assert sofa["kind"] == "sofa" and sofa["name"] == moved["name"]
+                assert sofa["pos"][0] + 10 == moved["pos"][0]
+                xdo("windowsize", window.id, 860, 550)
+                time.sleep(.75)
+                assert window.shot(name + "-compact").size == (860, 550)
+                window.key("ctrl+k")
+                window.shot(name + "-insert")
+                window.key("Escape")
+                window.key("ctrl+s")
+                assert read(path) == after
     finally:
         os.environ["OH3D_LANG"] = lang
 

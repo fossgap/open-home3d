@@ -263,7 +263,7 @@ impl Editor {
             let before = item.clone();
             let warnings = clearance(l, level, &item, &self.stairs);
             ui.label(title(if self.selection.len() > 1 {
-                format!("{} selected", self.selection.len())
+                locale::with_value("{value} selected", self.selection.len())
             } else {
                 "Furniture".into()
             }));
@@ -388,10 +388,10 @@ impl Editor {
                 }
             }
             if let Some(reason) = warnings.first() {
-                ui.colored_label(RED, tr(reason)).on_hover_text(
+                ui.colored_label(RED, locale::notice(reason)).on_hover_text(
                     warnings
                         .iter()
-                        .map(|w| tr(w))
+                        .map(|w| locale::notice(w))
                         .collect::<Vec<_>>()
                         .join("\n"),
                 );
@@ -542,7 +542,7 @@ impl Editor {
             let len = w.length();
             let parent = w.id;
             ui.label(title(format!("{:?}", o.kind)));
-            ui.label(sub(format!("Attached to wall {parent}")));
+            ui.label(sub(locale::with_value("Attached to wall {value}", parent)));
             if w.locked {
                 ui.label(tr("Unlock this wall to edit the opening."));
                 return;

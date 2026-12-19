@@ -95,7 +95,7 @@ impl Editor {
                         ui.label(title(&f.spec.name));
                         ui.label(&f.spec.description);
                         if let Some(&id) = self.selection.first() {
-                            ui.label(sub(format!("Selected object   #{id}")));
+                            ui.label(sub(locale::with_value("Selected object   #{value}", id)));
                         }
                         for (id, spec) in &f.spec.parameters {
                             ui.push_id(id, |ui| {
@@ -107,7 +107,7 @@ impl Editor {
                             });
                         }
                         if !f.error.is_empty() {
-                            ui.colored_label(RED, &f.error);
+                            ui.colored_label(RED, locale::notice(&f.error));
                         }
                     });
                 ui.separator();

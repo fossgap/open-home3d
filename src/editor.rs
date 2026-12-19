@@ -385,7 +385,7 @@ impl Editor {
         self.last_edit = Instant::now();
     }
     fn message(&mut self, text: impl Into<String>) {
-        self.status = text.into();
+        self.status = locale::notice(&text.into());
         self.error = false;
         self.status_time = Instant::now()
     }

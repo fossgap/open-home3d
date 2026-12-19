@@ -119,7 +119,10 @@ impl Editor {
                     ui.separator();
                     ui.add_enabled_ui(self.history.can_undo(), |ui| {
                         if control(ui, "Undo", "", false, true)
-                            .on_hover_text(format!("Undo {}  Ctrl+Z", self.history.undo_label()))
+                            .on_hover_text(locale::with_value(
+                                "Undo {value}  Ctrl+Z",
+                                tr(self.history.undo_label()),
+                            ))
                             .clicked()
                         {
                             self.travel(false)
@@ -127,7 +130,7 @@ impl Editor {
                     });
                     ui.add_enabled_ui(self.history.can_redo(), |ui| {
                         if control(ui, "Redo", "", false, true)
-                            .on_hover_text("Redo  Ctrl+Y")
+                            .on_hover_text(tr("Redo  Ctrl+Y"))
                             .clicked()
                         {
                             self.travel(true)
@@ -227,7 +230,12 @@ impl Editor {
                         (Tool::Dimension, "Measure", "M"),
                         (Tool::Text, "Text", "T"),
                     ] {
-                        let label = if width < if self.settings.french { 1140. } else { 1050. }
+                        let label = if width
+                            < if self.settings.translated() {
+                                1140.
+                            } else {
+                                1050.
+                            }
                             && matches!(tool, Tool::Text | Tool::Floor | Tool::Dimension)
                         {
                             ""
@@ -301,7 +309,11 @@ impl Editor {
                         .add_sized(
                             vec2(
                                 (ui.available_width()
-                                    - if self.settings.french { 411. } else { 385. })
+                                    - if self.settings.translated() {
+                                        411.
+                                    } else {
+                                        385.
+                                    })
                                 .max(95.),
                                 22.,
                             ),
@@ -482,7 +494,7 @@ impl Editor {
                     ui.selectable_value(&mut self.category, cat.to_string(), tr(cat));
                 }
             });
-        let search = self.search.to_lowercase();
+        let search = locale::search(&self.search);
         let mut entries: Vec<Item> = if self.category == "Custom" || self.category == "All rooms" {
             self.project().custom.clone()
         } else {
@@ -495,9 +507,10 @@ impl Editor {
                 .map(|p| make(p.key, 0, Point::ZERO).unwrap()),
         );
         entries.retain(|i| {
-            tr(&i.name).to_lowercase().contains(&search)
-                || i.name.to_lowercase().contains(&search)
-                || i.kind.to_lowercase().contains(&search)
+            search.is_empty()
+                || locale::search(tr(&i.name)).contains(&search)
+                || locale::search(&i.name).contains(&search)
+                || locale::search(&i.kind).contains(&search)
         });
         if entries.is_empty() {
             ui.add_space(15.);

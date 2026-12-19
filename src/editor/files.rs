@@ -193,7 +193,7 @@ impl Editor {
                 }
                 self.files.journal = Some(journal);
             }
-            Err(e) => self.fail(format!("Autosave unavailable. {e}")),
+            Err(e) => self.fail(locale::with_value("Autosave unavailable. {value}", tr(&e))),
         }
     }
     fn clear_checkpoint(&mut self) {
@@ -201,7 +201,10 @@ impl Editor {
             && let Some(journal) = &self.files.journal
             && let Err(e) = journal.remove()
         {
-            self.fail(format!("Could not clear recovery file. {e}"))
+            self.fail(locale::with_value(
+                "Could not clear recovery file. {value}",
+                tr(&e),
+            ))
         }
     }
     pub(super) fn poll(&mut self) {
@@ -225,7 +228,7 @@ impl Editor {
                 .and_then(|j| storage::save(&j.path, self.history.project()));
             match result {
                 Ok(()) => self.autosaved = Some(self.history.revision()),
-                Err(e) => self.fail(format!("Autosave failed. {e}")),
+                Err(e) => self.fail(locale::with_value("Autosave failed. {value}", tr(&e))),
             }
         }
         self.poll_proposal()
@@ -322,7 +325,7 @@ impl Editor {
             storage::create_project(&path, self.history.project(), self.files.overwrite)?;
         }
         self.history.mark_saved();
-        self.message(format!("Saved {}", path.display()));
+        self.message(locale::with_value("Saved {value}", path.display()));
         self.clear_checkpoint();
         self.path = Some(path);
         if same {
@@ -372,7 +375,10 @@ impl Editor {
                         tr("Choose Saved finishes in the inspector.")
                     ))
                 } else {
-                    self.message(format!("Added {n} pieces to the custom library."))
+                    self.message(locale::with_value(
+                        "Added {value} pieces to the custom library.",
+                        n,
+                    ))
                 }
             }
             FileOp::SaveLibrary => {
@@ -384,7 +390,10 @@ impl Editor {
                     return Err("Use a separate file for the furniture library.".into());
                 }
                 storage::create_project(&path, &self.project().catalogue()?, self.files.overwrite)?;
-                self.message(format!("Saved library to {}", path.display()))
+                self.message(locale::with_value(
+                    "Saved library to {value}",
+                    path.display(),
+                ))
             }
             FileOp::Template => {
                 let other = crate::read_home(&path)?;
@@ -504,7 +513,7 @@ impl Editor {
                 )));
                 f.import_controls(ui, op);
                 if !f.error.is_empty() {
-                    ui.colored_label(RED, &f.error);
+                    ui.colored_label(RED, locale::notice(&f.error));
                 }
                 if f.overwrite {
                     ui.colored_label(RED, tr("This file exists. Replace it?"));

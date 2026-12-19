@@ -45,7 +45,7 @@ impl Editor {
                     egui::ScrollArea::vertical().max_height(278.).auto_shrink([false,false]).show(ui,|ui|{
                         ui.add_enabled_ui(!changed,|ui|{
                             for (key,a) in &p.assets{
-                                let name=if used.contains(key.as_str()){a.name.clone()}else{format!("Unused · {}",a.name)};
+                                let name=if used.contains(key.as_str()){a.name.clone()}else{locale::with_value("Unused · {value}", &a.name)};
                                 ui.push_id(key,|ui|{
                                     if ui.add(egui::Button::selectable(f.key==*key,name).truncate()).on_hover_text(&a.source).clicked(){
                                         f.key=key.clone();f.draft=a.clone();f.issue.clear()
@@ -68,7 +68,7 @@ impl Editor {
                             if ui.button(tr("Revert")).clicked(){f.draft=asset.clone();f.issue.clear()}
                         });
                     });
-                    if !f.issue.is_empty(){ui.colored_label(RED,&f.issue);}
+                    if !f.issue.is_empty(){ui.colored_label(RED,locale::notice(&f.issue));}
                 });
             });
             ui.separator();
@@ -96,7 +96,10 @@ impl Editor {
         }
         if purge {
             if let Some(n) = self.change("Remove unused files", |p| Ok(p.remove_unused_assets())) {
-                self.message(format!("Removed {n} unused files. Undo to restore them."))
+                self.message(locale::with_value(
+                    "Removed {value} unused files. Undo to restore them.",
+                    n,
+                ))
             }
             return;
         }

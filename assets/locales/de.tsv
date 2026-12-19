@@ -1,0 +1,1015 @@
+File	Datei
+Edit	Bearbeiten
+Save	Speichern
+Save as…	Speichern unter…
+New blank home    Ctrl+N	Neues leeres Haus    Strg+N
+Furnished example	Möbliertes Beispiel
+Adjoining rooms	Angrenzende Räume
+Two-storey house	Zweistöckiges Haus
+Open…    Ctrl+O	Öffnen…    Strg+O
+Save    Ctrl+S	Speichern    Strg+S
+Save as…    Ctrl+Shift+S	Speichern unter…    Strg+Umschalt+S
+Blueprint from image, SVG or PDF…	Grundriss aus Bild, SVG oder PDF…
+Furniture from photo…	Möbel aus Foto…
+3D furniture from file…	3D-Möbel aus Datei…
+Print preview…    Ctrl+P	Druckvorschau…    Strg+P
+Project history…	Projektverlauf…
+Quit	Beenden
+Undo    Ctrl+Z	Rückgängig    Strg+Z
+Redo    Ctrl+Y	Wiederholen    Strg+Y
+Copy    Ctrl+C	Kopieren    Strg+C
+Paste    Ctrl+V	Einfügen    Strg+V
+Duplicate    Ctrl+D	Duplizieren    Strg+D
+Rotate 15°    R	15° drehen    R
+Group    Ctrl+G	Gruppieren    Strg+G
+Ungroup    Ctrl+Shift+G	Gruppe auflösen    Strg+Umschalt+G
+Delete    Del	Löschen    Entf
+Assistant	Assistent
+Export	Export
+Library	Katalog
+Inspect	Details
+Project	Projekt
+Furniture	Möbel
+Import	Import
+Preferences…	Einstellungen…
+Preferences	Einstellungen
+Language	Sprache
+Accessibility	Barrierefreiheit
+Stronger contrast	Stärkerer Kontrast
+Interface size	Größe der Oberfläche
+Scaling is limited by the window size. Use Tab to move between controls and Enter to activate them.	Die Fenstergröße begrenzt die Vergrößerung. Mit Tab wechseln Sie das Feld, mit der Eingabetaste aktivieren Sie es.
+Select	Auswahl
+Wall	Wand
+Room	Raum
+Floor	Boden
+Door	Tür
+Window	Fenster
+Measure	Maß
+Text	Text
+Split	Geteilt
+Floor plan	Grundriss
+3D view	3D-Ansicht
+Orbit	Orbit
+Walk	Gehen
+Follow	Folgen
+Cutaway	Schnitt
+Drag to orbit   ·   Scroll to zoom	Ziehen zum Drehen   ·   Scrollen zum Zoomen
+Drag selected furniture to move	Ausgewählte Möbel zum Verschieben ziehen
+WASD to move   ·   Drag to look	WASD zum Gehen   ·   Ziehen zum Umsehen
+Select or drag an object   ·   Shift adds to selection	Objekt wählen oder ziehen   ·   Umschalt erweitert die Auswahl
+Click successive endpoints   ·   Shift locks angles   ·   Esc ends the chain	Endpunkte anklicken   ·   Umschalt fixiert Winkel   ·   Esc beendet die Linie
+Pick opposite corners of the room	Gegenüberliegende Raumecken wählen
+Click a wall to cut an opening	Für eine Öffnung auf eine Wand klicken
+Choose two points to draw a dimension	Zwei Punkte für die Maßlinie wählen
+Click on the plan to add a label	Zum Beschriften in den Grundriss klicken
+Pick the outline   ·   Click the first point or press Enter to finish	Umriss zeichnen   ·   Zum Beenden ersten Punkt anklicken oder Eingabetaste drücken
+Click on the plan or 3D floor to place   ·   Esc cancels	Zum Platzieren in den Plan oder auf den 3D-Boden klicken   ·   Esc bricht ab
+Pick both ends of a known distance	Beide Enden einer bekannten Strecke wählen
+All rooms	Alle Räume
+Custom	Eigene
+Search furniture	Möbel suchen
+From photo…	Aus Foto…
+Import a 3D model…	3D-Modell importieren…
+From project or catalogue…	Aus Projekt oder Katalog…
+Export custom catalogue…	Eigenen Katalog exportieren…
+Remove from library	Aus Katalog entfernen
+Living	Wohnzimmer
+Decor	Dekoration
+Lighting	Beleuchtung
+Storage	Aufbewahrung
+Bedroom	Schlafzimmer
+Office	Büro
+Dining	Esszimmer
+Kitchen	Küche
+Bathroom	Bad
+Electrical	Elektrik
+Structure	Bauwerk
+Lounge sofa	Loungesofa
+Armchair	Sessel
+Coffee table	Couchtisch
+Potted palm	Topfpalme
+Woven rug	Webteppich
+Floor lamp	Stehlampe
+Bookcase	Bücherregal
+Media unit	TV-Möbel
+Television	Fernseher
+Stool	Hocker
+Bench	Bank
+Double bed	Doppelbett
+Single bed	Einzelbett
+Bedside table	Nachttisch
+Wardrobe	Kleiderschrank
+Chest of drawers	Kommode
+Writing desk	Schreibtisch
+Desk chair	Bürostuhl
+Monitor	Bildschirm
+Dining table	Esstisch
+Dining chair	Esszimmerstuhl
+Round table	Runder Tisch
+Kitchen cabinet	Küchenschrank
+Kitchen island	Kücheninsel
+Kitchen sink	Küchenspüle
+Oven & hob	Herd mit Backofen
+Refrigerator	Kühlschrank
+Washing machine	Waschmaschine
+Bathtub	Badewanne
+Shower tray	Duschwanne
+Toilet	WC
+Vanity basin	Waschtisch
+Planter	Pflanzkübel
+Framed print	Gerahmtes Bild
+Mirror	Spiegel
+Table lamp	Tischlampe
+Outlet	Steckdose
+Light switch	Lichtschalter
+Straight stairs	Gerade Treppe
+Gable roof	Satteldach
+Balcony	Balkon
+Metric	Metrisch
+Grid	Raster
+Snap	Fang
+rooms	Räume
+room	Raum
+Undo	Rückgängig
+Redo	Wiederholen
+Help	Hilfe
+Toggle side panel	Seitenleiste ein- oder ausblenden
+Switch units	Einheiten wechseln
+Save project   Ctrl+S	Projekt speichern   Strg+S
+Keyboard and navigation  F1	Tastatur und Navigation  F1
+Zoom in	Vergrößern
+Zoom out	Verkleinern
+Fit plan	Plan einpassen
+Reset camera	Kamera zurücksetzen
+Daylight and shadows	Tageslicht und Schatten
+Drag to orbit. Scroll to zoom.	Zum Drehen ziehen. Zum Zoomen scrollen.
+First person. Move with WASD.	Ich-Perspektive. Mit WASD bewegen.
+Third person. Move with WASD.	Außenansicht. Mit WASD bewegen.
+Width	Breite
+Depth	Tiefe
+Height	Höhe
+Length	Länge
+Price	Preis
+Elevation	Höhenlage
+Sections	Fächer
+Thickness	Stärke
+Start height	Anfangshöhe
+End height	Endhöhe
+Start X	Anfang X
+Start Y	Anfang Y
+End X	Ende X
+End Y	Ende Y
+Label	Beschriftung
+Dimension	Maßlinie
+Angle	Winkel
+Sill	Brüstung
+Centre	Mitte
+Material	Material
+Matte	Matt
+Oak	Eiche
+Linen	Leinen
+Metal	Metall
+Tile	Fliese
+Gloss	Glanz
+Stone	Stein
+Rotate 90°	90° drehen
+Align X	X ausrichten
+Align Y	Y ausrichten
+Duplicate	Duplizieren
+Group	Gruppieren
+Ungroup	Gruppe trennen
+Lock position and finish	Position und Oberfläche sperren
+Lock wall	Wand sperren
+Delete selection	Auswahl löschen
+Measurements use the centreline.	Die Maße beziehen sich auf die Mittelachse.
+Lock	Sperren
+Levels	Geschosse
+Layers	Ebenen
+Add floor	Geschoss hinzufügen
+Add floor from template…	Geschoss aus Vorlage…
+Copy the first level of a saved home	Erstes Geschoss eines gespeicherten Hauses kopieren
+Basement	Keller
+Copy floor	Geschoss kopieren
+Remove floor	Geschoss entfernen
+Show all levels in 3D	Alle Geschosse in 3D
+Room labels	Raumnamen
+Inside dimensions	Innenmaße
+Show ceiling on visits	Decke beim Rundgang zeigen
+Ceiling paint	Deckenfarbe
+Ceiling rise	Deckenanstieg
+Reverse swing	Anschlag wechseln
+Unlock this wall to edit the opening.	Zum Bearbeiten der Öffnung zuerst die Wand entsperren.
+Load texture…	Textur laden…
+Save to custom library	In eigenen Katalog speichern
+Saved to Library → Custom.	Unter Katalog → Eigene gespeichert.
+Refine photo and scale…	Foto und Maßstab anpassen…
+Source & licence	Quelle und Lizenz
+Pivot at base centre	Drehpunkt mittig am Boden
+Edit credits…	Urheberangaben ändern…
+Tint	Farbton
+Blueprint	Planvorlage
+Load image, SVG or PDF…	Bild, SVG oder PDF laden…
+Calibrate from two points	Mit zwei Punkten kalibrieren
+Known span	Bekannte Länge
+Set scale	Maßstab setzen
+Preview traced walls	Erkannte Wände prüfen
+Remove blueprint	Vorlage entfernen
+Threshold	Schwellwert
+Min. wall	Min. Wand
+Opacity	Deckkraft
+Costs & shopping list	Kosten und Einkaufsliste
+Design history	Projektverlauf
+Daylight & shadows	Tageslicht und Schatten
+Daylight	Tageslicht
+Hour UTC	Uhrzeit UTC
+Day of year	Tag des Jahres
+North °	Norden °
+Cast shadows	Schatten werfen
+Faster preview	Schnellere Vorschau
+Use simplified lighting at native resolution for large walkthroughs. Limit other large previews to 896 px. Exports keep full quality.	Große Rundgänge verwenden vereinfachte Beleuchtung in voller Auflösung. Andere große Vorschauen sind auf 896 px begrenzt. Exporte behalten die volle Qualität.
+Embedded files & credits…	Dateien und Nachweise…
+Embedded files and credits	Eingebettete Dateien und Nachweise
+No embedded files yet.	Noch keine Dateien eingebettet.
+Save credits	Angaben speichern
+Revert	Zurücksetzen
+Remove unused files	Unbenutzte Dateien entfernen
+Review embedded files and credits…	Dateien und Nachweise prüfen…
+Custom furniture, hidden layers and imported plans travel with the project. Check redistribution rights before sharing.	Eigene Möbel, ausgeblendete Ebenen und importierte Pläne gehören zum Projekt. Prüfen Sie vor der Weitergabe die Nutzungsrechte.
+Remove unreferenced files from this home. Undo restores them.	Nicht verwendete Dateien entfernen. Mit Rückgängig stellen Sie sie wieder her.
+Credit	Urheber
+Source	Quelle
+Licence	Lizenz
+Open a home	Haus öffnen
+Save project	Projekt speichern
+Save custom furniture	Eigene Möbel speichern
+Add the first floor of a template	Erstes Geschoss einer Vorlage hinzufügen
+Import furniture and materials	Möbel und Materialien importieren
+Import blueprint	Planvorlage importieren
+Import texture	Textur importieren
+Model furniture from a photo	Möbel aus einem Foto modellieren
+Import a 3D model	3D-Modell importieren
+Export design	Entwurf exportieren
+Render to file	In Datei rendern
+Home	Persönlicher Ordner
+Parent folder	Übergeordneter Ordner
+Working folder	Arbeitsordner
+Open	Öffnen
+Replace	Ersetzen
+File name or absolute path	Dateiname oder absoluter Pfad
+Supported files	Unterstützte Dateien
+Enter a file name.	Geben Sie einen Dateinamen ein.
+Folder unavailable. Choose an existing folder.	Ordner nicht verfügbar. Wählen Sie einen vorhandenen Ordner.
+This file exists. Replace it?	Diese Datei existiert bereits. Ersetzen?
+No matching files here.	Keine passenden Dateien gefunden.
+Estimate height from image proportions	Höhe aus Bildformat schätzen
+Choose a front view. Next you can correct the outline and set the scale from two points.	Wählen Sie eine Frontansicht. Danach können Sie die Kontur korrigieren und den Maßstab mit zwei Punkten festlegen.
+Furniture from a front photo	Möbel aus Frontfoto
+Background	Hintergrund
+Trace outline	Kontur nachzeichnen
+Tolerance	Toleranz
+Reset mask	Maske zurücksetzen
+Undo point	Letzten Punkt entfernen
+Clear	Leeren
+Add to library and place	Speichern und platzieren
+Apply corrections	Korrekturen anwenden
+Click the background to sample its colour. The blue tint marks the shape that will be kept.	Klicken Sie auf den Hintergrund, um seine Farbe zu erfassen. Der blau getönte Bereich bleibt erhalten.
+Pick points along the outside edge. The outline closes automatically and replaces the automatic mask.	Punkte an der Außenkante wählen. Die Kontur schließt sich selbst und ersetzt die automatische Maske.
+Pick two points on the front face. Enter their real distance and set the scale. Measure the depth separately.	Zwei Punkte auf der Vorderseite wählen. Geben Sie den realen Abstand ein und legen Sie den Maßstab fest. Tiefe separat messen.
+This creates a straight extrusion. The project and textured exports can include the full source image.	Die Kontur wird gerade extrudiert. Das Projekt und Exporte mit Texturen können das gesamte Originalbild enthalten.
+Cancel	Abbrechen
+Apply	Anwenden
+Close	Schließen
+Recover unsaved work	Ungespeicherte Arbeit wiederherstellen
+Unsaved work is available.	Ungespeicherte Änderungen sind verfügbar.
+Recover	Wiederherstellen
+Discard autosave	Sicherung verwerfen
+Unsaved changes	Ungespeicherte Änderungen
+Discard	Verwerfen
+Interactive walkthrough	Interaktiver Rundgang
+Save walkthrough	Rundgang speichern
+Render a view	Ansicht rendern
+Save a 16:9 PNG with daylight and lamps. Follow uses the walker’s eye level.	16:9-PNG mit Tageslicht und Lampen speichern. Beim Folgen gilt die Augenhöhe der Figur.
+Start from a clear spot in a room. To set the camera position, switch to Walk before exporting.	Beginnen Sie an einer freien Stelle im Raum. Wechseln Sie vor dem Export zu Gehen, um die Kamera zu positionieren.
+Save a 2∶1 panorama from your walking position.	2∶1-Panorama vom aktuellen Standort speichern.
+The camera will orbit the model. Save two or more views for a custom path. Requires FFmpeg.	Die Kamera umkreist das Modell. Speichern Sie für einen eigenen Weg mindestens zwei Ansichten. FFmpeg wird benötigt.
+The camera follows this floor’s saved views in order. Add views to steer around walls. Requires FFmpeg.	Die Kamera folgt der Reihenfolge der gespeicherten Ansichten auf diesem Geschoss. Fügen Sie Ansichten hinzu, um Wände zu umgehen. FFmpeg wird benötigt.
+Show the other floors through the stairwell. Camera positions use this floor as their reference.	Andere Geschosse durch das Treppenhaus zeigen. Kamerapositionen beziehen sich auf dieses Geschoss.
+Rate	Bildrate
+1   Draft	1   Entwurf
+4   Standard	4   Standard
+16   Fine	16   Fein
+64   High	64   Hoch
+Render MP4	MP4 rendern
+Render PNG	PNG rendern
+Ray tracing	Raytracing
+Render device	Rendergerät
+Automatic	Automatisch
+View saved. Move the camera to add another one.	Ansicht gespeichert. Bewegen Sie die Kamera für eine weitere Ansicht.
+Still image  /  Panorama  /  Video	Standbild  /  Panorama  /  Video
+Scale drawing	Maßzeichnung
+Plan, elevation or section on a measured sheet.	Grundriss, Ansicht oder Schnitt auf einem maßstäblichen Blatt.
+Print preview    PDF  /  SVG  /  PNG	Druckvorschau    PDF  /  SVG  /  PNG
+3D model	3D-Modell
+Include all levels	Alle Geschosse einbeziehen
+Project details	Projektdetails
+Shopping list   CSV	Einkaufsliste   CSV
+Project data   JSON	Projektdaten   JSON
+Check the sharing rights of imported assets. JSON excludes binary data.	Prüfen Sie die Rechte für importierte Dateien vor der Weitergabe. JSON enthält keine Binärdaten.
+Print preview	Druckvorschau
+South elevation	Südansicht
+Section	Schnitt
+Cut position	Schnittlage
+Landscape	Querformat
+Portrait	Hochformat
+Scale	Maßstab
+Save PDF	PDF speichern
+Print the PDF at actual size (100%).	PDF in Originalgröße drucken (100 %).
+Still image	Standbild
+360° panorama	360°-Panorama
+Video tour	Videorundgang
+Duration	Dauer
+Samples	Abtastungen
+Rendering	Rendering
+Cancel render	Rendering abbrechen
+Saved viewpoints	Gespeicherte Ansichten
+Save current view	Aktuelle Ansicht speichern
+Visit	Besuchen
+Remove	Entfernen
+This session	Diese Sitzung
+Earlier saves	Frühere Speicherstände
+Illustrative prices in euros. Edit each furnishing in Inspect.	Beispielpreise in Euro. Möbelpreise lassen sich in den Details ändern.
+Floor / m²	Boden / m²
+Paint / m²	Farbe / m²
+Export CSV	CSV exportieren
+Design assistant	Planungsassistent
+Try a request	Anfrage ausprobieren
+Local suggestions for this floor. Describe an edit in English or paste a JSON command list.	Lokale Vorschläge für dieses Geschoss. Beschreiben Sie die Änderung auf Englisch oder fügen Sie eine JSON-Befehlsliste ein.
+Select a piece before using “it”. Each accepted proposal is a single undo step.	Wählen Sie erst ein Möbelstück, bevor Sie „it“ verwenden. Jeder Vorschlag lässt sich in einem Schritt rückgängig machen.
+Save this home to receive proposals from an MCP client.	Speichern Sie dieses Haus, um Vorschläge von einem MCP-Client zu erhalten.
+Preview changes	Vorschau zeigen
+The plan and model show your preview.	Plan und Modell zeigen die Vorschau.
+Refresh preview	Vorschau aktualisieren
+Edit commands	Befehle bearbeiten
+Review	Prüfen
+Decline	Ablehnen
+Design plugins	Planungserweiterungen
+Design plugin	Planungserweiterung
+Open JSON plugin…	JSON-Erweiterung öffnen…
+Open a design plugin	Planungserweiterung öffnen
+Using Open Home 3D	Open Home 3D verwenden
+Draw and furnish	Zeichnen und einrichten
+Navigate	Navigieren
+Choose Room and pick opposite corners. Wall draws a connected chain. Click the starting corner to close a custom Floor. Click a wall with Door or Window to cut an opening.	Mit Raum zwei gegenüberliegende Ecken wählen. Wand verbindet mehrere Abschnitte. Zum Schließen eines Bodens den Anfangspunkt anklicken. Mit Tür oder Fenster eine Wand anklicken, um eine Öffnung zu erstellen.
+Drag furniture from the library into either view, or click it and then click the floor. Inspect edits exact dimensions. Drag the upper round handle to rotate and the lower corner to resize.	Ziehen Sie Möbel aus dem Katalog in eine Ansicht oder klicken Sie zuerst das Möbelstück und dann den Boden an. Unter Details lassen sich Maße eingeben. Der obere runde Griff dreht, die untere Ecke ändert die Größe.
+Pan with the middle button or Space and drag. Scroll to zoom. In 3D drag to orbit. Walk and Follow use WASD, arrow keys and drag to look around.	Zum Verschieben die mittlere Maustaste oder die Leertaste halten und ziehen. Scrollen zoomt. In 3D drehen Sie die Ansicht durch Ziehen. Gehen und Folgen verwenden WASD oder Pfeiltasten. Ziehen zum Umsehen.
+Find object	Objekt suchen
+Find object…    Ctrl+F	Objekt suchen…    Strg+F
+Name, level, type or #ID	Name, Geschoss, Typ oder #ID
+Use the arrow keys to choose an object and Enter to inspect it.	Mit den Pfeiltasten ein Objekt wählen. Die Eingabetaste öffnet die Details.
+No matches	Keine Treffer
+Date	Datum
+Year	Jahr
+Month	Monat
+Day	Tag
+Light	Licht
+Set to zero to switch off	Zum Ausschalten auf null stellen
+Draw a room	Raum zeichnen
+Pick two corners on the plan or enter the inside dimensions here.	Wählen Sie zwei Ecken im Grundriss oder geben Sie hier die Innenmaße ein.
+Starting corner	Startecke
+Wall centrelines	Wandachsen
+Right	Rechts
+Left	Links
+Down	Abwärts
+Up	Aufwärts
+Add room	Raum hinzufügen
+Add adjoining room	Nachbarraum anfügen
+Shared walls keep their thickness. New walls are 120 mm thick.	Gemeinsame Wände behalten ihre Stärke. Neue Wände sind 120 mm stark.
+Centred	Zentriert
+Tile width	Fliesenbreite
+Tile height	Fliesenhöhe
+Remove texture	Textur entfernen
+Wall finish	Wandoberfläche
+Both	Beide
+Looking from start to end.	Vom Anfang zum Ende gesehen.
+Use base finish	Grundoberfläche verwenden
+Editing both replaces the separate finishes.	Beide ersetzt die einzelnen Oberflächen.
+One offline HTML file with saved viewpoints.	Eine lokale HTML-Datei mit gespeicherten Ansichten.
+Current floor	Aktuelles Geschoss
+All floors with visible geometry	Alle Geschosse mit sichtbarer Geometrie
+Estimate wall thickness	Wandstärke schätzen
+Find doors and windows	Türen und Fenster erkennen
+Look for gaps between aligned wall strokes. Check the opening types in the preview.	Lücken zwischen ausgerichteten Wandlinien suchen. Prüfen Sie die Art der Öffnungen in der Vorschau.
+Review traced walls	Erkannte Wände prüfen
+Review plugin changes	Änderungen der Erweiterung prüfen
+Hover over a wall to locate it. Clear its box to leave it out.	Zeigen Sie auf eine Wand, um sie zu finden. Entfernen Sie das Häkchen, um sie wegzulassen.
+Select at least one wall.	Wählen Sie mindestens eine Wand.
+Wall thickness	Wandstärke
+Passage	Durchgang
+Edit as commands	Als Befehle bearbeiten
+Switch to JSON to adjust endpoints and exact opening sizes.	Wechseln Sie zu JSON, um Endpunkte und genaue Öffnungsmaße anzupassen.
+Drag to look around	Ziehen zum Umsehen
+Preview   ·   Drag either view to inspect   ·   Esc to cancel	Vorschau   ·   Ansichten zum Prüfen ziehen   ·   Esc bricht ab
+3D preview	3D-Vorschau
+wall	Wand
+walls	Wände
+opening	Öffnung
+openings	Öffnungen
+edit	Änderung
+edits	Änderungen
+Current	Aktuell
+Option	Variante
+items	Objekte
+Compare layouts	Varianten vergleichen
+Current layout. Choose an option to preview.	Aktueller Entwurf. Wählen Sie eine Variante für die Vorschau.
+Place	Platzieren
+Move	Verschieben
+Paint	Streichen
+Rotate	Drehen
+Resize	Größe ändern
+Delete	Löschen
+Rename	Umbenennen
+Add a note	Notiz hinzufügen
+Draw a floor	Boden zeichnen
+Add	Hinzufügen
+Finish or cancel the current export first.	Beenden Sie zuerst den laufenden Export oder brechen Sie ihn ab.
+Rendered	Gerendert
+Exported	Exportiert
+Export cancelled	Export abgebrochen
+Export in progress	Export läuft
+Keep editing	Weiterarbeiten
+Stop export and quit	Export stoppen und beenden
+Exporting	Export läuft
+Stopping…	Wird gestoppt…
+Cancel export	Export abbrechen
+Import report…	Importbericht…
+Import report	Importbericht
+Imported a copy. Save as an Open Home project.	Kopie importiert. Als Open Home-Projekt speichern.
+Converted from Sweet Home 3D. The original file is unchanged.	Aus Sweet Home 3D konvertiert. Die Originaldatei bleibt unverändert.
+Rooms	Räume
+Walls	Wände
+Openings	Öffnungen
+No substitutions reported.	Keine Ersetzungen gemeldet.
+Conversion notes	Konvertierungshinweise
+Showing the first 100 notes.	Die ersten 100 Hinweise werden angezeigt.
+Check openings, furniture and materials against the original. Use Ctrl+F to find a named item.	Vergleichen Sie Öffnungen, Möbel und Materialien mit dem Original. Strg+F sucht nach Namen.
+Save changes to {project} before leaving?	Änderungen an {project} vor dem Verlassen speichern?
+Clearance	Freiraum
+Overlaps the stair opening	Überlappt die Treppenöffnung
+Overlaps the stairs	Überlappt die Treppe
+Blocks the stair landing	Versperrt den Treppenabsatz
+pieces	Möbelstücke
+finishes	Oberflächen
+Choose Saved finishes in the inspector.	Wählen Sie in den Details „Gespeicherte Oberflächen“.
+Saved finishes	Gespeicherte Oberflächen
+Save current finish	Oberfläche speichern
+Or use Furniture → Import to add a texture library.	Über Möbel → Import können Sie eine Textursammlung hinzufügen.
+Remove saved finish	Oberfläche entfernen
+Apply saved finish	Oberfläche anwenden
+Railing	Geländer
+Vertical spindles	Senkrechte Stäbe
+Horizontal rails	Waagerechte Stäbe
+Solid panels	Geschlossene Platten
+None	Keine
+Stair layout	Treppenform
+Straight	Gerade
+Quarter turn right	Vierteldrehung rechts
+Quarter turn left	Vierteldrehung links
+U-turn right	Kehrtwende rechts
+U-turn left	Kehrtwende links
+Flight width	Laufbreite
+Risers	Steigungen
+Auto	Automatisch
+Rise per step	Stufenhöhe
+Open risers	Offene Stufen
+Fit height to next floor	Höhe bis zum nächsten Geschoss
+Connected to	Verbunden mit
+Fit both flights inside rooms on each floor and match the next floor height.	Beide Läufe müssen auf jedem Geschoss in den Raum passen. Die Höhe muss zum nächsten Geschoss passen.
+Add a level above this floor to connect the stairs.	Fügen Sie ein Geschoss darüber hinzu, um die Treppe zu verbinden.
+Roof shape	Dachform
+Gable	Satteldach
+Hip	Walmdach
+Shed	Pultdach
+Gambrel	Knickdach
+Mansard	Mansarddach
+Flat with parapet	Flachdach mit Attika
+Eaves	Traufe
+Ridge	First
+Break	Knick
+Pitch	Neigung
+Slab	Platte
+Spacing	Abstand
+Front	Vorne
+Back	Hinten
+Roof	Dach
+Stairs	Treppe
+Three-storey house	Dreistöckiges Haus
+Hall stairs	Treppe im Flur
+Studio stairs	Ateliertreppe
+Top floor	Oberstes Geschoss
+Kitchen & lounge	Küche und Wohnbereich
+Hipped roof	Walmdach
+Landing	Treppenabsatz
+Walnut	Nussbaum
+Bamboo	Bambus
+Herringbone	Fischgrät
+Parquet	Parkett
+Brick	Ziegel
+Terrazzo	Terrazzo
+Marble	Marmor
+Slate	Schiefer
+Concrete	Beton
+Carpet	Teppich
+Velvet	Samt
+Leather	Leder
+Cork	Kork
+Rattan	Rattan
+Steel	Stahl
+Brass	Messing
+Copper	Kupfer
+Plaster	Putz
+Mosaic	Mosaik
+Subway	Metrofliesen
+Shingle	Schindeln
+Wallpaper	Tapete
+Pattern size	Mustergröße
+Ceiling finish	Deckenoberfläche
+Chalk	Kreide
+Sand	Sand
+Clay	Ton
+Marigold	Goldgelb
+Rose	Rosé
+Sage	Salbeigrün
+Teal	Petrol
+Forest	Waldgrün
+Sky	Himmelblau
+Blue	Blau
+Navy	Marineblau
+Grey	Grau
+Black	Schwarz
+Configure compartments…	Fächer einrichten…
+Configure	Einrichten
+Compartments	Schrankfächer
+Show doors	Türen anzeigen
+Boards and handles	Bretter und Griffe
+Board	Brett
+Plinth	Sockel
+Handles	Griffe
+Bar	Stange
+Knob	Knopf
+Recessed	Eingelassen
+Bay	Fach
+Width share	Breitenanteil
+Shelves	Regalböden
+Drawers	Schubladen
+Clothes rail	Kleiderstange
+Door style	Türart
+Open shelves	Offene Fächer
+Single door	Einzeltür
+Double doors	Doppeltür
+Slatted	Lamellen
+Framed	Rahmen
+Move left	Nach links
+Move right	Nach rechts
+Copy to all bays	Auf alle Fächer übertragen
+Chaise longue	Chaiselongue
+Two-seat sofa	Zweisitzer
+Corner sofa	Ecksofa
+Sofa bed	Schlafsofa
+Tufted ottoman	Polsterhocker
+Round pouf	Runder Pouf
+Rocking chair	Schaukelstuhl
+Recliner	Relaxsessel
+Cane chair	Rohrstuhl
+Wing chair	Ohrensessel
+Nesting tables	Satztische
+Drum table	Trommeltisch
+Upright piano	Klavier
+Hi-fi speakers	Hi-Fi-Lautsprecher
+Record player	Plattenspieler
+King bed	Kingsize-Bett
+Platform bed	Podestbett
+Four-poster bed	Himmelbett
+Bunk beds	Etagenbett
+Loft bed & desk	Hochbett mit Tisch
+Baby cot	Babybett
+Daybed	Tagesbett
+Dressing table	Schminktisch
+Valet stand	Stummer Diener
+Bedroom bench	Bettbank
+Fitted wardrobe	Einbauschrank
+Cube shelves	Würfelregal
+Shoe cabinet	Schuhschrank
+Sideboard	Anrichte
+Coat stand	Garderobenständer
+Wall hooks	Wandhaken
+Garment rail	Kleiderständer
+Ladder shelves	Leiterregal
+Floating shelves	Schweberegale
+Storage trunk	Truhe
+Tall lockers	Spinde
+Wine rack	Weinregal
+Standing desk	Stehschreibtisch
+Corner desk	Eckschreibtisch
+Bureau desk	Sekretär
+Drafting table	Zeichentisch
+File pedestal	Rollcontainer
+Filing cabinet	Aktenschrank
+Laptop	Laptop
+Computer tower	PC-Tower
+Printer	Drucker
+Pinboard	Pinnwand
+Painting easel	Staffelei
+Oval table	Ovaler Tisch
+Pedestal table	Säulentisch
+Trestle table	Bocktisch
+Bistro table	Bistrotisch
+High table	Stehtisch
+Bar stool	Barhocker
+Spindle chair	Sprossenstuhl
+Cantilever chair	Freischwinger
+Dining booth	Sitzgruppe
+Drinks trolley	Servierwagen
+Tall pantry	Vorratsschrank
+Wall cabinet	Hängeschrank
+Corner unit	Eckschrank
+Base drawers	Unterschrank mit Auszügen
+Worktop	Arbeitsplatte
+Induction hob	Induktionsfeld
+Cooker hood	Dunstabzug
+Oven tower	Backofenschrank
+Dishwasher	Geschirrspüler
+Wine cooler	Weinkühlschrank
+French door fridge	Doppeltürkühlschrank
+Microwave	Mikrowelle
+Espresso machine	Espressomaschine
+Kettle	Wasserkocher
+Toaster	Toaster
+Chopping board	Schneidebrett
+Step stool	Tritthocker
+Recycling bins	Mülltrennung
+Linen cupboard	Wäscheschrank
+Double vanity	Doppelwaschtisch
+Pedestal sink	Standwaschbecken
+Wall basin	Wandwaschbecken
+Freestanding tub	Freistehende Wanne
+Corner bath	Eckbadewanne
+Shower cubicle	Duschkabine
+Rain shower	Regendusche
+Bidet	Bidet
+Wall-hung WC	Wand-WC
+Heated towel rail	Handtuchheizkörper
+Towel ladder	Handtuchleiter
+Mirror cabinet	Spiegelschrank
+Bath mat	Badematte
+Paper holder	Toilettenpapierhalter
+Dome pendant	Kuppelleuchte
+Globe pendant	Kugelpendelleuchte
+Chandelier	Kronleuchter
+Spotlight track	Strahlerleiste
+Ceiling light	Deckenleuchte
+Wall sconce	Wandleuchte
+Desk lamp	Schreibtischlampe
+Tripod lamp	Stativleuchte
+Arc lamp	Bogenlampe
+Garden lantern	Gartenlaterne
+Round rug	Runder Teppich
+Hall runner	Flurläufer
+Curtains	Vorhänge
+Venetian blind	Jalousie
+Room screen	Raumteiler
+Arch mirror	Bogenspiegel
+Round mirror	Runder Spiegel
+Gallery frames	Bilderwand
+Wall clock	Wanduhr
+Ceramic vase	Keramikvase
+Dried flowers	Trockenblumen
+Books	Bücher
+Woven basket	Flechtkorb
+Fiddle-leaf fig	Geigenfeige
+Cactus	Kaktus
+Snake plant	Bogenhanf
+Hanging plant	Hängepflanze
+Aquarium	Aquarium
+Sun lounger	Sonnenliege
+Patio chair	Terrassenstuhl
+Garden bench	Gartenbank
+Deck chair	Liegestuhl
+Picnic table	Picknicktisch
+Parasol	Sonnenschirm
+Barbecue	Grill
+Fire bowl	Feuerschale
+Raised bed	Hochbeet
+Hedge	Hecke
+Garden tree	Gartenbaum
+Picket fence	Lattenzaun
+Pergola	Pergola
+Plunge pool	Tauchbecken
+Tumble dryer	Wäschetrockner
+Laundry tower	Waschturm
+Laundry sink	Ausgussbecken
+Laundry hamper	Wäschekorb
+Ironing board	Bügelbrett
+Drying rack	Wäscheständer
+Workbench	Werkbank
+Tool chest	Werkzeugkiste
+Bicycle	Fahrrad
+Treadmill	Laufband
+Weight bench	Hantelbank
+Pet bed	Tierbett
+Round column	Rundsäule
+Timber post	Holzpfosten
+Steel beam	Stahlträger
+Garden arch	Gartenbogen
+Fireplace	Kamin
+Wood burner	Kaminofen
+Awning	Markise
+Radiator	Heizkörper
+Air conditioner	Klimaanlage
+Ceiling fan	Deckenventilator
+Handrail	Handlauf
+Cornice	Gesims
+Thermostat	Thermostat
+Fuse box	Sicherungskasten
+Smoke alarm	Rauchmelder
+Intercom	Gegensprechanlage
+Triple outlet	Dreifachsteckdose
+Outdoor	Garten
+Utility	Hauswirtschaft
+Drag into either view or click to place	In eine Ansicht ziehen oder zum Platzieren anklicken
+East elevation	Ostansicht
+West elevation	Westansicht
+North elevation	Nordansicht
+Drawing set	Plansatz
+Plans, four elevations and two sections	Grundrisse, vier Ansichten und zwei Schnitte
+Cut angle	Schnittwinkel
+Perpendicular cut	Querschnitt
+Preparing sheet…	Blatt wird erstellt…
+Previous page	Vorige Seite
+Next page	Nächste Seite
+Fit sheets	Blätter einpassen
+Use one scale that fits every page	Einen gemeinsamen Maßstab für alle Seiten verwenden
+Default rates apply until you customise a material.	Der Standardpreis gilt, bis Sie den Preis eines Materials ändern.
+Sold by	Verkauf nach
+Labour / m²	Arbeit / m²
+Waste	Verschnitt
+Tax	Steuer
+Labour	Arbeit
+Tile size	Fliesenformat
+Pieces per pack	Stück je Packung
+Count cut tiles	Zuschnitte zählen
+Clear to reuse offcuts by area.	Abwählen, um Reststücke anhand der Fläche anzurechnen.
+Tin	Dose
+Litre	Liter
+Pack	Packung
+Coverage	Ergiebigkeit
+Coats	Anstriche
+Tin size	Dosengröße
+Net area	Nettofläche
+Large grid. Quantity uses net area and waste.	Großes Raster. Die Menge basiert auf Nettofläche und Verschnitt.
+Order	Bestellmenge
+Ceiling / m²	Decke / m²
+Include outside faces	Außenflächen einbeziehen
+Custom rate	Eigener Preis
+Uses default rates	Standardpreise
+Use defaults	Standardwerte
+Draw a floor or wall to measure materials.	Zeichnen Sie einen Boden oder eine Wand, um den Materialbedarf zu messen.
+Edit rate	Preis bearbeiten
+Outside	Außen
+Materials	Materialien
+Estimated total	Geschätzte Summe
+Rates	Preise
+Measurements	Aufmaß
+Apply rates	Preise anwenden
+Apply and export CSV	Anwenden und CSV exportieren
+Set rates	Preise festlegen
+Plan or settings changed. Preview the scan again.	Plan oder Einstellungen geändert. Prüfen Sie die Vorschau erneut.
+The scan stopped.	Erkennung angehalten.
+Reading walls…	Wände werden erkannt…
+Scan settings	Erkennung einstellen
+Find angled walls	Schräge Wände erkennen
+Keep the rotation of the original page.	Drehung der Originalseite beibehalten.
+Clean up speckles	Bildflecken entfernen
+Correct paper shadows	Papierschatten ausgleichen
+Adjust endpoints and openings	Endpunkte und Öffnungen anpassen
+Corners move together.	Verbundene Ecken bewegen sich gemeinsam.
+Use … on a wall for endpoints and exact opening sizes.	Über … an einer Wand ändern Sie Endpunkte und genaue Öffnungsmaße.
+Use a page width of 10 to 1000000 mm.	Wählen Sie eine Seitenbreite von 10 bis 1 000 000 mm.
+Furniture from photos	Möbel aus Fotos
+Add a side photo	Seitenfoto hinzufügen
+Add a top photo	Draufsicht hinzufügen
+Add side photo…	Seitenfoto hinzufügen…
+Add top photo…	Draufsicht hinzufügen…
+Side	Seite
+Top	Oben
+Brush	Pinsel
+Keep	Behalten
+Erase	Radieren
+Undo stroke	Strich zurücknehmen
+Size	Größe
+Reverse depth	Tiefe umkehren
+Use for a left-side view or a top view facing the other way.	Für eine Ansicht von links oder eine umgekehrte Draufsicht.
+Replace…	Ersetzen…
+Remove view	Ansicht entfernen
+Pick two points on this face. Enter their real distance and set the scale.	Wählen Sie zwei Punkte auf dieser Fläche. Geben Sie den realen Abstand ein und legen Sie den Maßstab fest.
+Paint over the photo to remove the background or restore missing details.	Übermalen Sie das Foto, um den Hintergrund zu entfernen oder fehlende Details zu ergänzen.
+Drag the preview to rotate.	Vorschau zum Drehen ziehen.
+Drag to inspect the shape from every side.	Ziehen Sie, um die Form von allen Seiten zu prüfen.
+A side photo adds depth information.	Ein Seitenfoto liefert die Tiefe.
+The front edge should be on the left.	Die Vorderkante sollte links liegen.
+The front edge should be at the bottom.	Die Vorderkante sollte unten liegen.
+Depth from height	Tiefe aus Höhe
+Depth from width	Tiefe aus Breite
+The shape follows the overlap of the outlines. The project keeps all original photos.	Die gemeinsame Schnittmenge der Konturen bestimmt die Form. Alle Originalfotos bleiben im Projekt.
+One photo produces a shape of uniform depth. The project and textured exports can include the full source image.	Ein Foto ergibt eine gleichmäßige Tiefe. Das Projekt und Exporte mit Texturen können das gesamte Originalbild enthalten.
+Photo preview stopped.	Fotovorschau angehalten.
+The brush limit is reached. Undo a stroke or simplify the outline.	Maximale Strichzahl erreicht. Machen Sie einen Strich rückgängig oder vereinfachen Sie die Kontur.
+Check the outline and brush corrections.	Kontur und Pinselkorrekturen prüfen.
+No front silhouette found.	Keine Frontkontur gefunden.
+No side silhouette found.	Keine Seitenkontur gefunden.
+No top silhouette found.	Keine Kontur von oben gefunden.
+The silhouettes do not overlap. Correct the outlines or reverse the side or top photo.	Die Konturen überschneiden sich nicht. Korrigieren Sie sie oder kehren Sie die Seiten- oder Draufsicht um.
+The outline is too thin to texture.	Die Kontur ist zu dünn für eine Textur.
+Check the measured furniture dimensions and outlines.	Prüfen Sie Maße und Konturen des Möbelstücks.
+Choose a front photo first.	Zuerst ein Frontfoto wählen.
+The front edge should be on the right.	Die Vorderkante sollte rechts liegen.
+The front edge should be at the top.	Die Vorderkante sollte oben liegen.
+Estimate height from outline	Höhe aus Kontur schätzen
+Use F6 and Shift+F6 to cycle objects. Ctrl+F searches all floors.	Mit F6 und Umschalt+F6 zwischen Objekten wechseln. Strg+F durchsucht alle Geschosse.
+Objects on this floor	Objekte auf diesem Geschoss
+Hidden layer	Ausgeblendete Ebene
+No visible objects on this floor.	Keine sichtbaren Objekte auf diesem Geschoss.
+Orbit with the mouse. F fits the view. F6 cycles objects.	Mit der Maus drehen. F passt die Ansicht ein. F6 wechselt das Objekt.
+Use the arrow keys to walk and drag to turn.	Mit Pfeiltasten gehen und zum Drehen ziehen.
+Furniture name	Möbelname
+Room name	Raumname
+Find by name, type or #ID	Nach Name, Typ oder #ID suchen
+Next / previous object	Nächstes / vorheriges Objekt
+Edit selected object	Ausgewähltes Objekt bearbeiten
+Select, wall, measure, label	Auswahl, Wand, Maß, Text
+Lock angles or extend selection / bypass snap	Winkel fixieren oder Auswahl erweitern / Fang umgehen
+Undo / redo	Rückgängig / Wiederholen
+Save / open / print preview	Speichern / Öffnen / Druckvorschau
+Copy / paste / duplicate	Kopieren / Einfügen / Duplizieren
+Group furniture	Möbel gruppieren
+Nudge by 10 mm / 100 mm	Um 10 mm / 100 mm verschieben
+Rotate 15° clockwise / counterclockwise	15° nach rechts / links drehen
+Cancel tool / fit both views	Werkzeug abbrechen / beide Ansichten einpassen
+Insert by measurement	Nach Maß einfügen
+Insert by measurement…    Ctrl+K	Nach Maß einfügen…    Strg+K
+Search the library. Use Up and Down to choose a match.	Katalog durchsuchen. Mit Auf und Ab einen Treffer wählen.
+Start on a wall centreline. Negative dimensions extend left or up.	An der Wandachse beginnen. Negative Maße gehen nach links oder oben.
+Enter both centreline endpoints.	Beide Endpunkte der Mittelachse eingeben.
+Measure to the centre from the start of the wall.	Vom Wandanfang bis zur Mitte der Öffnung messen.
+Place the text at X and Y.	Text an den Koordinaten X und Y platzieren.
+Enter both ends of the dimension line.	Beide Enden der Maßlinie eingeben.
+List corners in order. The last corner connects to the first.	Ecken der Reihe nach angeben. Die letzte schließt an die erste an.
+Wall ID	Wand-ID
+Enter a length within 1 km.	Länge bis 1 km eingeben.
+Enter an angle from −360° to 360°.	Winkel zwischen −360° und 360° eingeben.
+Enter the wall ID.	Wand-ID eingeben.
+Enter the label text.	Beschriftung eingeben.
+Choose two different endpoints.	Zwei verschiedene Endpunkte wählen.
+Add corner	Ecke anfügen
+Remove last	Letzte entfernen
+Insert	Einfügen
+Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1–8 wechselt das Werkzeug. Eingabe fügt ein. Esc bricht ab.
+Added a copy of the first floor. Set its elevation under Project.	Erstes Geschoss kopiert. Höhenlage unter Projekt einstellen.
+Agent proposal declined.	Agentenvorschlag abgelehnt.
+An agent proposal is ready in Assistant.	Unter Assistent liegt ein Agentenvorschlag vor.
+Ask the model a question without editing.	Dem Modell eine Frage stellen, ohne etwas zu ändern.
+Changes applied. Undo with Ctrl+Z.	Änderungen übernommen. Strg+Z macht sie rückgängig.
+Choose a different endpoint	Anderen Endpunkt wählen
+Clear answer	Antwort löschen
+Copy furniture first	Zuerst Möbel kopieren
+Copy settings	Einstellungen kopieren
+Disconnect	Trennen
+Drop a home, 3D model, picture, SVG or PDF	Haus, 3D-Modell, Bild, SVG oder PDF ablegen
+Enter the known distance under Blueprint	Bekannte Länge unter Planvorlage eingeben
+Fit	Einpassen
+For multilingual edits and advice, install the optional offline model. See Assistant in the user guide.	Für Änderungen in mehreren Sprachen und Beratung installieren Sie das optionale Offline-Modell. Siehe Assistent im Handbuch.
+Furniture copied	Möbel kopiert
+Get advice	Rat einholen
+Interpret	Auslegen
+Live MCP	Live-MCP
+Live MCP disconnected.	Live-MCP getrennt.
+Live MCP settings copied.	Live-MCP-Einstellungen kopiert.
+Local language model	Lokales Sprachmodell
+Locked	Gesperrt
+Minus	Verkleinern
+Next	Weiter
+Open design plugin…	Erweiterung öffnen…
+Panel	Seitenleiste
+Pick at least three corners	Mindestens drei Ecken wählen
+Preview closed. The design is unchanged.	Vorschau geschlossen. Der Entwurf ist unverändert.
+Previous	Zurück
+Select furniture to duplicate	Möbel zum Duplizieren wählen
+Share unsaved geometry, names and prices with a trusted local client. Edits require your review.	Teilen Sie ungespeicherte Geometrie, Namen und Preise mit einem vertrauenswürdigen lokalen Client. Sie prüfen alle Änderungen.
+Sharing this window’s edits. Changing homes disconnects the session.	Änderungen in diesem Fenster werden geteilt. Ein Hauswechsel beendet die Sitzung.
+Start live session	Sitzung starten
+Stop	Stoppen
+Sun	Sonne
+Thinking locally…	Lokale Analyse…
+Use the local language model to propose edits.	Änderungen vom lokalen Sprachmodell vorschlagen lassen.
+Search	Suche
+Undo {value}  Ctrl+Z	{value} rückgängig  Strg+Z
+Redo  Ctrl+Y	Wiederholen  Strg+Y
+Latitude	Breitengrad
+Longitude	Längengrad
+Agent proposal	Agentenvorschlag
+Selected object   #{value}	Gewähltes Objekt   #{value}
+Refresh to check your corrections.	Aktualisieren, um Korrekturen zu prüfen.
+Attached to wall {value}	An Wand {value}
+{value} selected	{value} ausgewählt
+Autosave unavailable. {value}	Automatisches Speichern nicht verfügbar. {value}
+Could not clear recovery file. {value}	Sicherungsdatei konnte nicht entfernt werden. {value}
+Autosave failed. {value}	Automatisches Speichern fehlgeschlagen. {value}
+Saved {value}	Gespeichert unter {value}
+Added {value} pieces to the custom library.	{value} Möbel im eigenen Katalog gespeichert.
+Saved library to {value}	Katalog gespeichert unter {value}
+Unused · {value}	Unbenutzt · {value}
+Removed {value} unused files. Undo to restore them.	{value} unbenutzte Dateien entfernt. Mit Rückgängig stellen Sie sie wieder her.
+Select a wall, room, opening or furnishing in either view to edit it.	Wählen Sie eine Wand, einen Raum, eine Öffnung oder ein Möbelstück in einer der Ansichten aus.
+This layer is locked or hidden. Open Project to change it.	Diese Ebene ist gesperrt oder ausgeblendet. Öffnen Sie Projekt, um das zu ändern.
+An agent proposed a change.	Ein Agent schlägt eine Änderung vor.
+Plan	Plan
+Undone	Rückgängig gemacht
+Redone	Wiederholt
+Touches wall {value}	Berührt Wand {value}
+Blocks door {value}	Versperrt Tür {value}
+Two openings overlap on wall {value}	Zwei Öffnungen überlappen sich an Wand {value}
+Overlaps {value}	Überlappt {value}
+Invalid dimensions or missing asset for {value}	Ungültige Maße oder fehlende Datei für {value}
+Wall {value} needs a valid length, height and thickness	Länge, Höhe und Stärke von Wand {value} prüfen
+{kind} {number} does not fit on wall {wall}.	{kind} {number} passt nicht in Wand {wall}.
+Add to custom catalogue	In eigenen Katalog aufnehmen
+Adjust blueprint	Planvorlage anpassen
+Align	Ausrichten
+Apply design proposal	Vorschlag übernehmen
+Change furniture	Möbel ändern
+Change layer	Ebene ändern
+Change opening	Öffnung ändern
+Change room	Raum ändern
+Change texture	Textur ändern
+Change units	Einheiten ändern
+Change wall	Wand ändern
+Drag	Verschieben
+Edit credits	Urheberangaben bearbeiten
+Edit level	Geschoss bearbeiten
+Edit note	Notiz bearbeiten
+Import floor template	Geschossvorlage importieren
+Import furniture catalogue	Möbelkatalog importieren
+Load blueprint	Planvorlage laden
+Model from photo	Modell aus Foto
+Paste furniture	Möbel einfügen
+Remove preset	Vorlage entfernen
+Rename project	Projekt umbenennen
+Restore saved copy	Kopie wiederherstellen
+Save furnishing	Möbel speichern
+Save viewpoint	Ansicht speichern
+Draw wall	Wand zeichnen
+Draw room	Raum zeichnen
+Draw floor	Boden zeichnen
+Add furniture	Möbel hinzufügen
+Cut opening	Öffnung anlegen
+Annotate	Beschriften
+Check the state folder permissions.	Berechtigungen im Sicherungsordner prüfen.
+Draw a wall first	Zuerst eine Wand zeichnen
+Invalid recovery lease	Ungültige Wiederherstellungssperre
+Missing autosave name	Name für die Sicherung fehlt
+Missing catalogue piece	Katalogeintrag fehlt
+Missing configuration folder	Konfigurationsordner fehlt
+Missing note	Notiz fehlt
+Missing room	Raum fehlt
+Missing source image	Originalbild fehlt
+No active saved file.	Keine gespeicherte Datei aktiv.
+No recovery location is available.	Kein Speicherort für die Wiederherstellung verfügbar.
+No silhouette found. Lower the tolerance or trace the outline.	Keine Kontur erkannt. Toleranz verringern oder Umriss zeichnen.
+Place the opening on a wall	Öffnung auf eine Wand setzen
+Proposal has expired.	Vorschlag abgelaufen.
+Proposal was removed.	Vorschlag entfernt.
+Save first.	Zuerst speichern.
+Select an existing project	Vorhandenes Projekt wählen
+Select furniture	Möbel auswählen
+Select furniture first	Zuerst Möbel auswählen
+Select furniture first.	Zuerst Möbel auswählen.
+The drawing could not be generated.	Zeichnung konnte nicht erstellt werden.
+The export stopped unexpectedly.	Export unerwartet beendet.
+The local model stopped.	Das lokale Modell wurde angehalten.
+This wall is shorter than the opening	Diese Wand ist kürzer als die Öffnung
+Trace at least three points without crossing the outline.	Mindestens drei Punkte ohne Überschneidungen setzen.
+Unknown furniture	Unbekanntes Möbelstück
+Unknown object	Unbekanntes Objekt
+Unknown opening	Unbekannte Öffnung
+Unknown wall	Unbekannte Wand
+Unlock the blueprint layer first.	Zuerst die Planvorlage entsperren.
+Use a separate file for the furniture library.	Für den Möbelkatalog eine eigene Datei verwenden.
+Use inside dimensions of at least 200 mm.	Innenmaße von mindestens 200 mm verwenden.
+The far corner is outside the plan.	Die gegenüberliegende Ecke liegt außerhalb des Plans.
+A wall crosses this room or has an incompatible thickness. Choose another corner.	Eine Wand durchquert den Raum oder hat eine unpassende Stärke. Andere Ecke wählen.
+There is already a room here. Choose another corner.	Hier liegt bereits ein Raum. Andere Ecke wählen.
+There is already a wall here	Hier steht bereits eine Wand
+Show and unlock the destination layer first	Zielebene zuerst einblenden und entsperren
+Unlock and show this object and layer first	Objekt und Ebene zuerst entsperren und einblenden
+Use a simple, non-crossing floor outline	Die Bodenkontur darf sich nicht kreuzen
+Choose a wall first	Zuerst eine Wand wählen
+Custom block	Freier Block

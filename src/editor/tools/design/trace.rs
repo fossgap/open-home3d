@@ -255,7 +255,7 @@ impl Editor {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if !panel.problem.is_empty() {
-                    ui.colored_label(RED, &panel.problem);
+                    ui.colored_label(RED, locale::notice(&panel.problem));
                 }
                 let mut moved = vec![];
                 for (i, w) in review.candidates.iter_mut().enumerate() {

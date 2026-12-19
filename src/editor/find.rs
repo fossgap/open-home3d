@@ -22,7 +22,7 @@ impl Editor {
                 rows.push(Row {
                     level: index,
                     id: obj.id,
-                    search: format!("{label} {} {}", obj.keywords, obj.detail).to_lowercase(),
+                    search: locale::search(&format!("{label} {} {}", obj.keywords, obj.detail)),
                     label,
                     detail: obj.detail,
                 });
@@ -59,7 +59,7 @@ impl Editor {
                     input.request_focus();
                     f.focus = false
                 }
-                let filter = f.search.to_lowercase();
+                let filter = locale::search(&f.search);
                 let matches: Vec<_> = f
                     .rows
                     .iter()

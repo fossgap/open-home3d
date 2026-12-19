@@ -269,7 +269,7 @@ impl Part {
         Self {
             key: key.into(),
             name: tr(name).to_owned(),
-            search: format!("{key} {name} {}", tr(name)).to_lowercase(),
+            search: locale::search(&format!("{key} {name} {}", tr(name))),
         }
     }
 }
@@ -437,7 +437,7 @@ impl Insert {
             });
         let mut chosen = None;
         if mode == Furniture {
-            let query = fields.values[0].1.to_lowercase();
+            let query = locale::search(&fields.values[0].1);
             let parts = self
                 .catalogue
                 .iter()
@@ -550,7 +550,11 @@ impl Editor {
         if let Some(item) = l.item(id)
             && let Some(issue) = clearance(l, self.level, item, &draft.stairways()).first()
         {
-            summary.push_str(&format!(" · {} · {}", tr("Clearance"), tr(issue)));
+            summary.push_str(&format!(
+                " · {} · {}",
+                tr("Clearance"),
+                locale::notice(issue)
+            ));
         }
         self.draft = Some(draft);
         self.selection = vec![id];
@@ -595,8 +599,9 @@ impl Editor {
             .inner;
         ui.label(sub("Alt+1–8 switches tools. Enter inserts. Esc cancels."));
         if let Some(text) = &f.problem {
-            let message = ui.colored_label(RED, tr(text));
-            accessibility::announce(&message, tr(text));
+            let text = locale::notice(text);
+            let message = ui.colored_label(RED, &text);
+            accessibility::announce(&message, &text);
         } else {
             let message = ui.label(sub(&f.summary));
             accessibility::announce(&message, &f.summary);

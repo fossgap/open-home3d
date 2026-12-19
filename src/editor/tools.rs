@@ -102,8 +102,8 @@ impl Editor {
                 });
                 let days=s.days();
                 ui.add(egui::Slider::new(&mut s.day,1..=days).text(tr("Day of year")));
-                ui.add(egui::Slider::new(&mut s.latitude,-90.0..=90.).text("Latitude"));
-                ui.add(egui::Slider::new(&mut s.longitude,-180.0..=180.).text("Longitude"));
+                ui.add(egui::Slider::new(&mut s.latitude,-90.0..=90.).text(tr("Latitude")));
+                ui.add(egui::Slider::new(&mut s.longitude,-180.0..=180.).text(tr("Longitude")));
                 ui.add(egui::Slider::new(&mut s.north,-180.0..=180.).text(tr("North °")));
                 ui.checkbox(&mut self.shadows,tr("Cast shadows"));
                 ui.checkbox(&mut self.speed,tr("Faster preview")).on_hover_text(tr("Use simplified lighting at native resolution for large walkthroughs. Limit other large previews to 896 px. Exports keep full quality."));
@@ -136,7 +136,7 @@ impl Editor {
                                 if ui
                                     .add_enabled(
                                         id != self.history.revision(),
-                                        egui::Button::new(format!("{id}   {name}")),
+                                        egui::Button::new(format!("{id}   {}", tr(&name))),
                                     )
                                     .clicked()
                                 {

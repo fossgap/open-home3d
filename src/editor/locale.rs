@@ -4,29 +4,84 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::sync::{
     OnceLock,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicU8, Ordering},
 };
-static FRENCH: AtomicBool = AtomicBool::new(false);
-static TRANSLATIONS: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-fn lookup(s: &str) -> &str {
-    TRANSLATIONS
-        .get_or_init(|| {
-            include_str!("../../assets/locales/fr.tsv")
-                .lines()
-                .filter_map(|s| s.split_once('\t'))
-                .collect()
-        })
-        .get(s)
-        .copied()
-        .unwrap_or(s)
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[repr(u8)]
+enum Language {
+    #[serde(rename = "en")]
+    English,
+    #[serde(rename = "fr")]
+    French,
+    #[serde(rename = "de")]
+    German,
+    #[serde(rename = "es")]
+    Spanish,
 }
-pub(super) fn tr(s: &str) -> &str {
-    if FRENCH.load(Ordering::Relaxed) {
-        lookup(s)
-    } else {
-        s
+type Dictionary = HashMap<&'static str, &'static str>;
+static LANGUAGE: AtomicU8 = AtomicU8::new(Language::English as u8);
+static ENTRIES: [OnceLock<Dictionary>; 4] = [const { OnceLock::new() }; 4];
+impl Language {
+    const CHOICES: [(Self, &'static str); 4] = [
+        (Self::English, "English"),
+        (Self::French, "Français"),
+        (Self::German, "Deutsch"),
+        (Self::Spanish, "Español"),
+    ];
+    fn parse(value: &str) -> Self {
+        match value
+            .trim()
+            .split(['.', '_', '-', ':', '@'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "fr" => Self::French,
+            "de" => Self::German,
+            "es" => Self::Spanish,
+            _ => Self::English,
+        }
+    }
+    fn table(self) -> &'static str {
+        match self {
+            Self::English => "",
+            Self::French => include_str!("../../assets/locales/fr.tsv"),
+            Self::German => include_str!("../../assets/locales/de.tsv"),
+            Self::Spanish => include_str!("../../assets/locales/es.tsv"),
+        }
+    }
+    fn translate(self, s: &str) -> &str {
+        if self == Self::English {
+            return s;
+        }
+        ENTRIES[self as usize]
+            .get_or_init(|| {
+                self.table()
+                    .lines()
+                    .filter_map(|s| s.split_once('\t'))
+                    .collect()
+            })
+            .get(s)
+            .copied()
+            .unwrap_or(s)
+    }
+    fn activate(self) {
+        LANGUAGE.store(self as u8, Ordering::Relaxed)
     }
 }
+pub(super) fn tr(s: &str) -> &str {
+    Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize]
+        .0
+        .translate(s)
+}
+
+/// Translate fixed labels before inserting user names, paths, and numbers.
+pub(super) fn with_value(template: &str, value: impl std::fmt::Display) -> String {
+    tr(template).replace("{value}", &value.to_string())
+}
+
 fn config() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
@@ -35,32 +90,44 @@ fn config() -> Option<PathBuf> {
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 pub(super) struct Settings {
-    pub(super) french: bool,
+    language: Language,
     contrast: bool,
     zoom: f32,
 }
 impl Settings {
+    fn decode(data: &[u8]) -> Option<Self> {
+        let mut object: serde_json::Value = serde_json::from_slice(data).ok()?;
+        // 0.1 used a single flag. Keep the saved size and contrast too.
+        if object.get("language").is_none() {
+            let french = object.get("french")?.as_bool()?;
+            object["language"] = serde_json::json!(if french { "fr" } else { "en" });
+        }
+        let mut settings: Self = serde_json::from_value(object).ok()?;
+        settings.zoom = settings.zoom.clamp(1., 1.5);
+        Some(settings)
+    }
     pub fn load() -> Self {
-        let language = |s: &str| s.split(['.', '_', '-', ':']).next() == Some("fr");
-        let from_env = ["LC_ALL", "LC_MESSAGES", "LANG"]
-            .into_iter()
-            .filter_map(|key| std::env::var(key).ok())
-            .find(|s| !s.is_empty())
-            .is_some_and(|s| language(&s));
         let mut settings = config()
             .and_then(|path| storage::read_bytes(&path, 4096).ok())
-            .and_then(|data| serde_json::from_slice::<Self>(&data).ok())
-            .unwrap_or(Self {
-                french: from_env,
+            .and_then(|data| Self::decode(&data))
+            .unwrap_or_else(|| Self {
+                language: ["LC_ALL", "LC_MESSAGES", "LANG"]
+                    .into_iter()
+                    .filter_map(|key| std::env::var(key).ok())
+                    .find(|s| !s.is_empty())
+                    .as_deref()
+                    .map_or(Language::English, Language::parse),
                 contrast: false,
                 zoom: 1.,
             });
-        settings.zoom = settings.zoom.clamp(1., 1.5);
         if let Ok(value) = std::env::var("OH3D_LANG") {
-            settings.french = language(&value)
+            settings.language = Language::parse(&value)
         }
-        FRENCH.store(settings.french, Ordering::Relaxed);
+        settings.language.activate();
         settings
+    }
+    pub fn translated(self) -> bool {
+        self.language != Language::English
     }
     fn save(self) -> Result<()> {
         let path = config().ok_or("Missing configuration folder")?;
@@ -71,7 +138,7 @@ impl Settings {
         )
     }
     pub fn apply(self, ctx: &egui::Context) {
-        FRENCH.store(self.french, Ordering::Relaxed);
+        self.language.activate();
         configure(ctx);
         if self.contrast {
             ctx.style_mut(|s| {
@@ -106,9 +173,8 @@ impl Editor {
         egui::Window::new(tr("Preferences")).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false).show(ctx,|ui|{
             ui.set_width(344.);
             ui.label(title("Language"));
-            ui.horizontal(|ui|{
-                ui.selectable_value(&mut pending.french,false,"English");
-                ui.selectable_value(&mut pending.french,true,"Français");
+            ui.horizontal_wrapped(|ui|{
+                for (language,name) in Language::CHOICES {ui.selectable_value(&mut pending.language,language,name);}
             });
             ui.separator();ui.label(title("Accessibility"));
             ui.checkbox(&mut pending.contrast,tr("Stronger contrast"));
@@ -134,5 +200,133 @@ impl Editor {
         } else {
             self.preferences = (!cancel).then_some(pending)
         }
+    }
+}
+
+/// Search translated labels without requiring an accented keyboard. Preserve
+/// the source text (including custom furniture names) throughout the project.
+pub(super) fn search(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    for c in s.chars().flat_map(char::to_lowercase) {
+        match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' => result.push('a'),
+            'é' | 'è' | 'ê' | 'ë' => result.push('e'),
+            'í' | 'ì' | 'î' | 'ï' => result.push('i'),
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => result.push('o'),
+            'ú' | 'ù' | 'ü' | 'û' => result.push('u'),
+            'ñ' => result.push('n'),
+            'ç' => result.push('c'),
+            'ß' => result.push_str("ss"),
+            'œ' => result.push_str("oe"),
+            '\u{300}'..='\u{36f}' => (),
+            _ => result.push(c),
+        }
+    }
+    result
+}
+
+/// Validation is also consumed by CLI and MCP clients. Keep their messages
+/// stable and translate the desktop presentation at the UI boundary.
+pub(super) fn notice(message: &str) -> String {
+    let lang = Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize].0;
+    describe(lang, message)
+}
+
+fn describe(language: Language, message: &str) -> String {
+    let tr = |s: &'static str| language.translate(s);
+    if language == Language::English {
+        return message.into();
+    }
+    for key in [
+        "Touches wall {value}",
+        "Blocks door {value}",
+        "Two openings overlap on wall {value}",
+        "Overlaps {value}",
+        "Invalid dimensions or missing asset for {value}",
+        "Wall {value} needs a valid length, height and thickness",
+    ] {
+        let (before, after) = key.split_once("{value}").unwrap();
+        if let Some(value) = message
+            .strip_prefix(before)
+            .and_then(|v| v.strip_suffix(after))
+        {
+            return tr(key).replace("{value}", language.translate(value));
+        }
+    }
+    if let Some((opening, id)) = message.split_once(" would no longer fit wall ")
+        && let Some((kind, number)) = opening.split_once(' ')
+        && matches!(kind, "Window" | "Door" | "Passage")
+    {
+        return tr("{kind} {number} does not fit on wall {wall}.")
+            .replace("{kind}", language.translate(kind))
+            .replace("{number}", number)
+            .replace("{wall}", id);
+    }
+    language.translate(message).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reads_old_settings_and_regional_names() {
+        let old = Settings::decode(br#"{"french":true,"contrast":true,"zoom":1.25}"#).unwrap();
+        assert_eq!(old.language, Language::French);
+        assert!(old.contrast && old.zoom == 1.25);
+        let back = Settings::decode(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(back.language, old.language);
+        assert_eq!(Language::parse("de_CH.UTF-8"), Language::German);
+        assert_eq!(Language::parse("ES-mx"), Language::Spanish);
+        assert_eq!(Language::parse("fr_BE@euro"), Language::French);
+        assert_eq!(Language::parse("C"), Language::English);
+        assert_eq!(search("SOFÁ DE SALÓN"), "sofa de salon");
+        assert_eq!(search("Große Möbel"), "grosse mobel");
+        assert_eq!(search("Étagère"), search("E\u{301}tage\u{300}re"));
+    }
+    #[test]
+    fn every_translation_has_the_same_fields_and_all_products() {
+        use std::collections::BTreeSet;
+        let reference = Language::French
+            .table()
+            .lines()
+            .map(|line| line.split_once('\t').unwrap().0)
+            .collect::<BTreeSet<_>>();
+        let names = |s: &str| {
+            s.split('{')
+                .skip(1)
+                .map(|p| p.split_once('}').unwrap().0.to_string())
+                .collect::<BTreeSet<_>>()
+        };
+        for (locale, _) in Language::CHOICES.iter().skip(1) {
+            let mut keys = BTreeSet::new();
+            for line in locale.table().lines() {
+                let (key, translation) = line.split_once('\t').unwrap();
+                assert!(
+                    !translation.trim().is_empty() && !translation.contains('\t'),
+                    "{locale:?} {key}"
+                );
+                assert!(keys.insert(key), "duplicate key {key}");
+                assert_eq!(names(key), names(translation), "{locale:?} {key}");
+            }
+            assert_eq!(keys, reference, "{locale:?}");
+            for p in CATALOG {
+                assert!(keys.contains(p.name) && keys.contains(p.category), "{p:?}");
+            }
+            for f in Finish::ALL {
+                assert!(keys.contains(f.label()), "{f:?}");
+            }
+        }
+        assert_eq!(
+            describe(Language::German, "Touches wall 12"),
+            "Berührt Wand 12"
+        );
+        assert_eq!(
+            describe(Language::Spanish, "Door 8 would no longer fit wall 3"),
+            "Puerta 8 no cabe en la pared 3."
+        );
+        assert_eq!(
+            describe(Language::French, "Overlaps Lounge sofa"),
+            "Chevauche Canapé"
+        );
     }
 }
