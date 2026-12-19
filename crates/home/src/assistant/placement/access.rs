@@ -44,7 +44,7 @@ fn face(i: &Item) -> (Point, f64) {
     )
 }
 
-fn front(i: &Item, other: &Item) -> Option<[Point; 4]> {
+pub(super) fn front(i: &Item, other: &Item) -> Option<[Point; 4]> {
     let (width, depth) = match i.kind.as_str() {
         _ if seat(i) => match other.kind.as_str() {
             "coffee" | "nesting" => (0.8, 320.),
@@ -55,6 +55,10 @@ fn front(i: &Item, other: &Item) -> Option<[Point; 4]> {
         | "wine-fridge" | "double-fridge" | "oven-tower" | "linen-cupboard" => (0.86, 530.),
         "stove" | "sink" | "basin" | "twin-basin" | "pedestal-basin" | "wall-basin"
         | "utility-sink" | "toilet" | "wall-toilet" | "bidet" => (0.8, 450.),
+        // Reserve a standing position at the centre of a worktop. An
+        // extra-wide counter can share its ends with a neighbouring run.
+        "counter" | "worktop" => ((600. / i.width).min(1.), 450.),
+        "bookcase" | "dresser" | "sideboard" | "file-unit" | "drawers-unit" => (0.75, 390.),
         _ => return None,
     };
     let angle = i.angle.to_radians();
@@ -70,11 +74,8 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
     if candidate.walkable() {
         return true;
     }
-    if seat(candidate)
-        && !inside(
-            face(candidate).0 + rotate(pt(0., 380.), candidate.angle.to_radians()),
-            &room.points,
-        )
+    if front(candidate, candidate)
+        .is_some_and(|zone| zone.iter().any(|&p| !inside(p, &room.points)))
     {
         return false;
     }

@@ -11,7 +11,7 @@ fn movable(l: &Level, i: &Item) -> bool {
             "chair" | "plant" | "lamp" | "pot" | "dining" | "stool" | "office"
         )
         && !l.items.iter().any(|j| {
-            j.id != i.id && j.elevation >= i.elevation + i.height - 2. && i.contains(j.pos)
+            j.id != i.id && (j.elevation - i.elevation - i.height).abs() <= 2. && i.contains(j.pos)
         })
 }
 
@@ -29,7 +29,17 @@ pub(in crate::assistant) fn kitchen(
         .filter(|i| {
             matches!(
                 i.kind.as_str(),
-                "counter" | "sink" | "stove" | "fridge" | "washer"
+                "counter"
+                    | "sink"
+                    | "stove"
+                    | "fridge"
+                    | "washer"
+                    | "drawers-unit"
+                    | "dishwasher"
+                    | "double-fridge"
+                    | "oven-tower"
+                    | "pantry"
+                    | "wine-fridge"
             ) && inside(i.pos, &room.points)
         })
         .cloned()
@@ -49,13 +59,48 @@ pub(in crate::assistant) fn kitchen(
         return Err("This wall is too short for the kitchen run.".into());
     }
     appliances.sort_by(|a, b| a.pos.dot(along).total_cmp(&b.pos.dot(along)));
+    // Keep objects resting on a moving worktop in its local frame. A
+    // locked object on that surface prevents the entire move.
+    let mut cargo = Vec::new();
+    for piece in &l.items {
+        if appliances.iter().any(|a| a.id == piece.id) {
+            continue;
+        }
+        if let Some(host) = appliances.iter().position(|a| {
+            (a.elevation + a.height - piece.elevation).abs() < 0.01 && a.supports(piece)
+        }) {
+            if piece.locked || piece.group.is_some() {
+                return Err("Unlock and ungroup the kitchen pieces before moving them.".into());
+            }
+            cargo.push((host, piece));
+        }
+    }
     let mut base = l.clone();
-    base.items
-        .retain(|i| !appliances.iter().any(|j| j.id == i.id));
+    base.items.retain(|i| {
+        !appliances.iter().any(|j| j.id == i.id) && !cargo.iter().any(|(_, j)| j.id == i.id)
+    });
     let stairs = p.stair_links(false);
     let angle = facing(wall);
     let mut candidates = Vec::new();
-    for shift in slots(-unused * 0.5, unused * 0.5, 0.) {
+    let mut shifts = slots(-unused * 0.5, unused * 0.5, 0.);
+    let origin = center + wall * ((b - a).dot(wall).abs() * 0.5 - 20.);
+    let mut start = -line * 0.5;
+    let mut pattern = appliances.clone();
+    for r in &mut pattern {
+        r.pos = pt(start + r.width * 0.5, r.depth * 0.5);
+        r.angle = 0.;
+        start += r.width;
+    }
+    beside(
+        &mut shifts,
+        &base,
+        &pattern,
+        origin,
+        along,
+        -unused * 0.5,
+        unused * 0.5,
+    );
+    for shift in shifts {
         let mut cursor = shift - line * 0.5;
         let mut run = appliances.clone();
         let mut fixed = base.clone();
@@ -114,7 +159,34 @@ pub(in crate::assistant) fn kitchen(
                 degrees: new.angle - old.angle,
             });
         }
+        for &(host, old) in &cargo {
+            let from = &appliances[host];
+            let to = &run[host];
+            let mut item = old.clone();
+            let turn = to.angle - from.angle;
+            item.pos = to.pos + rotate(old.pos - from.pos, turn.to_radians());
+            item.angle = (item.angle + turn).rem_euclid(360.);
+            // Rotate first in case the support calculation at the new
+            // position depends on the item's aspect ratio.
+            if turn.abs() > 0.01 {
+                result.push(Command::Rotate {
+                    id: item.id,
+                    degrees: turn,
+                });
+            }
+            result.push(Command::Move {
+                id: item.id,
+                delta: item.pos - old.pos,
+            });
+            trial.items.push(item);
+        }
         trial.items.extend(run);
+        if cargo
+            .iter()
+            .any(|(_, i)| !clearance(&trial, idx, trial.item(i.id).unwrap(), &stairs).is_empty())
+        {
+            continue;
+        }
         displaced.sort_by(|a, b| (b.width * b.depth).total_cmp(&(a.width * a.depth)));
         let mut possible = true;
         for mut i in displaced {

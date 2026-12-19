@@ -16,6 +16,8 @@ The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR 
 
 [Clearance tests](../crates/home/tests/footprints.rs) cover 96 approaches to a rotated oval, circle and ellipse contacts, turning into corner units, thin objects between door swing samples, millimetre changes at a sloping wall and an entrance in a continuous wall spanning two rooms. The [browser checks](../scripts/test-viewer.py) use eight points around an oval table, a corner desk and a corner sofa. Chromium with WebGL 2 and Firefox with Canvas both matched the expected results. The [assistant tests](../crates/home/tests/assistant.rs) check passage through divided rooms, a 65 × 41 m hall and a floor with 500 unrelated items.
 
+[Furniture arrangement tests](../crates/home/tests/arrangements.rs) verify five dining alternatives in two homes. They check office, kitchen and bedroom combinations at four wall headings, including the direction a seated user faces, the working aisle and the clearance from the headboard. They also move a counter carrying a kettle and keep a locked table or a table with a vase in place while arranging chairs.
+
 [Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for every assistant example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the 204 catalogue items and 16 palette colours.
 
 ## Two-room acceptance exercise

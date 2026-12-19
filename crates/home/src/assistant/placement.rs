@@ -1,5 +1,7 @@
 use super::*;
 mod access;
+mod layout;
+pub(super) use layout::set_up;
 mod run;
 
 /// Report circulation problems for a complete proposal, including direct
@@ -179,6 +181,11 @@ pub(super) fn find_slot(
     let wall = against.unwrap_or(dir);
     let mut target = center + ((b - a) * 0.5) * (wall + wall.perp() * side);
     let mut angle = facing(wall);
+    if against.is_none()
+        && let Some((at, turn)) = layout::aligned_slot(l, room, &item, variant, level, stairs)
+    {
+        return Ok((at, turn));
+    }
     match item.kind.as_str() {
         "island" | "round" | "table" | "rug" | "coffee" | "office" if against.is_none() => {
             target = center + wall * (b - a) * 0.08;
@@ -194,7 +201,7 @@ pub(super) fn find_slot(
                 .iter()
                 .find(|i| i.kind == partner && inside(i.pos, &room.points))
             {
-                angle = i.angle;
+                angle = i.angle + if partner == "desk" { 180. } else { 0. };
                 target = i.pos
                     + rotate(
                         pt(
@@ -295,77 +302,54 @@ pub(super) fn room_set(text: &str) -> &'static [&'static str] {
         &["sofa", "coffee", "console", "lamp", "chair", "plant"]
     }
 }
-pub(super) fn set_up(
-    p: &Project,
-    idx: usize,
-    room: &Room,
-    variant: usize,
-    request: &str,
-) -> Result<Vec<Command>> {
-    let stairs = p.stair_links(false);
-    let mut trial = p.clone();
-    let mut result = vec![];
-    let keys = room_set(request);
-    let mut existing: Vec<_> = trial.levels[idx]
-        .items
+
+/// Include tight fits that fall between the regular wall samples. Project
+/// nearby fixed furniture onto the wall and try both sides of each obstacle
+/// at the relevant depths of the cabinet bodies and their working spaces.
+fn beside(
+    out: &mut Vec<f64>,
+    level: &Level,
+    pattern: &[Item],
+    origin: Point,
+    axis: Point,
+    lo: f64,
+    hi: f64,
+) {
+    let normal = axis.perp();
+    let local = |v: Point| pt((v - origin).dot(axis), (v - origin).dot(normal));
+    let zones = pattern
         .iter()
-        .filter(|i| {
-            keys.contains(&i.kind.as_str())
-                && inside(i.pos, &room.points)
-                && !i.locked
-                && i.group.is_none()
-        })
-        .filter(|i| {
-            !trial.levels[idx].items.iter().any(|other| {
-                other.id != i.id
-                    && other.elevation >= i.height + i.elevation - 2.
-                    && i.contains(other.pos)
-            })
-        })
-        .cloned()
-        .collect();
-    existing.sort_by_key(|i| keys.iter().position(|k| *k == i.kind).unwrap_or_default());
-    if !existing.is_empty() {
-        // Reposition in place to preserve custom dimensions, finishes, prices and IDs.
-        let l = &mut trial.levels[idx];
-        l.items.retain(|i| !existing.iter().any(|j| j.id == i.id));
-        for mut i in existing {
-            let (at, angle) = find_slot(l, room, i.clone(), variant, None, idx, &stairs)?;
-            if at.distance(i.pos) > 0.01 {
-                result.push(Command::Move {
-                    id: i.id,
-                    delta: at - i.pos,
-                })
-            }
-            if (i.angle - angle).abs() > 0.01 {
-                result.push(Command::Rotate {
-                    id: i.id,
-                    degrees: angle - i.angle,
-                })
-            }
-            i.pos = at;
-            i.angle = angle;
-            l.items.push(i)
+        .flat_map(|i| std::iter::once(i.points()).chain(access::front(i, i)))
+        .filter_map(|z| bounds(z.into_iter()))
+        .collect::<Vec<_>>();
+    let Some((_, end)) = bounds(zones.iter().map(|z| z.1)) else {
+        return;
+    };
+    let mut additions = vec![];
+    for item in level.items.iter().filter(|i| !i.walkable()) {
+        let distance = local(item.pos).y;
+        let radius = (item.width + item.depth) * 0.5;
+        if distance < -radius || distance - radius > end.y {
+            continue;
         }
-    } else {
-        for &key in keys {
-            let item = catalog::make(key, 0, Point::ZERO).ok_or("Unknown template item")?;
-            let slot = find_slot(&trial.levels[idx], room, item, variant, None, idx, &stairs);
-            if let Ok((at, angle)) = slot {
-                let c = Command::Place {
-                    kind: key.into(),
-                    at,
-                    angle,
-                };
-                c.apply(&mut trial, idx)?;
-                result.push(c);
+        let Some((min, max)) = bounds(item.footprint().into_iter().map(local)) else {
+            continue;
+        };
+        for &(from, to) in &zones {
+            if min.y >= to.y || max.y <= from.y {
+                continue;
+            }
+            for offset in [min.x - to.x - 2., max.x - from.x + 2.] {
+                if (lo..=hi).contains(&offset) {
+                    additions.push(offset)
+                }
             }
         }
+        if additions.len() > 96 {
+            break;
+        }
     }
-    if result.is_empty() {
-        return Err(
-            "No change for this layout. Choose a different variation or more space.".into(),
-        );
-    }
-    Ok(result)
+    additions.sort_by(f64::total_cmp);
+    additions.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    out.extend(additions);
 }
