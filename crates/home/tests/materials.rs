@@ -110,6 +110,7 @@ fn normal_basis_tracks_rotated_and_mirrored_coordinates() {
         normal: Vec3::Z,
         uv: position.truncate(),
         color: [255; 3],
+        diffuser: false,
     });
     assert_eq!(tangent(&tri, Vec3::Z), [1., 0., 0., 1.]);
     tri[1].uv = Vec2::Y;

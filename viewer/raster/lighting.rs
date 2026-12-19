@@ -152,7 +152,7 @@ impl Scene {
                         let tint =
                             interpolate(a.color[j] as f32, b.color[j] as f32, c.color[j] as f32)
                                 / 255.;
-                        let c = tint * tex[j] * light[j] + spec;
+                        let c = tint * tex[j] * light[j] + spec + mat.emission[j];
                         transfer.output[((c * 2048.) as usize).min(4095)]
                     }))
                 } else if let Some(sky) = sky {

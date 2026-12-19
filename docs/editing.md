@@ -125,6 +125,10 @@ Drop a laptop, TV, book collection, table lamp, vase or small appliance fully on
 
 Moving an individual piece from one support to another adjusts its height. An elevation you set manually takes precedence. Use a group to carry objects with a table. Placement leaves the dimensions and elevation of each piece editable.
 
+Select a lamp and use **Light** in **Inspect** to set brightness from 0% (off) to 300% and choose a colour. The bulb or translucent shade glows separately from the housing. Choose **Export → Still image / Panorama / Video → Preview** from Walk to check the light at eye level. Use the sun controls to compare daytime and night.
+
+GLB and glTF files include [point lights](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual) and [emissive materials](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_emissive_strength). For exchange, a 100% lamp corresponds to an 800-lumen point source. Other viewers can vary in how they handle lights, shadows and exposure.
+
 ### Set the view through the windows
 
 Choose **Walk** or **Follow** and open the sun button above the 3D view. **Daylight** sets the UTC time, date, location and north angle used by the sun. **View outside** changes the distant landscape. It stays centred on the visitor and adds no walls, floor area or obstacles.

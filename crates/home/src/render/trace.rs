@@ -6,7 +6,7 @@ use crate::{
 };
 use glam::{Vec2, Vec3, vec3};
 use image::RgbaImage;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 mod daylight;
 #[cfg(feature = "gpu")]
 pub(super) mod gpu;
@@ -126,7 +126,7 @@ struct Material {
     glass: bool,
     reflect: f32,
     roughness: f32,
-    emit: bool,
+    emission: Vec3,
 }
 impl Material {
     // Match the bounded GGX lobe used for the sun and each lamp in ray.wgsl.
@@ -177,13 +177,6 @@ impl<'a> World<'a> {
             })
             .map(|i| (i.id, i))
             .collect();
-        let lamps: HashSet<_> = p
-            .levels
-            .iter()
-            .flat_map(|l| &l.items)
-            .filter(|i| i.lighting().is_some_and(|s| s.power > 0))
-            .map(|i| i.id)
-            .collect();
         for (index, part) in s.parts.iter().enumerate() {
             let surface = &part.surface;
             let key = surface
@@ -224,7 +217,7 @@ impl<'a> World<'a> {
                     crate::Finish::Linen | crate::Finish::Velvet | crate::Finish::Carpet
                 ),
                 roughness: surface.roughness(),
-                emit: lamps.contains(&part.id),
+                emission: part.emission,
             });
             for (i, t) in part.vertices.chunks_exact(3).enumerate() {
                 let a = t[0].position;
@@ -499,10 +492,7 @@ impl View<'_> {
                 shine += energy * mat.highlight(n, -dir, ray);
             }
         }
-        let mut color = base * irradiance;
-        if mat.emit && base.x > 0.68 {
-            color += base * vec3(1., 0.78, 0.45) * 0.75
-        }
+        let mut color = base * irradiance + mat.emission;
         let facing = (-dir.dot(n)).clamp(0., 1.);
         if mat.fabric && depth == 0 && self.quality {
             color += (Vec3::splat(0.3) + base * 0.7) * irradiance * (1. - facing).powi(3) * 0.26;

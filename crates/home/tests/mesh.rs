@@ -72,6 +72,7 @@ fn textile_fixture() -> (Project, Scene) {
                 position: glam::vec3(u + n as f32, v, 0.),
                 uv: glam::vec2(u, v),
                 color: part.surface.color,
+                diffuser: false,
                 normal: glam::Vec3::Z,
             });
         }

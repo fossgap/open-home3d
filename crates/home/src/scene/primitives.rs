@@ -6,6 +6,7 @@ pub(super) struct Builder<'a> {
     pub center: Vec3,
     pub rotation: Mat3,
     pub distant: bool,
+    pub diffuser: bool,
 }
 impl<'a> Builder<'a> {
     pub fn new(part: &'a mut Part, center: Vec3, yaw: f32) -> Self {
@@ -14,6 +15,7 @@ impl<'a> Builder<'a> {
             center,
             rotation: Mat3::from_rotation_y(-yaw),
             distant: false,
+            diffuser: false,
         }
     }
     pub fn tri_uv(&mut self, pts: [Vec3; 3], n: Vec3, c: Paint, uv: [Vec2; 3]) {
@@ -23,6 +25,7 @@ impl<'a> Builder<'a> {
                 position: self.center + self.rotation * v,
                 normal: n,
                 color: c,
+                diffuser: self.diffuser,
                 uv: self.part.surface.texture_coords(t),
             })
         }

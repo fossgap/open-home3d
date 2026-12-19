@@ -65,6 +65,7 @@ struct Material {
     texture: usize,
     relief: usize,
     gloss: f32,
+    emission: V,
 }
 #[derive(Clone, Copy, Default)]
 struct Face {
@@ -187,6 +188,9 @@ pub extern "C" fn part(
     gloss: f32,
     glass: bool,
     relief: usize,
+    emit_r: f32,
+    emit_g: f32,
+    emit_b: f32,
 ) {
     SCENE.with_borrow_mut(|s| {
         if !start.is_multiple_of(3)
@@ -200,6 +204,7 @@ pub extern "C" fn part(
             texture,
             gloss,
             relief,
+            emission: [emit_r, emit_g, emit_b],
         });
         s.parts.push(Part {
             start,

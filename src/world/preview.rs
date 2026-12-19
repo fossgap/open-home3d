@@ -261,6 +261,7 @@ struct Lighting<'a> {
     sky: Vec3,
     direct: Vec3,
     lamps: &'a [scene::Light],
+    emission: Vec3,
     contact: Option<&'a scene::ContactMap>,
 }
 impl Lighting<'_> {
@@ -292,15 +293,9 @@ impl Lighting<'_> {
             if selected {
                 color = color.lerp(Vec3::new(0.25, 0.64, 1.), 0.5);
             }
-            let rgb = (color
-                * Vec3::new(
-                    illumination.x.sqrt(),
-                    illumination.y.sqrt(),
-                    illumination.z.sqrt(),
-                )
-                * 255.)
+            let rgb = (color * color * illumination + self.emission)
                 .to_array()
-                .map(|n| n.round() as u8);
+                .map(|n| (n.sqrt() * 255.).round() as u8);
             let mut packed = vertex(at, rgb, if glass { 70 } else { 255 }, v.uv);
             if let Some(map) = self.contact {
                 let p = map.uv(Vec2::new(at.x, at.z)).clamp(Vec2::ZERO, Vec2::ONE) * 65535.;
@@ -338,6 +333,7 @@ impl Geometry {
             sky: Vec3::new(0.06, 0.09, 0.18).lerp(Vec3::new(0.74, 0.79, 0.87), day),
             direct: Vec3::new(1., 0.67 + 0.24 * sun.y, 0.42 + 0.38 * sun.y) * day * 0.78,
             lamps: &e.scene.lights,
+            emission: Vec3::ZERO,
             contact: None,
         };
         let items: HashMap<_, _> = e
@@ -409,12 +405,13 @@ impl Geometry {
                 0
             };
             light.contact = contacts.get(&contact);
+            light.emission = part.emission;
             let selected = e.selection.contains(&part.id);
             let full = light.append(&mut data, &part.vertices, Vec3::ZERO, glass, selected);
             let far = if !selected
                 && part.triangle_count() > 80
                 && let Some(&(item, y)) = items.get(&part.id)
-                && let Some(simple) = scene::distant_furniture(item, e.project())
+                && let Some(simple) = part.distant(item, e.project())
                 && simple.vertices.len() < part.vertices.len()
             {
                 let offset = if e.show_building() {

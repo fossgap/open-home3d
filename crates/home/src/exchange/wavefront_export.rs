@@ -47,6 +47,7 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
             value
         };
         let glass = part.role.is_glass();
+        let glow = part.emission.to_array().map(f32::to_bits);
         let optics = surface.optics();
         let metal = optics.metallic() > 0.;
         let gloss = metal || glass || optics.roughness() < 0.34;
@@ -57,10 +58,10 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
             // all paints on multi-coloured pieces. Retain true gradients via RGB.
             let uniform = tri.iter().all(|v| v.color == tri[0].color);
             let mut paint = if uniform { tri[0].color } else { [255; 3] };
-            if palette.len() >= 4000 && !palette.contains_key(&(map, paint, optics, glass)) {
+            if palette.len() >= 4000 && !palette.contains_key(&(map, paint, optics, glass, glow)) {
                 paint = [255; 3];
             }
-            let key = (map, paint, optics, glass);
+            let key = (map, paint, optics, glass, glow);
             let id = if let Some(id) = palette.get(&key) {
                 *id
             } else {
@@ -79,6 +80,10 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
                     "newmtl finish{id}\nKd {r:.7} {g:.7} {b:.7}\nKs {shine} {shine} {shine}"
                 )
                 .map_err(err)?;
+                if part.emission.max_element() > 0. {
+                    let [r, g, b] = part.emission.to_array();
+                    writeln!(mtl, "Ke {r:.7} {g:.7} {b:.7}").map_err(err)?;
+                }
                 writeln!(
                     mtl,
                     "Ns {}\nPr {}\nPm {}",

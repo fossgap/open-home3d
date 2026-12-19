@@ -128,7 +128,7 @@ impl Gpu {
             probe_bytes,
             world.tris.len() * 48,
             world.nodes.len() * 32,
-            world.material.len() * 32,
+            world.material.len() * 48,
             tex_bytes,
             batch as usize * 16,
         ]
@@ -255,7 +255,7 @@ impl Gpu {
             &device,
             "Visible materials",
             Usage::STORAGE | Usage::COPY_DST,
-            (world.material.len() * 32) as u64,
+            (world.material.len() * 48) as u64,
         );
         let result = buffer(
             &device,
@@ -309,12 +309,11 @@ impl Gpu {
     }
     fn surfaces(&self, world: &World, shot: Shot) {
         let dir = (shot.pose.eye - shot.pose.target).normalize();
-        let mut packed = Vec::with_capacity(world.material.len() * 2);
+        let mut packed = Vec::with_capacity(world.material.len() * 3);
         for (mat, part) in world.material.iter().zip(&world.scene.parts) {
             let [offset, w, h] = mat.texture.map(|n| self.maps[n]).unwrap_or_default();
             let flags = part.visible(dir, shot.cutaway) as u32
                 | ((mat.glass as u32) << 1)
-                | ((mat.emit as u32) << 2)
                 | ((mat.fabric as u32) << 3)
                 | (((mat.metallic * 255.).round() as u32) << 8);
             let lamp = world
@@ -326,6 +325,7 @@ impl Gpu {
             packed.push([offset, w, h, flags]);
             let relief = mat.relief.map_or(0, |n| self.maps[n][0]);
             packed.push([mat.reflect.to_bits(), roughness.to_bits(), lamp, relief]);
+            packed.push(vec_bits(mat.emission, 0));
         }
         self.queue
             .write_buffer(&self.materials, 0, bytemuck::cast_slice(&packed));

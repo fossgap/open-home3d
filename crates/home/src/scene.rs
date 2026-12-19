@@ -35,6 +35,8 @@ pub struct Vertex {
     pub position: Vec3,
     pub normal: Vec3,
     pub color: Paint,
+    /// A luminous bulb or translucent shade, never the metal stand or cord.
+    pub diffuser: bool,
     pub uv: Vec2,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
@@ -72,6 +74,8 @@ pub struct Part {
     pub id: Id,
     pub role: Role,
     pub surface: Surface,
+    /// Additive radiance in linear RGB. A switched-off diffuser has zero radiance.
+    pub emission: Vec3,
     pub vertices: Vec<Vertex>,
 }
 impl Part {
@@ -82,8 +86,40 @@ impl Part {
             id,
             role: Role::Solid,
             surface: surface.clone(),
+            emission: Vec3::ZERO,
             vertices: vec![],
         }
+    }
+    // Split only after fitting the complete fixture to its measured bounds.
+    fn components(mut self, item: &Item) -> Vec<Self> {
+        if let Some(settings) = item.lighting()
+            && self.vertices.iter().any(|v| v.diffuser)
+        {
+            let mut source = Part::new(self.id, &self.surface);
+            source.emission = lamp_radiance(settings) * 1.7;
+            self.vertices.retain(|v| {
+                if v.diffuser {
+                    source.vertices.push(*v);
+                }
+                !v.diffuser
+            });
+            return vec![self, source];
+        }
+        vec![self]
+    }
+    pub fn diffuser(&self) -> bool {
+        self.vertices.first().is_some_and(|v| v.diffuser)
+    }
+    /// Keep a one-to-one mapping between the near and far batches. Otherwise
+    /// reducing detail draws a second, glowing copy of the complete fixture.
+    pub fn distant(&self, item: &Item, p: &Project) -> Option<Self> {
+        let mut part = distant_furniture(item, p)?;
+        if item.lighting().is_some() {
+            let lit = self.diffuser();
+            part.vertices.retain(|v| v.diffuser == lit);
+            part.emission = self.emission;
+        }
+        (!part.vertices.is_empty()).then_some(part)
     }
     pub fn visible(&self, to_eye: Vec3, cutaway: bool) -> bool {
         self.role.visible(to_eye, cutaway)
@@ -139,10 +175,12 @@ pub struct Light {
     pub position: Vec3,
     pub settings: LampSettings,
 }
+fn lamp_radiance(settings: LampSettings) -> Vec3 {
+    Vec3::from_array(settings.color.map(|n| n as f32 / 255.)) * settings.power as f32 / 100.
+}
 impl Light {
     pub fn radiance(self) -> Vec3 {
-        Vec3::from_array(self.settings.color.map(|n| n as f32 / 255.)) * self.settings.power as f32
-            / 100.
+        lamp_radiance(self.settings)
     }
 }
 #[derive(Default, Debug)]
@@ -240,7 +278,7 @@ impl Scene {
                     (imports::parts(i, data, Role::Solid, Vec3::ONE), None)
                 } else {
                     let (part, warning) = furnishings::build(i, p, loaded, false);
-                    (vec![part], warning)
+                    (part.components(i), warning)
                 };
                 (i.id, result)
             };

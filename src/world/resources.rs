@@ -103,7 +103,12 @@ impl Cache {
             i.model,
             (&i.photo_mask, &i.photo_views),
             i.construction,
-            (&i.model_style, part.role.is_glass(), part.surface.optics)
+            (
+                &i.model_style,
+                part.role.is_glass(),
+                part.surface.optics,
+                part.diffuser()
+            )
         );
         let handle = self
             .models
@@ -116,7 +121,7 @@ impl Cache {
                     .models
                     .entry(format!("distant:{key}"))
                     .or_insert_with(|| {
-                        let Some(mut preview) = scene::distant_furniture(i, project) else {
+                        let Some(mut preview) = part.distant(i, project) else {
                             return handle.clone();
                         };
                         if preview.triangle_count() >= part.triangle_count() {
@@ -153,8 +158,8 @@ impl Cache {
             .clone()
             .unwrap_or_else(|| format!("{:?}", surface.finish));
         let key = format!(
-            "{}:{:?}:{:?}:{}",
-            texture, surface.finish, surface.optics, glass
+            "{}:{:?}:{:?}:{}:{:?}",
+            texture, surface.finish, surface.optics, glass, part.emission
         );
         if let Some(handles) = self.finishes.get(&key) {
             return handles.clone();
@@ -201,10 +206,14 @@ impl Cache {
                 cull_mode: None,
                 metallic: surface.metallic(),
                 perceptual_roughness: surface.roughness(),
-                emissive: if selected {
-                    LinearRgba::new(0.01, 0.11, 0.33, 1.)
-                } else {
-                    LinearRgba::BLACK
+                emissive: {
+                    let highlight = if selected {
+                        Vec3::new(0.01, 0.11, 0.33)
+                    } else {
+                        Vec3::ZERO
+                    };
+                    let rgb = part.emission + highlight;
+                    LinearRgba::new(rgb.x, rgb.y, rgb.z, 1.)
                 },
                 ..default()
             })

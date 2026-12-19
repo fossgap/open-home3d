@@ -8,6 +8,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
             m.rod([0., 0.97, 0.], [0., 0.38, 0.], 5., DARK);
             if k == "globe" {
                 m.drum([0., 0.52, 0.], [0.29, 0.085, 0.29], 0.82, BRASS);
+                m.b.diffuser = true;
                 m.ball([0., 0.254, 0.], [1., 0.51, 1.], c);
             } else {
                 m.drum([0., 0.39, 0.], [0.22, 0.13, 0.22], 1., BRASS);
@@ -28,6 +29,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                     ],
                     c,
                 );
+                m.b.diffuser = true;
                 m.ball([0., 0.11, 0.], [0.36, 0.222, 0.36], WHITE)
             }
         }
@@ -49,7 +51,9 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                     c,
                 );
                 m.drum([x, 0.234, z], [0.09, 0.075, 0.09], 1., c);
+                m.b.diffuser = true;
                 m.drum([x, 0.32, z], [0.21, 0.155, 0.21], 0.75, WHITE);
+                m.b.diffuser = false;
             }
         }
         "track" => {
@@ -58,12 +62,15 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 let x = along(n, 4) * 1.12;
                 m.rod([x, 0.84, 0.], [x, 0.5, 0.], 13., STEEL);
                 m.drum([x, 0.374, 0.], [0.079, 0.685, 0.69], 1., c);
+                m.b.diffuser = true;
                 m.drum([x, 0.026, 0.], [0.065, 0.047, 0.55], 1., WHITE);
+                m.b.diffuser = false;
             }
         }
         "flush" => {
             m.drum([0., 0.845, 0.], [0.89, 0.31, 0.89], 1., STEEL);
             m.drum([0., 0.69, 0.], [1., 0.19, 1.], 1., BRASS);
+            m.b.diffuser = true;
             m.turn(
                 [0., 0., 0.],
                 [0.962, 0.6, 0.962],
@@ -86,6 +93,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 c,
             );
             m.drum([0., 0.28, 0.082], [0.14, 0.56, 0.14], 1., c);
+            m.b.diffuser = true;
             m.drum([0., 0.74, 0.082], [1., 0.52, 0.83], 0.67, LINEN);
         }
         "task-lamp" => {
@@ -99,6 +107,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 m.ball([0., y, z], [0.22, 0.12, 0.14], BRASS)
             }
             m.drum([0., 0.777, 0.238], [0.71, 0.265, 0.5], 0.34, c);
+            m.b.diffuser = true;
             m.drum([0., 0.641, 0.238], [0.595, 0.02, 0.425], 1., WHITE);
         }
         "tripod" => {
@@ -109,6 +118,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 m.rod([x, 0., z], [x * 0.94, 0.04, z * 0.94], 17., BRASS);
             }
             m.drum([0., 0.73, 0.], [0.16, 0.135, 0.16], 1., BRASS);
+            m.b.diffuser = true;
             m.drum([0., 0.88, 0.], [1., 0.24, 1.], 0.84, c)
         }
         "arc-lamp" => {
@@ -122,6 +132,7 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                 m.rod(pt(j), pt(j + 1), 12., c);
             }
             m.drum([0., 0.745, 0.33], [0.92, 0.13, 0.325], 0.29, c);
+            m.b.diffuser = true;
             m.ball([0., 0.695, 0.33], [0.36, 0.08, 0.115], WHITE);
         }
         "lantern" => {
@@ -136,7 +147,9 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
                     )
                 }
             }
+            m.b.diffuser = true;
             m.drum([0., 0.393, 0.], [0.65, 0.558, 0.65], 1., WHITE);
+            m.b.diffuser = false;
             m.rect([0., 0.725, 0.], [1., 0.062, 1.], c);
             m.drum([0., 0.819, 0.], [0.985, 0.15, 0.985], 0.215, c);
             m.ball([0., 0.934, 0.], [0.183, 0.132, 0.183], BRASS);

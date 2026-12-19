@@ -415,6 +415,7 @@ pub(super) fn build(
                 DARK,
             );
             b.rod(at(0., 0., 0.), at(0., 0.87, 0.), w * 0.045, BRASS);
+            b.diffuser = true;
             b.drum(at(0., 0.865, 0.), vec2(w, d), h * 0.27, 0.7, 22, c)
         }
         "bookcase" => {

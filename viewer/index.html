@@ -95,6 +95,7 @@ const parts=model.meshes.map((m,i)=>{
   const tangent=model.accessors[primitive.attributes.TANGENT];
   return {offset:bytes.byteOffset,count:attr.count,floor:tour.roles[i][0],role:tour.roles[i][1],landing:tour.roles[i][2],glass:material.alphaMode==='BLEND',
     image:pbr.baseColorTexture?.index,gloss:1-pbr.roughnessFactor,
+    emission:(material.emissiveFactor??[0,0,0]).map(c=>c*(material.extensions?.KHR_materials_emissive_strength?.emissiveStrength??1)),
     relief:material.normalTexture?.index,tangents:tangent&&model.bufferViews[tangent.bufferView].byteOffset};
 }).sort((a,b)=>Number(a.glass)-Number(b.glass));
 let x0,z0,x1,z1,center,span,unit,links,neighbours,shot,feet=0;
@@ -366,7 +367,7 @@ async function webGL(gl,scenery){
     in vec3 pos,n,tint;
     in vec4 tangent;
     in vec2 tex;
-    uniform vec3 eye,sun,center;
+    uniform vec3 eye,sun,center,emission;
     uniform float span,alpha,gloss,day;
     uniform vec3 lamps[8],lampTint[8];
     uniform int lights;
@@ -415,7 +416,7 @@ async function webGL(gl,scenery){
         illumination*=1.-contact*nearFloor*(.89-.38*direct*nd);
       }
       vec3 base=texture(diffuse,tex).rgb*tint;
-      vec3 c=base*illumination+gloss*gloss*spec*.65;
+      vec3 c=base*illumination+gloss*gloss*spec*.65+emission;
       c=c/(1.+max(c-vec3(.78),vec3(0.))*.65);
       pixel=vec4(pow(c,vec3(1./2.2)),alpha);
     }
@@ -522,7 +523,7 @@ async function webGL(gl,scenery){
     gl.activeTexture(gl.TEXTURE0);
     litFloor=meta;
   }
-  const alpha=uniform('alpha'), gloss=uniform('gloss');
+  const alpha=uniform('alpha'), gloss=uniform('gloss'), emission=uniform('emission');
   let last=[];
   return (c,selected,target=null)=>{
     if(litFloor!==meta){setLighting();last=[]}
@@ -564,7 +565,7 @@ async function webGL(gl,scenery){
       gl.bindTexture(gl.TEXTURE_2D,images[p.relief]||white);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,images[p.image]||white);
-      gl.uniform1f(gloss,p.gloss);submit(p);
+      gl.uniform1f(gloss,p.gloss);gl.uniform3fv(emission,p.emission);submit(p);
     }
     gl.depthMask(true);gl.disable(gl.BLEND);
     if(target)gl.disable(gl.SCISSOR_TEST);

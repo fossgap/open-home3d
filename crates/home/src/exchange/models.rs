@@ -70,6 +70,7 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
     let mut images = vec![];
     let mut textures = vec![];
     let mut keys = vec![];
+    let mut extensions = vec![];
     for part in &scene.parts {
         let start = data.len();
         let buffer = views.len();
@@ -133,6 +134,17 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
             props["baseColorTexture"] = json!({"index":idx});
         }
         let mut spec = json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role.is_glass(){"BLEND"}else{"OPAQUE"}});
+        if part.emission.max_element() > 0. {
+            let strength = part.emission.max_element().max(1.);
+            spec["emissiveFactor"] = json!((part.emission / strength).to_array());
+            if strength > 1. {
+                if extensions.is_empty() {
+                    extensions.push("KHR_materials_emissive_strength");
+                }
+                spec["extensions"] =
+                    json!({"KHR_materials_emissive_strength":{"emissiveStrength":strength}});
+            }
+        }
         let mut attrs =
             json!({"POSITION":base,"NORMAL":base+1,"COLOR_0":base+2,"TEXCOORD_0":base+3});
         if !part.role.is_glass()
@@ -162,9 +174,25 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
         nodes.push(json!({"mesh":meshes.len(),"name":format!("Object {}",part.id)}));
         meshes.push(json!({"primitives":[{"attributes":attrs,"material":material}]}));
     }
+    let mut lights = vec![];
+    for light in &scene.lights {
+        let index = lights.len();
+        // Scale a 100% domestic bulb to 800 lumens spread over 4π sr.
+        let intensity = 8. * light.settings.power as f32 / (4. * std::f32::consts::PI);
+        let color = light.settings.color.map(|n| n as f32 / 255.);
+        lights.push(json!({"type":"point","name":format!("Lamp {}",light.id),"intensity":intensity,"range":5.,"color":color}));
+        nodes.push(json!({"translation":light.position.to_array(),"extensions":{"KHR_lights_punctual":{"light":index}}}));
+    }
     let mut root = json!({"asset":{"version":"2.0","generator":"Open Home 3D","copyright":credits(p,scene).join(" / ")},
         "scene":0,"scenes":[{"nodes":(0..nodes.len()).collect::<Vec<_>>()}],"nodes":nodes,"meshes":meshes,
         "materials":materials,"buffers":[{"byteLength":data.len()}],"bufferViews":views,"accessors":accessors});
+    if !lights.is_empty() {
+        extensions.push("KHR_lights_punctual");
+        root["extensions"] = json!({"KHR_lights_punctual":{"lights":lights}});
+    }
+    if !extensions.is_empty() {
+        root["extensionsUsed"] = json!(extensions);
+    }
     if !images.is_empty() {
         root["images"] = Value::Array(images);
         root["textures"] = Value::Array(textures)

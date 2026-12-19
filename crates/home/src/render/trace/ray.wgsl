@@ -44,6 +44,7 @@ struct Material {
     roughness: f32,
     emitter: u32,
     relief: u32,
+    emission: vec4f,
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
@@ -254,10 +255,7 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
         }
         irradiance+=energy*cosine*select(1.0,1.62*day,i==0u);
     }
-    var result=s.colour*irradiance;
-    if (mat.flags&4u)!=0u && s.colour.x>0.68 {
-        result+=s.colour*vec3f(1.0,0.78,0.45)*0.75;
-    }
+    var result=s.colour*irradiance+mat.emission.xyz;
     if (mat.flags&8u)!=0u && primary && quality {
         let grazing=1.0-clamp(-dot(ray,n),0.0,1.0);
         result+=(vec3f(0.3)+s.colour*0.7)*irradiance*grazing*grazing*grazing*0.26;
