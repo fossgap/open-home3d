@@ -48,6 +48,10 @@ impl Path {
             width: width * 0.001,
             rest: 0.,
         };
+        if opt.layout.spiral() {
+            profile.rest = 1. - width / w.min(d);
+            return Spiral::from(profile).unwrap().path(profile, width, steps);
+        }
         if turn == 0 {
             return Self {
                 runs: vec![Run {
@@ -115,7 +119,14 @@ impl Path {
         }
     }
 
+    pub fn spiral(&self) -> Option<Spiral> {
+        Spiral::from(self.profile)
+    }
+
     pub fn rectangles(&self, center: Point, angle: f64) -> Vec<[Point; 4]> {
+        if let Some(spiral) = self.spiral() {
+            return spiral.rectangles(center, angle);
+        }
         let world = |p| center + rotate(p, angle);
         let mut result: Vec<_> = self
             .runs

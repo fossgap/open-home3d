@@ -2,6 +2,8 @@
 //! inside both room outlines. Moving the stairs recomputes both slab cutouts.
 use crate::*;
 mod path;
+mod spiral;
+use spiral::Spiral;
 mod step;
 pub(crate) use path::Path as StairPath;
 use step::Landing;
@@ -77,11 +79,17 @@ impl Stairway {
     }
     /// Plan symbols, landing guards and the flight share the item's local frame.
     pub fn treads(&self) -> impl Iterator<Item = [Point; 2]> + '_ {
+        let spiral = self.path.spiral();
         self.path.runs.iter().flat_map(move |run| {
             let side = run.side() * self.path.width * 0.5;
             let first = usize::from(run.first == 0);
-            let stop = run.count + usize::from(run.first + run.count < self.path.steps);
+            let stop = run.count
+                + usize::from(spiral.is_none() && run.first + run.count < self.path.steps);
             (first..stop).map(move |k| {
+                if let Some(s) = spiral {
+                    let t = run.first as f64 / self.path.steps as f64;
+                    return [self.world(s.at(t, 0.)), self.world(s.at(t, 1.))];
+                }
                 let p = run.start.lerp(run.end, k as f64 / run.count as f64);
                 [self.world(p - side), self.world(p + side)]
             })
@@ -93,14 +101,22 @@ impl Stairway {
     pub fn arrow(&self, level: usize) -> Vec<[Point; 2]> {
         let first = self.path.runs[0];
         let last = *self.path.runs.last().unwrap();
-        let mut points = vec![first.start.lerp(first.end, 0.14)];
+        let mut points = if let Some(s) = self.path.spiral() {
+            (0..=32)
+                .map(|k| s.at(0.08 + 0.84 * k as f64 / 32., 0.5))
+                .collect()
+        } else {
+            vec![first.start.lerp(first.end, 0.14)]
+        };
         if self.path.landing.is_some() {
             points.push(first.end + first.dir() * self.path.width * 0.5);
             if self.path.profile.turn.abs() == 2 {
                 points.push(last.start - last.dir() * self.path.width * 0.5);
             }
         }
-        points.push(last.end.lerp(last.start, 0.14));
+        if self.path.spiral().is_none() {
+            points.push(last.end.lerp(last.start, 0.14));
+        }
         if level == self.upper {
             points.reverse();
         }
@@ -110,13 +126,45 @@ impl Stairway {
             .collect();
         let [a, tip] = *lines.last().unwrap();
         let dir = (tip - a).normalize_or_zero();
-        let size = (self.path.width * 0.24).min(tip.distance(a) * 0.21);
+        let size = (self.path.width * 0.24).min(
+            tip.distance(a)
+                * if self.path.spiral().is_some() {
+                    2.
+                } else {
+                    0.21
+                },
+        );
         let base = tip - dir * size;
         let wing = dir.perp() * size * 0.72;
         lines.extend([[tip, base + wing], [tip, base - wing]]);
         lines
     }
+    /// Room for an UP/DN badge depends on the usable run, including the
+    /// bend. The subdivision of an arc into short chords is immaterial.
+    pub fn arrow_label(&self, level: usize) -> (Point, f64) {
+        if let Some(s) = self.path.spiral() {
+            let at = if level == self.upper { 0.76 } else { 0.24 };
+            let length = self
+                .path
+                .runs
+                .iter()
+                .map(|r| r.start.distance(r.end))
+                .sum::<f64>();
+            (self.world(s.at(at, 0.5)), length * 0.4)
+        } else {
+            let [from, to] = self.arrow(level)[0];
+            (from.lerp(to, 0.32), from.distance(to))
+        }
+    }
     fn end(&self, level: usize) -> (Point, Point) {
+        if let Some(spiral) = self.path.spiral() {
+            let (at, dir) = if level == self.upper {
+                (spiral.at(1., 0.5), -spiral.exit())
+            } else {
+                (spiral.at(0., 0.5), -spiral.approach())
+            };
+            return (self.world(at), rotate(dir, self.angle));
+        }
         if level == self.upper {
             let last = *self.path.runs.last().unwrap();
             (self.world(last.end), rotate(-last.dir(), self.angle))
@@ -224,7 +272,10 @@ impl Project {
                     continue;
                 }
                 let path = StairPath::new(stair);
-                if path.width < 400. || path.runs.iter().any(|r| r.start.distance(r.end) < 250.) {
+                if path.width < 400.
+                    || (path.spiral().is_none()
+                        && path.runs.iter().any(|r| r.start.distance(r.end) < 250.))
+                {
                     continue;
                 }
                 let angle = stair.angle.to_radians();

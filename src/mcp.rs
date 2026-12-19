@@ -72,7 +72,7 @@ fn construction_schema() -> Value {
         (
             "stairs",
             json!({
-                "layout":{"enum":["straight","quarter_left","quarter_right","return_left","return_right"]},
+                "layout":{"enum":["straight","quarter_left","quarter_right","return_left","return_right","spiral_left","spiral_right"]},
                 "risers":{"oneOf":[{"const":0},count(3,64)]},
                 "flight_width":{"oneOf":[{"const":0},range(200.,20000.)]},
                 "open_risers":flag,"railing":railing

@@ -731,7 +731,9 @@ impl Item {
         rotate(p - self.pos, -self.angle.to_radians())
     }
     pub fn contains(&self, p: Point) -> bool {
-        if self.kind == "stairs" && self.stair_options().layout.quarter() {
+        if self.kind == "stairs"
+            && (self.stair_options().layout.quarter() || self.stair_options().layout.spiral())
+        {
             return crate::stairs::StairPath::new(self)
                 .profile
                 .progress((self.local(p) * 0.001).to_array())

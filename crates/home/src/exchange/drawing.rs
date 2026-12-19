@@ -260,9 +260,9 @@ impl Drawing {
                 for line in &arrow {
                     d.path(line, None, c, 0.36);
                 }
-                let [from, to] = arrow[0];
-                if from.distance(to) / paper.scale >= 15. {
-                    let center = d.point(from.lerp(to, 0.32));
+                let (at, span) = flight.arrow_label(idx);
+                if span / paper.scale >= 15. {
+                    let center = d.point(at);
                     d.marks.push(Mark::Path {
                         voids: vec![],
                         points: rectangle(center, pt(7.5, 4.), 0.).to_vec(),

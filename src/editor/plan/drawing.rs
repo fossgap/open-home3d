@@ -416,11 +416,11 @@ impl Editor {
                     line(p, map.to_px(a), map.to_px(b), width, color);
                 }
             }
-            let [from, to] = arrow[0].map(|q| map.to_px(q));
-            if self.labels && from.distance(to) > 66. {
+            let (at, span) = flight.arrow_label(self.level);
+            if self.labels && span as f32 * map.k > 66. {
                 badge(
                     p,
-                    from.lerp(to, 0.32),
+                    map.to_px(at),
                     tr(if upstairs { "Down" } else { "Up" }),
                     true,
                 );

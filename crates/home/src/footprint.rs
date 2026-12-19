@@ -191,6 +191,7 @@ impl Item {
                 ellipse,
             })
         };
+        let mut extra = vec![];
         let result = if let Some(r) = self.corner() {
             [
                 pad(0., (r.back - 1.) * 0.5, 1., r.back, false),
@@ -203,6 +204,10 @@ impl Item {
                 ),
                 None,
             ]
+        } else if self.kind == "stairs" && self.stair_options().layout.spiral() {
+            extra =
+                crate::stairs::StairPath::new(self).rectangles(self.pos, self.angle.to_radians());
+            [None; 3]
         } else if self.kind == "stairs" && self.stair_options().layout.quarter() {
             let mut out = [None; 3];
             let path = crate::stairs::StairPath::new(self);
@@ -216,7 +221,10 @@ impl Item {
         } else {
             [pad(0., 0., 1., 1., self.round()), None, None]
         };
-        result.into_iter().flatten()
+        result
+            .into_iter()
+            .flatten()
+            .chain(extra.into_iter().map(|r| Pad::rect(&r)))
     }
 
     /// True outer design boundary, including the open side of L-shaped pieces.
@@ -238,7 +246,9 @@ impl Item {
             (0..48)
                 .map(|k| world(Point::from_angle(std::f64::consts::TAU * k as f64 / 48.) * 0.5))
                 .collect()
-        } else if self.kind == "stairs" && self.stair_options().layout.quarter() {
+        } else if self.kind == "stairs"
+            && (self.stair_options().layout.quarter() || self.stair_options().layout.spiral())
+        {
             crate::stairs::StairPath::new(self)
                 .outline
                 .into_iter()

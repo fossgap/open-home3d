@@ -1383,6 +1383,20 @@ def exercise_structure(root):
         window.key("ctrl+z")
         window.key("ctrl+s")
         assert hall()["open_risers"]
+        window.click(230, 415)
+        window.click(104, 631)
+        window.key("ctrl+s")
+        assert hall()["layout"] == "spiral_right" and hall()["flight_width"] == 900
+        spiral = window.shot("rowan-spiral")
+        for area in [(493, 389, 705, 629), region]:
+            delta = ImageChops.difference(before.crop(area), spiral.crop(area))
+            assert sum(ImageStat.Stat(delta).mean) > 3, area
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert hall()["layout"] == "quarter_right"
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert hall()["layout"] == "spiral_right"
         find(window, "Hipped roof")
         roof = window.shot("rowan-roof")
         # A roof should show when selected, while the top-floor plan remains

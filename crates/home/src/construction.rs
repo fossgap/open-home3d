@@ -21,10 +21,15 @@ pub enum StairLayout {
     QuarterLeft,
     ReturnRight,
     ReturnLeft,
+    SpiralRight,
+    SpiralLeft,
 }
 impl StairLayout {
     pub fn quarter(self) -> bool {
         matches!(self, Self::QuarterRight | Self::QuarterLeft)
+    }
+    pub fn spiral(self) -> bool {
+        matches!(self, Self::SpiralRight | Self::SpiralLeft)
     }
     pub fn returning(self) -> bool {
         matches!(self, Self::ReturnRight | Self::ReturnLeft)
@@ -36,6 +41,8 @@ impl StairLayout {
             Self::QuarterLeft => -1,
             Self::ReturnRight => 2,
             Self::ReturnLeft => -2,
+            Self::SpiralRight => 3,
+            Self::SpiralLeft => -3,
         }
     }
 }
@@ -56,7 +63,7 @@ pub struct StairOptions {
     pub layout: StairLayout,
     /// Zero uses a nominal rise of 180 mm.
     pub risers: u8,
-    /// Zero requests a 900 mm wide flight for quarter turns. Parallel flights
+    /// Zero requests a 900 mm wide quarter or spiral flight. Parallel flights
     /// divide the full width between them.
     pub flight_width: f64,
     pub open_risers: bool,
@@ -70,14 +77,18 @@ impl StairOptions {
             self.risers.clamp(3, 64) as usize
         }
     }
+    pub fn width_limit(self, width: f64, depth: f64) -> f64 {
+        // Leave at least a tenth of the smaller radius for a spiral's central well.
+        width.min(depth) * if self.layout.spiral() { 0.45 } else { 0.75 }
+    }
     pub fn run_width(self, width: f64, depth: f64) -> f64 {
-        if self.layout.quarter() {
+        if self.layout.quarter() || self.layout.spiral() {
             let ideal = if self.flight_width == 0. {
                 900.
             } else {
                 self.flight_width
             };
-            ideal.min(width.min(depth) * 0.75)
+            ideal.min(self.width_limit(width, depth))
         } else if self.layout.returning() {
             width * 0.5
         } else {

@@ -5,6 +5,7 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, choices:
     ui.label(tr(label));
     egui::ComboBox::from_id_salt(label)
         .width(ui.available_width())
+        .height((choices.len() as f32 * 36. + 16.).min(ui.ctx().content_rect().height() * 0.6))
         .selected_text(tr(selected))
         .show_ui(ui, |ui| {
             for &(v, name) in choices {
@@ -53,10 +54,16 @@ fn stairs(editor: &Editor, ui: &mut Ui, i: &mut Item, imp: bool) {
             (QuarterLeft, "Quarter turn left"),
             (ReturnRight, "U-turn right"),
             (ReturnLeft, "U-turn left"),
+            (SpiralRight, "Spiral right"),
+            (SpiralLeft, "Spiral left"),
         ],
     );
     if o.layout != before.layout {
-        if o.layout != Straight && i.width < 1600. {
+        if o.layout.spiral() && !before.layout.spiral() {
+            let diameter = i.width.min(i.depth).max(2000.);
+            i.width = diameter;
+            i.depth = diameter;
+        } else if o.layout != Straight && i.width < 1600. {
             i.width = if o.layout.quarter() { 2700. } else { 1800. };
         }
         if i.name == "Straight stairs" {
@@ -66,13 +73,13 @@ fn stairs(editor: &Editor, ui: &mut Ui, i: &mut Item, imp: bool) {
     if o.layout.returning() {
         i.depth = i.depth.max(i.width * 0.5 + 250.);
     }
-    if o.layout.quarter() {
+    if o.layout.quarter() || o.layout.spiral() {
         let mut width = o.run_width(i.width, i.depth);
         if value(
             ui,
             "Flight width",
             &mut width,
-            200.0..=(i.width.min(i.depth) * 0.75).max(200.),
+            200.0..=o.width_limit(i.width, i.depth).max(200.),
             imp,
         ) {
             o.flight_width = width;

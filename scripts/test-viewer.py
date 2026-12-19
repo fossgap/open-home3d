@@ -30,6 +30,18 @@ if args.binary:
         levels = ["--all"] if name in ("duplex", "townhouse") else []
         subprocess.run([args.binary, "export", fixture, root / (name + ".html"), *levels, "--force"], check=True)
 
+    edits = root / "spiral.json"
+    edits.write_text(json.dumps([
+        {"op": "resize", "id": 44, "width": 2200, "depth": 2600, "height": 2800},
+        {"op": "configure", "id": 44, "settings": {
+            "type": "stairs", "layout": "spiral_left", "risers": 17,
+            "flight_width": 880, "open_risers": True, "railing": "spindles"}},
+        {"op": "rotate", "id": 44, "degrees": 22}
+    ]))
+    fixture = root / "spiral.oh3d"
+    subprocess.run([args.binary, "apply", root / "townhouse.oh3d", edits, fixture, "--force"], check=True)
+    subprocess.run([args.binary, "export", fixture, root / "spiral.html", "--all", "--force"], check=True)
+
     from tour_fixtures import service_lift
     source, fixture = root / "lift.sh3d", root / "lift.oh3d"
     service_lift(source)
@@ -200,6 +212,38 @@ def test(browser, kind):
         }""")
         assert probes == [1, 1, "18.76", 1, 1, 0, 0, 1], probes
         print(kind, "upper storey lift opening", probes, flush=True)
+        assert not errors, errors
+        assert not requests, requests
+    if (root / "spiral.html").exists():
+        page.goto((root / "spiral.html").as_uri())
+        page.locator("#view[data-renderer]").wait_for(timeout=18000)
+        page.locator("#walk").click()
+        probes = page.evaluate("""() => {
+            const yaw = 22*Math.PI/180, c=Math.cos(yaw), s=Math.sin(yaw);
+            const at=(u,v)=>[5.55+c*u-s*v,3.90+s*u+c*v];
+            const bottom=at(.66,.36),top=at(.36,.78);
+            position=bottom.slice();
+            let worst=0, dz=0;
+            const walk=(target,elevation)=>{
+                const [x,y]=target,dx=x-position[0],dy=y-position[1];
+                const n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/.03));
+                for(let k=0;k<n;k++){step(dx/n,0);step(0,dy/n)}
+                worst=Math.max(worst,Math.hypot(position[0]-x,position[1]-y));
+                dz=Math.max(dz,Math.abs(ground()-elevation));
+            };
+            const sample=k=>{
+                const t=k/135, a=1.5*Math.PI*t;
+                walk(at(.66*Math.cos(a),-.78*Math.sin(a)),t*2.8);
+            };
+            for(let k=0;k<=135;k++)sample(k);
+            walk(top,2.8);
+            const upper=meta.index;
+            for(let k=135;k>=0;k--)sample(k);
+            walk(bottom,0);
+            return [upper,meta.index,worst,dz];
+        }""")
+        assert probes[:2] == [1, 0] and max(probes[2:]) < .00001, probes
+        print(kind, "rotated spiral ascent and descent", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

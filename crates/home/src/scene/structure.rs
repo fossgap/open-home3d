@@ -2,6 +2,7 @@
 //! controller all use the same path, including reflected return flights.
 use super::*;
 use crate::stairs::StairPath;
+mod spiral;
 
 const METAL: Paint = [48, 53, 53];
 struct Rail {
@@ -81,8 +82,12 @@ pub(super) fn guard(scene: &mut Scene, flight: &Stairway, stair: &Item) {
         spacing: 0.15,
         top: wood,
     };
-    for line in shape.guards.windows(2) {
-        rail.build(&mut builder, xyz(line[0], 0.), xyz(line[1], 0.));
+    if shape.spiral().is_some() {
+        rail.spiral(&mut builder, &shape, 0.);
+    } else {
+        for line in shape.guards.windows(2) {
+            rail.build(&mut builder, xyz(line[0], 0.), xyz(line[1], 0.));
+        }
     }
     scene.parts.push(part);
 }
@@ -94,6 +99,17 @@ pub(super) fn stairs(b: &mut Builder, i: &Item) {
     let rise = (i.height * 0.001 / path.steps as f64) as f32;
     let width = path.width as f32 * 0.001;
     let cap = 0.036_f32.min(rise * 0.25);
+    if path.spiral().is_some() {
+        spiral::treads(b, i, &path, rise, cap);
+        Rail {
+            style: opt.railing,
+            height: 0.87_f32.min(i.height as f32 * 0.00037),
+            spacing: 0.15,
+            top: shade(c, 0.78),
+        }
+        .spiral(b, &path, i.height);
+        return;
+    }
     for r in &path.runs {
         let dir = r.dir();
         let delta = (r.end - r.start) / r.count as f64;
