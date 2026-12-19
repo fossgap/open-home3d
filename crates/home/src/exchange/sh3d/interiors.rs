@@ -378,6 +378,13 @@ impl Contents<'_> {
         let mut style = ModelStyle {
             axes,
             repaint: paint.is_some() || texture.is_some(),
+            diffusers: node
+                .children()
+                .filter(|c| c.has_tag_name("lightSourceMaterial"))
+                .filter_map(|c| c.attribute("name"))
+                .take(128)
+                .map(ToOwned::to_owned)
+                .collect(),
             ..Default::default()
         };
         for node in node.children().filter(|n| n.has_tag_name("transformation")) {
@@ -432,6 +439,7 @@ impl Contents<'_> {
                 .push(format!("Skipped invalid material settings for {}.", i.name));
             style.materials.clear();
             style.hidden.clear();
+            style.diffusers.clear();
             style.optics.clear();
         }
         if style != ModelStyle::default() {

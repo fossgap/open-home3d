@@ -413,6 +413,14 @@ impl<'a> Object<'a> {
     fn values(self) -> &'a [Value] {
         self.record().map_or(&[], |r| r.items.as_slice())
     }
+    pub fn strings(self) -> impl Iterator<Item = &'a str> {
+        self.values()
+            .iter()
+            .filter_map(move |v| match self.home.slots.get(self.object(*v).id)? {
+                Slot::Text(s) => Some(s.as_str()),
+                _ => None,
+            })
+    }
     pub fn members(self) -> impl Iterator<Item = Self> {
         // List implementations with an array backing store or a wrapper
         // around another list. Limit unwrapping even for cyclic streams.

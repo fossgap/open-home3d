@@ -134,6 +134,12 @@ impl Xml {
         self.open(tag)?;
         self.level(item)?;
         self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape boundToWall shininess")?;
+        // Pre-dimmer records contain no power field. Deserializing a
+        // missing primitive float leaves it at zero, even though the XML
+        // format has a separate default for new lamps.
+        if tag == "light" && item.number("power").is_none() {
+            self.attr("power", 0)?;
+        }
         // Newer versions store the dimensions following pitch and roll.
         // Old streams may leave these optional values unset or zero.
         for key in ["widthInPlan", "depthInPlan", "heightInPlan"] {
@@ -190,7 +196,12 @@ impl Xml {
         }
         for light in item.child("lightSources").members() {
             self.open("lightSource")?;
-            self.fields(light, "x y z color")?;
+            self.fields(light, "x y z color diameter")?;
+            self.out.push_str("/>");
+        }
+        for name in item.child("lightSourceMaterialNames").strings() {
+            self.open("lightSourceMaterial")?;
+            self.attr("name", name)?;
             self.out.push_str("/>");
         }
         self.close(tag);

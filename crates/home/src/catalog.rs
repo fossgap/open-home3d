@@ -300,6 +300,7 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
             photo_mask: None,
             photo_views: None,
             lamp: None,
+            bulbs: vec![],
             kind: key.into(),
             name: p.name.into(),
             pos,

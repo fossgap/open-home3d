@@ -230,11 +230,13 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
         var direction=cam.sun.xyz;
         var distance=3000.0;
         var energy=vec3f(1.0,0.67+0.24*cam.sun.y,0.42+0.38*cam.sun.y);
+        var housing=0u;
         if i==0u {
             if day<=0.0 {continue;}
             if quality {direction=normalize(direction+sphere()*0.023);}
         } else {
             let lamp=cam.lamps[i-1u];
+            housing=u32(lamp.radiance.w);
             var delta=lamp.position.xyz-point;
             if quality {delta+=sphere()*lamp.position.w;}
             distance=length(delta);
@@ -245,7 +247,7 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
         }
         let cosine=dot(direction,n);
         if cosine<=0.0 {continue;}
-        if trace_ray(point,direction,distance-EPS,2u,i).face!=INVALID {continue;}
+        if trace_ray(point,direction,distance-EPS,2u,housing).face!=INVALID {continue;}
         if primary && mat.reflection>0.0 {
             if quality {
                 shine+=energy*specular(n,-ray,direction,mat);

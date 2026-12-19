@@ -548,6 +548,22 @@ impl Default for LampSettings {
         }
     }
 }
+/// A point source fitted to a fixture. X and Y are measured in units of
+/// width and depth from the plan centre, Z in heights above its base.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Bulb {
+    pub offset: [f32; 3],
+    pub color: Paint,
+    /// Fraction of fixture width. Absent for older fixed 65 mm bulbs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diameter: Option<f32>,
+}
+impl Bulb {
+    pub fn valid(&self) -> bool {
+        self.offset.iter().all(|n| n.abs() <= 8.)
+            && self.diameter.is_none_or(|n| (0.0..=8.0).contains(&n))
+    }
+}
 /// Per-instance edits travel with the placement. Assets can stay shared even
 /// when two copies have different orientations or named material overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -560,6 +576,8 @@ pub struct ModelStyle {
     pub materials: BTreeMap<String, Surface>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub diffusers: BTreeSet<String>,
     /// Three rows of an affine matrix applied in OBJ source coordinates.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub poses: BTreeMap<String, [f32; 12]>,
@@ -573,6 +591,7 @@ impl Default for ModelStyle {
             repaint: false,
             materials: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            diffusers: BTreeSet::new(),
             poses: BTreeMap::new(),
             optics: BTreeMap::new(),
         }
@@ -591,11 +610,13 @@ impl ModelStyle {
                 .values()
                 .all(|m| m.iter().all(|v| v.abs() <= 1e7))
             && self.hidden.len() <= 128
+            && self.diffusers.len() <= 128
             && self.optics.len() <= 128
             && self
                 .materials
                 .keys()
                 .chain(&self.hidden)
+                .chain(&self.diffusers)
                 .chain(self.poses.keys())
                 .chain(self.optics.keys())
                 .all(|k| !k.is_empty() && k.len() <= 512)
@@ -634,6 +655,8 @@ pub struct Item {
     pub photo_views: Option<Box<PhotoViews>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lamp: Option<LampSettings>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bulbs: Vec<Bulb>,
 }
 fn default_sections() -> u8 {
     3
@@ -734,6 +757,10 @@ impl Item {
             && self.photo_mask.as_ref().is_none_or(|m| {
                 m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
             })
+            && (self.bulbs.is_empty()
+                || (self.lighting().is_some()
+                    && self.bulbs.len() <= 64
+                    && self.bulbs.iter().all(Bulb::valid)))
             && self
                 .lamp
                 .is_none_or(|l| l.power <= 300 && self.lighting().is_some())

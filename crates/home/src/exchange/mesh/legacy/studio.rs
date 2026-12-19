@@ -198,6 +198,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                     glass: false,
                     hinge: 0,
                     hidden: false,
+                    diffuser: false,
                     optics: None,
                     uv: coords.get(i).copied(),
                 })

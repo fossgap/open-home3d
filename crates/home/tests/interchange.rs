@@ -216,12 +216,24 @@ fn legacy_record() -> Vec<u8> {
         &[
             ("wallHeight", "F"),
             ("name", "Ljava/lang/String;"),
+            ("furniture", "Ljava/util/List;"),
             ("walls", "Ljava/util/List;"),
         ],
     );
     out.extend(265f32.to_be_bytes());
     out.push(0x74);
     utf(&mut out, "Fenêtre & \"cour\" <A>.sh3d");
+    out.push(0x75);
+    descriptor(&mut out, "[Lcom.eteks.sweethome3d.model.HomeLight;", &[]);
+    out.extend(1u32.to_be_bytes());
+    out.push(0x73);
+    descriptor(
+        &mut out,
+        "com.eteks.sweethome3d.model.HomeLight",
+        &[("name", "Ljava/lang/String;")],
+    );
+    out.push(0x74);
+    utf(&mut out, "Porch lamp");
     out.push(0x75);
     descriptor(&mut out, "[Lcom.eteks.sweethome3d.model.Wall;", &[]);
     out.extend(1u32.to_be_bytes());
@@ -251,6 +263,9 @@ fn legacy_home_uses_centimetres_and_never_treats_names_as_markup() {
     let m = import_sh3d(&path).unwrap();
     assert_eq!(m.project.name, "Fenêtre & \"cour\" <A>");
     assert_eq!(m.project.levels[0].walls.len(), 1);
+    let lamp = &m.project.levels[0].items[0];
+    assert_eq!(lamp.name, "Porch lamp");
+    assert_eq!(lamp.lamp.unwrap().power, 0);
     let w = &m.project.levels[0].walls[0];
     assert_eq!((w.length(), w.thickness, w.height), (3660., 160., 2650.));
     for len in [0, 5, 24, 80, data.len() - 1] {
@@ -672,4 +687,97 @@ f 4 5 6";
             )) < 1e-5
         );
     }
+}
+
+#[test]
+fn light_sources_follow_fitted_boxes_and_named_materials() {
+    use scene::Scene;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rail.sh3d");
+    let obj =
+        b"v -1 -1 -1\nv -1 1 1\nv 1 -1 1\nv 1 1 -1\nusemtl spot\nf 1 2 3\nusemtl border\nf 3 2 4";
+    let xml=br#"<home>
+      <light name="Rail" model="spots.obj" x="100" y="200" width="100" depth="50" height="60" angle="1.57079632679" elevation="120" modelMirrored="true" power="0.35">
+        <lightSource x="0.1" y="0.8" z="0.5" color="00FF0000" diameter="0.08"/>
+        <lightSource x="0.9" y="0.8" z="0.5" color="0000FF00"/>
+      </light>
+      <light name="Reading" model="spots.obj" x="300" y="150" width="60" depth="20" height="120" power="0.55">
+        <lightSourceMaterial name="spot"/>
+        <material name="spot" color="FF880044"/>
+      </light>
+    </home>"#;
+    std::fs::write(&path, archive(&[("Home.xml", xml), ("spots.obj", obj)])).unwrap();
+    let m = import_sh3d(&path).unwrap();
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    let mut p = m.project;
+    let scene = Scene::build(&p, 0);
+    assert_eq!(scene.lights.len(), 3);
+    for (lamp, (z, color, radius)) in scene
+        .lights
+        .iter()
+        .zip([(2.4, [255, 0, 0], 0.04), (1.6, [0, 255, 0], 0.0325)])
+    {
+        assert!(
+            lamp.position.distance(glam::vec3(1.15, 1.5, z)) < 0.0001,
+            "{lamp:?}"
+        );
+        assert_eq!(lamp.settings, LampSettings { color, power: 70 });
+        assert!((lamp.radius - radius).abs() < 0.00001);
+    }
+    let source = scene.parts.iter().find(|p| p.diffuser()).unwrap();
+    assert_eq!(source.id, p.levels[0].items[1].id);
+    assert_eq!(source.triangle_count(), 1);
+    assert_eq!(scene.lights[2].settings.color, [136, 0, 68]);
+    assert!(source.emission.x > 0.95 && source.emission.y == 0.);
+    let original = p.levels[0].clone();
+    p.levels[0].items[0].lamp.as_mut().unwrap().color = [255, 225, 12];
+    p.levels[0].items[1].lamp.as_mut().unwrap().power = 0;
+    let scene = Scene::update(&p, 0, Some((original, scene)));
+    assert_eq!(scene.lights.len(), 2);
+    assert!(
+        scene
+            .lights
+            .iter()
+            .all(|l| l.settings.color == [255, 225, 12])
+    );
+    assert!(scene.parts.iter().all(|p| p.emission == glam::Vec3::ZERO));
+    let bytes = storage::bytes(&p).unwrap();
+    let copy = storage::decode(Cursor::new(bytes)).unwrap();
+    assert_eq!(copy.levels[0].items, p.levels[0].items);
+
+    let lib = dir.path().join("rail.sh3f");
+    let props = br#"name#1=Rail
+category#1=Lighting
+width#1=100
+depth#1=50
+height#1=60
+model#1=/spots.obj
+lightSourceX#1=10 90
+lightSourceY#1=40 40
+lightSourceZ#1=30 30
+lightSourceColor#1=#FF0000 #00FF00
+lightSourceDiameter#1=8 12
+lightSourceMaterialNames#1=spot
+"#;
+    std::fs::write(
+        &lib,
+        archive(&[
+            ("PluginFurnitureCatalog.properties", props),
+            ("spots.obj", obj),
+        ]),
+    )
+    .unwrap();
+    let library = import_collection(&lib).unwrap();
+    assert!(library.warnings.is_empty(), "{:?}", library.warnings);
+    let lamp = &library.project.custom[0];
+    assert_eq!(lamp.bulbs.len(), 2);
+    assert_eq!(lamp.bulbs[1].color, [0, 255, 0]);
+    assert_eq!(lamp.bulbs[1].diameter, Some(0.12));
+    assert!(
+        lamp.model_style
+            .as_ref()
+            .unwrap()
+            .diffusers
+            .contains("spot")
+    );
 }

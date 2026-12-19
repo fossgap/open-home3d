@@ -410,7 +410,15 @@ impl Gpu {
         ];
         for (i, lamp) in world.lights.iter().enumerate() {
             cam[9 + 2 * i] = vec_bits(lamp.position, lamp.radius.to_bits());
-            cam[10 + 2 * i] = vec_bits(lamp.radiance(), 0);
+            // The first point on a fixture identifies the complete housing
+            // in the shadow pass, even for later bulbs on the same rail.
+            let housing = world
+                .lights
+                .iter()
+                .position(|l| l.id == lamp.id)
+                .unwrap_or(i)
+                + 1;
+            cam[10 + 2 * i] = vec_bits(lamp.radiance(), (housing as f32).to_bits());
         }
         let pixels = cfg.width * cfg.height;
         let mut out = Vec::with_capacity(pixels as usize * 4);

@@ -23,6 +23,7 @@ pub struct ModelVertex {
     pub glass: bool,
     pub optics: Option<Optics>,
     pub(crate) hidden: bool,
+    pub(crate) diffuser: bool,
     /// One-based leaf index in a model that declares moving components.
     pub hinge: u8,
 }
@@ -89,7 +90,12 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
             },
         );
     }
-    for name in style.hidden.iter().chain(style.optics.keys()) {
+    for name in style
+        .hidden
+        .iter()
+        .chain(style.optics.keys())
+        .chain(&style.diffusers)
+    {
         let mat = decor
             .paint
             .entry(name.clone())
@@ -98,6 +104,7 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
                 ..wavefront::Material::named(name)
             });
         mat.hidden = style.hidden.contains(name);
+        mat.diffuser = style.diffusers.contains(name);
         mat.optics = style.optics.get(name).copied().or(mat.optics);
     }
     read_styled(&a.media, &a.bytes, decor, style)
@@ -277,6 +284,7 @@ fn obj_vertices(
                     color,
                     hinge: 0,
                     hidden: false,
+                    diffuser: false,
                     optics: None,
                     glass: false,
                     uv: None,
@@ -586,6 +594,7 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                         uv,
                         glass,
                         hidden: glass && alpha <= 0.,
+                        diffuser: false,
                         optics: Some(Optics::new(pbr.roughness_factor(), pbr.metallic_factor())),
                         hinge: 0,
                     }

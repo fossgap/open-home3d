@@ -140,6 +140,7 @@ pub(super) fn append<'a>(b: &mut Builder<'a>, data: &[ModelVertex], size: Vec3) 
         b.tri(a, c, d, paint);
         for (dst, index) in b.part.vertices[first..].iter_mut().zip(order) {
             let src = &tri[index];
+            dst.diffuser = src.diffuser;
             dst.color =
                 std::array::from_fn(|ch| ((src.color[ch] as u16 * paint[ch] as u16) / 255) as u8);
             if let Some(uv) = src.uv
@@ -182,11 +183,15 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
     while cursor < data.len() {
         let v = data[cursor];
         let mut end = cursor + 3;
-        while end < data.len() && data[end].glass == v.glass && data[end].optics == v.optics {
+        while end < data.len()
+            && data[end].glass == v.glass
+            && data[end].optics == v.optics
+            && data[end].diffuser == v.diffuser
+        {
             end += 3;
         }
         let response = i.surface.optics.or(v.optics);
-        let mut key = (v.glass, response);
+        let mut key = (v.glass, response, v.diffuser);
         // Keep 64 exact responses, then group further values by broad ranges.
         if keys.len() >= 64 && !keys.contains_key(&key) {
             key.1 = key.1.map(|o| Optics {
@@ -203,6 +208,11 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
                 role
             };
             part.surface.optics = key.1;
+            if v.diffuser
+                && let Some(lamp) = i.lighting()
+            {
+                part.emission = lamp_radiance(lamp) * 1.7;
+            }
             part
         });
         append(

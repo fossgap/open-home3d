@@ -7,6 +7,7 @@ use std::path::Path;
 mod building;
 mod catalogue;
 mod interiors;
+mod lamps;
 pub use catalogue::import_collection;
 mod java;
 
@@ -229,15 +230,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             i.surface.color = c
         }
         if t == "light" {
-            let power = (attr(n, "power", 0.5)?.clamp(0., 1.) * 200.).round() as u16;
-            let source = n
-                .children()
-                .find(|c| c.has_tag_name("lightSource"))
-                .and_then(|c| color(c, "color"));
-            i.lamp = Some(LampSettings {
-                power,
-                color: source.unwrap_or(LampSettings::default().color),
-            });
+            lamps::read(n, &mut i, &mut warnings)?;
         }
         if let Some(group) = n.ancestors().find(|p| p.has_tag_name("furnitureGroup")) {
             i.group = Some(*groups.entry(group.id()).or_insert_with(|| p.id()))

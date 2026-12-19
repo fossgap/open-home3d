@@ -16,6 +16,7 @@ pub use environment::{EnvironmentMap, environment, load_panorama};
 mod frames;
 mod furnishings;
 mod imports;
+mod lamps;
 mod materials;
 mod primitives;
 mod roofs;
@@ -302,17 +303,7 @@ impl Scene {
                 } else {
                     reusable.remove(&i.id).expect("unchanged item").1
                 };
-                if let Some(settings) = i.lighting()
-                    && settings.power > 0
-                {
-                    scene.lights.push(Light {
-                        id: i.id,
-                        radius: (i.width.min(i.depth).min(i.height) * 0.00022).clamp(0.005, 0.3)
-                            as f32,
-                        position: collection::bulb(i),
-                        settings,
-                    })
-                }
+                lamps::append(&mut scene.lights, i, &part);
                 scene.parts.extend(part);
             }
         }

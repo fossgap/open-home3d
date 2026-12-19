@@ -127,6 +127,8 @@ Moving an individual piece from one support to another adjusts its height. An el
 
 Select a lamp and use **Light** in **Inspect** to set brightness from 0% (off) to 300% and choose a colour. The bulb or translucent shade glows separately from the housing. Choose **Export → Still image / Panorama / Video → Preview** from Walk to check the light at eye level. Use the sun controls to compare daytime and night.
 
+Imported light fixtures retain their individual bulb positions and colours. Changing **Light** affects the whole fitting. Setting it to 0% leaves the fixture in place. Imported lamps that use a named luminous material keep that surface separate from the surrounding housing.
+
 GLB and glTF files include [point lights](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual) and [emissive materials](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_emissive_strength). For exchange, a 100% lamp corresponds to an 800-lumen point source. Other viewers can vary in how they handle lights, shadows and exposure.
 
 ### Set the view through the windows

@@ -169,6 +169,7 @@ impl Shell {
                                 glass: false,
                                 hinge: 0,
                                 hidden: false,
+                                diffuser: false,
                                 optics: None,
                                 uv: Some(photos.uv(axis, point, dir > 0, n)),
                             });

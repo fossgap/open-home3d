@@ -148,3 +148,69 @@ fn warm_and_cool_diffusers_match_on_vulkan() {
         );
     }
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+#[ignore = "needs a Vulkan compute device, software is sufficient"]
+fn rail_uses_one_housing_for_each_bulb_shadow() {
+    let mut p = Project::prototype();
+    p.sun.hour = 0.;
+    let center = p.levels[0].rooms[0].center();
+    p.add_item(0, "track", center).unwrap();
+    let item = p.levels[0].items.last_mut().unwrap();
+    item.elevation = 1850.;
+    item.bulbs = vec![
+        Bulb {
+            offset: [-0.31, 0., 0.4],
+            diameter: Some(0.06),
+            color: [255, 0, 0],
+        },
+        Bulb {
+            offset: [0.31, 0., 0.4],
+            diameter: Some(0.06),
+            color: [0, 0, 255],
+        },
+    ];
+    item.lamp = Some(LampSettings {
+        power: 80,
+        color: [255, 0, 0],
+    });
+    let target = xyz(center, 1500.);
+    let shot = Shot {
+        cutaway: false,
+        pose: CameraPose {
+            eye: target + Vec3::Z * 1.16,
+            target,
+            fov: 1.15,
+        },
+    };
+    let capture = |device| {
+        let cfg = Settings {
+            width: 128,
+            height: 72,
+            samples: 1,
+            device,
+            ..Default::default()
+        };
+        render_frame(&p, 0, shot, cfg, 0, &Progress::default()).unwrap()
+    };
+    let a = capture(RenderDevice::Cpu);
+    let b = capture(RenderDevice::Gpu);
+    let error = a
+        .as_raw()
+        .iter()
+        .zip(b.as_raw())
+        .map(|(x, y)| f32::from(x.abs_diff(*y)))
+        .sum::<f32>()
+        / (3. * 128. * 72.);
+    assert!(error < 0.7, "{error}");
+    let reds = a
+        .pixels()
+        .filter(|c| c[0] > c[2].saturating_add(35))
+        .count();
+    let blues = a
+        .pixels()
+        .filter(|c| c[2] > c[0].saturating_add(35))
+        .count();
+    assert!(reds > 30 && blues > 30, "{reds} red, {blues} blue pixels");
+}

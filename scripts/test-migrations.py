@@ -183,6 +183,31 @@ def appearance(node, item, totals):
         texture(m, paint)
 
 
+def lighting(node, item, totals):
+    bulbs = item.get("bulbs", [])
+    sources = node.findall("lightSource")
+    require("lamp" in item and len(bulbs) == len(sources), "Fixture lost a bulb")
+    power = float(node.get("power", "0.5")) * 200
+    require(abs(item["lamp"]["power"] - power) < .501, "Dimmer change")
+    expected = sorted(m.get("name") for m in node.findall("lightSourceMaterial"))
+    material = item.get("model_style", {}).get("diffusers", [])
+    require(expected == material, f"Light material mismatch for {item['name']}")
+    totals["fixtures"] += 1
+    totals["diffusers"] += len(expected)
+    totals["bulbs"] += len(bulbs)
+    for s, b in zip(sources, bulbs):
+        rgb = int(s.get("color"), 16)
+        require(b["color"] == [(rgb >> shift) & 255 for shift in (16, 8, 0)], "Bulb colour")
+        ratio = float(node.get("width")) / float(node.get("widthInPlan", node.get("width")))
+        if s.get("diameter") is not None:
+            require(abs(b["diameter"] - float(s.get("diameter")) * ratio) < 1e-5, "Bulb size")
+        if not any(float(node.get(k, 0)) for k in ("pitch", "roll")):
+            x, y, z = [float(s.get(key)) for key in ("x", "y", "z")]
+            mirror = -1 if node.get("modelMirrored") == "true" else 1
+            require(math.dist(b["offset"], [mirror * (x - .5), .5 - y, z]) <= 1e-5,
+                    "Misplaced light source")
+
+
 def compare_sources(root, p, strict):
     pieces = [n for n in root.iter() if n.tag in PIECES]
     saved = records(p)
@@ -226,6 +251,8 @@ def compare_sources(root, p, strict):
                          float(node.get("angle", "0"))])
         error = max(error, compare_position(name, expected, at))
         appearance(node, item, finishes)
+        if node.tag == 'light':
+            lighting(node, item, finishes)
         measured += 1
     return {"version": root.get("version"), "measured": measured, "max_error_mm": error,
             "finishes": dict(finishes)}
@@ -238,14 +265,21 @@ def compare_legacy(p, q):
     for (floor, item, pos), (other, second, at) in zip(records(p), records(q)):
         name = item.get("name", "Opening")
         require(floor == other, f"Floor changed for {name}")
-        for key in ("model", "name"):
+        for key in ("model", "name", "lamp"):
             require(item.get(key) == second.get(key), f"Binary {key} mismatch for {name}")
         for key in ("texture", "optics", "color"):
             require(item.get("surface", {}).get(key) == second.get("surface", {}).get(key),
                     f"Binary {key} mismatch for {name}")
-        for key in ("hidden", "optics", "poses"):
+        for key in ("hidden", "optics", "poses", "diffusers"):
             require(item.get("model_style", {}).get(key) == second.get("model_style", {}).get(key),
                     f"Binary {key} override mismatch for {name}")
+        a, b = [v.get("bulbs", []) for v in (item, second)]
+        require(len(a) == len(b), f"Binary light count for {name}")
+        for one, two in zip(a, b):
+            require(one["color"] == two["color"] and
+                    math.dist(one["offset"], two["offset"]) < 1e-5 and
+                    abs(one.get("diameter", 0) - two.get("diameter", 0)) < 1e-5,
+                    f"Binary source mismatch for {name}")
         error = max(error, compare_position(name, pos, at))
     return error
 
@@ -290,6 +324,7 @@ def gallery(results):
         require(total[key] == count, f"Gallery {key} {total[key]} differs from {count}")
     require(total["fitted"] + total["standalone"] == 474, "Missing doors or windows")
     for key, count in dict(images=2048, polished=1751, colours=1384, rotated=413,
+                           fixtures=452, bulbs=451, diffusers=45,
                            invisible=384, default_size=167, transforms=77, trim_on_connectors=3).items():
         require(finishes[key] == count, f"Gallery {key} {finishes[key]} differs from {count}")
     print("20 homes + 3 tutorials", dict(total), dict(finishes))

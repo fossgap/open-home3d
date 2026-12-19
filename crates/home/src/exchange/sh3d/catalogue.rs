@@ -111,6 +111,61 @@ impl Entry<'_> {
         }
         Ok(n)
     }
+    fn lighting(&self, item: &mut Item) -> Result<()> {
+        if let Some(materials) = self.get("lightSourceMaterialNames") {
+            let style = item.model_style.get_or_insert_with(Default::default);
+            style.diffusers = materials
+                .split_whitespace()
+                .map(ToOwned::to_owned)
+                .collect();
+        }
+        let Some(colors) = self.get("lightSourceColor") else {
+            item.lamp = Some(LampSettings::default());
+            return Ok(());
+        };
+        let coords = |field, scale: f64| -> Result<Vec<f32>> {
+            self.get(field)
+                .unwrap_or("")
+                .split_ascii_whitespace()
+                .take(65)
+                .map(|s| {
+                    s.parse::<f64>()
+                        .map(|n| (10. * n / scale) as f32)
+                        .map_err(err)
+                })
+                .collect()
+        };
+        let x = coords("lightSourceX", item.width)?;
+        let y = coords("lightSourceY", item.depth)?;
+        let z = coords("lightSourceZ", item.height)?;
+        let widths = coords("lightSourceDiameter", item.width)?;
+        for (index, code) in colors.split_ascii_whitespace().take(65).enumerate() {
+            let n = if let Some(hex) = code.strip_prefix('#') {
+                u32::from_str_radix(hex, 16).map_err(err)?
+            } else {
+                code.parse::<i32>().map_err(err)? as u32
+            };
+            let color = [(n >> 16) as u8, (n >> 8) as u8, n as u8];
+            if index == 0 {
+                item.lamp = Some(LampSettings { color, power: 100 });
+            }
+            if x.is_empty() && y.is_empty() && z.is_empty() {
+                continue;
+            }
+            let (Some(a), Some(b), Some(c)) = (x.get(index), y.get(index), z.get(index)) else {
+                return Err("Missing light source position.".into());
+            };
+            item.bulbs.push(Bulb {
+                color,
+                offset: [a - 0.5, 0.5 - b, *c],
+                diameter: widths.get(index).copied(),
+            });
+        }
+        if item.bulbs.len() > 64 || !item.bulbs.iter().all(Bulb::valid) {
+            return Err("Invalid light source.".into());
+        }
+        Ok(())
+    }
     fn mount(&self, item: &Item) -> Result<WallMount> {
         let mut m = WallMount::new(fixture_kind(&item.name, item.elevation));
         let ratio = |name: &str, default| -> Result<f64> {
@@ -194,7 +249,8 @@ impl Entry<'_> {
             return Ok(());
         }
         let path = member_name(self.text("model")?)?;
-        let light = self.get("lightSourceColor").is_some();
+        let light = self.get("lightSourceColor").is_some()
+            || self.get("lightSourceMaterialNames").is_some();
         let mut item = make(if light { "light" } else { kind(name) }, 0, Point::ZERO).unwrap();
         item.name = name.into();
         item.width = width;
@@ -218,19 +274,8 @@ impl Entry<'_> {
         let key = source.original(&path, credit, p)?;
         let asset = p.assets.get_mut(&key).unwrap();
         asset.license = license.to_owned();
-        if let Some(colors) = self.get("lightSourceColor") {
-            let code = colors.split_ascii_whitespace().next().unwrap_or("");
-            let n = if let Some(hex) = code.strip_prefix('#') {
-                u32::from_str_radix(hex, 16).ok()
-            } else {
-                code.parse::<i32>().ok().map(|n| n as u32)
-            };
-            if let Some(n) = n {
-                item.lamp = Some(LampSettings {
-                    color: [(n >> 16) as u8, (n >> 8) as u8, n as u8],
-                    power: 100,
-                });
-            }
+        if light {
+            self.lighting(&mut item)?;
             // Standalone light sources use a wire marker instead of solid
             // faces. Keep the actual light and use our editable lamp marker.
             if interiors::wire_light(&asset.media, &asset.bytes) {

@@ -13,6 +13,7 @@ pub(super) struct Material {
     pub image: Option<usize>,
     pub glass: bool,
     pub hidden: bool,
+    pub diffuser: bool,
     pub optics: Option<Optics>,
     pub mapping: Option<TextureMapping>,
     pub inherit: bool,
@@ -24,6 +25,7 @@ impl Default for Material {
             image: None,
             glass: false,
             hidden: false,
+            diffuser: false,
             optics: None,
             mapping: None,
             inherit: false,
@@ -36,6 +38,7 @@ impl Material {
             Self {
                 optics: self.optics.or(base.optics),
                 hidden: self.hidden || base.hidden,
+                diffuser: self.diffuser || base.diffuser,
                 ..base
             }
         } else {
@@ -59,6 +62,7 @@ impl Material {
         v.optics = self.optics;
         v.glass = self.glass;
         v.hidden = self.hidden;
+        v.diffuser = self.diffuser;
         if let (Some(uv), Some(map)) = (v.uv, self.mapping) {
             v.uv = Some(map.authored(uv));
         }

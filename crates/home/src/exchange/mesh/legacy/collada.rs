@@ -172,6 +172,7 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
                 glass: false,
                 hinge: 0,
                 hidden: false,
+                diffuser: false,
                 optics: None,
             })
         };
