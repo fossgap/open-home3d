@@ -105,7 +105,7 @@ fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
                         sample(ui, cache, r, entry, s.color);
                         if ui
                             .selectable_label(
-                                s.finish == entry && s.texture.is_none(),
+                                s.finish == entry && s.texture.is_none() && s.maps.is_none(),
                                 tr(entry.label()),
                             )
                             .clicked()
@@ -113,6 +113,7 @@ fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
                         {
                             s.finish = entry;
                             s.texture = None;
+                            s.maps = None;
                             s.repeat = None;
                             s.mapping = None;
                             s.optics = None;
@@ -148,7 +149,8 @@ fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
         });
     }
 }
-fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) {
+fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) -> Option<MapChannel> {
+    let mut load = None;
     ui.collapsing(tr("Surface settings"), |ui| {
         let mut roughness = (s.roughness() as f64 * 100.).round();
         let mut metal = (s.metallic() as f64 * 100.).round();
@@ -158,7 +160,7 @@ fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) {
         if (roughness, metal) != before {
             s.optics = Some(Optics::new(roughness as f32 * 0.01, metal as f32 * 0.01));
         }
-        if allow_mapping && (s.texture.is_some() || s.finish.textured()) {
+        if allow_mapping && s.has_pattern() {
             let previous = s.mapping.unwrap_or_default();
             let mut rotation = previous.angle as f64;
             let [mut x, mut y] = previous.offset.map(|d| d as f64 * 100.);
@@ -181,12 +183,42 @@ fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) {
             s.optics = None;
             s.mapping = None;
         }
+        ui.collapsing(tr("Material maps"), |ui| {
+            for (channel,label,hint) in [
+                (MapChannel::Colour,"Base colour…","Colour image in sRGB."),
+                (MapChannel::Normal,"Normal map…","Surface relief in OpenGL format (+Y)."),
+                (MapChannel::Orm,"ORM map…","Red controls occlusion, green roughness and blue metallic. The sliders multiply these values."),
+                (MapChannel::Emissive,"Emissive map…","Glow colour in sRGB. Black stays dark.")
+            ] {
+                ui.horizontal_wrapped(|ui|{
+                    if ui.button(tr(label)).on_hover_text(tr(hint)).clicked() {
+                        load=Some(channel);
+                    }
+                    if s.map(channel).is_some() && ui.small_button(tr("Remove")).on_hover_text(tr(label)).clicked(){
+                        remove_map(s, channel);
+                    }
+                });
+            }
+        });
     });
+    load
 }
-fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool, cache: &mut Samples) {
+fn remove_map(s: &mut Surface, channel: MapChannel) {
+    s.set_map(channel, None);
+    if !s.has_pattern() {
+        s.mapping = None;
+        s.repeat = None;
+    }
+}
+fn architectural_finish(
+    ui: &mut Ui,
+    surface: &mut Surface,
+    imp: bool,
+    cache: &mut Samples,
+) -> Option<MapChannel> {
     finish(ui, surface, cache);
-    material_controls(ui, surface, true);
-    if surface.texture.is_some() || surface.finish.textured() {
+    let load = material_controls(ui, surface, true);
+    if surface.has_pattern() {
         let mut dimensions = |ui: &mut Ui| {
             let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
             let (mut width, mut height) = (w as f64, h as f64);
@@ -199,14 +231,13 @@ fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool, cache: &m
         if surface.texture.is_some() {
             dimensions(ui);
             if ui.button(tr("Remove texture")).clicked() {
-                surface.texture = None;
-                surface.repeat = None;
-                surface.mapping = None;
+                remove_map(surface, MapChannel::Colour);
             }
         } else {
             ui.collapsing(tr("Pattern size"), |ui| dimensions(ui));
         }
     }
+    load
 }
 impl Editor {
     fn modified(&mut self, ui: &Ui, label: &str, change: impl FnOnce(&mut Project) -> Result<()>) {
@@ -304,6 +335,7 @@ impl Editor {
         }
         let focus = ui.input(|i| i.key_pressed(Key::F7));
         let mut surface = false;
+        let mut map_choice = None;
         if let Some(item) = l.item(id) {
             let mut item = item.clone();
             let before = item.clone();
@@ -394,7 +426,8 @@ impl Editor {
                 } else {
                     finish(ui, &mut item.surface, &mut self.cache);
                     let mapped = item.model.is_none() || item.surface.repeat.is_some();
-                    material_controls(ui, &mut item.surface, mapped);
+                    map_choice = material_controls(ui, &mut item.surface, mapped)
+                        .map(|c| (SurfacePart::Main, c));
                 }
                 if item.shaft.is_some() || item.model.is_some() || item.kind == "block" {
                     let mut enabled = item.shaft.as_ref().is_some_and(|s| s.enabled);
@@ -574,7 +607,8 @@ impl Editor {
                     ui.label(sub(format!("{name}  ·  {}", tr(&format!("{side:?}")))));
                     let current = custom.as_ref().unwrap_or_else(|| w.face(*side));
                     let mut paint = current.clone();
-                    architectural_finish(ui, &mut paint, imp, &mut self.cache);
+                    map_choice = architectural_finish(ui, &mut paint, imp, &mut self.cache)
+                        .map(|c| (part, c));
                     if &paint != current {
                         local_paint = Some((room, paint));
                     }
@@ -584,7 +618,8 @@ impl Editor {
                 } else if let Some(side) = side {
                     ui.label(sub("Looking from start to end."));
                     let mut paint = w.face(side).clone();
-                    architectural_finish(ui, &mut paint, imp, &mut self.cache);
+                    map_choice = architectural_finish(ui, &mut paint, imp, &mut self.cache)
+                        .map(|c| (part, c));
                     if &paint != w.face(side) {
                         w.set_face(side, Some(paint))
                     }
@@ -597,13 +632,14 @@ impl Editor {
                     {
                         ui.label(sub("Editing both replaces the separate finishes."));
                     }
-                    architectural_finish(ui, &mut w.surface, imp, &mut self.cache);
+                    map_choice = architectural_finish(ui, &mut w.surface, imp, &mut self.cache)
+                        .map(|c| (part, c));
                     if before.surface != w.surface {
                         w.left = None;
                         w.right = None;
                     }
                 }
-                trim::edit(ui, &mut w, imp, &mut self.cache);
+                map_choice = trim::edit(ui, &mut w, imp, &mut self.cache).or(map_choice);
                 if !matches!(part, SurfacePart::Room(_))
                     && rooms
                         .iter()
@@ -672,7 +708,8 @@ impl Editor {
                 }
                 return;
             }
-            architectural_finish(ui, &mut r.surface, imp, &mut self.cache);
+            map_choice = architectural_finish(ui, &mut r.surface, imp, &mut self.cache)
+                .map(|c| (SurfacePart::Main, c));
             let mut top = r.ceiling.is_some();
             if ui
                 .checkbox(&mut top, tr("Show ceiling on visits"))
@@ -686,7 +723,9 @@ impl Editor {
                     ui.color_edit_button_srgb(&mut c.color);
                 });
                 ui.collapsing(tr("Ceiling finish"), |ui| {
-                    architectural_finish(ui, c, imp, &mut self.cache)
+                    if let Some(channel) = architectural_finish(ui, c, imp, &mut self.cache) {
+                        map_choice = Some((SurfacePart::Ceiling, channel))
+                    }
                 });
                 value(ui, "Ceiling rise", &mut r.slope, -2000.0..=10000., imp);
             }
@@ -755,7 +794,7 @@ impl Editor {
             value(ui, "Width", &mut o.width, 10.0..=len, imp);
             value(ui, "Height", &mut o.height, 10.0..=50000., imp);
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
-            joinery(ui, &mut o, imp, &mut self.cache);
+            map_choice = joinery(ui, &mut o, imp, &mut self.cache).map(|c| (SurfacePart::Main, c));
             surface = true;
             if let Some(mut item) = self
                 .floor()
@@ -818,7 +857,10 @@ impl Editor {
             };
             self.saved_finishes(ui, id, face);
             if ui.button(tr("Load texture…")).clicked() {
-                self.file(FileOp::Texture(id, face))
+                map_choice = Some((face, MapChannel::Colour));
+            }
+            if let Some((part, channel)) = map_choice {
+                self.file(FileOp::Texture(id, part, channel))
             }
         }
         if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {
@@ -1054,7 +1096,7 @@ impl Editor {
     }
 }
 
-fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
+fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Option<MapChannel> {
     let visible_columns = o.columns();
     let original = o
         .mount()
@@ -1163,7 +1205,7 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
     number(ui, "Price", &mut j.price, 0.0..=1e9, " €");
     let mut surface = o.finish.clone().unwrap_or_else(|| o.default_surface());
     let previous = surface.clone();
-    architectural_finish(ui, &mut surface, imp, cache);
+    let load = architectural_finish(ui, &mut surface, imp, cache);
     if previous != surface {
         o.finish = Some(surface)
     }
@@ -1178,4 +1220,5 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
             }
         }
     });
+    load
 }

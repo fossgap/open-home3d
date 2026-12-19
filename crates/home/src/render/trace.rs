@@ -1,7 +1,7 @@
 //! Shared ray scene for offline output, independent of the window GPU. A
 //! median-split BVH is built once per job and reused throughout a camera tour.
 use crate::{
-    Project, Result,
+    MapChannel, Project, Result,
     scene::{self, Scene, Shot},
 };
 use glam::{Vec2, Vec3, vec3};
@@ -118,7 +118,11 @@ pub(super) struct World<'a> {
     sky_turn: f32,
     sky_gain: f32,
 }
+#[derive(Clone, Copy)]
 struct Material {
+    properties: Option<usize>,
+    glow: Option<usize>,
+    ambient: f32,
     texture: Option<usize>,
     relief: Option<usize>,
     metallic: f32,
@@ -190,23 +194,25 @@ impl<'a> World<'a> {
                     textures.len() - 1
                 })
             });
-            let relief = if texture.is_some() && surface.texture.is_none() {
-                *images
-                    .entry(format!("Relief:{:?}", surface.finish))
-                    .or_insert_with(|| {
-                        scene::normal_map(surface).map(|normal| {
-                            bytes += normal.as_raw().len();
-                            textures.push(normal.clone());
-                            textures.len() - 1
-                        })
-                    })
-            } else {
-                None
+            let mut channel = |layer| -> Option<usize> {
+                let key = scene::map_key(surface, layer)?;
+                *images.entry(key).or_insert_with(|| {
+                    let img = scene::map_image(p, surface, layer)?;
+                    bytes += img.as_raw().len();
+                    textures.push(img);
+                    Some(textures.len() - 1)
+                })
             };
+            let relief = channel(MapChannel::Normal);
+            let properties = channel(MapChannel::Orm);
+            let glow = channel(MapChannel::Emissive);
             if bytes > 384 * 1024 * 1024 {
                 return Err("Reduce texture sizes or render one level at a time.".into());
             }
             material.push(Material {
+                properties,
+                glow,
+                ambient: 1.,
                 texture,
                 glass: part.role.is_glass(),
                 relief,
@@ -394,9 +400,8 @@ impl View<'_> {
             };
         };
         let tr = &w.tris[hit.index];
-        let mat = &w.material[tr.part];
         let smooth = self.normal(hit, dir);
-        let (base, n) = self.finish(hit, smooth, dir, self.quality && depth == 0);
+        let (base, n, mat) = self.finish(hit, smooth, dir, self.quality && depth == 0);
         let pos = eye + dir * hit.depth;
         let origin = pos + smooth * EPS * 3.;
         let mut reflected = dir - 2. * dir.dot(n) * n;
@@ -447,7 +452,7 @@ impl View<'_> {
                 }
             }
         }
-        let mut irradiance = ambient;
+        let mut irradiance = ambient * mat.ambient;
         let mut shine = Vec3::ZERO;
         let light = if self.quality {
             (w.sun + random.unit() * 0.023).normalize()

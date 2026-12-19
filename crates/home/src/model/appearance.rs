@@ -19,6 +19,10 @@ impl Optics {
             metallic: byte(metallic),
         }
     }
+    pub(crate) fn reflect(roughness: f32, metallic: f32) -> f32 {
+        let smooth = 1. - roughness;
+        0.27 * smooth * smooth + metallic * (0.2 + 0.38 * smooth)
+    }
     pub fn roughness(self) -> f32 {
         self.roughness as f32 / 255.
     }
@@ -67,25 +71,98 @@ impl TextureMapping {
     }
 }
 
+/// Normal and occlusion/roughness/metallic maps store linear data.
+/// Emissive maps store sRGB colour. All channels use the colour UVs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MapChannel {
+    Colour,
+    Normal,
+    Orm,
+    Emissive,
+}
+#[derive(Default, Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SurfaceMaps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub normal: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orm: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub emissive: Option<String>,
+}
+
 impl Surface {
+    pub fn asset_keys(&self) -> impl Iterator<Item = &String> {
+        self.texture.iter().chain(
+            self.maps
+                .iter()
+                .flat_map(|m| m.normal.iter().chain(&m.orm).chain(&m.emissive)),
+        )
+    }
+
+    pub fn map(&self, channel: MapChannel) -> Option<&str> {
+        match channel {
+            MapChannel::Colour => self.texture.as_deref(),
+            MapChannel::Normal => self.maps.as_ref()?.normal.as_deref(),
+            MapChannel::Orm => self.maps.as_ref()?.orm.as_deref(),
+            MapChannel::Emissive => self.maps.as_ref()?.emissive.as_deref(),
+        }
+    }
+
+    pub fn set_map(&mut self, channel: MapChannel, key: Option<String>) {
+        let maps = self.maps.get_or_insert_with(Default::default);
+        match channel {
+            MapChannel::Colour => self.texture = key,
+            MapChannel::Normal => maps.normal = key,
+            MapChannel::Orm => maps.orm = key,
+            MapChannel::Emissive => maps.emissive = key,
+        }
+        if maps.normal.is_none() && maps.orm.is_none() && maps.emissive.is_none() {
+            self.maps = None
+        }
+    }
+
+    pub fn has_pattern(&self) -> bool {
+        self.texture.is_some() || self.maps.is_some() || self.finish.textured()
+    }
+
+    pub fn has_relief(&self) -> bool {
+        self.map(MapChannel::Normal).is_some() || (self.texture.is_none() && self.finish.textured())
+    }
+
     pub fn roughness(&self) -> f32 {
-        self.optics
-            .map_or_else(|| self.finish.roughness(), Optics::roughness)
+        self.optics.map_or_else(
+            || {
+                if self.map(MapChannel::Orm).is_some() {
+                    1.
+                } else {
+                    self.finish.roughness()
+                }
+            },
+            Optics::roughness,
+        )
     }
     pub fn metallic(&self) -> f32 {
-        self.optics
-            .map_or_else(|| self.finish.metallic(), Optics::metallic)
+        self.optics.map_or_else(
+            || {
+                if self.map(MapChannel::Orm).is_some() {
+                    1.
+                } else {
+                    self.finish.metallic()
+                }
+            },
+            Optics::metallic,
+        )
     }
     pub fn reflection(&self) -> f32 {
         let Some(o) = self.optics else {
             return self.finish.reflection();
         };
-        let smooth = 1. - o.roughness();
-        0.27 * smooth * smooth + o.metallic() * (0.2 + 0.38 * smooth)
+        Optics::reflect(o.roughness(), o.metallic())
     }
     pub fn optics(&self) -> Optics {
         self.optics
-            .unwrap_or_else(|| Optics::new(self.finish.roughness(), self.finish.metallic()))
+            .unwrap_or_else(|| Optics::new(self.roughness(), self.metallic()))
     }
     /// Rotate physical space before dividing by the two repeat lengths.
     /// This keeps the aspect ratio of rectangular tile and plank images.

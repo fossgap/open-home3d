@@ -219,7 +219,8 @@ pub(super) fn read(
     mime: &str,
     bytes: &[u8],
     decor: Decor,
-    poses: &pose::Poses,
+    style: &ModelStyle,
+    bake: bool,
 ) -> Result<Imported> {
     let mut scene = SceneData {
         overrides: decor.paint,
@@ -327,14 +328,14 @@ pub(super) fn read(
                 images: scene.images,
                 pixels: scene.pixels,
             },
-            poses,
+            &style.poses,
         );
     }
     let data = storage::member(&mut archive, &file, remaining)?;
     remaining -= data.len();
     let mime = kind(&file, &data).ok_or("Unknown archived model.")?;
     if matches!(mime, "model/gltf-binary" | "model/gltf+json") {
-        return gltf_vertices(&data);
+        return gltf_vertices(&data, bake, style.map_tile);
     }
     if !matches!(mime, STUDIO | DAE) {
         return Err("Nested model archives are unsupported.".into());

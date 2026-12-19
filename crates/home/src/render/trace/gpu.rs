@@ -128,7 +128,7 @@ impl Gpu {
             probe_bytes,
             world.tris.len() * 48,
             world.nodes.len() * 32,
-            world.material.len() * 48,
+            world.material.len() * 80,
             tex_bytes,
             batch as usize * 16,
         ]
@@ -255,7 +255,7 @@ impl Gpu {
             &device,
             "Visible materials",
             Usage::STORAGE | Usage::COPY_DST,
-            (world.material.len() * 48) as u64,
+            (world.material.len() * 80) as u64,
         );
         let result = buffer(
             &device,
@@ -309,7 +309,7 @@ impl Gpu {
     }
     fn surfaces(&self, world: &World, shot: Shot) {
         let dir = (shot.pose.eye - shot.pose.target).normalize();
-        let mut packed = Vec::with_capacity(world.material.len() * 3);
+        let mut packed = Vec::with_capacity(world.material.len() * 5);
         for (mat, part) in world.material.iter().zip(&world.scene.parts) {
             let [offset, w, h] = mat.texture.map(|n| self.maps[n]).unwrap_or_default();
             let flags = part.visible(dir, shot.cutaway) as u32
@@ -323,9 +323,14 @@ impl Gpu {
                 .map_or(0, |i| i as u32 + 1);
             let roughness = mat.roughness;
             packed.push([offset, w, h, flags]);
-            let relief = mat.relief.map_or(0, |n| self.maps[n][0]);
+            let layer = |map: Option<usize>| map.map(|n| self.maps[n]).unwrap_or_default();
+            let [relief, nw, nh] = layer(mat.relief);
+            let [orm, ow, oh] = layer(mat.properties);
+            let [glow, ew, eh] = layer(mat.glow);
             packed.push([mat.reflect.to_bits(), roughness.to_bits(), lamp, relief]);
-            packed.push(vec_bits(mat.emission, 0));
+            packed.push(vec_bits(mat.emission, 1f32.to_bits()));
+            packed.push([orm, ow, oh, nw]);
+            packed.push([glow, ew, eh, nh]);
         }
         self.queue
             .write_buffer(&self.materials, 0, bytemuck::cast_slice(&packed));

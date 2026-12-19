@@ -1,5 +1,5 @@
 use super::*;
-use home_model::Item;
+use home_model::{Item, MapChannel};
 use std::time::Instant;
 
 #[derive(PartialEq)]
@@ -64,8 +64,10 @@ impl Cache {
         true
     }
     pub fn clean(&mut self, editor: &Editor, full_rebuild: bool) {
-        self.textures
-            .retain(|key, _| key.len() != 64 || editor.project().assets.contains_key(key));
+        self.textures.retain(|key, _| {
+            let id = key.rsplit(':').next().unwrap_or(key);
+            id.len() != 64 || editor.project().assets.contains_key(id)
+        });
         // A storey switch can replace every caster at once. Fresh handles
         // keep Bevy's indirect shadow batches in sync with the new set.
         // Ordinary edits still share meshes and materials with unchanged parts.
@@ -107,7 +109,8 @@ impl Cache {
                 &i.model_style,
                 part.role.is_glass(),
                 part.surface.optics,
-                part.diffuser()
+                part.diffuser(),
+                part.emission
             )
         );
         let handle = self
@@ -158,8 +161,8 @@ impl Cache {
             .clone()
             .unwrap_or_else(|| format!("{:?}", surface.finish));
         let key = format!(
-            "{}:{:?}:{:?}:{}:{:?}",
-            texture, surface.finish, surface.optics, glass, part.emission
+            "{}:{:?}:{:?}:{}:{:?}:{:?}",
+            texture, surface.finish, surface.optics, glass, part.emission, surface.maps
         );
         if let Some(handles) = self.finishes.get(&key) {
             return handles.clone();
@@ -175,28 +178,36 @@ impl Cache {
             );
             self.textures.insert(texture.clone(), images.add(image));
         }
-        let normal_map_texture = if glass {
-            None
-        } else {
-            scene::normal_map(surface).map(|normal| {
-                self.textures
-                    .entry(format!("Relief:{texture}"))
-                    .or_insert_with(|| {
-                        images.add(repeating(
-                            normal.width(),
-                            normal.height(),
-                            normal.as_raw().clone(),
-                            TextureFormat::Rgba8Unorm,
-                        ))
-                    })
-                    .clone()
-            })
+        let mut map = |channel| {
+            let key = scene::map_key(surface, channel)?;
+            if let Some(image) = self.textures.get(&key) {
+                return Some(image.clone());
+            }
+            let pixels = scene::map_image(editor.project(), surface, channel)?;
+            let format = match channel {
+                MapChannel::Colour | MapChannel::Emissive => TextureFormat::Rgba8UnormSrgb,
+                MapChannel::Normal | MapChannel::Orm => TextureFormat::Rgba8Unorm,
+            };
+            let image = images.add(repeating(
+                pixels.width(),
+                pixels.height(),
+                pixels.into_raw(),
+                format,
+            ));
+            self.textures.insert(key, image.clone());
+            Some(image)
         };
+        let normal_map_texture = if glass { None } else { map(MapChannel::Normal) };
+        let properties = map(MapChannel::Orm);
+        let emission = map(MapChannel::Emissive);
         let handles = [false, true].map(|selected| {
             surfaces.add(StandardMaterial {
                 base_color: Color::srgba(1., 1., 1., if glass { 0.25 } else { 1. }),
                 base_color_texture: self.textures.get(&texture).cloned(),
                 normal_map_texture: normal_map_texture.clone(),
+                metallic_roughness_texture: properties.clone(),
+                occlusion_texture: properties.clone(),
+                emissive_texture: emission.clone(),
                 alpha_mode: if glass {
                     AlphaMode::Blend
                 } else {
@@ -255,8 +266,7 @@ fn mesh(part: &scene::Part, transform: Transform) -> Mesh {
     let mut colors = Vec::with_capacity(positions.capacity());
     let mut uv = Vec::with_capacity(positions.capacity());
     let inverse = transform.rotation.inverse();
-    let relief =
-        !part.role.is_glass() && part.surface.finish.textured() && part.surface.texture.is_none();
+    let relief = !part.role.is_glass() && part.surface.has_relief();
     let mut tangents = Vec::new();
     for tri in part.vertices.chunks_exact(3) {
         for v in tri {

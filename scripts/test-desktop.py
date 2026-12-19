@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1498,7 +1498,7 @@ def exercise_costs(root):
         window.move(90, 708)
         xdo("click", "--repeat", "6", "5")
         time.sleep(.8)
-        window.click(83, 711)
+        window.click(83, 675)  # Costs & shopping list, above Design history
 
     def number(x, y, value):
         window.click(x, y)
@@ -1725,6 +1725,67 @@ def exercise_surfaces(root):
         window.click(112, 665)
         window.key("ctrl+s")
         assert floor() == default, floor()
+
+
+def exercise_maps(root):
+    """Layer independently sized material maps, change the colour and reopen."""
+    import hashlib
+    path = prototype(root, "layers")
+
+    def floor():
+        return next(r for r in read(path)["rooms"] if r["name"] == "Living room")["surface"]
+
+    def show(window):
+        window.click(442, 440)
+        window.click(71, 443)
+        window.click(75, 662)
+
+    layers = {}
+    with editor("maps", path) as window:
+        show(window)
+        before = window.shot("maps-before")
+        for i, (name, y, colour) in enumerate([
+            ("normal", 735, (137, 186, 239)), ("orm", 771, (255, 170, 81)),
+            ("emissive", 808, (150, 18, 60)), ("texture", 699, (28, 33, 72))
+        ]):
+            src = root / (name + ".png")
+            Image.new("RGB", (10+i*7, 17+i*3), colour).save(src)
+            key = hashlib.sha256(src.read_bytes()).hexdigest()
+            window.click(89, y)
+            window.click(619, 589)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "14", str(src))
+            window.key("Return")
+            window.key("ctrl+s")
+            if name == "texture":
+                assert floor()["texture"] == key, floor()
+            else:
+                layers[name] = key
+            assert floor()["maps"] == layers, floor()
+            with zipfile.ZipFile(path) as archive:
+                assert archive.read("assets/"+key) == src.read_bytes()
+            src.rename(src.with_suffix(".offline"))
+        after = window.shot("maps-all")
+        diff = ImageChops.difference(after, before).crop((850, 150, 1438, 866))
+        assert sum(ImageStat.Stat(diff).mean) > 3, "The material must change in 3D"
+        saved = floor()
+        window.click(180, 735)
+        window.key("ctrl+s")
+        assert "normal" not in floor()["maps"] and floor()["texture"] == saved["texture"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert floor() == saved
+    with editor("maps-reopen", path) as window:
+        show(window)
+        window.move(1, 150)
+        time.sleep(.6)
+        reopened = window.shot("maps-reopened")
+        diff = ImageChops.difference(reopened, after).crop((850, 150, 1438, 866))
+        assert sum(ImageStat.Stat(diff).mean) < 3, ImageStat.Stat(diff).mean
+        window.click(185, 699)
+        window.key("ctrl+s")
+        assert floor().get("texture") is None and floor()["maps"] == layers, floor()
+        verify_project(path, 0)
 
 
 def exercise_styles(root):

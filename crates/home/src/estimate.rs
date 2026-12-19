@@ -134,11 +134,18 @@ impl Work {
     pub fn key(self, s: &Surface) -> String {
         let [r, g, b] = s.color;
         let [u, v] = s.repeat.unwrap_or([1000.; 2]);
-        format!(
+        let mut result = format!(
             "{self:?}/{:?}/{r:02x}{g:02x}{b:02x}/{u}x{v}/{}",
             s.finish,
             s.texture.as_deref().unwrap_or("")
-        )
+        );
+        if let Some(m) = &s.maps {
+            for id in [&m.normal, &m.orm, &m.emissive] {
+                result.push('/');
+                result.push_str(id.as_deref().unwrap_or(""));
+            }
+        }
+        result
     }
 }
 fn key(work: Work, s: &Surface, profile: Option<[f64; 2]>) -> String {

@@ -184,6 +184,10 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
     // Keep distinct optical responses without a separate mesh per material
     // name. Bound the number of GPU resources for pathological input.
     let mut keys = std::collections::BTreeMap::<_, Part>::new();
+    // A user-added glow map works on models without authored emissive factors.
+    // Where a model does specify them, keep its non-emissive regions dark.
+    let use_map_colour = i.surface.map(MapChannel::Emissive).is_some()
+        && !data.iter().any(|v| v.emission != Vec3::ZERO);
     let mut cursor = 0;
     while cursor < data.len() {
         let v = data[cursor];
@@ -222,7 +226,9 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
                 role
             };
             part.surface.optics = key.1;
-            part.emission = Vec3::from_array(key.3.map(f32::from_bits));
+            if !use_map_colour {
+                part.emission = Vec3::from_array(key.3.map(f32::from_bits));
+            }
             if v.diffuser
                 && let Some(lamp) = i.lighting()
             {

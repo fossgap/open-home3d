@@ -1,6 +1,12 @@
 use super::*;
 
-pub(super) fn edit(ui: &mut Ui, w: &mut Wall, imp: bool, cache: &mut Samples) {
+pub(super) fn edit(
+    ui: &mut Ui,
+    w: &mut Wall,
+    imp: bool,
+    cache: &mut Samples,
+) -> Option<(SurfacePart, MapChannel)> {
+    let mut load = None;
     ui.collapsing(tr("Baseboards"), |ui| {
         ui.label(sub("Looking from start to end."));
         for (face, title) in [(WallSide::Left, "Left"), (WallSide::Right, "Right")] {
@@ -32,7 +38,14 @@ pub(super) fn edit(ui: &mut Ui, w: &mut Wall, imp: bool, cache: &mut Samples) {
                     }
                     if let Some(s) = &mut b.surface {
                         ui.collapsing(tr("Trim finish"), |ui| {
-                            architectural_finish(ui, s, imp, cache)
+                            if let Some(channel) = architectural_finish(ui, s, imp, cache) {
+                                let part = if face == WallSide::Left {
+                                    SurfacePart::LeftTrim
+                                } else {
+                                    SurfacePart::RightTrim
+                                };
+                                load = Some((part, channel));
+                            }
                         });
                     }
                 }
@@ -47,4 +60,5 @@ pub(super) fn edit(ui: &mut Ui, w: &mut Wall, imp: bool, cache: &mut Samples) {
             *w.baseboards = Baseboards::default();
         }
     });
+    load
 }

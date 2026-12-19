@@ -1309,3 +1309,17 @@ Spiral left	Caracol a la izquierda
 Walk on treads	Recorrer los peldaños
 No matching landing	Sin rellano a esa altura
 treads	peldaños
+Material maps	Mapas del material
+Base colour…	Color base…
+Colour image in sRGB.	Imagen de color en sRGB.
+Normal map…	Mapa de normales…
+Surface relief in OpenGL format (+Y).	Relieve de la superficie en formato OpenGL (+Y).
+ORM map…	Mapa ORM…
+Red controls occlusion, green roughness and blue metallic. The sliders multiply these values.	El rojo controla la oclusión, el verde la rugosidad y el azul el carácter metálico. Los controles multiplican estos valores.
+Emissive map…	Mapa de emisión…
+Glow colour in sRGB. Black stays dark.	Color de emisión en sRGB. El negro permanece oscuro.
+Load normal map	Cargar mapa de normales
+Load ORM map	Cargar mapa ORM
+Load emissive map	Cargar mapa de emisión
+Enable this baseboard first.	Activa antes este rodapié.
+Select a surface first.	Selecciona primero una superficie.

@@ -64,6 +64,9 @@ struct Part {
 struct Material {
     texture: usize,
     relief: usize,
+    properties: usize,
+    glow: usize,
+    metal: f32,
     gloss: f32,
     emission: V,
 }
@@ -120,17 +123,19 @@ impl Scene {
         self.faces.resize(self.vertices.len() / 3, Face::default());
         for p in &self.parts {
             let m = self.materials[p.material];
-            let tex = self.images.get(m.texture);
+            let mapped = [m.texture, m.relief, m.properties, m.glow]
+                .iter()
+                .any(|&n| n < self.images.len());
             for i in (p.start..p.end).step_by(3) {
                 let mut texels = 0.;
                 let mut tangent = [0.; 4];
-                if let Some(image) = tex {
+                if mapped {
                     // World-space texel density sets a mip level for distant surfaces.
                     let [a, b, c] = [self.vertices[i], self.vertices[i + 1], self.vertices[i + 2]];
                     let area = cross(sub(b.p, a.p), sub(c.p, a.p));
                     let uv = (b.uv[0] - a.uv[0]) * (c.uv[1] - a.uv[1])
                         - (c.uv[0] - a.uv[0]) * (b.uv[1] - a.uv[1]);
-                    texels = (uv.abs() * image.area() / dot(area, area).sqrt().max(1e-9)).sqrt();
+                    texels = (uv.abs() / dot(area, area).sqrt().max(1e-9)).sqrt();
                     if m.relief < self.images.len() && uv.abs() > 1e-12 {
                         let s = scaled(sub(b.p, a.p), c.uv[1] - a.uv[1]);
                         let t = scaled(sub(c.p, a.p), b.uv[1] - a.uv[1]);
@@ -191,6 +196,9 @@ pub extern "C" fn part(
     emit_r: f32,
     emit_g: f32,
     emit_b: f32,
+    metal: f32,
+    properties: usize,
+    glow: usize,
 ) {
     SCENE.with_borrow_mut(|s| {
         if !start.is_multiple_of(3)
@@ -205,6 +213,9 @@ pub extern "C" fn part(
             gloss,
             relief,
             emission: [emit_r, emit_g, emit_b],
+            metal,
+            properties,
+            glow,
         });
         s.parts.push(Part {
             start,
@@ -234,8 +245,10 @@ pub extern "C" fn prepare(x: f32, y: f32, z: f32, sky: usize, r: f32, g: f32, b:
         s.tint = [r, g, b].map(|v| v.powf(1. / 2.2));
         let mut linear = vec![false; s.images.len()];
         for mat in &s.materials {
-            if let Some(flag) = linear.get_mut(mat.relief) {
-                *flag = true;
+            for n in [mat.relief, mat.properties] {
+                if let Some(flag) = linear.get_mut(n) {
+                    *flag = true;
+                }
             }
         }
         for (img, normal) in s.images.iter_mut().zip(linear) {

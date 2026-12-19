@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 mod appearance;
 mod baseboard;
 mod horizon;
-pub use appearance::{Optics, TextureMapping};
+pub use appearance::{MapChannel, Optics, SurfaceMaps, TextureMapping};
 pub use baseboard::{Baseboard, Baseboards};
 pub use horizon::{Horizon, Landscape};
 use std::sync::Arc;
@@ -193,6 +193,9 @@ pub struct Surface {
     pub finish: Finish,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
+    /// Additional registered textures sharing the same UV coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maps: Option<Box<SurfaceMaps>>,
     /// Physical width and height in mm of one texture tile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<[f32; 2]>,
@@ -207,6 +210,7 @@ impl Surface {
             color,
             finish,
             texture: None,
+            maps: None,
             repeat: None,
             mapping: None,
             optics: None,
@@ -596,6 +600,10 @@ impl Default for ShaftProfile {
 pub struct ModelStyle {
     /// Column-major matrix in the source model's Y-up frame, before fitting.
     pub axes: [f32; 9],
+    /// Registered glTF colour and physical maps. One means direct UVs,
+    /// larger values are the padded atlas cell size in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map_tile: Option<u16>,
     #[serde(default)]
     pub repaint: bool,
     #[serde(default)]
@@ -614,6 +622,7 @@ impl Default for ModelStyle {
     fn default() -> Self {
         Self {
             axes: glam::Mat3::IDENTITY.to_cols_array(),
+            map_tile: None,
             repaint: false,
             materials: BTreeMap::new(),
             hidden: BTreeSet::new(),
@@ -629,6 +638,9 @@ impl ModelStyle {
         m.is_finite()
             && m.determinant().abs() > 0.0001
             && self.axes.iter().all(|n| n.abs() <= 10.)
+            && self
+                .map_tile
+                .is_none_or(|t| t == 1 || (8..=2048).contains(&t))
             && self.materials.len() <= 128
             && self.poses.len() <= 128
             && self
@@ -697,13 +709,13 @@ impl Item {
     pub fn asset_keys(&self) -> impl Iterator<Item = &String> {
         self.model
             .iter()
-            .chain(self.surface.texture.iter())
+            .chain(self.surface.asset_keys())
             .chain(self.photo_views.iter().flat_map(|v| v.sources()))
             .chain(
                 self.model_style
                     .iter()
                     .flat_map(|m| m.materials.values())
-                    .filter_map(|s| s.texture.as_ref()),
+                    .flat_map(Surface::asset_keys),
             )
     }
     pub(crate) fn model_key(&self) -> Option<String> {
@@ -1196,7 +1208,7 @@ impl Project {
         let asset_ok =
             |id: &Option<String>| id.as_ref().is_none_or(|key| self.assets.contains_key(key));
         let surface_ok = |s: &Surface| {
-            asset_ok(&s.texture)
+            s.asset_keys().all(|key| self.assets.contains_key(key))
                 && s.mapping.is_none_or(TextureMapping::valid)
                 && s.repeat
                     .is_none_or(|size| size.iter().all(|v| (1.0..=100_000.).contains(v)))

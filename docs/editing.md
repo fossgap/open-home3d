@@ -230,6 +230,17 @@ Grazing light brings out the grain of oak, the weave of linen and the joints bet
 
 In **Inspect → Surface settings**, increase **Roughness** to broaden reflections or decrease it to sharpen highlights. Increase **Metallic** for a metal surface. A setting on an entire imported piece overrides the responses of its individual parts. **Reset surface settings** restores the original response and pattern alignment.
 
+To use your own material, open **Surface settings → Material maps**. Load one or more PNG, JPEG or WebP images. Pick the face or room first when painting a shared wall. For a ceiling or baseboard, open its own finish settings. All images use the same coordinates, so align the details in the source files. The pixel dimensions can differ.
+
+| Map | What the image controls |
+|---|---|
+| Base colour | Paint or pattern in sRGB. Loading it resets the tint to white. You can tint it again. |
+| Normal | Small ridges and dents in OpenGL tangent space (+Y). A flat area is RGB 128, 128, 255. |
+| ORM | Red controls ambient occlusion, green roughness and blue metallic fraction. White in the red channel leaves ambient light unchanged. Roughness and Metallic multiply the green and blue channels. |
+| Emissive | A luminous pattern in sRGB. Black pixels stay dark. Add a lamp to shine light on nearby furniture. |
+
+**Remove** beside a map leaves the other layers in place. **Saved finishes** keeps all four images together for reuse. Choosing a built-in material clears custom maps. GLB, glTF and the offline HTML tour carry the layers. The OBJ bundle supplies diffuse textures.
+
 For patterned surfaces set **Pattern angle** and **Offset X** or **Offset Y**. An offset of 50% shifts the image by half of one repeat. A 90° turn swaps which direction a rectangular tile runs. For a texture authored directly on a model, the mesh retains its own coordinates.
 
 ## Configure stairs, roofs and balconies

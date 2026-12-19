@@ -46,7 +46,7 @@ impl Scene {
             let base = add(camera.forward, scaled(camera.up, down));
             // While moving, adjacent pixels on the same triangle can reuse
             // irradiance. Texture, coverage and glass stay per pixel.
-            let mut cached_light = ([0.; 3], 0.);
+            let mut cached_light = ([0.; 3], 0., [0.; 3]);
             let mut cached_face = u32::MAX;
             let mut next_light = 0;
             for col in 0..w {
@@ -66,7 +66,14 @@ impl Scene {
                         |x: f32, y: f32, z: f32| x + (y - x) * hit.u + (z - x) * hit.v;
                     let uv = [0, 1].map(|j| interpolate(a.uv[j], b.uv[j], c.uv[j]));
                     let density = face.texels * axes / hit.z;
-                    let (light, spec) = if camera.moving
+                    let linear = |s: f32| transfer.linear[(s * 255. + 0.5) as u8 as usize];
+                    let [occlusion, roughness, metal] = self
+                        .images
+                        .get(mat.properties)
+                        .map_or([1.; 3], |i| i.material(uv, density));
+                    let gloss = 1. - (1. - mat.gloss) * roughness;
+                    let metal = mat.metal * metal;
+                    let (light, spec, reflection) = if camera.moving
                         && cached_face == hit.first
                         && col < next_light
                     {
@@ -103,7 +110,7 @@ impl Scene {
                         }
                         let nd = dot(normal, self.sun).max(0.);
                         let mut light = add(
-                            scaled(fill, 0.82 + 0.18 * normal[1]),
+                            scaled(fill, (0.82 + 0.18 * normal[1]) * occlusion),
                             scaled([1., 0.89, 0.72], nd * direct),
                         );
                         for &(at, tint) in &self.lights {
@@ -126,33 +133,47 @@ impl Scene {
                                     * (0.89 - 0.38 * direct * nd),
                             );
                         }
-                        let spec = if !camera.moving && mat.gloss > 0. && direct > 0. {
+                        let spec = if !camera.moving && gloss > 0. && direct > 0. {
                             let halfway = normalized(sub(self.sun, normalized(ray)));
-                            dot(normal, halfway).max(0.).powi(48)
-                                * direct
-                                * mat.gloss
-                                * mat.gloss
-                                * 0.65
+                            dot(normal, halfway).max(0.).powi(48) * direct * gloss * gloss * 0.65
                         } else {
                             0.
                         };
                         cached_face = hit.first;
                         next_light = col + 4;
-                        cached_light = (light, spec);
+                        let env = if metal > 0.01
+                            && let Some(map) = self.images.get(self.sky)
+                        {
+                            let r = normalized(sub(ray, scaled(normal, 2. * dot(ray, normal))));
+                            let u = r[0].atan2(-r[2]) / std::f32::consts::TAU + 0.5;
+                            let v = r[1].clamp(-1., 1.).acos() / std::f32::consts::PI;
+                            let radiance = map.environment(u, v, 1. - gloss);
+                            [0, 1, 2].map(|j| {
+                                linear(self.tint[j] * radiance[j]) * metal * gloss * gloss * 0.42
+                            })
+                        } else {
+                            [0.; 3]
+                        };
+                        cached_light = (light, spec, env);
                         cached_light
                     };
                     let tex = if let Some(texture) = self.images.get(mat.texture) {
-                        texture
-                            .material(uv, density)
-                            .map(|s| transfer.linear[(s * 255. + 0.5) as u8 as usize])
+                        texture.material(uv, density).map(linear)
                     } else {
                         [1.; 3]
                     };
+                    let glow = self
+                        .images
+                        .get(mat.glow)
+                        .map_or([1.; 3], |i| i.material(uv, density).map(linear));
                     pack([0, 1, 2].map(|j| {
                         let tint =
                             interpolate(a.color[j] as f32, b.color[j] as f32, c.color[j] as f32)
                                 / 255.;
-                        let c = tint * tex[j] * light[j] + spec + mat.emission[j];
+                        let base = tint * tex[j];
+                        let c = base * (light[j] * (1. - metal * 0.2) + reflection[j])
+                            + spec * (1. + (base - 1.) * metal)
+                            + mat.emission[j] * glow[j];
                         transfer.output[((c * 2048.) as usize).min(4095)]
                     }))
                 } else if let Some(sky) = sky {

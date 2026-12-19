@@ -12,7 +12,7 @@ pub fn credits(p: &Project, scene: &Scene) -> Vec<String> {
     let used: BTreeSet<_> = scene
         .parts
         .iter()
-        .filter_map(|s| s.surface.texture.as_ref())
+        .flat_map(|s| s.surface.asset_keys())
         .chain(
             p.levels
                 .iter()
@@ -102,9 +102,12 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
         if part.role.is_glass() {
             props["baseColorFactor"] = json!([1., 1., 1., 0.28])
         }
-        let mut map = |relief: bool| -> Result<Option<usize>> {
-            let key = if relief {
-                format!("Relief:{:?}", m.finish)
+        let mut map = |channel: Option<MapChannel>| -> Result<Option<usize>> {
+            let key = if let Some(c) = channel {
+                let Some(key) = scene::map_key(m, c) else {
+                    return Ok(None);
+                };
+                key
             } else {
                 m.texture
                     .clone()
@@ -113,17 +116,12 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
             if let Some(id) = keys.iter().position(|k| k == &key) {
                 return Ok(Some(id));
             }
-            let blob = if relief {
-                let Some(image) = scene::normal_map(m) else {
-                    return Ok(None);
-                };
-                super::png(image)?
-            } else {
-                let Some(image) = scene::image_for(p, m) else {
-                    return Ok(None);
-                };
-                super::png(&image)?
+            let image = match channel {
+                Some(c) => scene::map_image(p, m, c),
+                None => scene::image_for(p, m),
             };
+            let Some(image) = image else { return Ok(None) };
+            let blob = super::png(&image)?;
             let id = images.len();
             keys.push(key);
             images.push(json!({"bufferView":views.len(),"mimeType":"image/png"}));
@@ -133,10 +131,17 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
             textures.push(json!({"source":id}));
             Ok(Some(id))
         };
-        if let Some(idx) = map(false)? {
+        if let Some(idx) = map(None)? {
             props["baseColorTexture"] = json!({"index":idx});
         }
         let mut spec = json!({"pbrMetallicRoughness":props,"doubleSided":true,"alphaMode":if part.role.is_glass(){"BLEND"}else{"OPAQUE"}});
+        if let Some(idx) = map(Some(MapChannel::Orm))? {
+            spec["pbrMetallicRoughness"]["metallicRoughnessTexture"] = json!({"index":idx});
+            spec["occlusionTexture"] = json!({"index":idx});
+        }
+        if let Some(idx) = map(Some(MapChannel::Emissive))? {
+            spec["emissiveTexture"] = json!({"index":idx});
+        }
         if part.emission.max_element() > 0. {
             let strength = part.emission.max_element().max(1.);
             spec["emissiveFactor"] = json!((part.emission / strength).to_array());
@@ -151,8 +156,7 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
         let mut attrs =
             json!({"POSITION":base,"NORMAL":base+1,"COLOR_0":base+2,"TEXCOORD_0":base+3});
         if !part.role.is_glass()
-            && m.texture.is_none()
-            && let Some(index) = map(true)?
+            && let Some(index) = map(Some(MapChannel::Normal))?
         {
             // Keep the 36-byte position/colour record intact. Tangents are
             // an optional parallel stream for materials with a normal map.

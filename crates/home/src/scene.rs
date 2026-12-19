@@ -27,7 +27,7 @@ pub use architecture::{Cell, wall_cells};
 pub(crate) use furnishings::preview_with_depth;
 pub use furnishings::{distant_furniture, furniture_mesh, photo_preview_mesh};
 pub(crate) use materials::tangent_frame;
-pub use materials::{finish_preview, image_for, normal_map, pattern, tangent};
+pub use materials::{finish_preview, image_for, map_image, map_key, normal_map, pattern, tangent};
 use primitives::*;
 pub use scenery::{scenery, sky_color, sky_tint};
 
@@ -87,7 +87,11 @@ impl Part {
             id,
             role: Role::Solid,
             surface: surface.clone(),
-            emission: Vec3::ZERO,
+            emission: if surface.map(MapChannel::Emissive).is_some() {
+                Vec3::ONE
+            } else {
+                Vec3::ZERO
+            },
             vertices: vec![],
         }
     }

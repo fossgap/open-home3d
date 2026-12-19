@@ -1309,3 +1309,17 @@ Spiral left	Hélicoïdal à gauche
 Walk on treads	Emprunter les marches
 No matching landing	Aucun palier correspondant
 treads	marches
+Material maps	Cartes de matériau
+Base colour…	Couleur de base…
+Colour image in sRGB.	Image en couleur sRGB.
+Normal map…	Carte de normales…
+Surface relief in OpenGL format (+Y).	Relief de surface au format OpenGL (+Y).
+ORM map…	Carte ORM…
+Red controls occlusion, green roughness and blue metallic. The sliders multiply these values.	Rouge pour l’occlusion, vert pour la rugosité, bleu pour l’aspect métallique. Les curseurs multiplient ces valeurs.
+Emissive map…	Carte d’émission…
+Glow colour in sRGB. Black stays dark.	Couleur émise en sRGB. Le noir reste sombre.
+Load normal map	Charger une carte de normales
+Load ORM map	Charger une carte ORM
+Load emissive map	Charger une carte d’émission
+Enable this baseboard first.	Activez d’abord cette plinthe.
+Select a surface first.	Sélectionnez d’abord une surface.

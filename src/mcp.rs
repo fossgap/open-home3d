@@ -171,7 +171,7 @@ fn command_schema() -> Value {
         ),
         (
             "finish",
-            json!({"id":id, "part":{"oneOf":[{"enum":["main","left","right","ceiling"]},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},
+            json!({"id":id, "part":{"oneOf":[{"enum":["main","left","right","left_trim","right_trim","ceiling"]},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},
                 "finish":{"enum":home_model::Finish::ALL},
                 "color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
         ),

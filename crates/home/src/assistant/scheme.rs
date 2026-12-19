@@ -198,7 +198,7 @@ impl Scheme {
                 if !choice.enabled {
                     return;
                 }
-                if preserve || old.texture.is_some() || l.editable(id).is_err() {
+                if preserve || old.asset_keys().next().is_some() || l.editable(id).is_err() {
                     protected += 1;
                     return;
                 }

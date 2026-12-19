@@ -94,7 +94,8 @@ const parts=model.meshes.map((m,i)=>{
   const bytes=model.bufferViews[attr.bufferView];
   const tangent=model.accessors[primitive.attributes.TANGENT];
   return {offset:bytes.byteOffset,count:attr.count,floor:tour.roles[i][0],role:tour.roles[i][1],landing:tour.roles[i][2],glass:material.alphaMode==='BLEND',
-    image:pbr.baseColorTexture?.index,gloss:1-pbr.roughnessFactor,
+    image:pbr.baseColorTexture?.index,gloss:1-pbr.roughnessFactor,metal:pbr.metallicFactor,
+    properties:pbr.metallicRoughnessTexture?.index,glow:material.emissiveTexture?.index,
     emission:(material.emissiveFactor??[0,0,0]).map(c=>c*(material.extensions?.KHR_materials_emissive_strength?.emissiveStrength??1)),
     relief:material.normalTexture?.index,tangents:tangent&&model.bufferViews[tangent.bufferView].byteOffset};
 }).sort((a,b)=>Number(a.glass)-Number(b.glass));
@@ -397,13 +398,14 @@ async function webGL(gl,scenery){
     in vec4 tangent;
     in vec2 tex;
     uniform vec3 eye,sun,center,emission;
-    uniform float span,alpha,gloss,day;
+    uniform float span,alpha,gloss,day,metal;
+    uniform vec3 skyColour;
     uniform vec3 lamps[8],lampTint[8];
     uniform int lights;
     uniform mat3 light;
     uniform sampler2D diffuse;
     uniform highp sampler2D shade;
-    uniform sampler2D contacts,relief;
+    uniform sampler2D contacts,relief,properties,glow,environment;
     uniform vec4 groundRect;
     uniform float groundHeight;
     out vec4 pixel;
@@ -430,7 +432,10 @@ async function webGL(gl,scenery){
       }
       float nd=max(0.,dot(normal,sun));
       vec3 fill=mix(vec3(.11,.135,.21),vec3(.75,.79,.85),day)*(.82+.18*normal.y);
-      vec3 illumination=fill+vec3(1.,.89,.72)*nd*direct;
+      vec3 orm=texture(properties,tex).rgb;
+      float shine=1.-(1.-gloss)*orm.g;
+      float metallic=metal*orm.b;
+      vec3 illumination=fill*orm.r+vec3(1.,.89,.72)*nd*direct;
       float spec=pow(max(0.,dot(normal,normalize(sun+v))),48.)*direct;
       for(int i=0;i<8;i++){
         if(i>=lights)break;
@@ -445,7 +450,13 @@ async function webGL(gl,scenery){
         illumination*=1.-contact*nearFloor*(.89-.38*direct*nd);
       }
       vec3 base=texture(diffuse,tex).rgb*tint;
-      vec3 c=base*illumination+gloss*gloss*spec*.65+emission;
+      vec3 c=base*illumination*(1.-metallic*.2)+shine*shine*spec*.65*mix(vec3(1.),base,metallic);
+      if(metallic>.01){
+        vec3 r=reflect(-v,normal);
+        vec2 st=vec2(atan(r.x,-r.z)*.15915494+.5,acos(clamp(r.y,-1.,1.))*.31830989);
+        c+=base*textureLod(environment,st,floor((1.-shine)*8.)).rgb*skyColour*metallic*shine*shine*.42;
+      }
+      c+=emission*texture(glow,tex).rgb;
       c=c/(1.+max(c-vec3(.78),vec3(0.))*.65);
       pixel=vec4(pow(c,vec3(1./2.2)),alpha);
     }
@@ -506,11 +517,11 @@ async function webGL(gl,scenery){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   }
-  const normals=new Set(parts.map(p=>p.relief));
+  const linearMaps=new Set(parts.flatMap(p=>[p.relief,p.properties]));
   const images=await Promise.all((model.images||[]).map(async (image,index)=>{
     const v=model.bufferViews[image.bufferView],bytes=bin.slice(v.byteOffset,v.byteOffset+v.byteLength);
     const bitmap=await createImageBitmap(new Blob([bytes],{type:image.mimeType}));
-    const tex=texture(bitmap,normals.has(index));bitmap.close();return tex;
+    const tex=texture(bitmap,linearMaps.has(index));bitmap.close();return tex;
   }));
   const size=min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE));
   gl.activeTexture(gl.TEXTURE1);
@@ -547,12 +558,15 @@ async function webGL(gl,scenery){
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,meta.contact?.texture||white);
     gl.uniform1i(uniform('contacts'),2);gl.uniform1i(uniform('relief'),3);
+    gl.uniform1i(uniform('properties'),4);gl.uniform1i(uniform('glow'),5);
+    gl.uniform1i(uniform('environment'),6);gl.uniform3fv(uniform('skyColour'),tour.skyTint);
+    gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,background);
     gl.uniform1f(uniform('groundHeight'),meta.y);
     gl.uniform4fv(uniform('groundRect'),meta.contact?[...meta.contact.origin,...meta.contact.size]:[0,0,0,0]);
     gl.activeTexture(gl.TEXTURE0);
     litFloor=meta;
   }
-  const alpha=uniform('alpha'), gloss=uniform('gloss'), emission=uniform('emission');
+  const alpha=uniform('alpha'), gloss=uniform('gloss'), metal=uniform('metal'), emission=uniform('emission');
   let last=[];
   return (c,selected,target=null)=>{
     if(litFloor!==meta){setLighting();last=[]}
@@ -590,11 +604,12 @@ async function webGL(gl,scenery){
     gl.uniform1f(alpha,1);
     for(const p of selected){
       if(p.glass){gl.enable(gl.BLEND);gl.depthMask(false);gl.uniform1f(alpha,.21)}
-      gl.activeTexture(gl.TEXTURE3);
-      gl.bindTexture(gl.TEXTURE_2D,images[p.relief]||white);
+      gl.activeTexture(gl.TEXTURE5);gl.bindTexture(gl.TEXTURE_2D,images[p.glow]||white);
+      gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,images[p.properties]||white);
+      gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,images[p.relief]||white);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D,images[p.image]||white);
-      gl.uniform1f(gloss,p.gloss);gl.uniform3fv(emission,p.emission);submit(p);
+      gl.uniform1f(gloss,p.gloss);gl.uniform1f(metal,p.metal);gl.uniform3fv(emission,p.emission);submit(p);
     }
     gl.depthMask(true);gl.disable(gl.BLEND);
     if(target)gl.disable(gl.SCISSOR_TEST);

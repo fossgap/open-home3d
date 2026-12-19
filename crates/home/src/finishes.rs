@@ -11,6 +11,8 @@ pub enum SurfacePart {
     Main,
     Left,
     Right,
+    LeftTrim,
+    RightTrim,
     Ceiling,
     Room(Id),
 }
@@ -180,6 +182,21 @@ impl Level {
             SurfacePart::Main => self.finish_at(id, None),
             SurfacePart::Left => Some(self.wall(id)?.face(WallSide::Left)),
             SurfacePart::Right => Some(self.wall(id)?.face(WallSide::Right)),
+            SurfacePart::LeftTrim | SurfacePart::RightTrim => {
+                let w = self.wall(id)?;
+                let side = if part == SurfacePart::LeftTrim {
+                    WallSide::Left
+                } else {
+                    WallSide::Right
+                };
+                Some(
+                    w.baseboards
+                        .side(side)?
+                        .surface
+                        .as_ref()
+                        .unwrap_or_else(|| w.face(side)),
+                )
+            }
             SurfacePart::Ceiling => self.room(id)?.ceiling.as_ref(),
             SurfacePart::Room(room) => {
                 let r = self.room(room)?;
@@ -193,6 +210,23 @@ impl Level {
         self.editable(id)?;
         match part {
             SurfacePart::Room(room) => self.finish_in_room(id, room, value),
+            SurfacePart::LeftTrim | SurfacePart::RightTrim => {
+                let w = self
+                    .walls
+                    .iter_mut()
+                    .find(|w| w.id == id)
+                    .ok_or("Select a wall first.")?;
+                let board = if part == SurfacePart::LeftTrim {
+                    &mut w.baseboards.left
+                } else {
+                    &mut w.baseboards.right
+                };
+                board
+                    .as_mut()
+                    .ok_or("Enable this baseboard first.")?
+                    .surface = Some(value);
+                Ok(())
+            }
             SurfacePart::Ceiling => {
                 *self
                     .rooms

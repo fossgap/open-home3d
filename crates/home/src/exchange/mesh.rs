@@ -9,6 +9,7 @@ use glam::{Vec2, Vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
 
+mod channels;
 pub(super) mod legacy;
 mod pose;
 pub(super) mod wavefront;
@@ -57,6 +58,7 @@ pub fn model_vertices(asset: &Asset) -> Result<Vec<ModelVertex>> {
 pub(crate) struct Imported {
     pub vertices: Vec<ModelVertex>,
     pub texture: Option<RgbaImage>,
+    pub layers: Option<channels::Layers>,
 }
 #[derive(Default)]
 struct Decor {
@@ -70,7 +72,13 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
         .get(i.model.as_ref().ok_or("Missing model")?)
         .ok_or("Missing model asset")?;
     let Some(style) = &i.model_style else {
-        return read_model(&a.media, &a.bytes);
+        return read_styled(
+            &a.media,
+            &a.bytes,
+            Decor::default(),
+            &ModelStyle::default(),
+            false,
+        );
     };
     if !style.valid() {
         return Err("Invalid model style".into());
@@ -125,25 +133,32 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
         mat.diffuser = style.diffusers.contains(name);
         mat.optics = style.optics.get(name).copied().or(mat.optics);
     }
-    read_styled(&a.media, &a.bytes, decor, style)
+    read_styled(&a.media, &a.bytes, decor, style, false)
 }
 pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
-    read_styled(media, bytes, Decor::default(), &ModelStyle::default())
+    read_styled(media, bytes, Decor::default(), &ModelStyle::default(), true)
 }
-fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> Result<Imported> {
+fn read_styled(
+    media: &str,
+    bytes: &[u8],
+    decor: Decor,
+    style: &ModelStyle,
+    bake: bool,
+) -> Result<Imported> {
     if bytes.len() > ASSET_LIMIT {
         return Err("Model is larger than 48 MiB".into());
     }
     let Imported {
         mut vertices,
         mut texture,
+        layers,
     } = match media {
         "model/obj" => obj_vertices(bytes, &decor.paint, decor.images, &style.poses)?,
         wavefront::BUNDLE => wavefront::read(bytes, decor, &style.poses)?,
         legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => {
-            legacy::read(media, bytes, decor, &style.poses)?
+            legacy::read(media, bytes, decor, style, bake)?
         }
-        "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
+        "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes, bake, style.map_tile)?,
         _ => return Err("Unsupported mesh".into()),
     };
     if style.repaint {
@@ -198,7 +213,11 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
     // Invisible parts still define the author's reference box. Remove them
     // after normalisation so a hidden frame cannot stretch an inset panel.
     vertices.retain(|v| !v.hidden);
-    Ok(Imported { vertices, texture })
+    Ok(Imported {
+        vertices,
+        texture,
+        layers,
+    })
 }
 
 /// A fan triangulation fills the empty centre of a U-shaped door frame.
@@ -509,7 +528,7 @@ fn srgb(value: f32) -> u8 {
     };
     (255. * s).round() as u8
 }
-fn gltf_vertices(data: &[u8]) -> Result<Imported> {
+fn gltf_vertices(data: &[u8], bake: bool, recorded: Option<u16>) -> Result<Imported> {
     let doc = gltf::Gltf::from_slice(data).map_err(err)?;
     if doc.buffers().len() > 256 || doc.nodes().len() > 32768 || doc.accessors().len() > 65536 {
         return Err("glTF exceeds the scene budget".into());
@@ -577,6 +596,22 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
     let mut images = BTreeMap::new();
     let mut image_bytes = 0;
     let mut points_read = 0;
+    let layered = recorded.is_some()
+        || bake
+            && doc.materials().any(|m| {
+                m.normal_texture().is_some()
+                    || m.occlusion_texture().is_some()
+                    || m.emissive_texture().is_some()
+                    || m.pbr_metallic_roughness()
+                        .metallic_roughness_texture()
+                        .is_some()
+            });
+    let mut channels = channels::Table::default();
+    let sources: Vec<_> = if layered && bake {
+        doc.images().collect()
+    } else {
+        vec![]
+    };
     while let Some((node, world)) = stack.pop() {
         if !visited.insert(node.index()) {
             return Err("Repeated or cyclic glTF node".into());
@@ -620,7 +655,12 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                 return Err("Invalid glTF emissive colour or strength".into());
             }
             let texture = pbr.base_color_texture();
-            let uv_set = texture.as_ref().map_or(0, |t| t.tex_coord());
+            let maps = channels::Maps::from(primitive.material());
+            let uv_set = if layered {
+                maps.primary()
+            } else {
+                texture.as_ref().map_or(0, |t| t.tex_coord())
+            };
             for (semantic, acc) in primitive.attributes() {
                 match semantic {
                     Semantic::Normals => {
@@ -637,7 +677,9 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                             return Err("Invalid vertex colour dimensions".into());
                         }
                     }
-                    Semantic::TexCoords(n) if n == uv_set => {
+                    Semantic::TexCoords(n)
+                        if n == uv_set || (layered && maps.sets().any(|s| s == n)) =>
+                    {
                         if acc.dimensions() != D::Vec2 {
                             return Err("Invalid UV dimensions".into());
                         }
@@ -657,7 +699,9 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
             let mut coords = reader
                 .read_tex_coords(uv_set)
                 .map(|values| values.into_f32());
-            let key = if let Some(info) = texture {
+            let key = if layered {
+                channels.register(maps, &sources, &buffers, bake)?
+            } else if let Some(info) = texture {
                 if coords.is_none() {
                     return Err("Missing UVs for a textured glTF material".into());
                 }
@@ -722,8 +766,39 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                     tri.swap(1, 2)
                 }
             }
+            if bake
+                && layered
+                && let Some(slot) = key
+            {
+                let mut sets = HashSet::new();
+                for set in maps.sets().filter(|&n| n != uv_set && sets.insert(n)) {
+                    let entries = reader
+                        .read_tex_coords(set)
+                        .ok_or("Missing secondary texture coordinate set")?
+                        .into_f32()
+                        .map(Vec2::from)
+                        .collect::<Vec<_>>();
+                    let mut extra = if let Some(indices) = reader.read_indices() {
+                        indices
+                            .into_u32()
+                            .map(|n| entries.get(n as usize).copied().ok_or("Bad glTF UV index"))
+                            .collect::<std::result::Result<Vec<_>, _>>()?
+                    } else {
+                        entries
+                    };
+                    if world.determinant() < 0. {
+                        for tri in extra.chunks_exact_mut(3) {
+                            tri.swap(1, 2)
+                        }
+                    }
+                    channels.auxiliary(slot, start..out.len(), set, extra)?;
+                }
+            }
             spans.push((start..out.len(), key));
         }
+    }
+    if layered {
+        return channels.pack(out, spans, recorded);
     }
     Ok(pack(out, spans, images))
 }
@@ -742,6 +817,7 @@ fn pack(
     Imported {
         vertices: out,
         texture,
+        layers: None,
     }
 }
 

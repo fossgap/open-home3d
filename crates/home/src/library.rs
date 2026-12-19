@@ -85,7 +85,7 @@ impl Project {
                 if self.swatches.len() >= 4096 {
                     return Err("The material library is full.".into());
                 }
-                keys.extend(s.surface.texture.iter());
+                keys.extend(s.surface.asset_keys());
                 self.swatches.push(s.clone());
             }
         }
@@ -105,9 +105,7 @@ impl Project {
         library.custom = self.custom.clone();
         library.copy_assets(
             self,
-            self.swatches
-                .iter()
-                .filter_map(|s| s.surface.texture.as_ref()),
+            self.swatches.iter().flat_map(|s| s.surface.asset_keys()),
         )?;
         library.swatches.clone_from(&self.swatches);
         library.validate()?;
@@ -180,7 +178,7 @@ impl Project {
         used.extend(
             self.swatches
                 .iter()
-                .filter_map(|s| s.surface.texture.as_deref()),
+                .flat_map(|s| s.surface.asset_keys().map(String::as_str)),
         );
         for l in &self.levels {
             used.extend(l.asset_keys().into_iter().map(String::as_str));
@@ -212,19 +210,19 @@ impl Level {
     pub(crate) fn asset_keys(&self) -> BTreeSet<&String> {
         let mut keys = BTreeSet::new();
         for w in &self.walls {
-            keys.extend(w.surfaces().filter_map(|s| s.texture.as_ref()));
+            keys.extend(w.surfaces().flat_map(Surface::asset_keys));
         }
         for r in &self.rooms {
-            keys.extend(r.surface.texture.iter());
-            keys.extend(r.wall_finishes.values().flat_map(|s| &s.texture));
+            keys.extend(r.surface.asset_keys());
+            keys.extend(r.wall_finishes.values().flat_map(Surface::asset_keys));
             for layout in &r.layouts {
-                keys.extend(layout.floor.texture.iter());
-                keys.extend(layout.walls.values().flat_map(|s| &s.texture));
-                keys.extend(layout.ceiling.iter().flat_map(|s| &s.texture));
+                keys.extend(layout.floor.asset_keys());
+                keys.extend(layout.walls.values().flat_map(Surface::asset_keys));
+                keys.extend(layout.ceiling.iter().flat_map(Surface::asset_keys));
                 keys.extend(layout.items.iter().flat_map(Item::asset_keys));
             }
             if let Some(c) = &r.ceiling {
-                keys.extend(c.texture.iter());
+                keys.extend(c.asset_keys());
             }
         }
         for i in self.items.iter().chain(self.fittings()) {

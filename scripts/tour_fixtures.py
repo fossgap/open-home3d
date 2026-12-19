@@ -38,3 +38,43 @@ def measured_stairs(source):
 <pieceOfFurniture name="Loft access" level="a" model="flight.obj" modelMirrored="true" x="250" y="300" width="90" depth="240" height="330" staircaseCutOutShape="M0,0 v1 h1 v-1 Z" />
 <pieceOfFurniture name="Chest" level="a" x="250" y="300" width="65" depth="24" height="70" />
 </home>""")
+
+
+def mapped_panel(source, dest):
+    """Four differently sized images with an unambiguous colour split in the dark."""
+    import hashlib
+    import io
+    import json
+    from PIL import Image
+
+    with zipfile.ZipFile(source) as archive:
+        project = json.loads(archive.read("project.json"))
+    level = project["levels"][0]
+    panel = level["items"][0]
+    level["rooms"] = []
+    level["items"] = [panel]
+    level["shots"] = [{"pose": {"eye": [0, .45, 1], "target": [0, .45, 0],
+                                "fov": .83}, "cutaway": False}]
+    project["sun"]["hour"] = 0
+
+    with zipfile.ZipFile(dest, "w") as archive:
+        def layer(name, w, h, left, right):
+            image = Image.new("RGB", (w, h), left)
+            image.paste(right, ((w+1)//2, 0, w, h))
+            out = io.BytesIO()
+            image.save(out, format="PNG")
+            key = hashlib.sha256(out.getvalue()).hexdigest()
+            project["assets"][key] = dict(name=name+".png", media="image/png",
+                                          source=name, credit="Test", license="Owned")
+            archive.writestr("assets/"+key, out.getvalue())
+            return key
+
+        panel.update(name="Panel", kind="block", angle=0, width=1600, depth=60, height=900)
+        panel["surface"] = dict(
+            color=[255]*3, finish="matte", repeat=[1600, 900],
+            texture=layer("base", 13, 17, (20,)*3, (20,)*3),
+            optics=dict(roughness=255, metallic=255),
+            maps=dict(normal=layer("normal", 7, 3, (90, 128, 250), (164, 108, 248)),
+                      orm=layer("orm", 23, 5, (255, 245, 0), (130, 120, 125)),
+                      emissive=layer("glow", 32, 16, (0, 0, 255), (255, 0, 0))))
+        archive.writestr("project.json", json.dumps(project))

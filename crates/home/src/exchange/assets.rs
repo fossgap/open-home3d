@@ -324,7 +324,11 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
         return Err("Invalid model dimensions".into());
     }
     let texture = data.texture.map(|img| png(&img)).transpose()?;
-    let hash = p.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
+    // Stage asset handles so an oversized map cannot leave half an
+    // import in the user's library. Source bytes are shared, not copied.
+    let mut staged = Project::blank();
+    staged.assets = p.assets.clone();
+    let hash = staged.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
     item.kind = format!("model-{hash}");
     item.model = Some(hash);
     item.height_field = crate::HeightField::read(&item, &data.vertices);
@@ -332,8 +336,31 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
     item.surface = Surface::new(if colored { [255; 3] } else { [210; 3] }, Finish::Matte);
     if let Some(texture) = texture {
         let name = format!("{} · embedded colour map", asset_name(path));
-        item.surface.texture = Some(p.asset(texture, name, "image/png", "Owner", "Private")?);
+        item.surface.texture =
+            Some(staged.asset(texture, name, "image/png", "Owner", "Private")?);
     }
+    if let Some(maps) = data.layers {
+        item.model_style = Some(Box::new(ModelStyle {
+            map_tile: Some(maps.tile),
+            ..ModelStyle::default()
+        }));
+        for (kind, label, image) in [
+            (MapChannel::Normal, "normal", maps.normal),
+            (
+                MapChannel::Orm,
+                "occlusion, roughness and metallic",
+                maps.orm,
+            ),
+            (MapChannel::Emissive, "emissive", maps.emissive),
+        ] {
+            if let Some(image) = image {
+                let name = format!("{} · embedded {label} map", asset_name(path));
+                let key = staged.asset(png(&image)?, name, "image/png", "Owner", "Private")?;
+                item.surface.set_map(kind, Some(key));
+            }
+        }
+    }
+    p.assets = staged.assets;
     let key = item.kind.clone();
     p.custom.retain(|i| i.library_key() != key);
     p.custom.push(item);

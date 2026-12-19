@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise exported HTML with real browsers, no web server or network.
 
-Requires Python Playwright, Chromium and Firefox. Pass a directory with the four
+Requires Python Playwright, Pillow, Chromium and Firefox. Pass a directory with the four
 fixtures, or let this script create them using the specified executable.
 """
 from pathlib import Path
@@ -42,7 +42,7 @@ if args.binary:
     subprocess.run([args.binary, "apply", root / "townhouse.oh3d", edits, fixture, "--force"], check=True)
     subprocess.run([args.binary, "export", fixture, root / "spiral.html", "--all", "--force"], check=True)
 
-    from tour_fixtures import service_lift, measured_stairs
+    from tour_fixtures import service_lift, measured_stairs, mapped_panel
     source, fixture = root / "wood.sh3d", root / "wood.oh3d"
     measured_stairs(source)
     subprocess.run([args.binary, "convert", source, fixture, "--force"], check=True)
@@ -68,6 +68,8 @@ if args.binary:
     subprocess.run([args.binary, "example", empty, "--blank", "--force"], check=True)
     subprocess.run([args.binary, "apply", empty, edits, fixture, "--force"], check=True)
     subprocess.run([args.binary, "export", fixture, root / "clearance.html", "--force"], check=True)
+    mapped_panel(fixture, root / "panel.oh3d")
+    subprocess.run([args.binary, "export", root / "panel.oh3d", root / "panel.html", "--force"], check=True)
 
 
 def test(browser, kind):
@@ -189,6 +191,20 @@ def test(browser, kind):
         assert page.locator("#map").is_hidden()
         assert not errors, errors
         assert not requests, requests
+    if (root / "panel.html").exists():
+        from io import BytesIO
+        from PIL import Image
+        page.goto((root / "panel.html").as_uri())
+        canvas = page.locator("#view[data-renderer]")
+        canvas.wait_for(timeout=18000)
+        page.locator("#shots").select_option("0")
+        page.wait_for_timeout(600)
+        screen = Image.open(BytesIO(canvas.screenshot())).convert("RGB")
+        left, right = [screen.getpixel((screen.width*x//4, screen.height//2)) for x in (1, 3)]
+        assert left[2] > max(130, left[0]*2, left[1]*2), (left, right)
+        assert right[0] > max(130, right[1]*2, right[2]*2), (left, right)
+        print(kind, "material maps", canvas.get_attribute("data-renderer"), left, right)
+        assert not errors and not requests, (errors, requests)
     if (root / "clearance.html").exists():
         page.goto((root / "clearance.html").as_uri())
         page.locator("#view[data-renderer]").wait_for(timeout=18000)

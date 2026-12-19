@@ -1309,3 +1309,17 @@ Spiral left	Wendel links
 Walk on treads	Stufen begehen
 No matching landing	Kein passender Absatz
 treads	Stufen
+Material maps	Materialtexturen
+Base colour…	Grundfarbe…
+Colour image in sRGB.	Farbbild in sRGB.
+Normal map…	Normalenkarte…
+Surface relief in OpenGL format (+Y).	Oberflächenrelief im OpenGL-Format (+Y).
+ORM map…	ORM-Textur…
+Red controls occlusion, green roughness and blue metallic. The sliders multiply these values.	Rot steuert die Umgebungsverdeckung, Grün die Rauheit und Blau den Metallanteil. Die Regler multiplizieren diese Werte.
+Emissive map…	Leuchttextur…
+Glow colour in sRGB. Black stays dark.	Leuchtfarbe in sRGB. Schwarz bleibt dunkel.
+Load normal map	Normalenkarte laden
+Load ORM map	ORM-Textur laden
+Load emissive map	Leuchttextur laden
+Enable this baseboard first.	Zuerst diese Sockelleiste aktivieren.
+Select a surface first.	Zuerst eine Oberfläche auswählen.

@@ -52,8 +52,15 @@ impl<'a> Builder<'a> {
     }
     pub fn panel(&mut self, [a, b, c, d]: [Vec3; 4], paint: Paint) {
         let n = (b - a).cross(c - a).normalize_or_zero();
-        self.tri_uv([a, b, c], n, paint, [Vec2::Y, Vec2::ONE, Vec2::X]);
-        self.tri_uv([a, c, d], n, paint, [Vec2::Y, Vec2::X, Vec2::ZERO]);
+        // A photograph fills the front by default. A physical texture
+        // repeat instead starts at the top left and uses metres.
+        let (u, v) = if self.part.surface.repeat.is_some() {
+            (Vec2::X * a.distance(b), Vec2::Y * a.distance(d))
+        } else {
+            (Vec2::X, Vec2::Y)
+        };
+        self.tri_uv([a, b, c], n, paint, [v, u + v, u]);
+        self.tri_uv([a, c, d], n, paint, [v, u, Vec2::ZERO]);
     }
     pub fn block(&mut self, at: Vec3, size: Vec3, c: Paint) {
         let [w, h, d] = (size * 0.5).to_array();

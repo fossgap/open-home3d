@@ -18,7 +18,7 @@ async function software(scenery){
     new Uint8Array(raster.memory.buffer,offset,w*h*4).set(decoder.getImageData(0,0,w,h).data);
     return imageIndex++;
   }
-  const sky=upload(scenery,2048);
+  const sky=upload(scenery,2048,true);
   for(const {contact} of tour.floors){
     if(contact)contact.software=upload(contact.bitmap,1024);
   }
@@ -37,7 +37,7 @@ async function software(scenery){
   parts.forEach((p,index)=>{
     const bytes=bin.subarray(p.offset,p.offset+36*p.count);
     new Uint8Array(raster.memory.buffer,offset+at*36,bytes.length).set(bytes);
-    raster.part(at,p.count,images[p.image]??-1,p.gloss,p.glass,images[p.relief]??-1,...p.emission);
+    raster.part(at,p.count,images[p.image]??-1,p.gloss,p.glass,images[p.relief]??-1,...p.emission,p.metal,images[p.properties]??-1,images[p.glow]??-1);
     p.software=index;at+=p.count;
   });
   raster.prepare(...tour.sun,sky,...tour.skyTint);

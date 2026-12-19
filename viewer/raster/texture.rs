@@ -101,10 +101,16 @@ impl Image {
     }
     #[inline]
     pub fn material(&self, uv: [f32; 2], density: f32) -> V {
+        let density = density * self.area().sqrt();
         // floor(log2) via the exponent avoids a transcendental per pixel.
         let level = ((density.max(1.).to_bits() >> 23).saturating_sub(127) as usize)
             .min(self.levels.len() - 1);
         self.levels[level].sample(uv[0], uv[1], true)
+    }
+    #[inline]
+    pub fn environment(&self, u: f32, v: f32, roughness: f32) -> V {
+        let level = ((roughness * 8.) as usize).min(self.levels.len() - 1);
+        self.levels[level].sample(u, v, false)
     }
     #[inline]
     pub fn sky(&self, u: f32, v: f32) -> V {

@@ -276,3 +276,24 @@ pub fn image_for(p: &Project, surface: &Surface) -> Option<RgbaImage> {
     }
     pattern(surface.finish)
 }
+
+/// Give the two transfer functions separate cache entries even when the
+/// same PNG is intentionally reused as visible paint and a linear map.
+pub fn map_key(surface: &Surface, channel: MapChannel) -> Option<String> {
+    if let Some(key) = surface.map(channel) {
+        Some(format!("{channel:?}:{key}"))
+    } else if channel == MapChannel::Normal && surface.has_relief() {
+        Some(format!("Relief:{:?}", surface.finish))
+    } else {
+        None
+    }
+}
+pub fn map_image(p: &Project, surface: &Surface, channel: MapChannel) -> Option<RgbaImage> {
+    if let Some(key) = surface.map(channel) {
+        return crate::exchange::decode_image(&p.assets.get(key)?.bytes).ok();
+    }
+    if channel == MapChannel::Normal {
+        return normal_map(surface).cloned();
+    }
+    None
+}

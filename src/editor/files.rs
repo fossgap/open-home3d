@@ -15,7 +15,7 @@ pub(super) enum FileOp {
     SaveLibrary,
     Template,
     Blueprint,
-    Texture(Id, SurfacePart),
+    Texture(Id, SurfacePart, MapChannel),
     Photo,
     PhotoSource(PhotoInput),
     Scheme,
@@ -35,7 +35,10 @@ impl FileOp {
             Self::Template => "Add the first floor of a template",
             Self::Save => "Save project",
             Self::Blueprint => "Import blueprint",
-            Self::Texture(..) => "Import texture",
+            Self::Texture(_, _, MapChannel::Colour) => "Import texture",
+            Self::Texture(_, _, MapChannel::Normal) => "Load normal map",
+            Self::Texture(_, _, MapChannel::Orm) => "Load ORM map",
+            Self::Texture(_, _, MapChannel::Emissive) => "Load emissive map",
             Self::Photo => "Model furniture from a photo",
             Self::Scheme => "Choose a colour reference",
             Self::Panorama => "Choose a 360° panorama",
@@ -464,12 +467,21 @@ impl Editor {
                 self.plan = PlanState::default();
                 self.refresh();
             }
-            FileOp::Texture(id, part) => {
+            FileOp::Texture(id, part, channel) => {
                 self.history.change("Change texture", |p| {
                     p.levels[idx].editable(id)?;
                     let key = exchange::load_texture(p, &path)?;
-                    let mut paint = Surface::new([255; 3], Finish::Matte);
-                    paint.texture = Some(key);
+                    let floor = &p.levels[idx];
+                    let mut paint = floor
+                        .surface_part(id, part)
+                        .cloned()
+                        .or_else(|| floor.opening(id).map(|(_, o)| o.default_surface()))
+                        .ok_or("Select a surface first.")?;
+                    if channel == MapChannel::Colour {
+                        paint.color = [255; 3];
+                        paint.finish = Finish::Matte;
+                    }
+                    paint.set_map(channel, Some(key));
                     p.levels[idx].set_surface_part(id, part, paint)
                 })?;
                 self.refresh()

@@ -216,7 +216,7 @@ impl Clipboard {
         let mut keys = contents.asset_keys();
         for d in &detached {
             if let Some(s) = &d.opening.finish {
-                keys.extend(s.texture.iter());
+                keys.extend(s.asset_keys());
             }
             if let Some(i) = &d.opening.source {
                 keys.extend(i.asset_keys());

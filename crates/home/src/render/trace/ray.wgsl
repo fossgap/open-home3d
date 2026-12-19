@@ -44,7 +44,9 @@ struct Material {
     roughness: f32,
     emitter: u32,
     relief: u32,
-    emission: vec4f,
+    emission: vec4f, // RGB radiance, ambient multiplier
+    properties: vec4u, // ORM offset + extent, normal width
+    glow: vec4u, // emissive offset + extent, normal height
 }
 @group(0) @binding(0) var<uniform> cam: Camera;
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
@@ -155,6 +157,27 @@ fn filtered(start:u32, ext:vec2u, uv:vec2f)->vec3f {
     let bottom=mix(unpack4x8unorm(pixels[b+lo.x]).xyz,unpack4x8unorm(pixels[b+hi.x]).xyz,t.x);
     return mix(top,bottom,t.y);
 }
+// The registered layers share UVs, not necessarily pixel dimensions.
+// ORM is linear. An emissive colour map is decoded from sRGB.
+fn material_at(hit:Hit)->Material {
+    var m=paints[faces[hit.face].part];
+    if m.properties.y==0u && m.glow.y==0u {return m;}
+    let v=hit.face*3u;
+    let uv=vertices[v].uv*(1.0-hit.uv.x-hit.uv.y)+vertices[v+1u].uv*hit.uv.x+vertices[v+2u].uv*hit.uv.y;
+    if m.properties.y!=0u {
+        let orm=filtered(m.properties.x,m.properties.yz,uv);
+        let metal=u32(round(f32((m.flags>>8u)&255u)*orm.z));
+        m.flags=(m.flags&0xffff00ffu)|(metal<<8u);
+        m.emission.w=orm.x;
+        m.roughness*=orm.y;
+        let smoothness=1.0-m.roughness;
+        m.reflection=0.27*smoothness*smoothness+f32(metal)/255.0*(0.2+0.38*smoothness);
+    }
+    if m.glow.y!=0u {
+        m.emission*=vec4f(to_light(filtered(m.glow.x,m.glow.yz,uv)),1.0);
+    }
+    return m;
+}
 fn detail_normal(hit:Hit, n:vec3f, dir:vec3f, mat:Material)->vec3f {
     let a=vertices[hit.face*3u].uv;
     let b=vertices[hit.face*3u+1u].uv;
@@ -170,7 +193,7 @@ fn detail_normal(hit:Hit, n:vec3f, dir:vec3f, mat:Material)->vec3f {
     let right=normalize(axis);
     let up=cross(n,right)*select(1.0,-1.0,dot(cross(u,v),n)*det<0.0);
     let uv=a*(1.0-hit.uv.x-hit.uv.y)+b*hit.uv.x+c*hit.uv.y;
-    let local=filtered(mat.relief,mat.map.yz,uv)*2.0-vec3f(1.0);
+    let local=filtered(mat.relief,vec2u(mat.properties.w,mat.glow.w),uv)*2.0-vec3f(1.0);
     let mapped=normalize(right*local.x+up*local.y+n*local.z);
     return select(n,mapped,dot(mapped,dir)< -0.001);
 }
@@ -221,7 +244,7 @@ fn reflectance(s:Surface,mat:Material,ray:vec3f,mirror:bool)->vec3f {
 }
 fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary:bool,weight:vec3f)->vec3f {
     let quality=cam.image.z>1u;
-    var irradiance=ambient;
+    var irradiance=ambient*mat.emission.w;
     var shine=vec3f(0.0);
     let day=cam.sun.w;
     let n=s.normal;
@@ -375,7 +398,7 @@ fn second_bounce(origin:vec3f,n:vec3f)->vec3f {
     let d=normalize(n+sphere());
     let hit=trace_ray(origin,d,5000.0,1u,0u);
     if hit.face==INVALID {return skylight(d);}
-    let m=paints[faces[hit.face].part];
+    let m=material_at(hit);
     let surface=fetch(hit,d,m);
     let point=origin+d*hit.t+3.0*EPS*surface.normal;
     let fill=sky_fill(surface.normal)*0.56;
@@ -425,7 +448,7 @@ fn diffuse_probe(index:u32) {
             if indirect.face==INVALID {
                 incoming=sky_sample(origin,n,d,ratio);
             } else {
-                let m=paints[faces[indirect.face].part];
+                let m=material_at(indirect);
                 let surface=fetch(indirect,d,m);
                 let pt=origin+d*indirect.t+3.0*EPS*surface.normal;
                 let incoming2=second_bounce(pt,surface.normal);
@@ -454,7 +477,7 @@ fn integrate(direction:vec3f,uv:vec2f,disk:vec2f)->vec3f {
             let exposure=select(1.0,1.0+0.44*cam.sun.w,depth>0u && (cam.image.w&2u)==0u);
             total+=ray.weight*sky(ray.dir)*exposure;
         } else {
-            let mat=paints[faces[hit.face].part];
+            let mat=material_at(hit);
             var s=fetch(hit,ray.dir,mat);
             let macro_normal=s.normal;
             let mirror=faces[hit.face].u.w>0.5;

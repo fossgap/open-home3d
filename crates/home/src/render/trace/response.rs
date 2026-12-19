@@ -64,25 +64,42 @@ pub(super) fn mirror(item: &crate::Item, face: &[scene::Vertex]) -> bool {
 }
 
 impl View<'_> {
-    pub(super) fn finish(&self, hit: Hit, normal: Vec3, dir: Vec3, detail: bool) -> (Vec3, Vec3) {
+    pub(super) fn finish(
+        &self,
+        hit: Hit,
+        normal: Vec3,
+        dir: Vec3,
+        detail: bool,
+    ) -> (Vec3, Vec3, Material) {
         let w = self.world;
         let tr = &w.tris[hit.index];
-        let mat = &w.material[tr.part];
+        let mut mat = w.material[tr.part];
         let tri = &w.scene.parts[tr.part].vertices[tr.vertex..tr.vertex + 3];
         let [a, b, c] = [1. - hit.local.x - hit.local.y, hit.local.x, hit.local.y];
         let mut base = rgb(tri[0].color);
         if tri[1].color != tri[0].color || tri[2].color != tri[0].color {
             base = base * a + rgb(tri[1].color) * b + rgb(tri[2].color) * c;
         }
-        let Some(map) = mat.texture else {
-            return (base, normal);
-        };
-        let image = &w.textures[map];
         let uv = tri[0].uv * a + tri[1].uv * b + tri[2].uv * c;
-        let footprint = Footprint::new(image, uv);
-        base *= linear(footprint.filter(image));
+        let sample = |index: usize| {
+            let image = &w.textures[index];
+            Footprint::new(image, uv).filter(image)
+        };
+        if let Some(map) = mat.texture {
+            base *= linear(sample(map));
+        }
+        if let Some(index) = mat.properties {
+            let orm = sample(index);
+            mat.ambient = orm.x;
+            mat.roughness *= orm.y;
+            mat.metallic = (mat.metallic * orm.z * 255.).round() / 255.;
+            mat.reflect = crate::Optics::reflect(mat.roughness, mat.metallic);
+        }
+        if let Some(index) = mat.glow {
+            mat.emission *= linear(sample(index));
+        }
         let Some(texture) = mat.relief.filter(|_| detail && !tr.mirror) else {
-            return (base, normal);
+            return (base, normal, mat);
         };
         let (tangent, valid) = scene::tangent_frame(
             tr.u,
@@ -92,16 +109,16 @@ impl View<'_> {
             normal,
         );
         if !valid {
-            return (base, normal);
+            return (base, normal, mat);
         }
         let [x, y, z, sign] = tangent;
         let right = vec3(x, y, z);
         let up = normal.cross(right) * sign;
-        let local = footprint.filter(&w.textures[texture]) * 2. - Vec3::ONE;
+        let local = sample(texture) * 2. - Vec3::ONE;
         let n = (right * local.x + up * local.y + normal * local.z).normalize_or_zero();
         // Keep grazing highlights on the viewed side. The smooth normal is
         // still used for shadow offsets, contact probes and the light grid.
-        (base, if n.dot(dir) < -0.001 { n } else { normal })
+        (base, if n.dot(dir) < -0.001 { n } else { normal }, mat)
     }
 }
 
