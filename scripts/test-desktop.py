@@ -21,6 +21,8 @@ import zipfile
 
 from PIL import Image, ImageChops, ImageStat
 
+from graphics import check_log
+
 
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
@@ -109,6 +111,7 @@ def editor(name, *files):
         finally:
             proc.terminate()
             proc.wait(timeout=10)
+    check_log(out / (name + ".log"))
 
 
 def read(path):

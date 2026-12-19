@@ -2,6 +2,7 @@ use crate::editor::{Editor, View};
 mod avatar;
 mod contacts;
 mod environment;
+mod gl;
 mod preview;
 mod resources;
 mod shortcuts;
@@ -30,30 +31,6 @@ use home_model::{
 };
 use resources::Cache;
 use std::{collections::HashMap, time::Duration};
-
-/// GL has one shared context. A slow shader link on a cold driver cache
-/// can hold that context longer than wgpu's worker lock timeout. The
-/// selected backend is known only after RenderPlugin finishes, including
-/// when Vulkan automatically falls back to GL.
-struct GlPipelineSetup;
-impl Plugin for GlPipelineSetup {
-    fn build(&self, _: &mut App) {}
-    fn finish(&self, app: &mut App) {
-        use bevy::render::{
-            RenderApp,
-            render_resource::PipelineCache,
-            renderer::{RenderAdapter, RenderDevice},
-            settings::Backends,
-        };
-        let world = app.sub_app_mut(RenderApp).world_mut();
-        if Backends::from(world.resource::<RenderAdapterInfo>().backend) == Backends::GL {
-            let device = world.resource::<RenderDevice>().clone();
-            let adapter = world.resource::<RenderAdapter>().clone();
-            // The initially empty cache has no queued pipelines yet.
-            world.insert_resource(PipelineCache::new(device, adapter, true));
-        }
-    }
-}
 
 pub fn launch(editor: Editor) {
     let size = std::env::var("OH3D_SIZE")
@@ -103,7 +80,8 @@ pub fn launch(editor: Editor) {
                     close_when_requested: false,
                     ..default()
                 })
-                .add_after::<bevy::render::RenderPlugin>(GlPipelineSetup)
+                .add_before::<bevy::render::RenderPlugin>(gl::DisplaySetup)
+                .add_after::<bevy::render::RenderPlugin>(gl::GlPipelineSetup)
                 .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>(),
         )
         .add_plugins(EguiPlugin::default())

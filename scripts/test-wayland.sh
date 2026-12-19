@@ -34,6 +34,7 @@ xvfb-run -a -s '-screen 0 1600x900x24 -nolisten tcp' bash -euo pipefail -c '
     import -window "$window" "$2/print.png"
     kill -0 "$pid"
 ' -- "$app" "$result" || { tail -30 "$result/wayland.log"; exit 1; }
+python3 "$(dirname "$0")/graphics.py" "$result/wayland.log"
 python3 - "$result" <<'PY'
 from pathlib import Path
 import sys

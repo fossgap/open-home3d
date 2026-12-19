@@ -14,11 +14,13 @@ default-run = "open-home3d"
 
 [features]
 default = ["gles"]
-gles = ["desktop", "dep:bevy_render"]
+gles = ["desktop", "dep:bevy_render", "dep:wayland-client", "dep:raw-window-handle"]
 desktop = ["dep:bevy", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
 gpu = ["home-model/gpu"]
 
 [dependencies]
+raw-window-handle = { version = "0.6.2", optional = true }
+wayland-client = { version = "0.31.15", features = ["system"], optional = true }
 wgpu = { version = "26.0.1", default-features = false, features = ["std", "vulkan", "wgsl"], optional = true }
 bytemuck = { version = "1.25", optional = true }
 tempfile = "3"

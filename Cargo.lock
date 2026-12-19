@@ -3391,9 +3391,11 @@ dependencies = [
  "bevy_render",
  "bytemuck",
  "home-model",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tempfile",
+ "wayland-client",
  "wgpu",
 ]
 

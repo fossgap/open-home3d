@@ -21,7 +21,7 @@ For PDF or SVG **import**, install `mupdf-tools` for the `mutool` executable. Fo
 
 ## Graphics
 
-Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend.
+Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. Both backends work with native Wayland and X11. To troubleshoot startup or a blank view, select one explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
 
 ```sh
 WGPU_BACKEND=vulkan open-home3d

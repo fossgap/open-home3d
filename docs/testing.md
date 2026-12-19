@@ -142,7 +142,9 @@ python3 scripts/test-render-device.py --hardware --adapter Intel --report target
 
 ## Graphics coverage
 
-OpenGL 4.6 on Mesa 26.1.6-1 llvmpipe with LLVM 21.1.8 passed the furnished example, print preview, window resize, Orbit, Walk and Follow checks in Xvfb with fresh driver caches. The OpenGL startup path compiles pipelines sequentially to avoid contention on the graphics context. This driver still reports a wgpu-hal `Cube` / `CubeArray` texture view diagnostic while rendering. Inspect the captured images and driver log when testing another device. Vulkan is the preferred backend.
+OpenGL 4.6 on Mesa 26.1.6-1 llvmpipe with LLVM 21.1.8 passed the furnished example, print preview, window resize, Orbit, Walk, Follow and 1,000-item checks on X11. Native Wayland in a nested Cage compositor passed the split editor and print preview with automatic choice, forced Vulkan and forced OpenGL. The compositor uses Xvfb and Pixman. None of these trials identifies a physical graphics card.
+
+The [OpenGL compatibility code](../src/world/gl.rs) links pipelines sequentially, reserves unused layers for [Bevy's shadow arrays](https://docs.rs/crate/bevy_pbr/0.17.3/source/src/render/light.rs) and [provides the Wayland display before EGL initialisation](../src/world/gl/wayland.rs). Recheck [texture target selection](https://docs.rs/crate/wgpu-hal/26.0.6/source/src/gles/mod.rs) and [display switching](https://docs.rs/crate/wgpu-hal/26.0.6/source/src/gles/egl.rs) when updating the renderer. The GL navigation log went from 110 cube-array errors to zero. Stationary Orbit, Walk and exterior captures matched pixel for pixel. The dense scene also passed without 2D array errors when shadows were disabled. [Log checks](../scripts/graphics.py) fail the test on these errors even if an image was produced.
 
 The [software compositor](../src/world/composite.wgsl) skips the round trip through sRGB for untinted samples. Comparing two 1440 × 900 Vulkan captures before and after the change, one pixel differed by one green-channel step. Hardware adapters use the standard bevy_egui compositor.
 
