@@ -525,6 +525,10 @@ impl Editor {
                 });
                 value(ui, "Ceiling rise", &mut r.slope, -2000.0..=10000., imp);
             }
+            if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
+                self.open_layouts();
+                return;
+            }
             if r != old {
                 self.modified(ui, "Change room", move |p| {
                     *p.levels[level]

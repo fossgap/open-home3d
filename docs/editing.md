@@ -74,6 +74,17 @@ open-home3d trace photo.jpg 8000 --height 6000 \
   --shadows --openings --project corrected.oh3d
 ```
 
+## Keep room layouts
+
+1. Select the room or an item in it. Press **Ctrl+L** or choose **Edit → Room layouts**. Choose a room on this floor from the list.
+2. On **Current**, give your arrangement a name, choose **Add current layout**, then **Save changes**. Each room can hold up to 32 named layouts. Save the home as usual.
+3. Try another arrangement. Reopen the panel and select a thumbnail to see a preview in the plan and 3D views, together with the furniture price difference. Turn off **Include floor and ceiling** to preserve the room finishes. **Current** returns to the original view.
+4. Choose **Apply layout** to keep the preview. To rename or remove a saved option without replacing your furniture, make the change, choose **Current**, then **Save changes**. **Cancel** discards everything staged in the panel. Undo restores the previous state in one step.
+
+**Assistant → Compare layouts** can keep the starting room and up to five generated options. The choice is applied once. Only the active furniture counts toward the shopping list or appears in the shared tour.
+
+Membership follows each piece’s centre. Stairs, roofs, balconies and structural columns stay fixed. Grouped furniture must be in one room, and a layout cannot reclaim an item moved into another room. Moving or rotating a whole room carries its saved layouts. A resized room uses the new centre and keeps actual furniture dimensions. Check clearance warnings before applying.
+
 ## Furnish, light and visit
 
 The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.

@@ -1078,3 +1078,36 @@ Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Verwend
 The selected area is too small to correct.	Der gewählte Bereich ist zu klein für die Korrektur.
 Unable to read PDF pages.	PDF-Seiten konnten nicht gelesen werden.
 Unable to read this drawing page.	Diese Zeichnungsseite konnte nicht gelesen werden.
+Save layout	Einrichtung speichern
+Apply layout	Einrichtung anwenden
+Manage layouts	Einrichtungen verwalten
+Before changes	Vor der Änderung
+Room layouts…    Ctrl+L	Raumvarianten…    Ctrl+L
+Room layouts	Raumvarianten
+Layout	Variante
+Layout name	Variantenname
+Name the current layout	Aktuelle Variante benennen
+Add current layout	Aktuelle Variante hinzufügen
+Remove layout	Variante entfernen
+Save changes	Speichern
+Include floor and ceiling	Boden und Decke einbeziehen
+With finishes	Mit Oberflächen
+Furniture only	Nur Möbel
+Saved {value} layouts. Compare with Ctrl+L.	{value} Varianten gespeichert. Mit Strg+L vergleichen.
+Keep layouts when applying	Varianten beim Anwenden sichern
+Save the current room and each distinct option. Open Room layouts with Ctrl+L.	Aktuellen Raum und jede neue Variante speichern. Strg+L öffnet die Raumvarianten.
+Choose a layout to preview it in both views. Locked pieces and other rooms stay in place.	Wählen Sie eine Variante für beide Ansichten. Gesperrte Möbel und andere Räume bleiben unverändert.
+Unlock the structure layer to manage layouts.	Entsperren Sie die Strukturebene, um Varianten zu verwalten.
+Apply or save to keep your changes. Cancel discards them.	Mit Anwenden oder Speichern behalten Sie Ihre Änderungen. Abbrechen verwirft sie.
+Use a layout name with 1 to 80 characters.	Verwenden Sie 1 bis 80 Zeichen für den Namen.
+Select a room first.	Wählen Sie zuerst einen Raum.
+Keep a group in one room or ungroup it first.	Belassen Sie die Gruppe in einem Raum oder lösen Sie sie zuerst auf.
+This room already has a layout with that name.	Dieser Raum hat schon eine Variante mit diesem Namen.
+Layout not found.	Variante nicht gefunden.
+Show the furniture layer first.	Blenden Sie zuerst die Möbelebene ein.
+Show the structure and furniture layers first.	Blenden Sie zuerst Struktur- und Möbelebene ein.
+Draw a room before saving a layout.	Zeichnen Sie zuerst einen Raum.
+A room can hold up to 32 layouts.	Bis zu 32 Varianten pro Raum sind möglich.
+The room has changed shape. Some saved pieces no longer fit.	Die Raumform hat sich geändert. Einige gespeicherte Möbel passen nicht mehr.
+A saved piece or group is now in another room.	Ein gespeichertes Möbelstück oder eine Gruppe steht jetzt in einem anderen Raum.
+Unlock the changed piece or group before restoring this layout.	Entsperren Sie vor dem Wiederherstellen das geänderte Möbelstück oder die Gruppe.

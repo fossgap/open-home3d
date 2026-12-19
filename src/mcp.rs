@@ -164,13 +164,21 @@ fn command_schema() -> Value {
             "paint_side",
             json!({"id":id,"side":{"enum":["left","right"]},"color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
         ),
+        (
+            "save_layout",
+            json!({"id":id,"name":{"type":"string","minLength":1,"maxLength":80}}),
+        ),
+        (
+            "restore_layout",
+            json!({"id":id,"name":{"type":"string","minLength":1,"maxLength":80},"finishes":{"type":"boolean"}}),
+        ),
         ("rename", json!({"id":id,"name":text})),
         ("delete", json!({"id":id})),
         ("note", json!({"at":point,"text":text,"end":point})),
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
-        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip")).collect();
+        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip"|"finishes")).collect();
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }).collect();
     json!({"oneOf":schemas})

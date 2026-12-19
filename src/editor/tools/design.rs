@@ -1,6 +1,7 @@
 use super::*;
 mod coach;
 mod comparison;
+mod saved;
 mod trace;
 use home_model::assistant::{self, Proposal};
 #[derive(Default)]
@@ -13,6 +14,7 @@ pub(super) struct Panel {
     request: String,
     source: Source,
     comparison: Option<comparison::Comparison>,
+    saved: Option<saved::Browser>,
     proposal: String,
     commands: Vec<Command>,
     problem: String,
@@ -168,6 +170,19 @@ impl Editor {
                 return;
             }
         }
+        let mut saved = 0;
+        if apply
+            && let Some(compare) = &self.tools.design.comparison
+            && let Some(draft) = &mut self.draft
+        {
+            match compare.preserve(self.history.project(), self.level, draft) {
+                Ok(n) => saved = n,
+                Err(message) => {
+                    self.tools.design.problem = message;
+                    return;
+                }
+            }
+        }
         let panel = &mut self.tools.design;
         panel.review = false;
         panel.trace = None;
@@ -178,7 +193,14 @@ impl Editor {
         if apply && let Some(p) = self.draft.take() {
             let r = self.history.commit("Apply design proposal", p);
             if self.edited(r).is_some() {
-                self.message("Changes applied. Undo with Ctrl+Z.")
+                if saved > 0 {
+                    self.message(locale::with_value(
+                        "Saved {value} layouts. Compare with Ctrl+L.",
+                        saved,
+                    ));
+                } else {
+                    self.message("Changes applied. Undo with Ctrl+Z.")
+                }
             }
         } else {
             self.plan = panel.previous_fit.take().unwrap_or_default();
@@ -328,6 +350,10 @@ impl Editor {
         ));
     }
     pub(in crate::editor) fn review_panel(&mut self, ui: &mut Ui) {
+        if self.tools.design.saved.is_some() {
+            self.saved_layouts(ui);
+            return;
+        }
         let source = self.tools.design.source;
         ui.label(title(match source {
             Source::Suggestion => "Preview changes",
@@ -563,6 +589,23 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
         ),
         Command::Delete { id } => format!("{} {}", tr("Delete"), name(*id)),
         Command::Note { text, .. } => format!("{}   {text}", tr("Add a note")),
+        Command::SaveLayout { id, name: layout } => {
+            format!("{} · {} · {layout}", tr("Save layout"), name(*id))
+        }
+        Command::RestoreLayout {
+            id,
+            name: layout,
+            finishes,
+        } => format!(
+            "{} · {} · {layout} · {}",
+            tr("Apply layout"),
+            name(*id),
+            tr(if *finishes {
+                "With finishes"
+            } else {
+                "Furniture only"
+            })
+        ),
         Command::Rename { id, name: new_name } => {
             format!("{} {} → {new_name}", tr("Rename"), name(*id))
         }

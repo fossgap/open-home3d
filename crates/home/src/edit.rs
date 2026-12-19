@@ -94,6 +94,16 @@ pub enum Command {
         side: WallSide,
         color: Paint,
     },
+    SaveLayout {
+        id: Id,
+        name: String,
+    },
+    RestoreLayout {
+        id: Id,
+        name: String,
+        #[serde(default)]
+        finishes: bool,
+    },
     Rename {
         id: Id,
         name: String,
@@ -128,6 +138,8 @@ impl Command {
             | Self::Paint { id, .. }
             | Self::PaintSide { id, .. }
             | Self::Delete { id }
+            | Self::SaveLayout { id, .. }
+            | Self::RestoreLayout { id, .. }
             | Self::Rename { id, .. } => Some(*id),
             _ => None,
         }
@@ -135,7 +147,15 @@ impl Command {
     pub fn apply(&self, p: &mut Project, level: usize) -> Result<Option<Id>> {
         let l = p.levels.get(level).ok_or("Unknown level")?;
         if let Some(id) = self.target() {
-            l.editable(id)?
+            if !matches!(
+                self,
+                Self::RestoreLayout {
+                    finishes: false,
+                    ..
+                }
+            ) {
+                l.editable(id)?;
+            }
         } else {
             let layer = match self {
                 Self::Place { kind, .. } if p.fitting(kind).is_none() => 1,
@@ -351,6 +371,10 @@ impl Command {
                 let mut surface = wall.face(*side).clone();
                 surface.color = *color;
                 wall.set_face(*side, Some(surface));
+            }
+            Self::SaveLayout { id, name } => p.save_layout(level, *id, name)?,
+            Self::RestoreLayout { id, name, finishes } => {
+                *p = p.with_layout(level, *id, name, *finishes)?
             }
             Self::Rename { id, name } => {
                 let l = &mut p.levels[level];
@@ -595,6 +619,8 @@ impl History {
             Command::Rotate { .. } => "Rotate",
             Command::Delete { .. } => "Delete",
             Command::Paint { .. } | Command::PaintSide { .. } => "Paint",
+            Command::SaveLayout { .. } => "Save layout",
+            Command::RestoreLayout { .. } => "Apply layout",
             Command::Rename { .. } => "Rename",
             Command::Note { .. } => "Annotate",
         };

@@ -1078,3 +1078,36 @@ Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Usa lon
 The selected area is too small to correct.	El área seleccionada es demasiado pequeña para corregirla.
 Unable to read PDF pages.	No se pueden leer las páginas del PDF.
 Unable to read this drawing page.	No se puede leer esta página del plano.
+Save layout	Guardar distribución
+Apply layout	Aplicar distribución
+Manage layouts	Gestionar distribuciones
+Before changes	Antes del cambio
+Room layouts…    Ctrl+L	Distribuciones…    Ctrl+L
+Room layouts	Distribuciones de la habitación
+Layout	Distribución
+Layout name	Nombre de distribución
+Name the current layout	Nombra la distribución actual
+Add current layout	Añadir distribución actual
+Remove layout	Quitar distribución
+Save changes	Guardar cambios
+Include floor and ceiling	Incluir suelo y techo
+With finishes	Con acabados
+Furniture only	Solo muebles
+Saved {value} layouts. Compare with Ctrl+L.	Se guardaron {value} distribuciones. Compáralas con Ctrl+L.
+Keep layouts when applying	Guardar distribuciones al aplicar
+Save the current room and each distinct option. Open Room layouts with Ctrl+L.	Guarda la habitación actual y cada opción diferente. Abre las distribuciones con Ctrl+L.
+Choose a layout to preview it in both views. Locked pieces and other rooms stay in place.	Elige una distribución para verla en ambas vistas. Los muebles bloqueados y las demás habitaciones no cambian.
+Unlock the structure layer to manage layouts.	Desbloquea la capa de estructura para gestionar las distribuciones.
+Apply or save to keep your changes. Cancel discards them.	Aplica o guarda los cambios para conservarlos. Cancelar los descarta.
+Use a layout name with 1 to 80 characters.	Usa un nombre de 1 a 80 caracteres.
+Select a room first.	Primero selecciona una habitación.
+Keep a group in one room or ungroup it first.	Mantén el grupo en una sola habitación o desagrúpalo primero.
+This room already has a layout with that name.	Esta habitación ya tiene una distribución con ese nombre.
+Layout not found.	No se encontró la distribución.
+Show the furniture layer first.	Muestra primero la capa de mobiliario.
+Show the structure and furniture layers first.	Muestra primero las capas de estructura y mobiliario.
+Draw a room before saving a layout.	Dibuja una habitación antes de guardar una distribución.
+A room can hold up to 32 layouts.	Cada habitación permite hasta 32 distribuciones.
+The room has changed shape. Some saved pieces no longer fit.	La forma de la habitación ha cambiado. Algunos muebles ya no caben.
+A saved piece or group is now in another room.	Un mueble o grupo guardado está ahora en otra habitación.
+Unlock the changed piece or group before restoring this layout.	Desbloquea el mueble o grupo modificado antes de restaurar esta distribución.

@@ -455,6 +455,8 @@ pub struct Room {
     pub points: Vec<Point>,
     /// Empty for manually drawn floor polygons.
     pub boundary: Vec<Id>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layouts: Vec<crate::RoomLayout>,
     pub surface: Surface,
     #[serde(default)]
     pub ceiling: Option<Surface>,
@@ -474,6 +476,7 @@ impl Room {
             name,
             points,
             boundary: vec![],
+            layouts: vec![],
             surface: Surface::new(OAK, Finish::Oak),
             ceiling: None,
             slope: 0.,
@@ -1080,6 +1083,9 @@ impl Project {
                 }
             }
             for r in &l.rooms {
+                if !r.layouts_valid(self.next_id, &surface_ok) {
+                    return Err(format!("Invalid or incomplete saved layouts in {}", r.name));
+                }
                 if r.name.len() > 1024
                     || r.points.len() > 4096
                     || !simple_polygon(&r.points)
@@ -1131,7 +1137,14 @@ impl Project {
         for i in self
             .levels
             .iter()
-            .flat_map(|l| l.items.iter().chain(l.fittings()))
+            .flat_map(|l| {
+                l.items.iter().chain(l.fittings()).chain(
+                    l.rooms
+                        .iter()
+                        .flat_map(|r| &r.layouts)
+                        .flat_map(|a| a.items.iter()),
+                )
+            })
             .chain(&self.custom)
         {
             if !i.valid()

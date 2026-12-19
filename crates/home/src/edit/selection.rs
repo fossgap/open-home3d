@@ -91,6 +91,9 @@ impl Project {
                 if r.boundary.iter().any(|id| !ids.contains(id)) {
                     return Err("Move a boundary wall to resize this room".into());
                 }
+                for layout in &mut r.layouts {
+                    layout.turn = (layout.turn + degrees).rem_euclid(360.);
+                }
                 for p in &mut r.points {
                     *p = transform(*p);
                 }

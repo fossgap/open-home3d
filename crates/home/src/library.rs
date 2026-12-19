@@ -149,6 +149,14 @@ impl Project {
                 *w = *mapping.get(w).ok_or("Dangling wall reference")?
             }
             r.boundary.sort_unstable();
+            for layout in &mut r.layouts {
+                for i in std::sync::Arc::make_mut(&mut layout.items) {
+                    i.id = *mapping.entry(i.id).or_insert_with(|| self.id());
+                    if let Some(group) = i.group {
+                        i.group = Some(*mapping.entry(group).or_insert_with(|| self.id()));
+                    }
+                }
+            }
         }
         for i in &mut l.items {
             i.id = mapping[&i.id];
@@ -206,6 +214,11 @@ impl Level {
         }
         for r in &self.rooms {
             keys.extend(r.surface.texture.iter());
+            for layout in &r.layouts {
+                keys.extend(layout.floor.texture.iter());
+                keys.extend(layout.ceiling.iter().flat_map(|s| &s.texture));
+                keys.extend(layout.items.iter().flat_map(Item::asset_keys));
+            }
             if let Some(c) = &r.ceiling {
                 keys.extend(c.texture.iter());
             }

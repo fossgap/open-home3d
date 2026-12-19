@@ -111,6 +111,10 @@ impl Editor {
                                 ui.close();
                                 self.begin_insert()
                             }
+                            if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
+                                ui.close();
+                                self.open_layouts();
+                            }
                             if ui.button(tr("Preferences…")).clicked() {
                                 ui.close();
                                 self.preferences = Some(self.settings)

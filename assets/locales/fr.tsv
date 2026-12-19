@@ -1078,3 +1078,36 @@ Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Utilise
 The selected area is too small to correct.	La zone sélectionnée est trop petite pour être redressée.
 Unable to read PDF pages.	Impossible de lire les pages du PDF.
 Unable to read this drawing page.	Impossible de lire cette page du plan.
+Save layout	Enregistrer la variante
+Apply layout	Appliquer la variante
+Manage layouts	Gérer les variantes
+Before changes	Avant modification
+Room layouts…    Ctrl+L	Variantes de pièce…    Ctrl+L
+Room layouts	Variantes de pièce
+Layout	Variante
+Layout name	Nom de la variante
+Name the current layout	Nommer la variante actuelle
+Add current layout	Ajouter la variante actuelle
+Remove layout	Retirer la variante
+Save changes	Enregistrer
+Include floor and ceiling	Inclure sol et plafond
+With finishes	Avec finitions
+Furniture only	Meubles seuls
+Saved {value} layouts. Compare with Ctrl+L.	{value} variantes enregistrées. Comparez-les avec Ctrl+L.
+Keep layouts when applying	Conserver les variantes
+Save the current room and each distinct option. Open Room layouts with Ctrl+L.	Conservez la pièce actuelle et chaque proposition distincte. Ouvrez les variantes avec Ctrl+L.
+Choose a layout to preview it in both views. Locked pieces and other rooms stay in place.	Sélectionnez une variante pour la voir dans les deux vues. Les meubles verrouillés et les autres pièces restent en place.
+Unlock the structure layer to manage layouts.	Déverrouillez le calque de structure pour gérer les variantes.
+Apply or save to keep your changes. Cancel discards them.	Appliquez ou enregistrez pour conserver les modifications. Annuler les abandonne.
+Use a layout name with 1 to 80 characters.	Donnez à la variante un nom de 1 à 80 caractères.
+Select a room first.	Sélectionnez d’abord une pièce.
+Keep a group in one room or ungroup it first.	Gardez le groupe dans une seule pièce ou dissociez-le d’abord.
+This room already has a layout with that name.	Une variante de cette pièce porte déjà ce nom.
+Layout not found.	Variante introuvable.
+Show the furniture layer first.	Affichez d’abord le calque des meubles.
+Show the structure and furniture layers first.	Affichez les calques de structure et de mobilier.
+Draw a room before saving a layout.	Dessinez une pièce avant de conserver une variante.
+A room can hold up to 32 layouts.	Une pièce peut contenir jusqu’à 32 variantes.
+The room has changed shape. Some saved pieces no longer fit.	La forme de la pièce a changé. Certains meubles ne tiennent plus.
+A saved piece or group is now in another room.	Un meuble ou un groupe de la variante se trouve maintenant dans une autre pièce.
+Unlock the changed piece or group before restoring this layout.	Déverrouillez le meuble ou le groupe modifié avant de rétablir cette variante.

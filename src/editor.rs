@@ -663,6 +663,7 @@ impl Editor {
                     'p' => self.tools.print = true,
                     'f' => self.find_object(),
                     'k' => self.begin_insert(),
+                    'l' => self.open_layouts(),
                     _ => (),
                 }
             }

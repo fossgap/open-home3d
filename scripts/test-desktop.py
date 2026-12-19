@@ -1217,6 +1217,39 @@ def exercise_layouts(root):
         window.key("ctrl+y")
         window.key("ctrl+s")
         assert read(path) == chosen
+        saved, = [r["layouts"] for r in chosen["rooms"] if "layouts" in r]
+        assert len(saved) == 6 and not saved[0]["items"]
+        assert saved[5]["items"] == chosen["items"]
+    with editor("reopen-layouts", path) as window:
+        window.key("ctrl+l")
+        plain = window.shot("saved-layouts")
+        window.click(222, 331)  # Before changes
+        empty = window.shot("before-layouts")
+        assert sum(ImageStat.Stat(ImageChops.difference(empty, plain).crop(plan)).mean) > 10
+        window.click(128, 840)  # Remove in the draft
+        window.key("Escape")
+        window.key("ctrl+s")
+        assert read(path) == chosen
+        window.key("ctrl+l")
+        window.click(209, 458)  # Option 2
+        window.shot("layout-two")
+        window.click(115, 810)
+        xdo("key", "ctrl+a")
+        xdo("type", "--delay", "45", "Reading corner")
+        window.key("Return")
+        window.shot("layout-renamed")
+        window.click(52, 191)
+        window.key("ctrl+s")
+        changed = read(path)
+        assert changed["items"] == saved[2]["items"]
+        kept, = [r["layouts"] for r in changed["rooms"] if "layouts" in r]
+        assert kept[2]["name"] == "Reading corner"
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == chosen
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path) == changed
     verify_project(path, 0)
 
 
