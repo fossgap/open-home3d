@@ -1291,3 +1291,10 @@ Panorama loaded. Use Walk to see the view.	Panorama chargé. Utilisez le mode Vi
 Use a Radiance HDR, PNG, JPEG or WebP panorama.	Utilisez un panorama Radiance HDR, PNG, JPEG ou WebP.
 Choose a 2:1 panorama between 64 and 8192 pixels wide. HDR images can be up to 4096 pixels wide.	Choisissez un panorama 2:1 de 64 à 8 192 pixels de large. La largeur maximale en HDR est de 4 096 pixels.
 Missing panorama in this project.	Panorama manquant dans ce projet.
+Render preview	Aperçu du rendu
+Back to settings	Retour aux réglages
+First frame	Première image
+Last frame	Dernière image
+Frame	Image
+Preview unavailable	Aperçu indisponible
+The preview stopped unexpectedly.	L’aperçu s’est interrompu de façon inattendue.

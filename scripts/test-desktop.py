@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1160,6 +1160,59 @@ def exercise_dense(root):
         time.sleep(.8)
         again = window.shot("dense-resume")
         assert min(ImageStat.Stat(again.crop(viewport)).stddev) > 10
+
+
+def exercise_preview(root):
+    project = root / "preview.oh3d"
+    sp.run([binary, "example", project, "--duplex"], check=True)
+
+    def verify(window, label, y, *options):
+        expected = root / f"{label}.png"
+        sp.run([binary, "render", project, expected, "--width", "704", "--device", "cpu",
+                *options], check=True, timeout=40)
+        reference = Image.open(expected).convert("RGB")
+        area = (368, y, 1072, y + reference.height)
+        deadline = time.monotonic() + 16
+        while True:
+            image = window.shot("preview-" + label).crop(area)
+            error = max(ImageStat.Stat(ImageChops.difference(image, reference)).mean)
+            if error < 1:
+                return image
+            assert time.monotonic() < deadline, (label, error)
+            time.sleep(.4)
+
+    with editor("preview", project) as window:
+        window.click(1357, 27)
+        window.click(600, 421)
+        window.click(717, 445)  # Make comparisons independent of the installed adapters.
+        window.click(642, 642)
+        verify(window, "orbit", 229, "--samples", "4")
+        window.click(618, 698)  # Back to settings
+        window.click(763, 297)
+        window.click(642, 660)
+        first = verify(window, "first", 193, "--samples", "1", "--shot", "1")
+        # Supersede an in-flight frame and check that stale work is discarded.
+        window.click(639, 646)
+        window.click(503, 608)
+        last = verify(window, "last", 193, "--samples", "1", "--shot", "2")
+        assert sum(ImageStat.Stat(ImageChops.difference(first, last)).mean) > 15
+        window.click(411, 610)
+        verify(window, "first-again", 193, "--samples", "1", "--shot", "1")
+        window.key("Escape")
+        window.click(640, 280)
+        window.click(642, 642)
+        verify(window, "panorama", 251, "--samples", "1", "--panorama")
+        window.click(418, 676)  # Use original export settings, not preview size.
+        destination = root / "full.png"
+        window.click(630, 592)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "25", str(destination))
+        window.key("Return")
+        deadline = time.monotonic() + 30
+        while not destination.exists() and time.monotonic() < deadline:
+            time.sleep(.15)
+        assert Image.open(destination).size == (1280, 640)
+        window.shot("preview-exported")
 
 
 def exercise_duplex(root):

@@ -3,6 +3,8 @@ use home_model::render::{Media, Progress, RenderDevice, Settings};
 use scene::Shot;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+mod preview;
+pub(super) use preview::Preview;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -385,6 +387,12 @@ impl Editor {
     }
 
     pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
+        if let Some(mut preview) = self.tools.preview.take() {
+            if preview.show(ctx, self) {
+                self.tools.preview = Some(preview);
+            }
+            return;
+        }
         let mut open = true;
         dialog(ctx, "Render a view", 620.)
             .open(&mut open)
@@ -399,7 +407,7 @@ impl Editor {
                 ui.separator();
                 self.viewpoints(ui);
                 ui.separator();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let label = if cfg.media == Media::Movie {
                         "Render MP4"
                     } else {
@@ -412,6 +420,12 @@ impl Editor {
                     {
                         self.tools.capture = false;
                         self.file(FileOp::Capture(cfg.media));
+                    }
+                    if ui
+                        .add_enabled(self.job.is_none(), egui::Button::new(tr("Preview")))
+                        .clicked()
+                    {
+                        self.tools.preview = Some(Preview::new(self));
                     }
                     ui.label(sub(format!(
                         "{} × {} px   ·   {}",

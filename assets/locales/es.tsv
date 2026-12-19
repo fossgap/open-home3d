@@ -1291,3 +1291,10 @@ Panorama loaded. Use Walk to see the view.	Panorámica cargada. Cambia a Caminar
 Use a Radiance HDR, PNG, JPEG or WebP panorama.	Usa una panorámica Radiance HDR, PNG, JPEG o WebP.
 Choose a 2:1 panorama between 64 and 8192 pixels wide. HDR images can be up to 4096 pixels wide.	Elige una panorámica 2:1 con una anchura de 64 a 8192 píxeles. Las imágenes HDR admiten hasta 4096 píxeles de ancho.
 Missing panorama in this project.	Falta la panorámica de este proyecto.
+Render preview	Vista previa del renderizado
+Back to settings	Volver a los ajustes
+First frame	Primer fotograma
+Last frame	Último fotograma
+Frame	Fotograma
+Preview unavailable	Vista previa no disponible
+The preview stopped unexpectedly.	La vista previa se interrumpió de forma inesperada.

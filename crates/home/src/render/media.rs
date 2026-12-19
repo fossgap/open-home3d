@@ -339,6 +339,12 @@ fn motion(p: &Project, level: &Level, cfg: Settings, t: f32) -> Shot {
             cutaway: true,
         };
     }
+    if t <= 0. {
+        return level.shots[0];
+    }
+    if t >= 1. {
+        return level.shots[level.shots.len() - 1];
+    }
     let position = t * (level.shots.len() - 1) as f32;
     let start = (position as usize).min(level.shots.len() - 2);
     tween(
@@ -433,8 +439,7 @@ fn movie(
             .take()
             .ok_or("Cannot open the encoder input.")?;
         for i in 0..frames {
-            let time = i as f32 / (frames - 1).max(1) as f32;
-            let image = renderer.frame(motion(p, l, cfg, time), cfg, progress)?;
+            let image = renderer.frame(movie_shot(p, l, cfg, i), cfg, progress)?;
             input.write_all(image.as_raw()).map_err(storage::err)?;
         }
         Ok(())
@@ -454,6 +459,68 @@ fn movie(
     progress.check()?;
     storage::finish_output(file, path, replace)
 }
+/// Render exactly one frame with the same camera interpolation, floor
+/// selection, material evaluation and colour conversion used for final
+/// output. A zero-based movie frame can be inspected without an encoder.
+pub fn render_frame(
+    p: &Project,
+    idx: usize,
+    shot: Shot,
+    cfg: Settings,
+    frame: u32,
+    progress: &Progress,
+) -> Result<RgbaImage> {
+    let (scene, level) = prepare_job(p, idx, shot, cfg, Some(frame), progress)?;
+    let world = World::new(p, &scene)?;
+    let shot = match cfg.media {
+        Media::Movie => movie_shot(p, level, cfg, frame),
+        _ => shot,
+    };
+    Renderer::new(&world, cfg, progress)?.frame(shot, cfg, progress)
+}
+
+fn movie_shot(p: &Project, level: &Level, cfg: Settings, frame: u32) -> Shot {
+    let t = frame as f32 / (cfg.seconds * cfg.fps - 1).max(1) as f32;
+    motion(p, level, cfg, t)
+}
+
+fn prepare_job<'a>(
+    p: &'a Project,
+    idx: usize,
+    shot: Shot,
+    cfg: Settings,
+    single: Option<u32>,
+    progress: &Progress,
+) -> Result<(Scene, &'a Level)> {
+    cfg.validate()?;
+    p.validate()?;
+    let level = p.levels.get(idx).ok_or("Unknown level")?;
+    if !shot.pose.valid() {
+        return Err("Choose a valid camera view.".into());
+    }
+    let count = if cfg.media == Media::Movie {
+        cfg.seconds * cfg.fps
+    } else {
+        1
+    };
+    if single.is_some_and(|frame| frame >= count) {
+        return Err("The requested frame is outside the camera path.".into());
+    }
+    progress.check()?;
+    let frames = if single.is_some() { 1 } else { count };
+    progress.rows.store(0, Ordering::Relaxed);
+    progress
+        .total
+        .store((cfg.height * frames) as usize, Ordering::Relaxed);
+    let s = if cfg.all_levels {
+        Scene::levels_relative_to(p, level.elevation)
+    } else {
+        Scene::build(p, idx)
+    };
+    progress.check()?;
+    Ok((s, level))
+}
+
 pub fn capture(
     p: &Project,
     idx: usize,
@@ -473,27 +540,7 @@ pub fn capture_checked(
     progress: &Progress,
     replace: bool,
 ) -> Result<()> {
-    cfg.validate()?;
-    p.validate()?;
-    let l = p.levels.get(idx).ok_or("Unknown level")?;
-    if !shot.pose.valid() {
-        return Err("Choose a valid camera view.".into());
-    }
-    progress.check()?;
-    let frames = if cfg.media == Media::Movie {
-        cfg.seconds * cfg.fps
-    } else {
-        1
-    };
-    progress.rows.store(0, Ordering::Relaxed);
-    progress
-        .total
-        .store((cfg.height * frames) as usize, Ordering::Relaxed);
-    let s = if cfg.all_levels {
-        Scene::levels_relative_to(p, l.elevation)
-    } else {
-        Scene::build(p, idx)
-    };
+    let (s, l) = prepare_job(p, idx, shot, cfg, None, progress)?;
     let world = World::new(p, &s)?;
     let mut renderer = Renderer::new(&world, cfg, progress)?;
     if cfg.media == Media::Movie {
