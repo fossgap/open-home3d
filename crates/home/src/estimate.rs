@@ -1,0 +1,395 @@
+//! The shopping list and desktop cost editor share a single takeoff.
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+mod csv;
+mod tiles;
+pub use csv::shopping;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Unit {
+    #[default]
+    SquareMetre,
+    Tile,
+    Pack,
+    Litre,
+    Tin,
+}
+impl Unit {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::SquareMetre => "m²",
+            Self::Tile => "Tile",
+            Self::Pack => "Pack",
+            Self::Litre => "Litre",
+            Self::Tin => "Tin",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Rate {
+    pub unit: Unit,
+    pub price: f64,
+    pub labour: f64,
+    pub waste: f64,
+    /// Width and height in millimetres. Zeroes denote a continuous finish.
+    pub tile: [f64; 2],
+    pub per_pack: u32,
+    pub count_cuts: bool,
+    pub coverage: f64,
+    pub coats: u8,
+    pub litres_per_tin: f64,
+}
+impl Default for Rate {
+    fn default() -> Self {
+        Self {
+            unit: Unit::SquareMetre,
+            price: 0.,
+            labour: 0.,
+            waste: 0.,
+            tile: [0.; 2],
+            per_pack: 10,
+            count_cuts: true,
+            coverage: 10.,
+            coats: 2,
+            litres_per_tin: 5.,
+        }
+    }
+}
+impl Rate {
+    fn valid(&self) -> bool {
+        (0.0..=1e9).contains(&self.price)
+            && (0.0..=1e9).contains(&self.labour)
+            && (0.0..=100.).contains(&self.waste)
+            && ((self.tile == [0.; 2] && !matches!(self.unit, Unit::Tile | Unit::Pack))
+                || self.tile.iter().all(|mm| (0.1..=100000.).contains(mm)))
+            && (1..=100000).contains(&self.per_pack)
+            && (0.01..=10000.).contains(&self.coverage)
+            && (1..=20).contains(&self.coats)
+            && (0.01..=10000.).contains(&self.litres_per_tin)
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Pricing {
+    pub ceiling: f64,
+    pub labour: f64,
+    pub waste: f64,
+    pub tax: f64,
+    pub outside: bool,
+    pub materials: BTreeMap<String, Rate>,
+}
+impl Default for Pricing {
+    fn default() -> Self {
+        Self {
+            ceiling: 0.,
+            labour: 0.,
+            waste: 0.,
+            tax: 0.,
+            outside: true,
+            materials: BTreeMap::new(),
+        }
+    }
+}
+impl Pricing {
+    pub(crate) fn empty(&self) -> bool {
+        self == &Self::default()
+    }
+    pub(crate) fn valid(&self) -> bool {
+        (0.0..=1e9).contains(&self.ceiling)
+            && (0.0..=1e9).contains(&self.labour)
+            && (0.0..=100.).contains(&self.waste)
+            && (0.0..=100.).contains(&self.tax)
+            && self.materials.len() <= 16384
+            && self
+                .materials
+                .iter()
+                .all(|(k, r)| !k.is_empty() && k.len() < 512 && r.valid())
+    }
+}
+#[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord)]
+pub enum Work {
+    Floor,
+    Wall,
+    Ceiling,
+}
+impl Work {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Floor => "Floor",
+            Self::Wall => "Wall",
+            Self::Ceiling => "Ceiling",
+        }
+    }
+    pub fn key(self, s: &Surface) -> String {
+        let [r, g, b] = s.color;
+        let [u, v] = s.repeat.unwrap_or([1000.; 2]);
+        format!(
+            "{self:?}/{:?}/{r:02x}{g:02x}{b:02x}/{u}x{v}/{}",
+            s.finish,
+            s.texture.as_deref().unwrap_or("")
+        )
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Use {
+    pub level: usize,
+    pub room: Option<Id>,
+    pub wall: Option<(Id, WallSide)>,
+    pub area: f64,
+    pub pieces: Option<u64>,
+}
+impl Use {
+    pub fn location(&self, p: &Project) -> String {
+        let l = &p.levels[self.level];
+        self.room
+            .and_then(|id| l.room(id))
+            .map(|r| r.name.clone())
+            .unwrap_or_else(|| "Outside".into())
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Material {
+    pub work: Work,
+    pub surface: Surface,
+    pub name: String,
+    pub uses: Vec<Use>,
+    pub rate: Rate,
+    pub area: f64,
+    pub quantity: f64,
+    pub pieces: Option<u64>,
+    pub litres: Option<f64>,
+    pub approximate: bool,
+    pub cost: f64,
+    pub labour: f64,
+}
+impl Material {
+    pub fn key(&self) -> String {
+        self.work.key(&self.surface)
+    }
+    pub fn total(&self) -> f64 {
+        cents(self.cost + self.labour)
+    }
+    pub fn area_with_waste(&self) -> f64 {
+        self.area * (1. + self.rate.waste / 100.)
+    }
+    fn price(&mut self) {
+        let rate = &self.rate;
+        let area = self.area_with_waste();
+        if rate.tile[0] > 0. && !matches!(rate.unit, Unit::Tin | Unit::Litre) {
+            let grid = self.uses.iter().map(|u| u.pieces).sum::<Option<u64>>();
+            let net = area * 1e6 / (rate.tile[0] * rate.tile[1]);
+            self.approximate = rate.count_cuts && grid.is_none();
+            let raw = if rate.count_cuts {
+                grid.map_or(net, |n| n as f64 * (1. + rate.waste / 100.))
+            } else {
+                net
+            };
+            self.pieces = Some(ceil(raw));
+        }
+        let litres = area * rate.coats as f64 / rate.coverage;
+        if matches!(rate.unit, Unit::Litre | Unit::Tin) {
+            self.litres = Some(litres);
+        }
+        self.quantity = match rate.unit {
+            Unit::SquareMetre => area,
+            Unit::Tile => self.pieces.unwrap_or_default() as f64,
+            Unit::Pack => self
+                .pieces
+                .unwrap_or_default()
+                .div_ceil(rate.per_pack as u64) as f64,
+            Unit::Litre => litres,
+            Unit::Tin => ceil(litres / rate.litres_per_tin) as f64,
+        };
+        self.cost = cents(self.quantity * rate.price);
+        self.labour = cents(self.area * rate.labour);
+    }
+}
+#[derive(Debug, Default)]
+pub struct Estimate {
+    pub materials: BTreeMap<String, Material>,
+    pub floors: f64,
+    pub walls: f64,
+    pub ceilings: f64,
+    pub furniture: f64,
+    pub material: f64,
+    pub labour: f64,
+    pub tax: f64,
+}
+impl Estimate {
+    pub fn total(&self) -> f64 {
+        cents(self.subtotal() + self.tax)
+    }
+    pub fn subtotal(&self) -> f64 {
+        cents(self.material + self.labour + self.furniture)
+    }
+}
+fn ceil(n: f64) -> u64 {
+    (n - 1e-9).ceil().max(0.) as u64
+}
+fn cents(n: f64) -> f64 {
+    (n * 100.).round() / 100.
+}
+
+impl Project {
+    fn takeoff_rate(&self, key: &str, work: Work, s: &Surface) -> Rate {
+        self.pricing.materials.get(key).cloned().unwrap_or_else(|| {
+            let [u, v] = s.repeat.unwrap_or([1000.; 2]);
+            let tile = s
+                .finish
+                .tiles()
+                .map_or([0.; 2], |[x, y]| [u as f64 / x as f64, v as f64 / y as f64]);
+            Rate {
+                price: match work {
+                    Work::Floor => self.floor_cost,
+                    Work::Wall => self.paint_cost,
+                    Work::Ceiling => self.pricing.ceiling,
+                },
+                labour: self.pricing.labour,
+                waste: self.pricing.waste,
+                tile,
+                ..Rate::default()
+            }
+        })
+    }
+    pub fn estimate(&self) -> Estimate {
+        let mut estimate = Estimate::default();
+        let stairs = self.stair_links(false);
+        let mut budget = 4_000_000;
+        for (index, l) in self.levels.iter().enumerate() {
+            estimate.furniture += l.items.iter().map(|i| cents(i.price)).sum::<f64>();
+            let mut add = |work: Work,
+                           s: &Surface,
+                           room: Option<Id>,
+                           wall: Option<(Id, WallSide)>,
+                           rings: Vec<Vec<Point>>| {
+                let net = signed_area(&rings[0]).abs()
+                    - rings[1..]
+                        .iter()
+                        .map(|ring| signed_area(ring).abs())
+                        .sum::<f64>();
+                let area = net.max(0.) / 1e6;
+                if area < 1e-10 {
+                    return;
+                }
+                match work {
+                    Work::Floor => estimate.floors += area,
+                    Work::Wall => estimate.walls += area,
+                    Work::Ceiling => estimate.ceilings += area,
+                }
+                let key = work.key(s);
+                let m = estimate.materials.entry(key.clone()).or_insert_with(|| {
+                    let name = s
+                        .texture
+                        .as_ref()
+                        .and_then(|k| self.assets.get(k))
+                        .map(|a| a.name.clone())
+                        .unwrap_or_else(|| s.finish.label().to_string());
+                    Material {
+                        surface: s.clone(),
+                        name,
+                        rate: self.takeoff_rate(&key, work, s),
+                        work,
+                        uses: vec![],
+                        area: 0.,
+                        quantity: 0.,
+                        pieces: None,
+                        litres: None,
+                        approximate: false,
+                        cost: 0.,
+                        labour: 0.,
+                    }
+                });
+                m.area += area;
+                let pieces = if m.rate.tile[0] > 0.
+                    && m.rate.count_cuts
+                    && !matches!(m.rate.unit, Unit::Litre | Unit::Tin)
+                {
+                    tiles::count(&rings, m.rate.tile, &mut budget)
+                } else {
+                    None
+                };
+                m.uses.push(Use {
+                    level: index,
+                    room,
+                    wall,
+                    area,
+                    pieces,
+                })
+            };
+            let mut sides = BTreeMap::new();
+            for r in &l.rooms {
+                for id in &r.boundary {
+                    if let Some(w) = l.wall(*id) {
+                        sides.insert((w.id, w.room_side(r) == WallSide::Right), r.id);
+                    }
+                }
+                let mut floor = vec![r.points.clone()];
+                floor.extend(
+                    stairs
+                        .iter()
+                        .filter(|s| s.top_room == r.id)
+                        .map(|s| s.outline.clone()),
+                );
+                add(Work::Floor, &r.surface, Some(r.id), None, floor);
+                if let Some(s) = &r.ceiling {
+                    let (lo, hi) = bounds(r.points.iter().copied()).unwrap_or_default();
+                    let slope = (r.slope / (hi.x - lo.x).max(1.)).hypot(1.);
+                    let flatten = |poly: &[Point]| {
+                        poly.iter()
+                            .map(|p| pt((p.x - lo.x) * slope, p.y))
+                            .collect::<Vec<_>>()
+                    };
+                    let mut top = vec![flatten(&r.points)];
+                    top.extend(
+                        stairs
+                            .iter()
+                            .filter(|s| s.bottom_room == r.id)
+                            .map(|s| flatten(&s.outline)),
+                    );
+                    add(Work::Ceiling, s, Some(r.id), None, top)
+                }
+            }
+            for w in &l.walls {
+                for side in [WallSide::Left, WallSide::Right] {
+                    let room = sides.get(&(w.id, side == WallSide::Right)).copied();
+                    if !self.pricing.outside && room.is_none() {
+                        continue;
+                    }
+                    let length = w.length();
+                    let sign = if side == WallSide::Left { 1. } else { -1. };
+                    let span = (length + sign * w.arc.to_radians() * w.thickness * 0.5).max(0.);
+                    let factor = span / length.max(0.001);
+                    let mut rings = vec![vec![
+                        Point::ZERO,
+                        pt(span, 0.),
+                        pt(span, w.end_height),
+                        pt(0., w.height),
+                    ]];
+                    rings.extend(w.openings.iter().map(|o| {
+                        rectangle(
+                            pt(o.offset * factor, o.sill + o.height * 0.5),
+                            pt(o.width * factor, o.height),
+                            0.,
+                        )
+                        .to_vec()
+                    }));
+                    add(Work::Wall, w.face(side), room, Some((w.id, side)), rings)
+                }
+            }
+        }
+        for m in estimate.materials.values_mut() {
+            m.price();
+            estimate.material += m.cost;
+            estimate.labour += m.labour;
+        }
+        estimate.material = cents(estimate.material);
+        estimate.labour = cents(estimate.labour);
+        estimate.furniture = cents(estimate.furniture);
+        estimate.tax = cents(estimate.subtotal() * self.pricing.tax / 100.);
+        estimate
+    }
+}

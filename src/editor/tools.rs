@@ -1,5 +1,5 @@
 use super::*;
-use exchange::estimate;
+mod costs;
 use std::path::Path;
 mod assets;
 mod design;
@@ -19,6 +19,7 @@ pub(super) struct Tools {
     pub print: bool,
     pub export: bool,
     pub budget: bool,
+    prices: Option<costs::Draft>,
     pub versions: bool,
     pub reference: f64,
     pub trace: exchange::TraceOptions,
@@ -42,6 +43,7 @@ impl Default for Tools {
             print: false,
             export: false,
             budget: false,
+            prices: None,
             versions: false,
             reference: 1000.,
             trace: Default::default(),
@@ -171,57 +173,7 @@ impl Editor {
             self.tools.versions &= open;
         }
         if self.tools.budget {
-            let mut open = true;
-            dialog(ctx, "Costs & shopping list", 595.)
-                .open(&mut open)
-                .show(ctx, |ui| {
-                    let p = self.project();
-                    let mut floor = p.floor_cost;
-                    let mut paint = p.paint_cost;
-                    ui.label(sub(
-                        "Illustrative prices in euros. Edit each furnishing in Inspect.",
-                    ));
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Floor / m²"));
-                        ui.add(egui::DragValue::new(&mut floor).range(0.0..=1e6));
-                        ui.label(tr("Paint / m²"));
-                        ui.add(egui::DragValue::new(&mut paint).range(0.0..=1e6));
-                    });
-                    let (area, walls, amount) = estimate(p);
-                    egui::ScrollArea::vertical()
-                        .max_height(315.)
-                        .show(ui, |ui| {
-                            egui::Grid::new("budget").striped(true).show(ui, |ui| {
-                                for l in &p.levels {
-                                    for i in &l.items {
-                                        ui.label(&l.name);
-                                        ui.label(&i.name);
-                                        ui.label(format!("{:.2} €", i.price));
-                                        ui.end_row();
-                                    }
-                                }
-                            });
-                        });
-                    ui.label(format!(
-                        "Floors {area:.1} m²   ·   Both wall faces {walls:.1} m²"
-                    ));
-                    ui.label(title(format!(
-                        "Estimated total   {:.2} €",
-                        amount + area * floor + paint * walls
-                    )));
-                    if floor != p.floor_cost || paint != p.paint_cost {
-                        self.change("Set rates", |p| {
-                            p.floor_cost = floor;
-                            p.paint_cost = paint;
-                            Ok(())
-                        });
-                    }
-                    if primary(ui, "Export CSV").clicked() {
-                        self.file(FileOp::Output(Output::List));
-                        self.tools.budget = false
-                    }
-                });
-            self.tools.budget &= open;
+            self.costs(ctx)
         }
         if self.tools.export {
             self.export_options(ctx)

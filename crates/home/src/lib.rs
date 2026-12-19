@@ -12,6 +12,7 @@ mod support;
 pub use stairs::Stairway;
 pub mod assistant;
 pub mod edit;
+pub mod estimate;
 pub mod exchange;
 pub mod plugin;
 pub mod render;

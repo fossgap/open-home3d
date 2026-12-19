@@ -150,6 +150,7 @@ fn mcp_real_stdio_rejects_stale_untrusted_and_out_of_scope_edits() {
     assert_eq!(get(1)["protocolVersion"], "2025-11-25");
     assert_eq!(get(2)["tools"].as_array().unwrap().len(), 6);
     assert_eq!(data(3)["revision"], revision);
+    assert_eq!(data(3)["estimate_eur"], p.estimate().total());
     assert_eq!(data(3)["floor"]["walls"].as_array().unwrap().len(), 7);
     assert_eq!(data(4)["entries"].as_array().unwrap().len(), CATALOG.len());
     assert!(data(6)["commands"].as_array().unwrap().len() > 2);
@@ -162,6 +163,7 @@ fn mcp_real_stdio_rejects_stale_untrusted_and_out_of_scope_edits() {
     assert_eq!(data(12)["state"], "waiting");
     let entry = Proposal::read(&path).unwrap().unwrap();
     let (_, preview) = entry.preview(&p).unwrap();
+    assert_eq!(data(9)["estimate_eur"], preview.estimate().total());
     assert_eq!(preview.levels[0].wall(8).unwrap().a.x, 4370.);
     assert_eq!(storage::load(&path).unwrap(), p);
     assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 2);

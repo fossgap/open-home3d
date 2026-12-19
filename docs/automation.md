@@ -153,6 +153,8 @@ open-home3d target/tutorial/guide.oh3d
 
 With `--queue`, open **Assistant → Review**. Apply, correct and refresh, or decline the proposal. Closing the preview alone leaves it pending. The server cannot accept proposals, replace pending work, choose other paths or write the project. The editor checks the saved and in-memory revision before acceptance. On a stale revision, decline and regenerate after saving the intended design. **Save** makes accepted edits visible to subsequent calls. A cleared queue alone does not establish approval. Re-read the saved design.
 
+Both `get_project` and the results of `preview_edits` and `propose_edits` include `estimate_eur` for the entire project at the corresponding revision or draft. The editor uses the same [quantities and rates](editing.md#estimate-materials-and-furniture).
+
 ### Protocol details
 
 The [stdio implementation](../src/mcp.rs) handles newline-delimited JSON-RPC 2.0, with a 1 MiB request limit and diagnostic output on stderr. It supports initialization, ping, tool discovery and tool calls. Send `initialize`, check the negotiated version, send `notifications/initialized`, then use `tools/list` and `tools/call`. Successful tool output is JSON inside `result.content[0].text`. Check `result.isError` as well as JSON-RPC errors. Names, notes and descriptions are data and should never be interpreted as instructions. See the MCP specifications for [lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools).

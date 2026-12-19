@@ -87,6 +87,20 @@ In Rowan, hold W from the front door until you reach the first flat landing. Rel
 
 Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
 
+## Estimate materials and furniture
+
+Open **Project → Costs & shopping list**. Set basic floor, wall and ceiling prices in euros per square metre. Add labour per installed square metre, waste and optional tax. **Include outside faces** counts both sides of each wall. Clear it to limit wall work to faces alongside detected rooms. Costs include hidden and locked items, so hiding a layer for a drawing preserves the estimate.
+
+- **Rates** lets you select a finish by use, name and colour. Set a price per square metre, tile, pack, litre or tin. A changed rate applies to every matching surface and stays independent of the defaults. Choose **Use defaults** to rejoin them.
+- **Measurements** shows the net area by room and wall face. Floor and ceiling quantities deduct the corresponding stair openings. The textured side of a curved wall uses its own arc length. Openings reduce both faces. An enabled sloped ceiling uses its slanted area.
+- **Furniture** shows each piece and its price. Select a piece in the plan or 3D view and edit **Price** in **Inspect**.
+
+The suggested tile size comes from the finish repeat. Adjust the two dimensions and number of pieces per pack to match the product. **Count cut tiles** counts each tile that covers part of a surface. It starts a straight grid at each surface’s minimum coordinates. Clear the option to pool offcuts by area. The estimate adds waste, then rounds up to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
+
+For paint, set square metres per litre, coat count and optionally tin volume. The estimate applies waste to the required paint and charges labour on the original area once. Tax applies to furnishings, material purchases and labour. These estimates use your rates and measurements. Check product coverage, pattern matching, fitting allowances and final prices before ordering.
+
+**Apply rates** records one undoable change. **Apply and export CSV** also opens the file picker. In the CSV, only **Furniture**, **Purchase** and **Tax** rows contribute to **Total**. **Measurement** rows explain each quantity. Keep **Count cut tiles** in mind when comparing installed area with pieces to buy.
+
 ## Print plans, elevations and sections
 
 Press **Ctrl+P** and choose a drawing. **Include all levels** prints the plans in order of elevation, starting with the lowest floor. In an elevation or section it stacks the storeys at their real heights. The four elevation directions use the project’s north arrow.

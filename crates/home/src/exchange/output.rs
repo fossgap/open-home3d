@@ -1,65 +1,9 @@
 use super::{Drawing, Paper};
+pub use crate::estimate::shopping;
 use crate::*;
 pub fn estimate(p: &Project) -> (f64, f64, f64) {
-    let gross = p.levels.iter().map(Level::area).sum::<f64>();
-    let openings = p
-        .stair_links(false)
-        .iter()
-        .map(Stairway::opening_area)
-        .sum::<f64>();
-    let area = (gross - openings).max(0.);
-    let walls = p
-        .levels
-        .iter()
-        .flat_map(|l| &l.walls)
-        .map(|w| {
-            (w.length() * (w.height + w.end_height)
-                - 2. * w.openings.iter().map(|o| o.width * o.height).sum::<f64>())
-                / 1e6
-        })
-        .sum();
-    let amount = p
-        .levels
-        .iter()
-        .flat_map(|l| &l.items)
-        .map(|i| i.price)
-        .sum();
-    (area, walls, amount)
-}
-pub fn shopping(p: &Project) -> String {
-    let quote = |s: &str| {
-        format!(
-            "\"{}{}\"",
-            if s.trim_start().starts_with(['=', '+', '-', '@']) {
-                "'"
-            } else {
-                ""
-            },
-            s.replace('"', "\"\"")
-        )
-    };
-    let mut list = String::from("Level,Item,Width mm,Depth mm,Height mm,EUR\n");
-    for l in &p.levels {
-        for i in &l.items {
-            list.push_str(&format!(
-                "{},{},{},{},{},{:.2}\n",
-                quote(&l.name),
-                quote(&i.name),
-                i.width,
-                i.depth,
-                i.height,
-                i.price
-            ));
-        }
-    }
-    let (a, w, t) = estimate(p);
-    list.push_str(&format!(
-        ",Flooring,,,,{:.2}\n,Paint,,,,{:.2}\n,Total,,,,{:.2}\n",
-        a * p.floor_cost,
-        w * p.paint_cost,
-        t + a * p.floor_cost + w * p.paint_cost
-    ));
-    list
+    let totals = p.estimate();
+    (totals.floors, totals.walls, totals.furniture)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

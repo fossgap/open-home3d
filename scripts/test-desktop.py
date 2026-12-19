@@ -7,6 +7,8 @@ Only sends events to the window of a process this test started.
 import argparse
 import base64
 import contextlib
+import csv
+from decimal import Decimal
 import json
 import math
 import os
@@ -25,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "sheets", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -680,6 +682,67 @@ def exercise_sheets(root):
         assert pdf.is_file() and b"/Count 9 " in pdf.read_bytes()
         sp.run([binary, "export", project, cli, "--all", "--view", "set", "--fit"], check=True)
         assert cli.read_bytes() == pdf.read_bytes()
+
+
+def exercise_costs(root):
+    path = root / "rates.oh3d"
+    dest = root / "rates.csv"
+    cli = root / "headless.csv"
+    sp.run([binary, "example", path], check=True)
+
+    def pricing():
+        with zipfile.ZipFile(path) as archive:
+            return json.loads(archive.read("project.json")).get("pricing")
+
+    def open_editor(window):
+        window.click(173, 125)
+        window.move(90, 708)
+        xdo("click", "--repeat", "6", "5")
+        time.sleep(.8)
+        window.click(83, 711)
+
+    def number(x, y, value):
+        window.click(x, y)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", str(value))
+        window.key("Return")
+
+    with editor("costs", path) as window:
+        open_editor(window)
+        number(557, 459, 41.5)
+        window.click(464, 457)
+        window.click(414, 565)
+        number(684, 493, 7)
+        window.shot("costs-pack")
+        window.click(374, 679)
+        window.key("ctrl+s")
+        saved = pricing()
+        assert saved, read(path)
+        rate, = saved["materials"].values()
+        assert (rate["unit"], rate["price"], rate["per_pack"]) == ("pack", 41.5, 7), rate
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert pricing() is None
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert pricing() == saved
+
+    with editor("costs-reopen", path) as window:
+        open_editor(window)
+        window.shot("costs-reopened")
+        window.click(499, 677)
+        window.click(630, 592)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "28", str(dest))
+        window.key("Return")
+        window.shot("costs-export")
+        sp.run([binary, "export", path, cli], check=True)
+        assert cli.read_bytes() == dest.read_bytes()
+        with dest.open(newline="") as stream:
+            rows = list(csv.DictReader(stream))
+        line, = [r for r in rows if r["Unit"] == "Pack"]
+        assert (line["Pieces"], float(line["Quantity"]), line["EUR"]) == ("40", 6, "249.00")
+        assert sum(Decimal(r["EUR"] or 0) for r in rows[:-1]) == Decimal(rows[-1]["EUR"])
 
 
 def exercise_support(root):

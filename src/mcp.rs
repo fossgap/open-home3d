@@ -233,7 +233,7 @@ fn execute(p: &Project, inbox: &dyn Inbox, name: &str, args: Value) -> Result<Va
             Ok(
                 json!({"name":p.name,"revision":revision,"live":inbox.live(),"units":"mm, +x east, +y south, clockwise degrees",
                 "levels":p.levels.iter().map(|l|json!({"id":l.id,"name":l.name,"elevation":l.elevation,"area_m2":l.area(),"rooms":l.rooms.len(),"furniture":l.items.len()})).collect::<Vec<_>>(),
-                "floor":floor}),
+                "floor":floor,"estimate_eur":p.estimate().total()}),
             )
         }
         "list_catalog" if args == json!({}) => {
@@ -273,7 +273,7 @@ fn execute(p: &Project, inbox: &dyn Inbox, name: &str, args: Value) -> Result<Va
             Ok(
                 json!({"revision":revision,"pending_review":queued,"edits":edit.commands.len(),"furniture":l.items.len(),
                 "rooms":l.rooms.iter().map(|r|json!({"id":r.id,"name":r.name,"area_m2":r.area()})).collect::<Vec<_>>(),
-                "warnings":assistant::warnings(p,&draft,idx)}),
+                "warnings":assistant::warnings(p,&draft,idx),"estimate_eur":draft.estimate().total()}),
             )
         }
         "proposal_status" if args == json!({}) => {

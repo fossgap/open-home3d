@@ -896,6 +896,8 @@ pub struct Project {
     pub floor_cost: f64,
     #[serde(default)]
     pub paint_cost: f64,
+    #[serde(default, skip_serializing_if = "crate::estimate::Pricing::empty")]
+    pub pricing: crate::estimate::Pricing,
     pub next_id: Id,
 }
 impl Default for Project {
@@ -917,6 +919,7 @@ impl Project {
             swatches: vec![],
             floor_cost: 0.,
             paint_cost: 0.,
+            pricing: Default::default(),
         }
     }
     pub fn id(&mut self) -> Id {
@@ -971,6 +974,7 @@ impl Project {
             || !s.north.is_finite()
             || !(0.0..=1e9).contains(&self.floor_cost)
             || !(0.0..=1e9).contains(&self.paint_cost)
+            || !self.pricing.valid()
         {
             return Err("Invalid lighting or price settings".into());
         }

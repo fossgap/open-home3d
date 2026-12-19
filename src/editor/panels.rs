@@ -50,11 +50,11 @@ impl Editor {
                                 if ui.button(tr(label)).clicked() {
                                     ui.close();
                                     match cmd {
-                                        0 => self.request(Pending::New(Project::blank())),
-                                        1 => self.request(Pending::New(Project::example())),
-                                        2 => self.request(Pending::New(Project::prototype())),
-                                        12 => self.request(Pending::New(Project::duplex())),
-                                        14 => self.request(Pending::New(Project::townhouse())),
+                                        0 => self.request(Pending::New(Project::blank)),
+                                        1 => self.request(Pending::New(Project::example)),
+                                        2 => self.request(Pending::New(Project::prototype)),
+                                        12 => self.request(Pending::New(Project::duplex)),
+                                        14 => self.request(Pending::New(Project::townhouse)),
                                         3 => self.file(FileOp::Open),
                                         4 => self.save(false),
                                         5 => self.save(true),

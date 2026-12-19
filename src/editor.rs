@@ -78,7 +78,7 @@ impl Tool {
     }
 }
 enum Pending {
-    New(Project),
+    New(fn() -> Project),
     Open(PathBuf),
     Quit,
 }
@@ -554,7 +554,7 @@ impl Editor {
     fn proceed(&mut self, action: Pending) {
         match action {
             Pending::Quit => self.exit = true,
-            Pending::New(p) => self.replace(p, None),
+            Pending::New(create) => self.replace(create(), None),
             Pending::Open(path) => match crate::read_home(&path) {
                 Ok(home) => {
                     if let Some(notices) = home.conversion {
@@ -598,7 +598,7 @@ impl Editor {
                     break;
                 }
                 match key {
-                    'n' => self.request(Pending::New(Project::blank())),
+                    'n' => self.request(Pending::New(Project::blank)),
                     'o' => self.file(FileOp::Open),
                     's' => self.save(shift),
                     'z' => self.travel(shift),

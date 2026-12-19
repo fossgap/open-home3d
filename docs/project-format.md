@@ -28,7 +28,8 @@ Use the [command interface](automation.md) to create another revision. It update
 | `assets` | Object mapping lowercase SHA-256 digests of the original bytes to `name`, `source`, `media`, `license` and `credit` |
 | `custom` | Up to 5,000 reusable furniture definitions with unique library keys |
 | `sun` | Latitude, longitude in degrees east, Gregorian year, one-based day of year, decimal hour UTC and north angle in degrees |
-| `paint_cost`, `floor_cost` | Unit rates per square metre in the same currency as furniture prices |
+| `paint_cost`, `floor_cost` | Default prices per installed square metre in euros |
+| `pricing` | Optional ceiling rate, labour per m², waste and tax percentages, `outside` flag and `materials` map of overrides. Defaults keep both wall faces and existing rates with no extra costs. |
 
 A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`, optional `blueprint`, optional `shots` and four `layers`. The layer order is architecture, furniture, notes, blueprint. Each layer stores `hidden` and `locked` flags.
 
@@ -72,6 +73,12 @@ A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can includ
 - A `cabinet` stores `board` thickness (3–120 mm), `plinth` height (0–500 mm), `pull` (`bar`, `knob`, `recess` or `none`), `show_doors` and 1–20 `bays`, ordered from left to right. Each bay has an integer `weight` (1–20), `shelves` (0–16), `drawers` (0–20), a boolean `rail` and a `front` (`open`, `single`, `double`, `slatted` or `framed`). The weights divide the clear width after deducting both sides and internal partitions. The mesh limits the effective board thickness to fit the envelope on resize. Hiding doors leaves all compartment settings intact.
 - Roof construction uses `type` set to `roof`, `shape` set to `gable`, `hip`, `shed`, `gambrel`, `mansard` or `flat`, and `eave`, `thickness`, `ridge` and `break_height`. Width and depth include the eaves. The ridge position and slope break are fractions in 0.1–0.9. Balcony construction uses `type` set to `balcony`, `slab`, `spacing`, `sides` (left, front, right, back) and `railing`. Railing choices are `spindles`, `horizontal`, `panels` and `none`.
 - Up to 256 saved `shots` per level contain `cutaway` and a `pose`. Camera `eye` and `target` are three-element vectors in metres, relative to the owning floor. Their Y coordinates include any rise from standing on stairs. The vertical field of view `fov` is in radians. Runtime meshes, camera motion, selection and undo stacks are regenerated or session-local.
+
+## Material pricing
+
+The key for a material combines surface use (floor, wall or ceiling), finish, sRGB colour, physical repeat and texture identifier. A change to one of these selects a different rate. The saved overrides do not hold asset bytes. See [the calculation and grid counter](../crates/home/src/estimate.rs) and [the cost guide](editing.md#estimate-materials-and-furniture).
+
+Each override stores a `unit` (`square_metre`, `tile`, `pack`, `litre` or `tin`), `price` per purchase unit, `labour` per net m², `waste` percentage, `tile` dimensions in mm, `per_pack`, `count_cuts`, `coverage` in m² per litre, `coats` and `litres_per_tin`. The project keeps rates and derives quantities from its geometry on demand.
 
 ## Reading, saving and recovery
 
