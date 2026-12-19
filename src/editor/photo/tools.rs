@@ -40,6 +40,18 @@ impl Photo {
                     }
                 }
             }
+            ui.separator();
+            if ui
+                .selectable_label(self.depth.open, tr("Shape depth"))
+                .on_hover_text(tr(
+                    "Add a stereo photo, load a depth map or brush in recesses.",
+                ))
+                .clicked()
+            {
+                self.depth.open = !self.depth.open;
+                self.depth.matches = None;
+                self.stroke = false;
+            }
         });
         choose
     }
@@ -117,13 +129,16 @@ impl Photo {
             Mode::Measure=>"Pick two points on this face. Enter their real distance and set the scale."
         }));
     }
-    pub(super) fn contents(&mut self, ui: &mut Ui) -> Option<PhotoView> {
+    pub(super) fn contents(&mut self, ui: &mut Ui) -> Option<PhotoInput> {
         let bounds = ui.ctx().content_rect().size();
         let width = (bounds.x - 85.).clamp(465., 835.);
         let height = (bounds.y - 314.).clamp(336., 450.);
         ui.set_width(width);
-        let choose = self.sources(ui);
+        let choose = self.sources(ui).map(PhotoInput::Colour);
         ui.separator();
+        if self.depth.open {
+            return self.depth_panel(ui, width, height).or(choose);
+        }
         self.toolbar(ui);
         ui.horizontal_top(|ui| {
             self.canvas(ui, vec2(width - 235., height));

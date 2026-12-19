@@ -40,12 +40,12 @@ impl Raster {
         nearest
     }
 }
-struct Face {
-    image: RgbaImage,
+pub(super) struct Face {
+    pub(super) image: RgbaImage,
     strips: Vec<[f32; 4]>,
-    bounds: [f32; 4],
-    flip_u: bool,
-    flip_v: bool,
+    pub(super) bounds: [f32; 4],
+    pub(super) flip_u: bool,
+    pub(super) flip_v: bool,
 }
 impl Face {
     fn read(p: &Project, i: &Item, view: PhotoView) -> Result<Self> {
@@ -74,15 +74,21 @@ impl Face {
         })
     }
     fn raster(&self, n: usize) -> Raster {
+        self.raster_at(n, self.flip_u, self.flip_v)
+    }
+    pub(super) fn source_raster(&self, n: usize) -> Raster {
+        self.raster_at(n, false, false)
+    }
+    fn raster_at(&self, n: usize, flip_u: bool, flip_v: bool) -> Raster {
         let [l, r, t, b] = self.bounds;
         let mut bits = vec![0u128; n];
         let from = |a: f32| ((a * n as f32 - 0.5).ceil() as usize).min(n);
         for &[x0, x1, y0, y1] in &self.strips {
             let (a, bx) = (from((x0 - l) / (r - l)), from((x1 - l) / (r - l)));
             let (c, d) = (from((y0 - t) / (b - t)), from((y1 - t) / (b - t)));
-            let word = ((1u128 << (bx - a)) - 1) << if self.flip_u { n - bx } else { a };
+            let word = ((1u128 << (bx - a)) - 1) << if flip_u { n - bx } else { a };
             for row in c..d {
-                bits[if self.flip_v { n - 1 - row } else { row }] |= word;
+                bits[if flip_v { n - 1 - row } else { row }] |= word;
             }
         }
         Raster { bits }
@@ -108,6 +114,9 @@ impl Face {
                     u = (j % n) as f32 / n as f32 + 0.5 / n as f32;
                     v = (j / n) as f32 / n as f32 + 0.5 / n as f32;
                 }
+                let inset = 0.5 / n as f32;
+                u = u.clamp(inset, 1. - inset);
+                v = v.clamp(inset, 1. - inset);
                 if self.flip_u {
                     u = 1. - u
                 }
@@ -135,6 +144,8 @@ pub(super) struct Capture {
     front: Face,
     side: Option<Face>,
     top: Option<Face>,
+    pub(super) depths: Vec<depth::Field>,
+    pub(super) smooth: bool,
 }
 impl Capture {
     fn read(p: &Project, i: &Item) -> Result<Self> {
@@ -143,7 +154,7 @@ impl Capture {
             .as_ref()
             .ok_or("Add a side or top photo first.")?;
         let read = |view| Face::read(p, i, view);
-        Ok(Self {
+        let mut capture = Self {
             front: read(PhotoView::Front)?,
             side: views
                 .side
@@ -155,13 +166,31 @@ impl Capture {
                 .as_ref()
                 .map(|_| read(PhotoView::Top))
                 .transpose()?,
-        })
+            depths: vec![],
+            smooth: views.smooth,
+        };
+        for layer in &views.depths {
+            let face = match layer.view {
+                PhotoView::Front => Some(&capture.front),
+                PhotoView::Side => capture.side.as_ref(),
+                PhotoView::Top => capture.top.as_ref(),
+            }
+            .ok_or("Add the matching colour photo first.")?;
+            capture.depths.push(depth::Field::read(p, layer, face)?);
+        }
+        Ok(capture)
     }
     pub(super) fn rasters(&self, n: usize) -> [Raster; 3] {
         [Some(&self.front), self.side.as_ref(), self.top.as_ref()]
             .map(|view| view.map_or_else(|| Raster::full(n), |f| f.raster(n)))
     }
-    pub(super) fn uv(&self, axis: usize, p: Vec3) -> Vec2 {
+    pub(super) fn uv(&self, axis: usize, mut p: Vec3, positive: bool, n: usize) -> Vec2 {
+        // With no matching camera for a wall of the extrusion, project a
+        // narrow band *inside* the solid. A boundary pixel can be paper.
+        if (axis == 0 && self.side.is_none()) || (axis == 1 && self.top.is_none()) {
+            let inward = if positive { -1. } else { 1. };
+            p[axis] += inward * (0.6 + 0.35 * p.z) / n as f32;
+        }
         let (offset, st) = match axis {
             0 if self.side.is_some() => (Vec2::X, vec2(1. - p.z, 1. - p.y)),
             1 if self.top.is_some() => (Vec2::Y, vec2(p.x, p.z)),
@@ -188,9 +217,38 @@ pub fn photo_image(p: &Project, i: &Item, view: PhotoView) -> Result<RgbaImage> 
 pub(crate) fn photo_vertices(p: &Project, i: &Item) -> Result<Vec<ModelVertex>> {
     hull::model(&Capture::read(p, i)?)
 }
-pub(crate) fn photo_preview(p: &Project, i: &Item) -> Result<(Vec<ModelVertex>, RgbaImage)> {
+/// Measured distances aligned with the visible, uncropped photograph.
+/// A value of 255 represents the full bracket between the two planes.
+pub struct DepthOverlay {
+    pub view: PhotoView,
+    pub opposite: bool,
+    pub bounds: [f32; 4],
+    pub values: Vec<u8>,
+    pub mask: Vec<u128>,
+}
+pub(crate) fn photo_preview(
+    p: &Project,
+    i: &Item,
+    overlays: &mut Vec<DepthOverlay>,
+) -> Result<(Vec<ModelVertex>, RgbaImage)> {
     let capture = Capture::read(p, i)?;
-    Ok((hull::model(&capture)?, capture.texture(192)?))
+    let result = (hull::model(&capture)?, capture.texture(192)?);
+    let views = i.photo_views.as_ref().unwrap();
+    for (layer, field) in views.depths.iter().zip(capture.depths) {
+        let face = match layer.view {
+            PhotoView::Front => &capture.front,
+            PhotoView::Side => capture.side.as_ref().unwrap(),
+            PhotoView::Top => capture.top.as_ref().unwrap(),
+        };
+        overlays.push(DepthOverlay {
+            view: layer.view,
+            opposite: layer.opposite,
+            bounds: face.bounds,
+            mask: face.source_raster(depth::N).bits,
+            values: field.values,
+        });
+    }
+    Ok(result)
 }
 /// Save one shared colour map for all renderers. Only the editable project
 /// retains the individual input photographs and their mask coordinates.

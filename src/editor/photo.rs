@@ -3,6 +3,13 @@ use egui::{ColorImage, TextureHandle, TextureOptions};
 use exchange::{photo_scale, photo_strips};
 use std::thread::JoinHandle;
 mod canvas;
+mod depth;
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum PhotoInput {
+    Colour(PhotoView),
+    Depth,
+    Stereo,
+}
 mod tools;
 
 #[derive(PartialEq, Clone, Copy)]
@@ -25,6 +32,7 @@ struct Work {
 
 pub(super) struct Photo {
     working: Project,
+    depth: depth::Controls,
     item: Item,
     added: Vec<String>,
     mode: Mode,
@@ -49,6 +57,7 @@ impl Photo {
         item.photo_mask.get_or_insert_default();
         let mut photo = Self {
             working,
+            depth: Default::default(),
             item,
             added: vec![],
             mode: Mode::Background,
@@ -73,6 +82,7 @@ impl Photo {
     fn select(&mut self, view: PhotoView) {
         self.stroke = false;
         self.view = view;
+        self.depth = Default::default();
         self.mode = if self.item.mask(view).is_some_and(|m| !m.outline.is_empty()) {
             Mode::Outline
         } else {
@@ -86,7 +96,7 @@ impl Photo {
     }
     pub(super) fn add_source(
         &mut self,
-        view: PhotoView,
+        input: PhotoInput,
         path: &std::path::Path,
         credit: &str,
         license: &str,
@@ -97,9 +107,32 @@ impl Photo {
         let key = self
             .working
             .asset(bytes, exchange::asset_name(path), mime, credit, license)?;
-        self.item.set_photo_view(view, Some(key.clone()))?;
-        self.added.push(key);
-        self.select(view);
+        self.added.push(key.clone());
+        match input {
+            PhotoInput::Colour(view) => {
+                self.item.set_photo_view(view, Some(key))?;
+                self.select(view);
+            }
+            PhotoInput::Depth | PhotoInput::Stereo => {
+                let mut layer = self.active_depth();
+                layer.source = Some(if input == PhotoInput::Depth {
+                    DepthSource::Map {
+                        image: key,
+                        invert: false,
+                    }
+                } else {
+                    DepthSource::Stereo {
+                        image: key,
+                        near: 0,
+                        far: 0,
+                        vertical: 0,
+                    }
+                });
+                self.item.set_depth_layer(layer)?;
+                self.depth.matches = None;
+                self.depth.tint = None;
+            }
+        }
         Ok(())
     }
     fn sample(p: &Project, item: &Item, view: PhotoView, source: bool) -> Result<Sample> {
@@ -139,6 +172,7 @@ impl Photo {
             if self.item == task.item && self.view == task.view {
                 self.previous = Some(task.item);
                 let result = task.worker.join().map_err(|_| "Photo preview stopped.")??;
+                self.depth.tint = None;
                 self.strips = result.strips;
                 if let Some(src) = result.image {
                     self.image = Some(ctx.load_texture("Photo", src, TextureOptions::LINEAR));
@@ -257,14 +291,16 @@ impl Editor {
             .collapsible(false).resizable(false).show(ctx,|ui|{
             choose=f.contents(ui);
             if !f.error.is_empty(){ui.colored_label(RED,tr(&f.error));}
-            else if f.item.photo_views.is_some(){
+            else if f.item.photo_views.as_ref().is_some_and(|p| !p.depths.is_empty() || p.smooth) {
+                ui.label(sub("Check the shape from several angles. The project keeps the source photos and depth data."));
+            }else if f.item.photo_views.is_some(){
                 ui.label(sub("The shape follows the overlap of the outlines. The project keeps all original photos."));
             }else{
                 ui.label(sub("One photo produces a shape of uniform depth. The project and textured exports can include the full source image."));
             }
             ui.horizontal_wrapped(|ui|{
                 cancel=ui.button(tr("Cancel")).clicked()||ctx.input(|i|i.key_pressed(Key::Escape));
-                ui.add_enabled_ui(f.model.is_some() && f.job.is_none() && f.previous.as_ref()==Some(&f.item), |ui|{
+                ui.add_enabled_ui(f.depth.matches.is_none() && f.model.is_some() && f.job.is_none() && f.previous.as_ref()==Some(&f.item), |ui|{
                     accept=primary(ui,if f.item.id==0{"Add to library and place"}else{"Apply corrections"}).clicked()
                 });
             });

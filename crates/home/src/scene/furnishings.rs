@@ -13,7 +13,14 @@ pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
 /// Build the in-progress piece with a small colour map. Keep temporary
 /// textures out of the user's asset list and undo history.
 pub fn photo_preview_mesh(i: &Item, p: &Project) -> Result<(Part, image::RgbaImage)> {
-    let (vertices, texture) = crate::exchange::photo_preview(p, i)?;
+    preview_with_depth(i, p, &mut vec![])
+}
+pub(crate) fn preview_with_depth(
+    i: &Item,
+    p: &Project,
+    overlays: &mut Vec<crate::exchange::DepthOverlay>,
+) -> Result<(Part, image::RgbaImage)> {
+    let (vertices, texture) = crate::exchange::photo_preview(p, i, overlays)?;
     Ok((build(i, p, Some(&Ok(vertices)), false).0, texture))
 }
 
@@ -53,6 +60,9 @@ pub(super) fn build(
             Ok(data) => {
                 b.part.vertices.reserve(data.len());
                 imports::append(&mut b, None, data, vec3(w, h, d));
+                if i.smooth_photo() {
+                    imports::smooth(&mut part);
+                }
                 return (part, None);
             }
             Err(e) => warning = Some(format!("{} · {e}", i.name)),

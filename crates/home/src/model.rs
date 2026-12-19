@@ -487,6 +487,8 @@ impl Room {
         }
     }
 }
+mod depth;
+pub use depth::*;
 mod photographs;
 pub use photographs::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

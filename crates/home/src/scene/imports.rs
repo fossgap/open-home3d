@@ -159,6 +159,26 @@ pub(super) fn append<'a>(
     }
 }
 
+/// Coincident vertices share the same world-space normal even at a
+/// texture seam. Weight by triangle area after nonuniform resizing.
+pub(super) fn smooth(part: &mut Part) {
+    let key = |v: &Vertex| v.position.to_array().map(f32::to_bits);
+    let mut normals = HashMap::<_, Vec3>::new();
+    for tri in part.vertices.chunks_exact(3) {
+        let normal = (tri[1].position - tri[0].position).cross(tri[2].position - tri[0].position);
+        for v in tri {
+            *normals.entry(key(v)).or_default() += normal;
+        }
+    }
+    for v in &mut part.vertices {
+        if let Some(n) = normals.get(&key(v)).and_then(|n| n.try_normalize())
+            && n.dot(v.normal) > 0.
+        {
+            v.normal = n;
+        }
+    }
+}
+
 pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> Vec<Part> {
     let mut solid = Part::new(i.id, &i.surface);
     solid.role = role;
@@ -176,6 +196,9 @@ pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> 
         data,
         vec3(i.width as f32, i.height as f32, i.depth as f32) * 0.001 * signs,
     );
+    if i.smooth_photo() {
+        smooth(&mut solid);
+    }
     [solid, pane]
         .into_iter()
         .filter(|p| !p.vertices.is_empty())

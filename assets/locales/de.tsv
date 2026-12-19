@@ -1206,3 +1206,44 @@ No clear kitchen run on that wall. Keep the doors and work area free or try anot
 Waiting for all layouts. Uncheck Keep layouts to apply this one now.	Es werden noch Varianten gesucht. Deaktivieren Sie das Speichern, um diese Variante sofort anzuwenden.
 Choose an option or refresh the preview.	Wählen Sie eine Variante oder aktualisieren Sie die Vorschau.
 Outside the floor plan	Außerhalb des Grundrisses
+Choose an aligned depth map	Passende Tiefenkarte wählen
+Choose the right photograph	Rechtes Foto wählen
+Mark both points in each photograph.	Markieren Sie beide Punkte auf jedem Foto.
+Match the same detail at the same height in both photos.	Markieren Sie dasselbe Detail auf beiden Fotos auf gleicher Höhe.
+Choose points with a wider difference in depth.	Wählen Sie zwei Punkte mit größerem Tiefenunterschied.
+Missing depth image.	Tiefenbild fehlt.
+Set depth	Tiefe festlegen
+1 / 4   Pick a detail on the nearest surface in the first photo.	1 / 4   Wählen Sie ein Detail auf der vordersten Fläche im ersten Foto.
+2 / 4   Find that same detail in the right photo.	2 / 4   Markieren Sie dasselbe Detail auf dem rechten Foto.
+3 / 4   Pick a detail on the furthest surface in the first photo.	3 / 4   Wählen Sie ein Detail auf der hintersten Fläche im ersten Foto.
+4 / 4   Find that distant detail in the right photo.	4 / 4   Markieren Sie dieses entfernte Detail auf dem rechten Foto.
+Check both pairs. Set depth to update the shape.	Prüfen Sie beide Paare. Legen Sie die Tiefe fest, um die Form zu aktualisieren.
+This face	Diese Seite
+Carve from the other side using the same view.	Bearbeiten Sie die Rückseite aus derselben Ansicht.
+Depth map…	Tiefenkarte…
+Use a greyscale image aligned to this photo. White is nearest.	Wählen Sie ein passendes Graustufenbild. Weiß liegt ganz vorne.
+Stereo photo…	Stereofoto…
+Move the camera to the right without turning or zooming.	Verschieben Sie die Kamera nach rechts, ohne sie zu drehen oder zu zoomen.
+Invert map	Umkehren
+Match points	Punkte zuordnen
+Remove source	Quelle entfernen
+Stereo · automatic	Stereo · automatisch
+Blue shows recesses. Match near and far details if the inferred depth looks wrong.	Blau zeigt Vertiefungen. Ist die Tiefe falsch, ordnen Sie ein nahes und ein fernes Detail zu.
+Stereo · measured	Stereo · gemessen
+Blue shows recesses. Brush over the photo to correct the depth.	Blau zeigt Vertiefungen. Korrigieren Sie die Tiefe mit dem Pinsel direkt auf dem Foto.
+Depth map	Tiefenkarte
+Depth brush	Tiefenpinsel
+Paint a measured recess. Set the inset to zero to bring a surface forward.	Malen Sie eine Vertiefung mit festem Maß. Bei null liegt die Fläche wieder ganz vorn.
+Inset	Einzug
+Show depth	Tiefe anzeigen
+Clear brush	Pinselstriche löschen
+Back to outline	Zurück zum Umriss
+Shape depth	Tiefe formen
+Add a stereo photo, load a depth map or brush in recesses.	Fügen Sie ein Stereofoto oder eine Tiefenkarte hinzu oder malen Sie Vertiefungen.
+Check the shape from several angles. The project keeps the source photos and depth data.	Prüfen Sie die Form aus mehreren Blickwinkeln. Fotos und Tiefendaten bleiben im Projekt.
+Both stereo photographs must have the same size.	Beide Stereofotos müssen gleich groß sein.
+Too few matching details. Check the stereo points or use a depth map.	Zu wenige passende Details. Prüfen Sie die Punkte oder verwenden Sie eine Tiefenkarte.
+Check the depth settings and brush marks.	Prüfen Sie die Tiefeneinstellungen und Pinselstriche.
+Add the matching colour photo first.	Fügen Sie zuerst das passende Farbfoto hinzu.
+Smooth curves	Kurven glätten
+Round stepped edges. Leave off for cabinets and fine details.	Rundet stufige Kanten ab. Für Schränke und feine Details ausschalten.

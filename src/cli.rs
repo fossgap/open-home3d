@@ -16,6 +16,9 @@ const HELP:&str="Open Home 3D
                        [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
   open-home3d photo FRONT OUT.oh3d --width MM [--height MM] [--depth MM] [--side FILE]
                        [--top FILE] [--reverse-side] [--reverse-top] [--tolerance N] [--masks JSON]
+                       [--stereo RIGHT [--disparity NEAR_PX,FAR_PX[,Y_PX]]] [--depth-map FRONT]
+                       [--back-map FILE] [--side-map FILE] [--opposite-map FILE] [--top-map FILE]
+                       [--bottom-map FILE] [--invert-maps] [--smooth]
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices

@@ -120,9 +120,9 @@ Moving an individual piece from one support to another adjusts its height. An el
 
 1. Photograph the front straight on against a contrasting background. Keep the whole piece in frame. In **Library**, open the import menu, choose the photo option and give the real width. The height estimate uses the visible outline after removing the background.
 2. In **Furniture from photos**, click the background or adjust **Tolerance**. The blue tint marks the part kept. **Trace outline** replaces this automatic selection with a polygon. **Brush → Erase** cuts out unwanted regions and **Keep** restores missing material. Use **Undo stroke** to take back a correction.
-3. For a known distance, use **Measure**, click two points on one face, enter the distance in millimetres and click **Set scale**. Use **Width**, **Height** and **Depth** for exact measurements. With one photo, enter the depth yourself. The front shape has uniform depth.
+3. For a known distance, use **Measure**, click two points on one face, enter the distance in millimetres and click **Set scale**. Use **Width**, **Height** and **Depth** for exact measurements. With one photo, enter the depth yourself. The initial shape has uniform depth.
 4. Choose **Add side photo…** for features such as individual legs, armrests or a sloping back. Use the right side with the front edge on the left. Choose **Add top photo…** for a shaped footprint with the front edge at the bottom. **Reverse depth** switches to the opposite orientation. Each view has its own background, outline and brush. **Depth from height** and **Depth from width** use the dimension shared with the front.
-5. Drag the preview to inspect the shape. It keeps the volume common to all the silhouettes. A gap must be visible in at least one view to remove it. Surfaces on the far side reuse colours from the matching visible face. Perspective distortion and occluded recesses limit accuracy. Check the dimensions before choosing **Add to library and place**. Use **Inspect → Refine photo and scale…** to make further changes on a placed copy.
+5. Drag the preview to inspect the shape. It starts with the volume common to all the silhouettes. To model recesses such as the shelves of an open cabinet, use **Shape depth**. Surfaces on the far side reuse colours from the matching visible face. Perspective distortion and hidden areas limit accuracy. Check the dimensions before choosing **Add to library and place**. Use **Inspect → Refine photo and scale…** to make further changes on a placed copy.
 
 ![Editing the top outline of a table using three views. The preview shows the slot being brushed out and the hole in the tabletop.](images/photo-modelling.png)
 
@@ -134,6 +134,29 @@ open-home3d export table.oh3d table.glb
 ```
 
 The CLI measures in millimetres. Use `--height` and `--depth` to supply known dimensions. Without `--depth` it uses the side view first and the top view second. Use `--reverse-side` or `--reverse-top` to invert that view’s depth axis. `--tolerance` sets the background difference threshold from 0 to 765. `--masks file.json` takes an object with optional `front`, `side` and `top` [corrections](project-format.md), one per photo provided. It writes one piece to the library and places a copy at the origin.
+
+### Model recesses and curved surfaces
+
+![Shape depth preview with a cabinet reconstructed from a pair of views. The central recess measures 0.60 m.](images/stereo-cabinet.png)
+
+Choose the front, side or top photo, then open **Shape depth**. Set the physical size first. Use a straight view with minimal perspective. Blue shows the inset. Hover to read a local distance, drag the 3D preview to inspect it and turn off **Show depth** to see the source colours.
+
+- **Depth brush** works with a single photo. Set a measured **Inset** and brush over the surface. Use zero to restore the near surface. **Opposite face** works from the back in the same picture coordinates. The two cuts can meet to make a through hole. **Undo stroke** reverses the latest correction on this face.
+- **Depth map…** loads a greyscale image aligned to the whole colour photo, including its margins. White means nearest and black means furthest. Use **Invert map** if the image has the opposite convention. Transparent pixels leave the surface unchanged. Add maps on any of the six faces. When using **Opposite face**, align the image with the displayed photo.
+- **Stereo photo…** adds a second, right-hand photograph. Move the camera sideways without turning, zooming, cropping or changing the light. Keep the two photos the same size, with textured near and distant surfaces visible in both. The automatic estimate uses the spread of matching details to fill the measured depth. Choose **Match points** and mark a near detail on each photo, then a far detail on each, to calibrate the two planes explicitly. Use the magnifier and press **Set depth**. Take a new pair if the object moved or the camera tilted.
+
+Turn on **Smooth curves** for rounded items such as a cushion or vase. This reduces the steps between measurements by fitting a continuous surface. Leave it off for hard edges, legs and small carved details. The outer width, depth and height stay fixed. Use `--smooth` on the command line.
+
+Brush edits take precedence over a distance map or stereo match. Changing a side or top photo clears the corrections tied to that view. With dark, glossy, blank or repeating surfaces the depth may be ambiguous. A second photograph cannot reveal surfaces hidden in both views. Inspect the result and correct those areas by hand. The project keeps the source photos, calibration and brush marks. Textured exports use the combined colour map.
+
+```sh
+open-home3d photo left.png cabinet.oh3d --width 1200 --height 900 --depth 600 --stereo right.png
+open-home3d photo left.png measured.oh3d --width 1200 --height 900 --depth 600 \
+    --stereo right.png --disparity 48,24,2
+open-home3d photo front.jpg display.oh3d --width 1200 --depth 600 --depth-map front-depth.png
+```
+
+`--disparity` takes the horizontal pixel shifts of a near and a far point, followed by an optional vertical offset. Measure left-image X minus right-image X and right-image Y minus left-image Y on the full-resolution photos. The near shift must exceed the far shift. Omit the option for automatic matching. For depth images, `--back-map` shares the front image coordinates, `--side-map` and `--opposite-map` share `--side`, and `--top-map` and `--bottom-map` share `--top`. Use `--invert-maps` for black-near images.
 
 ### Import and export models
 

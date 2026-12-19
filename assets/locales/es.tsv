@@ -1206,3 +1206,44 @@ No clear kitchen run on that wall. Keep the doors and work area free or try anot
 Waiting for all layouts. Uncheck Keep layouts to apply this one now.	Se buscan más opciones. Desmarca la opción de guardar distribuciones para aplicar esta ahora.
 Choose an option or refresh the preview.	Elige una opción o actualiza la vista previa.
 Outside the floor plan	Fuera del plano
+Choose an aligned depth map	Elige un mapa de profundidad alineado
+Choose the right photograph	Elige la foto de la derecha
+Mark both points in each photograph.	Marca ambos puntos en cada foto.
+Match the same detail at the same height in both photos.	Marca el mismo detalle a la misma altura en ambas fotos.
+Choose points with a wider difference in depth.	Elige puntos con mayor diferencia de profundidad.
+Missing depth image.	Falta la imagen de profundidad.
+Set depth	Fijar profundidad
+1 / 4   Pick a detail on the nearest surface in the first photo.	1 / 4   Señala un detalle en la superficie más cercana de la primera foto.
+2 / 4   Find that same detail in the right photo.	2 / 4   Busca el mismo detalle en la foto de la derecha.
+3 / 4   Pick a detail on the furthest surface in the first photo.	3 / 4   Señala un detalle en la superficie más lejana de la primera foto.
+4 / 4   Find that distant detail in the right photo.	4 / 4   Busca ese detalle lejano en la foto de la derecha.
+Check both pairs. Set depth to update the shape.	Comprueba ambos pares. Fija la profundidad para actualizar la forma.
+This face	Esta cara
+Carve from the other side using the same view.	Ahueca desde el otro lado con la misma vista.
+Depth map…	Mapa de profundidad…
+Use a greyscale image aligned to this photo. White is nearest.	Usa una imagen en escala de grises alineada con esta foto. El blanco indica el punto más cercano.
+Stereo photo…	Foto estéreo…
+Move the camera to the right without turning or zooming.	Desplaza la cámara a la derecha sin girar ni usar el zoom.
+Invert map	Invertir mapa
+Match points	Emparejar puntos
+Remove source	Quitar fuente
+Stereo · automatic	Estéreo · automático
+Blue shows recesses. Match near and far details if the inferred depth looks wrong.	El azul marca los huecos. Si la profundidad es incorrecta, empareja un detalle cercano y otro lejano.
+Stereo · measured	Estéreo · medido
+Blue shows recesses. Brush over the photo to correct the depth.	El azul marca los huecos. Corrige la profundidad pintando sobre la foto.
+Depth map	Mapa de profundidad
+Depth brush	Pincel de profundidad
+Paint a measured recess. Set the inset to zero to bring a surface forward.	Pinta un hueco con la medida indicada. Usa cero para devolver la superficie al frente.
+Inset	Rebaje
+Show depth	Mostrar profundidad
+Clear brush	Borrar trazos
+Back to outline	Volver al contorno
+Shape depth	Modelar relieve
+Add a stereo photo, load a depth map or brush in recesses.	Añade una foto estéreo o un mapa de profundidad, o pinta los huecos.
+Check the shape from several angles. The project keeps the source photos and depth data.	Revisa la forma desde varios ángulos. El proyecto conserva las fotos y los datos de profundidad.
+Both stereo photographs must have the same size.	Ambas fotos estéreo deben tener el mismo tamaño.
+Too few matching details. Check the stereo points or use a depth map.	Coinciden pocos detalles. Revisa los puntos o usa un mapa de profundidad.
+Check the depth settings and brush marks.	Comprueba los ajustes de profundidad y las pinceladas.
+Add the matching colour photo first.	Añade primero la foto en color correspondiente.
+Smooth curves	Suavizar curvas
+Round stepped edges. Leave off for cabinets and fine details.	Redondea los bordes escalonados. Desactiva para armarios y detalles finos.

@@ -9,19 +9,23 @@ pub fn decode_image(bytes: &[u8]) -> Result<RgbaImage> {
     decode_raster(bytes, 2048)
 }
 
-pub(super) fn decode_raster(bytes: &[u8], limit: u32) -> Result<RgbaImage> {
-    let reader = || {
-        ImageReader::new(Cursor::new(bytes))
-            .with_guessed_format()
-            .map_err(err)
-    };
-    let (w, h) = reader()?.into_dimensions().map_err(err)?;
+fn reader(bytes: &[u8]) -> Result<ImageReader<Cursor<&[u8]>>> {
+    ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(err)
+}
+pub fn image_dimensions(bytes: &[u8]) -> Result<(u32, u32)> {
+    let (w, h) = reader(bytes)?.into_dimensions().map_err(err)?;
     if w == 0 || h == 0 || w as u64 * h as u64 > 32_000_000 {
         return Err("Image must have 1 to 32 million pixels or fewer".into());
     }
+    Ok((w, h))
+}
+pub(super) fn decode_raster(bytes: &[u8], limit: u32) -> Result<RgbaImage> {
+    let (w, h) = image_dimensions(bytes)?;
     let mut limits = Limits::default();
     limits.max_alloc = Some(200_000_000);
-    let mut r = reader()?;
+    let mut r = reader(bytes)?;
     r.limits(limits);
     let img = r.decode().map_err(err)?;
     Ok(if w.max(h) > limit {

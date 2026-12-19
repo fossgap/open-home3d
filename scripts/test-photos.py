@@ -34,6 +34,84 @@ def pictures(root):
         img.save(root/(name+".png"))
 
 
+def cabinet(root):
+    # Render a rectified stereo pair and independently measured depth image.
+    # Disparity decreases from 48 px at the lip to 24 px at the back panel.
+    import random
+    rnd = random.Random(147)
+    left = Image.new("RGB", (480, 400), "#f8f6f2")
+    right = left.copy()
+    depth = Image.new("L", left.size, 255)
+    for x in range(80, 400):
+        for y in range(50, 350):
+            if 110 <= x < 370 and 84 <= y < 316 and not (154 <= y < 163 or 233 <= y < 242):
+                disparity, shade = ((32, (42,87,85)) if y < 160 else
+                                     (24, (48,76,88)) if y < 240 else (40, (173,97,62)))
+            else:
+                disparity, shade = 48, (167,111,68)
+            noise = rnd.randint(-30, 30) + x % 9
+            color = tuple(v+noise for v in shade)
+            left.putpixel((x,y), color)
+            right.putpixel((x-disparity, y+2), tuple(v+8 for v in color))
+            depth.putpixel((x,y), round(255*(2-48/disparity)))
+    for image, name in [(left,"left"), (right,"right"), (depth,"distance")]:
+        image.save(root/(name+".png"))
+
+
+def obj_depth(obj, x, y):
+    """Intersect the textured faces along -Z. OBJ units are metres."""
+    coords = []
+    hits = []
+    for line in obj.splitlines():
+        if line.startswith("v "):
+            coords.append(tuple(float(v) for v in line.split()[1:4]))
+        if not line.startswith("f "):
+            continue
+        a, b, c = [coords[int(v.split("/")[0])-1] for v in line.split()[1:]]
+        det = (b[1]-c[1])*(a[0]-c[0]) + (c[0]-b[0])*(a[1]-c[1])
+        if abs(det) < 1e-10:
+            continue
+        u = ((b[1]-c[1])*(x-c[0]) + (c[0]-b[0])*(y-c[1]))/det
+        v = ((c[1]-a[1])*(x-c[0]) + (a[0]-c[0])*(y-c[1]))/det
+        if min(u, v, 1-u-v) >= -1e-6:
+            hits.append(a[2]*u+b[2]*v+c[2]*(1-u-v))
+    assert hits
+    return (0.30-max(hits))*1000
+
+
+def recesses(binary, root):
+    cabinet(root)
+    out = root/"shelves.oh3d"
+    cmd = [binary, "photo", root/"left.png", out, "--width", "1200",
+           "--height", "900", "--depth", "600", "--force"]
+    stereo = ["--stereo", root/"right.png"]
+    distance = ["--depth-map", root/"distance.png"]
+    for source in [stereo, [*stereo, "--disparity", "48,24,2"], distance]:
+        result = json.loads(sp.check_output([*cmd,*source],timeout=30))
+        assert result["depth_layers"] == 1
+        with zipfile.ZipFile(out) as archive:
+            piece, = json.loads(archive.read("project.json"))["levels"][0]["items"]
+            layer, = piece["photo_views"]["depths"]
+            assert layer["view"] == "front" and layer["source"]["image"]
+            assert source[1].read_bytes() in [archive.read(f) for f in archive.namelist()]
+        bundle = out.with_suffix(".zip")
+        sp.run([binary, "export", out, bundle, "--force"], check=True, timeout=30)
+        with zipfile.ZipFile(bundle) as z:
+            obj = z.read("scene.obj").decode()
+            assert source[1].read_bytes() not in [z.read(f) for f in z.namelist()]
+            depths = [round(obj_depth(obj, 0.006, y), 2) for y in (0.856,0.694,0.435,0.21)]
+            assert all(abs(a-b)<18 for a,b in zip(depths, [0,300,600,120])), depths
+            for x in (-0.439, 0.439):
+                edge = [round(obj_depth(obj, x, y), 2) for y in (0.694,0.435,0.21)]
+                assert all(abs(a-b)<18 for a,b in zip(edge,[300,600,120])), (x,edge)
+        print("Recovered inset in mm", depths)
+    before = out.read_bytes()
+    for bad in [[*stereo,"--disparity","20,40"], ["--disparity","42,12"],
+                [*stereo,*distance], ["--top-map",root/"distance.png"]]:
+        assert sp.run([*cmd,*bad],capture_output=True,timeout=30).returncode
+        assert out.read_bytes() == before
+
+
 def run(binary, root):
     pictures(root)
     out = root/"table.oh3d"
@@ -101,3 +179,4 @@ if __name__ == "__main__":
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         run(args.binary.resolve(), Path(tmp))
+        recesses(args.binary.resolve(), Path(tmp))

@@ -1,3 +1,4 @@
+use super::photo::PhotoInput;
 use super::*;
 mod browser;
 mod recovery;
@@ -16,7 +17,7 @@ pub(super) enum FileOp {
     Blueprint,
     Texture(Id, SurfacePart),
     Photo,
-    PhotoSource(PhotoView),
+    PhotoSource(PhotoInput),
     Scheme,
     Model,
     Plugin,
@@ -36,8 +37,10 @@ impl FileOp {
             Self::Texture(..) => "Import texture",
             Self::Photo => "Model furniture from a photo",
             Self::Scheme => "Choose a colour reference",
-            Self::PhotoSource(PhotoView::Side) => "Add a side photo",
-            Self::PhotoSource(_) => "Add a top photo",
+            Self::PhotoSource(PhotoInput::Colour(PhotoView::Side)) => "Add a side photo",
+            Self::PhotoSource(PhotoInput::Colour(_)) => "Add a top photo",
+            Self::PhotoSource(PhotoInput::Depth) => "Choose an aligned depth map",
+            Self::PhotoSource(PhotoInput::Stereo) => "Choose the right photograph",
             Self::Model => "Import a 3D model",
             Self::Output(_) => "Export design",
             Self::Capture(_) => "Render to file",

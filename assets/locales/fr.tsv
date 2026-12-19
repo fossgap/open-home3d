@@ -1206,3 +1206,44 @@ No clear kitchen run on that wall. Keep the doors and work area free or try anot
 Waiting for all layouts. Uncheck Keep layouts to apply this one now.	Recherche en cours. Décochez la conservation des variantes pour appliquer celle-ci dès maintenant.
 Choose an option or refresh the preview.	Sélectionnez une variante ou actualisez l’aperçu.
 Outside the floor plan	En dehors du plan
+Choose an aligned depth map	Choisir une carte de profondeur alignée
+Choose the right photograph	Choisir la photo de droite
+Mark both points in each photograph.	Marquez les deux points sur chaque photo.
+Match the same detail at the same height in both photos.	Repérez le même détail à la même hauteur sur les deux photos.
+Choose points with a wider difference in depth.	Choisissez deux points plus éloignés en profondeur.
+Missing depth image.	Image de profondeur manquante.
+Set depth	Définir la profondeur
+1 / 4   Pick a detail on the nearest surface in the first photo.	1 / 4   Repérez un détail de la surface la plus proche sur la première photo.
+2 / 4   Find that same detail in the right photo.	2 / 4   Retrouvez ce détail sur la photo de droite.
+3 / 4   Pick a detail on the furthest surface in the first photo.	3 / 4   Repérez un détail de la surface la plus éloignée sur la première photo.
+4 / 4   Find that distant detail in the right photo.	4 / 4   Retrouvez ce détail éloigné sur la photo de droite.
+Check both pairs. Set depth to update the shape.	Vérifiez les deux paires. Définissez la profondeur pour mettre à jour la forme.
+This face	Cette face
+Carve from the other side using the same view.	Creusez depuis la face opposée en gardant cette vue.
+Depth map…	Carte de profondeur…
+Use a greyscale image aligned to this photo. White is nearest.	Utilisez une image en niveaux de gris alignée sur cette photo. Le blanc indique la surface la plus proche.
+Stereo photo…	Photo stéréo…
+Move the camera to the right without turning or zooming.	Déplacez l’appareil vers la droite sans le pivoter ni zoomer.
+Invert map	Inverser
+Match points	Associer les points
+Remove source	Retirer la source
+Stereo · automatic	Stéréo · auto
+Blue shows recesses. Match near and far details if the inferred depth looks wrong.	Les creux apparaissent en bleu. Si la profondeur est incorrecte, associez un détail proche et un détail éloigné.
+Stereo · measured	Stéréo · mesurée
+Blue shows recesses. Brush over the photo to correct the depth.	Les creux apparaissent en bleu. Peignez sur la photo pour corriger la profondeur.
+Depth map	Carte de profondeur
+Depth brush	Pinceau de profondeur
+Paint a measured recess. Set the inset to zero to bring a surface forward.	Peignez un creux mesuré. Réglez le retrait sur zéro pour ramener la surface à l’avant.
+Inset	Retrait
+Show depth	Afficher la profondeur
+Clear brush	Effacer les traits
+Back to outline	Retour au contour
+Shape depth	Modeler le relief
+Add a stereo photo, load a depth map or brush in recesses.	Ajoutez une photo stéréo, une carte de profondeur ou creusez au pinceau.
+Check the shape from several angles. The project keeps the source photos and depth data.	Vérifiez la forme sous plusieurs angles. Le projet conserve les photos et les données de profondeur.
+Both stereo photographs must have the same size.	Les deux photos stéréo doivent avoir la même taille.
+Too few matching details. Check the stereo points or use a depth map.	Trop peu de détails communs. Vérifiez les points ou utilisez une carte de profondeur.
+Check the depth settings and brush marks.	Vérifiez les réglages de profondeur et les coups de pinceau.
+Add the matching colour photo first.	Ajoutez d’abord la photo couleur correspondante.
+Smooth curves	Lisser les courbes
+Round stepped edges. Leave off for cabinets and fine details.	Arrondit les contours en escalier. Désactivez pour les caissons et les détails fins.

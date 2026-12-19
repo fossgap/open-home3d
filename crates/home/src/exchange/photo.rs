@@ -2,9 +2,10 @@ use super::ModelVertex;
 use crate::*;
 use image::RgbaImage;
 mod capture;
+mod depth;
 mod hull;
+use capture::Capture;
 pub use capture::*;
-use capture::{Capture, Raster};
 
 fn paper(image: &RgbaImage, mask: &PhotoMask) -> [u8; 4] {
     let (w, h) = image.dimensions();
@@ -162,32 +163,51 @@ pub fn photo_scale(
 
 fn correct(bits: &mut [bool], [n, m]: [u32; 2], [w, h]: [u32; 2], strokes: &[Retouch]) {
     let source = pt(w as f64, h as f64);
-    let size = pt(n as f64, m as f64);
-    let scale = source / size;
     for stroke in strokes {
-        let Some(&[x, y]) = stroke.points.first() else {
-            continue;
-        };
-        let radius =
-            (stroke.radius as f64 / 10000. * source.min_element()).max(scale.length() * 0.5);
-        let mut a = pt(x as f64, y as f64) * source / 10000.;
-        for &[x, y] in &stroke.points {
-            let b = pt(x as f64, y as f64) * source / 10000.;
-            let first = ((a.min(b) - Point::splat(radius)) / scale).max(Point::ZERO);
-            let last = ((a.max(b) + Point::splat(radius)) / scale).ceil().min(size);
-            let d = b - a;
-            let denom = d.length_squared().max(1e-12);
-            for u in first.x as u32..last.x as u32 {
-                for v in first.y as u32..last.y as u32 {
-                    let p = pt(u as f64 + 0.5, v as f64 + 0.5) * scale;
-                    let t = ((p - a).dot(d) / denom).clamp(0., 1.);
-                    if p.distance_squared(a + d * t) <= radius * radius {
-                        bits[(u * m + v) as usize] = stroke.keep;
-                    }
+        brush_pixels(
+            [n, m],
+            source,
+            Point::ZERO,
+            source,
+            stroke.radius,
+            &stroke.points,
+            |u, v| bits[(u * m + v) as usize] = stroke.keep,
+        );
+    }
+}
+
+fn brush_pixels(
+    [n, m]: [u32; 2],
+    source: Point,
+    origin: Point,
+    extent: Point,
+    radius: u16,
+    points: &[[u16; 2]],
+    mut mark: impl FnMut(u32, u32),
+) {
+    let size = pt(n as f64, m as f64);
+    let scale = extent / size;
+    let Some(&[x, y]) = points.first() else {
+        return;
+    };
+    let radius = (radius as f64 / 10000. * source.min_element()).max(scale.length() * 0.5);
+    let mut a = pt(x as f64, y as f64) * source / 10000. - origin;
+    for &[x, y] in points {
+        let b = pt(x as f64, y as f64) * source / 10000. - origin;
+        let first = ((a.min(b) - Point::splat(radius)) / scale).max(Point::ZERO);
+        let last = ((a.max(b) + Point::splat(radius)) / scale).ceil().min(size);
+        let d = b - a;
+        let denom = d.length_squared().max(1e-12);
+        for u in first.x as u32..last.x as u32 {
+            for v in first.y as u32..last.y as u32 {
+                let p = pt(u as f64 + 0.5, v as f64 + 0.5) * scale;
+                let t = ((p - a).dot(d) / denom).clamp(0., 1.);
+                if p.distance_squared(a + d * t) <= radius * radius {
+                    mark(u, v);
                 }
             }
-            a = b;
         }
+        a = b;
     }
 }
 

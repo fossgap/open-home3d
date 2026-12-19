@@ -19,7 +19,7 @@ pub fn thumbnail_textured(
 
 /// The photo editor orbits around an immutable preview. Moving the camera
 /// requires only rasterisation, never image decoding or mesh reconstruction.
-pub struct PhotoPreview(Part, RgbaImage);
+pub struct PhotoPreview(Part, RgbaImage, Vec<crate::exchange::DepthOverlay>);
 impl PhotoPreview {
     pub fn new(p: &crate::Project, source: &crate::Item) -> crate::Result<Self> {
         let mut i = source.clone();
@@ -27,12 +27,22 @@ impl PhotoPreview {
         i.angle = 0.;
         i.elevation = 0.;
         if i.photo_views.is_some() {
-            let (part, atlas) = photo_preview_mesh(&i, p)?;
-            Ok(Self(part, atlas))
+            let mut overlays = vec![];
+            let (part, atlas) = preview_with_depth(&i, p, &mut overlays)?;
+            Ok(Self(part, atlas, overlays))
         } else {
             let image = image_for(p, &i.surface).ok_or("Missing source image")?;
-            Ok(Self(furniture_mesh(&i, p).0, image))
+            Ok(Self(furniture_mesh(&i, p).0, image, vec![]))
         }
+    }
+    pub fn depth(
+        &self,
+        view: crate::PhotoView,
+        opposite: bool,
+    ) -> Option<&crate::exchange::DepthOverlay> {
+        self.2
+            .iter()
+            .find(|d| d.view == view && d.opposite == opposite)
     }
     pub fn picture(&self, yaw: f32, pitch: f32) -> RgbaImage {
         let (sy, cy) = yaw.sin_cos();
@@ -86,8 +96,8 @@ fn raster(
         }
         let min = a.min(b).min(c).floor().max(Vec2::ZERO).as_uvec2();
         let max = a.max(b).max(c).ceil().min(size).as_uvec2();
-        let n = tri[0].normal;
         let colors = [0, 1, 2].map(|idx| {
+            let n = tri[idx].normal;
             let color = shade(tri[idx].color, 0.58 + 0.48 * n.dot(light).abs().max(0.));
             if plan {
                 tint(color, [255; 3], 0.13)

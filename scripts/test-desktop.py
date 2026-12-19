@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -906,6 +906,73 @@ def exercise_multiview(root):
     with editor("multiview-reopen", file) as window:
         window.shot("multiview-saved")
         assert read(file)["items"] == [table]
+
+
+def exercise_depth(root):
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name("test-photos.py")))["cabinet"](root)
+    file = prototype(root, "display-cabinet")
+
+    def add_photo(name, x, y):
+        window.click(x, y)
+        xdo("type", "--delay", "12", str(root/(name+".png")))
+        window.key("Return")
+        time.sleep(.65)
+
+    with editor("depth", file) as window:
+        window.click(207, 179)
+        window.click(248, 204)
+        add_photo("left", 645, 527)
+        window.click(669, 175)
+        initial = window.shot("depth-panel")
+        add_photo("right", 661, 224)
+        window.move(607, 487)
+        time.sleep(.3)
+        detected = window.shot("depth-detected")
+        roi = (510, 464, 766, 541)
+        diff = ImageStat.Stat(ImageChops.difference(initial, detected).crop(roi))
+        assert sum(diff.mean) > 95, diff.mean
+        window.click(779, 224)
+        for x,y in [(570,345),(518,347),(722,482),(696,484)]:
+            window.click(x,y)
+        window.shot("depth-points")
+        window.click(502, 224)
+        window.drag(616,414,80,0)
+        brushed = window.shot("depth-brush")
+        window.click(955, 608)
+        undo = window.shot("depth-undo")
+        roi = (600,402,710,424)
+        assert sum(ImageStat.Stat(ImageChops.difference(undo, brushed).crop(roi)).mean) > 24
+        window.drag(616,414,80,0)
+        window.click(445, 222)  # Carve the back from the same registered view.
+        window.drag(565,364,55,0)
+        window.shot("depth-opposite")
+        window.click(450,765)
+        time.sleep(.7)
+        window.click(455,510)
+        window.key("ctrl+s")
+        window.shot("depth-placed")
+        piece, = read(file)["items"]
+        layers = piece["photo_views"]["depths"]
+        assert len(layers) == 2, layers
+        first, second = layers
+        assert first["view"] == "front" and second["opposite"]
+        assert first["source"]["type"] == "stereo"
+        expected = {"near":1000, "far":500, "vertical":50}
+        for k, v in expected.items():
+            assert abs(first["source"][k]-v) < 14, first
+        for layer in layers:
+            stroke, = layer["strokes"]
+            assert stroke["inset"] == 2000 and len(stroke["points"]) >= 2
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert not read(file)["items"]
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(file)["items"] == [piece]
+    with editor("depth-reopen", file) as window:
+        window.shot("depth-reopened")
+        assert read(file)["items"] == [piece]
 
 
 def exercise_navigation(root):

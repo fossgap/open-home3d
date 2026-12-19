@@ -91,6 +91,9 @@ pub(super) fn photo(front: &Path, destination: &str, args: &[String]) -> Result<
     let (mut width, mut depth, mut height) = (None, None, None);
     let mut extra = [None, None];
     let mut reversed = [false; 2];
+    let mut smooth = false;
+    let (mut pair, mut disparity, mut invert) = (None, None, false);
+    let mut maps = vec![];
     let mut masks = std::collections::BTreeMap::<String, PhotoMask>::new();
     let mut tolerance = None;
     let mut force = false;
@@ -112,6 +115,22 @@ pub(super) fn photo(front: &Path, destination: &str, args: &[String]) -> Result<
             }
             "--side" => extra[0] = Some(next()?),
             "--top" => extra[1] = Some(next()?),
+            "--stereo" if pair.is_none() => pair = Some(next()?),
+            "--disparity" if disparity.is_none() => disparity = Some(next()?),
+            "--invert-maps" => invert = true,
+            "--smooth" => smooth = true,
+            "--depth-map" | "--back-map" | "--side-map" | "--opposite-map" | "--top-map"
+            | "--bottom-map" => {
+                let (view, opposite) = match k.as_str() {
+                    "--depth-map" => (PhotoView::Front, false),
+                    "--back-map" => (PhotoView::Front, true),
+                    "--side-map" => (PhotoView::Side, false),
+                    "--opposite-map" => (PhotoView::Side, true),
+                    "--top-map" => (PhotoView::Top, false),
+                    _ => (PhotoView::Top, true),
+                };
+                maps.push((view, opposite, next()?));
+            }
             "--reverse-side" => reversed[0] = true,
             "--reverse-top" => reversed[1] = true,
             "--tolerance" => {
@@ -172,12 +191,67 @@ pub(super) fn photo(front: &Path, destination: &str, args: &[String]) -> Result<
         return Err("Supply masks only for the front, side and top photographs provided.".into());
     }
     item.depth = depth.ok_or("A front photo needs --depth, --side or --top.")?;
+    if let Some(path) = pair {
+        let key = item
+            .photo_key(PhotoView::Front)
+            .ok_or("Missing front photo")?;
+        let size = exchange::image_dimensions(&p.assets[key].bytes)?;
+        let image = exchange::load_texture(&mut p, Path::new(path))?;
+        let mut layer = DepthLayer::new(PhotoView::Front, false);
+        let (near, far, vertical) = match disparity {
+            Some(data) => measured_shift(data, size)?,
+            None => (0, 0, 0),
+        };
+        layer.source = Some(DepthSource::Stereo {
+            image,
+            near,
+            far,
+            vertical,
+        });
+        item.set_depth_layer(layer)?;
+    } else if disparity.is_some() {
+        return Err("Supply a second photograph with --stereo.".into());
+    }
+    if maps.is_empty() && invert {
+        return Err("Specify a depth map to invert.".into());
+    }
+    for (view, opposite, path) in maps {
+        if item.depth_layer(view, opposite).is_some() {
+            return Err("Supply one depth source per face.".into());
+        }
+        let image = exchange::load_texture(&mut p, Path::new(path))?;
+        let mut layer = DepthLayer::new(view, opposite);
+        layer.source = Some(DepthSource::Map { image, invert });
+        item.set_depth_layer(layer)?;
+    }
+    if smooth {
+        item.set_photo_smoothing(true)?;
+    }
     exchange::bake_photos(&mut p, &mut item)?;
     p.name = item.name.clone();
-    let measurements = serde_json::json!({"width":item.width,"height":item.height,"depth":item.depth,"views":1+extra.iter().flatten().count()});
+    let measurements = serde_json::json!({"width":item.width,"height":item.height,"depth":item.depth,"views":1+extra.iter().flatten().count()+usize::from(pair.is_some()),"depth_layers":item.photo_views.as_ref().map_or(0, |v| v.depths.len())});
     p.custom.push(item);
     p.add_item(0, &kind, Point::ZERO)?;
     storage::create_project(out, &p, force)?;
     println!("{measurements}");
     Ok(())
+}
+
+fn measured_shift(data: &str, (w, h): (u32, u32)) -> Result<(u16, u16, i16)> {
+    let values = data
+        .split(',')
+        .map(|s| s.trim().parse::<f64>().map_err(storage::err))
+        .collect::<Result<Vec<_>>>()?;
+    let error =
+        "Give near and far disparities in pixels, optionally followed by the vertical shift.";
+    if !(2..=3).contains(&values.len()) || values.iter().any(|v| !v.is_finite()) {
+        return Err(error.into());
+    }
+    let convert = |d: f64| (10_000. * d / w as f64).round() as u16;
+    let (near, far) = (convert(values[0]), convert(values[1]));
+    if far == 0 || near <= far {
+        return Err(error.into());
+    }
+    let vertical = (10_000. * values.get(2).unwrap_or(&0.) / h as f64).round() as i16;
+    Ok((near, far, vertical))
 }
