@@ -38,7 +38,17 @@ fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
     }
     if !l.layers[1].hidden {
         for i in &l.items {
-            if !i.walkable() {
+            if i.kind == "balcony" && i.elevation <= 35. {
+                let angle = i.angle.to_radians();
+                for [a, b] in i.balcony_edges() {
+                    boxes.push(barrier(
+                        i.pos + rotate((a + b) * 0.5, angle),
+                        angle + (b - a).to_angle(),
+                        a.distance(b),
+                        48.,
+                    ));
+                }
+            } else if !i.walkable() {
                 boxes.push(barrier(i.pos, i.angle.to_radians(), i.width, i.depth))
             }
         }
@@ -116,8 +126,12 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
             .item(flight.item)
             .ok_or("Missing stairs")?;
         landings.insert(i.id, flight.upper);
+        let metres = |q: Point| (q * 0.001).as_vec2().to_array();
+        let outline: Vec<_> = flight.outline.iter().copied().map(metres).collect();
+        let treads: Vec<_> = flight.treads().map(|line| line.map(metres)).collect();
         flights.push(json!({
-            "lower":flight.lower,"upper":flight.upper,
+            "outline":outline,"treads":treads,
+            "lower":flight.lower,"upper":flight.upper,"profile":flight.viewer_profile(),
             "box":barrier(i.pos,i.angle.to_radians(),i.width,i.depth)
         }));
     }

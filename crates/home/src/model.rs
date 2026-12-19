@@ -423,6 +423,8 @@ pub struct Item {
     #[serde(default = "default_sections")]
     pub sections: u8,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<Box<crate::Construction>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo_mask: Option<PhotoMask>,
@@ -463,6 +465,12 @@ impl Item {
         rotate(p - self.pos, -self.angle.to_radians())
     }
     pub fn contains(&self, p: Point) -> bool {
+        if self.kind == "stairs" && self.stair_options().layout.quarter() {
+            return crate::stairs::StairPath::new(self)
+                .profile
+                .progress((self.local(p) * 0.001).to_array())
+                >= 0.;
+        }
         let local = self.local(p).abs();
         local.x <= self.width / 2. && local.y <= self.depth / 2.
     }
@@ -481,6 +489,7 @@ impl Item {
             && (0.0..=50_000.).contains(&self.elevation)
             && (0.0..=1e10).contains(&self.price)
             && (1..=20).contains(&self.sections)
+            && self.construction.as_ref().is_none_or(|s| s.valid(self))
             && self.name.len() <= 1024
             && !self.kind.is_empty()
             && self.kind.len() <= 1024

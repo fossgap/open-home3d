@@ -62,6 +62,7 @@ fn run() -> Result<()> {
         Some("--blank") => Project::blank(),
         Some("--prototype") => Project::prototype(),
         Some("--duplex") => Project::duplex(),
+        Some("--townhouse") => Project::townhouse(),
         Some("--stress" | "--benchmark") => Project::stress(cli::count(args.get(1))?),
         Some(file) => {
             let file = Path::new(file);

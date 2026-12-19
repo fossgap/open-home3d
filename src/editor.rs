@@ -297,6 +297,9 @@ impl Editor {
             p.image(texture, self.viewport, UV, WHITE);
         }
     }
+    pub fn inspecting_roof(&self, id: Id) -> bool {
+        self.selection.contains(&id) && self.floor().item(id).is_some_and(|i| i.kind == "roof")
+    }
     pub fn pose(&self) -> CameraPose {
         if let Some(grab) = self.model_drag {
             return grab.pose;

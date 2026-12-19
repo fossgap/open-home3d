@@ -1,5 +1,7 @@
 //! The same millimetre model drives the desktop, exports and reviewed commands.
 pub mod catalog;
+mod construction;
+pub use construction::*;
 pub mod geometry;
 mod library;
 pub mod model;

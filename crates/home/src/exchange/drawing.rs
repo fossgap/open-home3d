@@ -162,7 +162,15 @@ impl Drawing {
                 let mut items: Vec<_> = l.items.iter().collect();
                 items.sort_by(|a, b| a.elevation.total_cmp(&b.elevation));
                 for item in items {
+                    if flights.iter().any(|f| f.item == item.id) {
+                        continue;
+                    }
                     let mut pts = item.points().to_vec();
+                    if item.kind == "roof" {
+                        pts.push(pts[0]);
+                        d.path(&pts, None, DIM, 0.15);
+                        continue;
+                    }
                     if matches!(
                         item.kind.as_str(),
                         "round" | "lamp" | "plant" | "pot" | "stool"
@@ -188,7 +196,7 @@ impl Drawing {
                 let upper = idx == flight.upper;
                 let c = [33, 75, 141];
                 d.path(
-                    &flight.corners,
+                    &flight.outline,
                     Some(if upper {
                         [232, 242, 253]
                     } else {
@@ -232,7 +240,11 @@ impl Drawing {
                     }
                 }
                 let mut objects: Vec<_> = if !l.layers[1].hidden && l.items.len() <= 256 {
-                    l.items.iter().map(Item::points).collect()
+                    l.items
+                        .iter()
+                        .filter(|i| i.kind != "roof")
+                        .map(Item::points)
+                        .collect()
                 } else {
                     Vec::new()
                 };
@@ -657,7 +669,7 @@ fn room_label(room: &Room, flights: &[Stairway], objects: &[[Point; 4]], scale: 
         if !label.iter().all(|q| inside(*q, &room.points)) {
             return f64::INFINITY;
         }
-        let over_stairs = flights.iter().any(|s| overlap(&s.corners, &label));
+        let over_stairs = flights.iter().any(|s| s.overlaps(&label));
         let over_object = objects.iter().any(|o| overlap(o, &label));
         at.distance_squared(center) / extent
             + if over_stairs {

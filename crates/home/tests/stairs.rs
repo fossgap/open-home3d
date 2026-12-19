@@ -205,3 +205,91 @@ fn furniture_placement_keeps_the_opening_and_landings_clear() {
         }
     }
 }
+
+fn turning(layout: StairLayout) -> Project {
+    let mut p = sample();
+    let i = &mut p.levels[0].items[0];
+    i.width = if layout.quarter() { 3000. } else { 1800. };
+    i.depth = 3000.;
+    i.pos = pt(2700., 3000.);
+    i.construction = Some(Box::new(Construction::Stairs(StairOptions {
+        layout,
+        risers: 16,
+        flight_width: 900.,
+        ..Default::default()
+    })));
+    p.validate().unwrap();
+    p
+}
+#[test]
+fn mirrored_quarter_and_return_stairs_walk_both_directions_at_a_constant_landing_height() {
+    for layout in [
+        StairLayout::QuarterRight,
+        StairLayout::QuarterLeft,
+        StairLayout::ReturnRight,
+        StairLayout::ReturnLeft,
+    ] {
+        let p = turning(layout);
+        let links = p.stairways();
+        let s = &links[0];
+        let sign = (layout.profile() as f64).signum();
+        let left = if layout.quarter() { 1050. } else { 450. };
+        let entry = pt(2700. - sign * left, 4800.);
+        let first = pt(0., -2850.);
+        let across = pt(sign * if layout.quarter() { 2850. } else { 900. }, 0.);
+        let last = if layout.quarter() {
+            Point::ZERO
+        } else {
+            -first
+        };
+        let (level, a, height) = p.walk_levels(&links, 0, entry, first);
+        assert!(a.distance(entry + first) < 1e-5, "{layout:?} {a:?}");
+        assert!((height - 1400.).abs() < 1e-6);
+        let (level, b, height) = p.walk_levels(&links, level, a, across);
+        assert!(b.distance(a + across) < 1e-5, "{layout:?} {b:?}");
+        assert_eq!(height, if layout.quarter() { 2800. } else { 1400. });
+        let (level, c, height) = p.walk_levels(&links, level, b, last);
+        assert_eq!(level, 1);
+        assert_eq!(height, 2800.);
+        let (level, d, _) = p.walk_levels(&links, level, c, -last);
+        let (level, e, _) = p.walk_levels(&links, level, d, -across);
+        let (level, f, height) = p.walk_levels(&links, level, e, -first);
+        assert_eq!(level, 0);
+        assert_eq!(height, 0.);
+        assert!(entry.distance(f) < 1e-5);
+        assert_eq!(s.arrow(1).len(), if layout.quarter() { 4 } else { 5 });
+        assert_eq!(s.treads().count(), 16);
+        let (_, half, _) = p.walk_levels(&links, 0, entry, first * 0.5);
+        let (_, blocked, _) = p.walk_levels(&links, 0, half, pt(1200. * sign, 0.));
+        assert!(half.distance(blocked) <= 300.001, "{layout:?} {blocked:?}");
+        let (_, wrong, _) = p.walk_levels(&links, 1, entry, first);
+        assert!(wrong.y >= 4499.);
+    }
+}
+#[test]
+fn quarter_turn_keeps_real_slab_in_the_unused_corner_and_costs_only_the_cutout() {
+    let p = turning(StairLayout::QuarterRight);
+    let links = p.stairways();
+    let s = &links[0];
+    assert_eq!(s.outline.len(), 6);
+    assert!((s.opening_area() - 4.59).abs() < 0.00001);
+    let corner = pt(3300., 3500.);
+    let stool = make("stool", 101, corner).unwrap();
+    assert!(!s.contains(corner));
+    assert_eq!(s.obstruction(1, &stool), None);
+    let scene = Scene::all_levels(&p);
+    let slab = scene
+        .parts
+        .iter()
+        .find(|t| t.id == s.top_room && t.role == Role::Solid)
+        .unwrap();
+    for (pos, solid) in [
+        (corner, true),
+        (pt(1650., 3500.), false),
+        (pt(3600., 1950.), false),
+    ] {
+        assert_eq!(slab.intersect(xyz(pos, 3600.), -Vec3::Y).is_some(), solid);
+    }
+    let gross = p.levels.iter().map(Level::area).sum::<f64>();
+    assert!((exchange::estimate(&p).0 - gross + 4.59).abs() < 1e-8);
+}

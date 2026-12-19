@@ -120,9 +120,10 @@ function local(f,pos){
 function ground(){
   for(const f of links){
     const [x,z]=local(f,position),w=f.box[4],d=f.box[5];
-    if(abs(x)>w||abs(z)>d)continue;
+    const progress=nav.progress(x,z,w,d,...f.profile);
+    if(progress<0)continue;
     const low=floors.get(f.lower).y,high=floors.get(f.upper).y;
-    return low+(high-low)*.5*(1-z/d);
+    return low+(high-low)*progress;
   }
   return meta.y;
 }
@@ -131,7 +132,7 @@ function step(dx,dz){
   const to=[position[0]+dx,position[1]+dz];
   let dest=meta;
   for(const f of links){
-    const gate=nav.landing(...local(f,position),...local(f,to),f.box[4],f.box[5],meta.index===f.upper);
+    const gate=nav.landing(...local(f,position),...local(f,to),f.box[4],f.box[5],...f.profile,meta.index===f.upper);
     if(gate<0)return;
     if(gate===0)continue;
     dest=floors.get(gate===1?f.lower:f.upper);
@@ -190,15 +191,14 @@ function drawMap(){
     g.beginPath();for(const p of points)g.lineTo(...plan(...p));g.closePath();g.fill();g.stroke();
   }
   for(const f of links){
-    const [x,z,c,s,w,d]=f.box;
-    g.save();g.translate(...plan(x,z));g.rotate(Math.atan2(s,c));
-    g.strokeStyle='#4476bc';g.lineWidth=2;
-    g.strokeRect(-w*unit,-d*unit,w*unit*2,d*unit*2);
-    for(let i=1;i<9;i++){
-      const y=d*unit*(i/4-1);
-      g.beginPath();g.moveTo(-w*unit,y);g.lineTo(w*unit,y);g.stroke();
+    g.strokeStyle='#4476bc';g.lineWidth=2;g.beginPath();
+    for(const p of f.outline)g.lineTo(...plan(...p));
+    g.closePath();g.stroke();
+    g.lineWidth=1.4;g.beginPath();
+    for(const [a,b] of f.treads){
+      g.moveTo(...plan(...a));g.lineTo(...plan(...b));
     }
-    g.restore();
+    g.stroke();
   }
   g.fillStyle='#839098';
   for(const [x,z,c,s,w,d] of meta.boxes){

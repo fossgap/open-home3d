@@ -52,11 +52,21 @@ A connected flight has an arrow pointing up on the lower plan and down on the up
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
+## Configure stairs, roofs and balconies
+
+Choose **Structure** in the catalogue or open **File → Three-storey house** for Rowan townhouse. Select an object in either view. Its settings are in **Inspect**. Ctrl+F also finds objects across floors.
+
+- For stairs, choose a straight, left or right quarter turn, or U-turn. Set the number of risers or leave **Auto** on. **Fit height to next floor** aligns the base and total rise. A turn can widen a narrow straight stair, so check the footprint after changing the layout. Keep at least 400 mm of flight width and 250 mm of horizontal run on each leg for a walking link. Change the flight width on an L shape. A U shape splits the width equally. Choose open or closed risers and a railing. The upper opening and printed arrow follow the new route.
+- For a roof, choose a gable, hip, shed, gambrel, mansard or flat roof with a parapet. Width and depth include the eaves. Enter height directly or use **Pitch** on simple pitched forms. **Ridge** shifts the high point along the depth. **Break** changes the transition between slopes on a gambrel or mansard. Set elevation to the wall top. Select the outer line of a roof on the plan or use Ctrl+F. The roof appears in 3D while selected, even in cutaway.
+- For a balcony, set slab thickness, railing design, spacing and the individual edges. Leave the wall-facing edge open. Walk through a door onto the balcony and check the route to the rails. These features model the space for design and visualisation. They do not check structural loading or local building requirements.
+
 ## Walk between floors and share a tour
 
 Open **File → Two-storey house** for Willow house. Choose **Walk** and hold W to walk up the central flight. The plan follows you to the top floor. Release W and hold S to go back down. On this route the walls stay in place and the floor and ceiling have a matching stairwell. In **Orbit**, select one floor to work on its furniture and room layout.
 
 Choose **Export → Save walkthrough**. The default HTML file includes the active floor, visible surfaces, room names, saved viewpoints, lighting and credits. Select **Include all levels** in the walkthrough section to include every floor with visible geometry. This option is separate from the model export. The file contains a copy of the scene and can be inspected or forwarded by a recipient. Check the names, viewpoints, materials and credits before sharing it.
+
+In Rowan, hold W from the front door until you reach the first flat landing. Release W and hold D to go up the right-hand flight. Return using A, then S. The second staircase on the opposite side of the studio leads up to the top floor. The same routes work in an all-levels HTML tour.
 
 Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
 

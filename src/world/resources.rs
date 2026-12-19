@@ -91,7 +91,7 @@ impl Cache {
         let transform = Transform::from_translation(scene::xyz(i.pos, i.elevation + level))
             .with_rotation(Quat::from_rotation_y(-i.angle.to_radians() as f32));
         let key = format!(
-            "{}:{}:{}:{}:{}:{:?}:{:?}:{:?}:{:?}",
+            "{}:{}:{}:{}:{}:{:?}:{:?}:{:?}:{:?}:{:?}",
             i.kind,
             i.width,
             i.depth,
@@ -100,6 +100,7 @@ impl Cache {
             i.surface,
             i.model,
             i.photo_mask,
+            i.construction,
             i.model_style
         );
         let handle = self

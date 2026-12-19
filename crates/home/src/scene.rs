@@ -13,7 +13,9 @@ mod furnishings;
 mod imports;
 mod materials;
 mod primitives;
+mod roofs;
 mod scenery;
+mod structure;
 pub use architecture::wall_cells;
 pub use furnishings::{distant_furniture, furniture_mesh};
 pub use materials::{image_for, pattern};
@@ -185,7 +187,7 @@ impl Scene {
             }
             for stair in links.iter().filter(|f| f.upper == level) {
                 if let Some(item) = p.levels[stair.lower].item(stair.item) {
-                    architecture::guard(&mut scene, stair, item);
+                    structure::guard(&mut scene, stair, item);
                 }
             }
             for wall in &l.walls {

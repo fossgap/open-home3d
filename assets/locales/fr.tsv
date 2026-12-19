@@ -465,3 +465,47 @@ Save current finish	Enregistrer cette finition
 Or use Furniture → Import to add a texture library.	Utilisez Meubles → Importer pour ajouter une bibliothèque de textures.
 Remove saved finish	Retirer cette finition
 Apply saved finish	Appliquer la finition
+Railing	Garde-corps
+Vertical spindles	Barreaux verticaux
+Horizontal rails	Lisses horizontales
+Solid panels	Panneaux pleins
+None	Aucun
+Stair layout	Forme de l’escalier
+Straight	Droit
+Quarter turn right	Quart tournant à droite
+Quarter turn left	Quart tournant à gauche
+U-turn right	Demi-tour à droite
+U-turn left	Demi-tour à gauche
+Flight width	Emmarchement
+Risers	Marches
+Auto	Auto
+Rise per step	Hauteur de marche
+Open risers	Sans contremarches
+Fit height to next floor	Ajuster à l’étage supérieur
+Connected to	Relié à
+Fit both flights inside rooms on each floor and match the next floor height.	Placez l’escalier dans une pièce à chaque niveau et ajustez la hauteur à l’étage supérieur.
+Add a level above this floor to connect the stairs.	Ajoutez un niveau au-dessus pour relier l’escalier.
+Roof shape	Forme du toit
+Gable	Deux pans
+Hip	Quatre pans
+Shed	Un pan
+Gambrel	Comble brisé
+Mansard	Mansarde
+Flat with parapet	Toit plat avec acrotère
+Eaves	Débord
+Ridge	Faîtage
+Break	Bris
+Pitch	Pente
+Slab	Dalle
+Spacing	Espacement
+Front	Avant
+Back	Arrière
+Roof	Toit
+Stairs	Escalier
+Three-storey house	Maison à trois niveaux
+Hall stairs	Escalier du hall
+Studio stairs	Escalier de l’atelier
+Top floor	Dernier étage
+Kitchen & lounge	Cuisine et salon
+Hipped roof	Toit à quatre pans
+Landing	Palier

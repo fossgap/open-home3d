@@ -1,7 +1,9 @@
 //! A staircase links floors only when it ends at a landing and fits entirely
 //! inside both room outlines. Moving the stairs recomputes both slab cutouts.
 use crate::*;
+mod path;
 mod step;
+pub(crate) use path::Path as StairPath;
 use step::Landing;
 
 #[derive(Clone, Debug)]
@@ -14,20 +16,31 @@ pub struct Stairway {
     pub corners: [Point; 4],
     center: Point,
     angle: f64,
-    width: f64,
-    depth: f64,
-    steps: usize,
+    path: StairPath,
+    parts: Vec<[Point; 4]>,
+    pub outline: Vec<Point>,
 }
 impl Stairway {
     fn local(&self, p: Point) -> Point {
         rotate(p - self.center, -self.angle)
     }
+    fn world(&self, p: Point) -> Point {
+        self.center + rotate(p, self.angle)
+    }
     fn progress(&self, p: Point) -> f64 {
-        (0.5 - self.local(p).y / self.depth).clamp(0., 1.)
+        self.path
+            .profile
+            .progress((self.local(p) * 0.001).to_array())
     }
     pub fn contains(&self, p: Point) -> bool {
-        let d = self.local(p).abs();
-        d.x <= self.width / 2. && d.y <= self.depth / 2.
+        self.progress(p) >= 0.
+    }
+    pub fn overlaps(&self, shape: &[Point; 4]) -> bool {
+        self.parts.iter().any(|r| overlap(shape, r))
+    }
+    pub(crate) fn viewer_profile(&self) -> (i32, f64, f64) {
+        let s = self.path.profile;
+        (s.turn, s.width, s.rest)
     }
     /// A valid arrival point should be on a landing, away from the floor opening.
     pub fn entrance(l: &Level, level: usize, links: &[Self]) -> (Point, f32) {
@@ -38,15 +51,14 @@ impl Stairway {
         else {
             return start;
         };
-        let sign = if flight.lower == level { 1. } else { -1. };
+        let (door, dir) = flight.end(level);
         for space in [650., 350., 175.] {
-            let at =
-                flight.center + rotate(pt(0., sign * (flight.depth / 2. + space)), flight.angle);
+            let at = door - dir * space;
             if l.rooms.iter().any(|r| inside(at, &r.points))
                 && can_walk(l, at, 160.)
                 && !links.iter().any(|f| f.connects(level) && f.contains(at))
             {
-                let d = flight.center - at;
+                let d = door - at;
                 return (at, d.x.atan2(-d.y) as f32);
             }
         }
@@ -57,55 +69,82 @@ impl Stairway {
     }
     /// Plan symbols, landing guards and the flight share the item's local frame.
     pub fn treads(&self) -> impl Iterator<Item = [Point; 2]> + '_ {
-        let [a, b, c, d] = self.corners;
-        (1..self.steps).map(move |step| {
-            let t = step as f64 / self.steps as f64;
-            [a.lerp(d, t), b.lerp(c, t)]
+        self.path.runs.iter().flat_map(move |run| {
+            let side = run.side() * self.path.width * 0.5;
+            let first = usize::from(run.first == 0);
+            let stop = run.count + usize::from(run.first + run.count < self.path.steps);
+            (first..stop).map(move |k| {
+                let p = run.start.lerp(run.end, k as f64 / run.count as f64);
+                [self.world(p - side), self.world(p + side)]
+            })
         })
     }
 
-    /// The arrow points towards the other floor. Its direction is reversed
-    /// on the upstairs plan, even when a flight has been rotated.
-    pub fn arrow(&self, level: usize) -> [[Point; 2]; 3] {
-        let dir = self.direction(level);
-        let half = dir * (self.depth * 0.36);
-        let tip = self.center + half;
-        let size = (self.width * 0.24).min(self.depth * 0.15);
+    /// The line follows the centre of both flights and their flat landing.
+    /// The plan of the upper storey points back the other way.
+    pub fn arrow(&self, level: usize) -> Vec<[Point; 2]> {
+        let first = self.path.runs[0];
+        let last = *self.path.runs.last().unwrap();
+        let mut points = vec![first.start.lerp(first.end, 0.14)];
+        if self.path.landing.is_some() {
+            points.push(first.end + first.dir() * self.path.width * 0.5);
+            if self.path.profile.turn.abs() == 2 {
+                points.push(last.start - last.dir() * self.path.width * 0.5);
+            }
+        }
+        points.push(last.end.lerp(last.start, 0.14));
+        if level == self.upper {
+            points.reverse();
+        }
+        let mut lines: Vec<_> = points
+            .windows(2)
+            .map(|p| [self.world(p[0]), self.world(p[1])])
+            .collect();
+        let [a, tip] = *lines.last().unwrap();
+        let dir = (tip - a).normalize_or_zero();
+        let size = (self.path.width * 0.24).min(tip.distance(a) * 0.21);
         let base = tip - dir * size;
         let wing = dir.perp() * size * 0.72;
-        [
-            [self.center - half, tip],
-            [tip, base + wing],
-            [tip, base - wing],
-        ]
+        lines.extend([[tip, base + wing], [tip, base - wing]]);
+        lines
     }
-    fn direction(&self, level: usize) -> Point {
-        let up = rotate(-Point::Y, self.angle);
-        if level == self.upper { -up } else { up }
+    fn end(&self, level: usize) -> (Point, Point) {
+        if level == self.upper {
+            let last = *self.path.runs.last().unwrap();
+            (self.world(last.end), rotate(-last.dir(), self.angle))
+        } else {
+            let first = self.path.runs[0];
+            (self.world(first.start), rotate(first.dir(), self.angle))
+        }
     }
     pub fn opening_area(&self) -> f64 {
-        self.width * self.depth / 1e6
+        signed_area(&self.path.outline).abs() / 1e6
     }
     pub(crate) fn landing(&self, level: usize) -> Point {
-        self.center - self.direction(level) * (self.depth * 0.5 + 360.)
+        let (door, dir) = self.end(level);
+        door - dir * 360.
     }
     pub(crate) fn blocks_path(&self, at: Point, radius: f64) -> bool {
-        let d = self.local(at).abs();
-        d.x < self.width / 2. + radius && d.y < self.depth / 2. + radius
+        self.contains(at)
+            || edges(&self.outline).any(|(a, b)| segment_projection(at, a, b).1 < radius)
     }
     pub fn obstruction(&self, level: usize, item: &Item) -> Option<&'static str> {
         if !self.connects(level) || self.item == item.id || item.elevation >= 2000. {
             return None;
         }
         let shape = item.points();
-        if overlap(&shape, &self.corners) {
+        if self.overlaps(&shape) {
             return Some(if level == self.upper {
                 "Overlaps the stair opening"
             } else {
                 "Overlaps the stairs"
             });
         }
-        let zone = rectangle(self.landing(level), pt(self.width, 720.), self.angle);
+        let zone = rectangle(
+            self.landing(level),
+            pt(self.path.width, 720.),
+            self.end(level).1.perp().to_angle(),
+        );
         if !item.walkable() && overlap(&shape, &zone) {
             return Some("Blocks the stair landing");
         }
@@ -113,23 +152,25 @@ impl Stairway {
     }
     pub fn height(&self, p: &Project, at: Point) -> f64 {
         let low = p.levels[self.lower].elevation;
-        low + (p.levels[self.upper].elevation - low) * self.progress(at)
+        low + (p.levels[self.upper].elevation - low) * self.progress(at).clamp(0., 1.)
     }
 }
-fn enclosing_room(level: &Level, footprint: &[Point; 4]) -> Option<Id> {
+fn enclosing_room(level: &Level, parts: &[[Point; 4]]) -> Option<Id> {
     level
         .rooms
         .iter()
         .find(|room| {
             // A concave outline can enter and leave through the same edge even
             // when all four corners are inside the room.
-            footprint.iter().all(|&point| inside(point, &room.points))
-                && !edges(&room.points).any(|(a, b)| {
-                    overlap(
-                        footprint,
-                        &rectangle((a + b) * 0.5, pt(a.distance(b), JOIN), (b - a).to_angle()),
-                    )
-                })
+            parts.iter().all(|footprint| {
+                footprint.iter().all(|&point| inside(point, &room.points))
+                    && !edges(&room.points).any(|(a, b)| {
+                        overlap(
+                            footprint,
+                            &rectangle((a + b) * 0.5, pt(a.distance(b), JOIN), (b - a).to_angle()),
+                        )
+                    })
+            })
         })
         .map(|r| r.id)
 }
@@ -166,16 +207,27 @@ impl Project {
                 if (l.elevation + stair.elevation + stair.height - landing.elevation).abs() > 100. {
                     continue;
                 }
+                let path = StairPath::new(stair);
+                if path.width < 400. || path.runs.iter().any(|r| r.start.distance(r.end) < 250.) {
+                    continue;
+                }
+                let angle = stair.angle.to_radians();
+                let parts = path.rectangles(stair.pos, angle);
+                let outline = path
+                    .outline
+                    .iter()
+                    .map(|&v| stair.pos + rotate(v, angle))
+                    .collect();
                 let corners = stair.points();
-                let Some(bottom_room) = enclosing_room(l, &corners) else {
+                let Some(bottom_room) = enclosing_room(l, &parts) else {
                     continue;
                 };
-                let Some(top_room) = enclosing_room(landing, &corners) else {
+                let Some(top_room) = enclosing_room(landing, &parts) else {
                     continue;
                 };
                 if result.iter().any(|other| {
                     (other.connects(lower) || other.connects(upper))
-                        && overlap(&corners, &other.corners)
+                        && parts.iter().any(|part| other.overlaps(part))
                 }) {
                     continue;
                 }
@@ -187,10 +239,10 @@ impl Project {
                     top_room,
                     corners,
                     center: stair.pos,
-                    angle: stair.angle.to_radians(),
-                    width: stair.width,
-                    depth: stair.depth,
-                    steps: (stair.height / 180.).round().clamp(3., 32.) as usize,
+                    angle,
+                    path,
+                    parts,
+                    outline,
                 });
             }
         }
@@ -218,13 +270,7 @@ impl Project {
                 for link in links.iter().filter(|s| s.connects(level)) {
                     let start = (link.local(pos) * 0.001).to_array();
                     let end = (link.local(to) * 0.001).to_array();
-                    match step::landing(
-                        start,
-                        end,
-                        link.width / 2000.,
-                        link.depth / 2000.,
-                        level == link.upper,
-                    ) {
+                    match link.path.profile.landing(start, end, level == link.upper) {
                         Landing::Outside => continue,
                         Landing::Blocked => clear = false,
                         Landing::Lower => dest = link.lower,

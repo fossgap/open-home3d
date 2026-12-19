@@ -8,7 +8,7 @@ pub(in crate::editor) fn icon_texture(
     plan: bool,
 ) -> TextureId {
     let key = format!(
-        "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}-{:?}",
+        "{}-{}-{:?}-{}-{}-{}-{}-{:?}-{:?}-{:?}-{:?}-{:?}",
         if plan { "top" } else { "tile" },
         i.library_key(),
         i.surface,
@@ -19,6 +19,7 @@ pub(in crate::editor) fn icon_texture(
         i.model,
         i.model_style,
         i.lamp,
+        i.construction,
         i.photo_mask
     );
     cache
@@ -309,6 +310,14 @@ impl Editor {
                 if !r.intersects(Rect::from_points(&points)) {
                     continue;
                 }
+                if item.kind == "roof" {
+                    flush(&mut footprints);
+                    p.add(Shape::closed_line(
+                        points.to_vec(),
+                        Stroke::new(1.5_f32, rgb(scene::shade(item.surface.color, 0.82))),
+                    ));
+                    continue;
+                }
                 let width = map.k * item.width as f32;
                 if (width < 8. || l.items.len() > 600 && width < 24.) && !selected(item.id) {
                     let base = footprints.vertices.len() as u32;
@@ -347,15 +356,15 @@ impl Editor {
         for flight in self.stairs.iter().filter(|s| s.connects(self.level)) {
             let upstairs = flight.upper == self.level;
             if upstairs {
-                let outline = flight.corners.map(|at| map.to_px(at));
-                polygon(p, outline.to_vec(), LIGHT, Stroke::new(1.3_f32, BLUE));
+                let outline = flight.outline.iter().map(|&at| map.to_px(at)).collect();
+                polygon(p, outline, LIGHT, Stroke::new(1.3_f32, BLUE));
                 for [a, b] in flight.treads() {
                     line(p, map.to_px(a), map.to_px(b), 1., rgb([150, 178, 212]));
                 }
             }
             let arrow = flight.arrow(self.level);
             for (width, color) in [(4.8, WHITE), (2., BLUE)] {
-                for [a, b] in arrow {
+                for &[a, b] in &arrow {
                     line(p, map.to_px(a), map.to_px(b), width, color);
                 }
             }
@@ -398,9 +407,12 @@ impl Editor {
                     .collect();
                 if !l.layers[1].hidden && l.items.len() < 120 {
                     obstacles.extend(
-                        l.items.iter().filter(|i| i.kind != "rug").map(|i| {
-                            Rect::from_points(&i.points().map(|q| map.to_px(q))).expand(3.)
-                        }),
+                        l.items
+                            .iter()
+                            .filter(|i| !matches!(i.kind.as_str(), "rug" | "roof"))
+                            .map(|i| {
+                                Rect::from_points(&i.points().map(|q| map.to_px(q))).expand(3.)
+                            }),
                     );
                 }
                 if l.walls.len() < 150 {

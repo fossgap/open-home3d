@@ -411,7 +411,7 @@ fn draw(
             replacements.entry(shape.id).or_default().push(entity);
             continue;
         }
-        let v = show(shape.role.visible(normal, cut));
+        let v = show(shape.role.visible(normal, cut) || e.inspecting_roof(shape.id));
         if *visible != v {
             *visible = v
         }
@@ -482,7 +482,7 @@ fn draw(
                 Mesh3d(handle),
                 transform,
                 MeshMaterial3d(mat),
-                show(part.visible(normal, cut)),
+                show(part.visible(normal, cut) || e.inspecting_roof(part.id)),
             ));
             if part.role.is_glass() {
                 ent.insert(NotShadowCaster);

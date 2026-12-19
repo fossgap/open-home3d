@@ -3,6 +3,7 @@ use crate::{
 };
 use Finish::*;
 mod duplex;
+mod townhouse;
 #[derive(Debug, Clone, Copy)]
 pub struct Product {
     pub key: &'static str,
@@ -444,6 +445,7 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
             model: None,
             model_style: None,
             sections: 3,
+            construction: None,
         }
     })
 }

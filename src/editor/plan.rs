@@ -202,7 +202,13 @@ impl Editor {
             && let Some(i) = l
                 .items
                 .iter()
-                .filter(|i| i.contains(p))
+                .filter(|i| {
+                    if i.kind == "roof" {
+                        edges(&i.points()).any(|(a, b)| segment_projection(p, a, b).1 < slop * 1.6)
+                    } else {
+                        i.contains(p)
+                    }
+                })
                 .max_by(|a, b| (a.elevation + a.height).total_cmp(&(b.elevation + b.height)))
         {
             return body(i.id);
@@ -715,7 +721,7 @@ impl Editor {
         self.scene
             .parts
             .iter()
-            .filter(|part| part.visible(normal, cut))
+            .filter(|part| part.visible(normal, cut) || self.inspecting_roof(part.id))
             .filter_map(|part| part.intersect(pose.eye, ray).map(|d| (part.id, d)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }

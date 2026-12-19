@@ -40,6 +40,44 @@ pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
 
 /// Identical side clearance and landing rules to the native editor.
 #[unsafe(no_mangle)]
-pub extern "C" fn landing(x0: f64, z0: f64, x1: f64, z1: f64, w: f64, d: f64, upper: bool) -> i32 {
-    step::landing([x0, z0], [x1, z1], w, d, upper) as i32
+pub extern "C" fn landing(
+    x0: f64,
+    z0: f64,
+    x1: f64,
+    z1: f64,
+    w: f64,
+    d: f64,
+    turn: i32,
+    width: f64,
+    rest: f64,
+    upper: bool,
+) -> i32 {
+    step::Profile {
+        w,
+        d,
+        turn,
+        width,
+        rest,
+    }
+    .landing([x0, z0], [x1, z1], upper) as i32
+}
+/// Return the fraction of total rise at this point, or -1 outside the opening.
+#[unsafe(no_mangle)]
+pub extern "C" fn progress(
+    x: f64,
+    z: f64,
+    w: f64,
+    d: f64,
+    turn: i32,
+    width: f64,
+    rest: f64,
+) -> f64 {
+    step::Profile {
+        w,
+        d,
+        turn,
+        width,
+        rest,
+    }
+    .progress([x, z])
 }

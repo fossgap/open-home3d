@@ -5,9 +5,9 @@ use home_model::{
 };
 use std::path::Path;
 const HELP:&str="Open Home 3D
-  open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --duplex | --stress COUNT]
+  open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --duplex | --townhouse | --stress COUNT]
   open-home3d --benchmark COUNT [FRAMES]
-  open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --stress COUNT]
+  open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --townhouse | --stress COUNT]
   open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
@@ -169,6 +169,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 [] => Project::example(),
                 ["--prototype"] => Project::prototype(),
                 ["--duplex"] => Project::duplex(),
+                ["--townhouse"] => Project::townhouse(),
                 ["--blank"] => Project::blank(),
                 ["--stress", n] => Project::stress(count(Some(&n.to_string()))?),
                 _ => return Err("See --help for supported examples".into()),

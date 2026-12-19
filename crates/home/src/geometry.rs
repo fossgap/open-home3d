@@ -501,12 +501,22 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             && (item.group.is_none() || item.group != other.group)
             && other.height + other.elevation > item.elevation.max(65.)
             && other.elevation < item.elevation + item.height
-            && overlap(&points, &other.points())
+            && (if other.kind == "stairs" && other.stair_options().layout.quarter() {
+                crate::stairs::StairPath::new(other)
+                    .rectangles(other.pos, other.angle.to_radians())
+                    .iter()
+                    .any(|r| overlap(&points, r))
+            } else {
+                overlap(&points, &other.points())
+            })
         {
             warnings.push(format!("Overlaps {}", other.name))
         }
     }
     for w in &l.walls {
+        if item.elevation >= w.height.max(w.height_at(w.length())) - 0.01 {
+            continue;
+        }
         for (a, b) in w.spans() {
             if overlap(
                 &points,
@@ -559,6 +569,12 @@ pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
     }
     l.layers[1].hidden
         || !l.items.iter().any(|i| {
+            if i.kind == "balcony" && i.elevation <= 35. {
+                let q = i.local(p);
+                return i
+                    .balcony_edges()
+                    .any(|[a, b]| segment_projection(q, a, b).1 < radius + 24.);
+            }
             !i.walkable() && {
                 let delta = i.local(p).abs() - pt(i.width, i.depth) * 0.5;
                 delta.max(Point::ZERO).length_squared() < radius * radius

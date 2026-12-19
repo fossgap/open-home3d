@@ -540,82 +540,9 @@ pub(super) fn build(
                 },
             );
         }
-        "stairs" => {
-            let count = (h / 0.18).round().clamp(3., 32.) as usize;
-            let step = h / count as f32;
-            let run = d / count as f32;
-            let rail = 0.87_f32.min(h * 0.37);
-            let cap = 0.032_f32.min(step * 0.18);
-            let r = 0.025_f32.min(w * 0.038);
-            for k in 0..count {
-                let rise = step * (k + 1) as f32;
-                let z = d * 0.5 - (k as f32 + 0.5) * run;
-                b.block(
-                    vec3(0., (rise - cap) * 0.5, z),
-                    vec3(w, rise - cap, run),
-                    shade(c, 0.82),
-                );
-                b.block(
-                    vec3(0., rise - cap * 0.5, z),
-                    vec3(w, cap, run * 1.04),
-                    shade(c, 1.08),
-                );
-                if !distant || k == 0 || k == count - 1 {
-                    for side in [-1., 1.] {
-                        let pos = vec3(side * (w * 0.5 - r), rise, z);
-                        b.rod(
-                            pos,
-                            pos + Vec3::Y * rail,
-                            r * if k == 0 || k == count - 1 { 0.72 } else { 0.39 },
-                            DARK,
-                        );
-                    }
-                }
-            }
-            for side in [-1., 1.] {
-                let x = side * (w * 0.5 - r);
-                let z = (d - run) * 0.5;
-                let start = vec3(x, step + rail, z);
-                let end = vec3(x, h + rail, -z);
-                b.rod(start, end, r, shade(c, 0.78));
-                for at in [start, end] {
-                    b.drum(at, Vec2::splat(2. * r), r * 1.62, 1., 8, shade(c, 0.78));
-                }
-            }
-        }
-        "balcony" => {
-            b.block(at(0., 0.04, 0.), at(1., 0.08, 1.), c);
-            for x in 0..=15 {
-                b.block(
-                    at(x as f32 / 15. - 0.5, 0.5, 0.48),
-                    vec3(0.024, h, 0.024),
-                    DARK,
-                )
-            }
-            b.block(at(0., 0.97, 0.48), vec3(w, 0.057, 0.07), DARK);
-            for s in [-1., 1.] {
-                b.block(at(0.496 * s, 0.97, 0.), vec3(0.045, 0.057, d), DARK)
-            }
-        }
-        "roof" => {
-            for s in [-1., 1.] {
-                b.quad(
-                    [
-                        at(-0.5, 0., 0.5 * s),
-                        at(-0.5 * s.abs(), 1., 0.),
-                        at(0.5, 1., 0.),
-                        at(0.5, 0., 0.5 * s),
-                    ],
-                    c,
-                );
-                b.tri(
-                    at(s * 0.5, 0., -0.5),
-                    at(s * 0.5, 1., 0.),
-                    at(s * 0.5, 0., 0.5),
-                    PLASTER,
-                );
-            }
-        }
+        "stairs" => structure::stairs(&mut b, i),
+        "balcony" => structure::balcony(&mut b, i),
+        "roof" => roofs::roof(&mut b, i),
         _ => {
             b.block(at(0., 0.5, -0.005), at(1., 1., 0.99), shade(c, 0.86));
             b.panel(

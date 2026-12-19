@@ -1,4 +1,5 @@
 use super::*;
+mod structure;
 fn value(
     ui: &mut Ui,
     label: &str,
@@ -245,6 +246,7 @@ impl Editor {
                 value(ui, "Width", &mut item.width, 1.0..=100_000., imp);
                 value(ui, "Depth", &mut item.depth, 1.0..=100_000., imp);
                 value(ui, "Height", &mut item.height, 1.0..=50000., imp);
+                structure::controls(self, ui, &mut item, imp);
                 if matches!(
                     item.kind.as_str(),
                     "bookcase" | "wardrobe" | "dresser" | "console"

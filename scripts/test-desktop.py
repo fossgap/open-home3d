@@ -24,7 +24,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -609,6 +609,45 @@ def exercise_duplex(root):
         assert image.read_bytes() == expected.read_bytes(), "Desktop and CLI render disagree"
 
 
+def exercise_structure(root):
+    path = root / "rowan.oh3d"
+    sp.run([binary, "example", path, "--townhouse"], check=True)
+
+    def find(window, name):
+        window.key("ctrl+f")
+        xdo("type", "--delay", "35", name)
+        time.sleep(.35)
+        window.key("Return")
+
+    def hall():
+        return next(i for i in read(path)["items"] if i["name"] == "Hall stairs")["construction"]
+
+    assert hall()["layout"] == "quarter_right" and hall()["open_risers"]
+    with editor("rowan", path) as window:
+        find(window, "Hall stairs")
+        before = window.shot("rowan-hall")
+        window.click(19, 548)
+        window.key("ctrl+s")
+        assert not hall()["open_risers"]
+        after = window.shot("rowan-solid")
+        region = (875, 180, 1400, 800)
+        delta = ImageChops.difference(before.crop(region), after.crop(region))
+        assert sum(ImageStat.Stat(delta).mean) > .3
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert hall()["open_risers"]
+        find(window, "Hipped roof")
+        roof = window.shot("rowan-roof")
+        # A roof should show when selected, while the top-floor plan remains
+        # usable. Clicking the bed underneath must select the bed.
+        window.click(650, 400)
+        bed = window.shot("rowan-bed")
+        delta = ImageChops.difference(roof.crop(region), bed.crop(region))
+        assert sum(ImageStat.Stat(delta).mean) > 10
+        find(window, "Balcony")
+        window.shot("rowan-balcony")
+
+
 def exercise_finishes(root):
     path = root / "finishes.oh3d"
     sp.run([binary, "example", path, "--prototype"], check=True)
@@ -689,7 +728,7 @@ def exercise_blueprint(root):
     sheet.save(image)
     with editor("blueprint", path) as window:
         window.click(210, 26)
-        window.click(309, 341)
+        window.click(309, 380)
         window.click(618, 574)
         xdo("type", "--delay", "20", str(image))
         window.key("Return")

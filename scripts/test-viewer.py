@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise exported HTML with real browsers, no web server or network.
 
-Requires Python Playwright, Chromium and Firefox. Pass a directory with the three
+Requires Python Playwright, Chromium and Firefox. Pass a directory with the four
 fixtures, or let this script create them using the specified executable.
 """
 from pathlib import Path
@@ -21,11 +21,12 @@ args = parser.parse_args()
 root = args.directory.resolve()
 root.mkdir(parents=True, exist_ok=True)
 if args.binary:
-    for name in ("alder", "rooms", "duplex"):
+    for name in ("alder", "rooms", "duplex", "townhouse"):
         fixture = root / (name + ".oh3d")
-        flags = {"alder": [], "rooms": ["--prototype"], "duplex": ["--duplex"]}[name]
+        flags = {"alder": [], "rooms": ["--prototype"], "duplex": ["--duplex"],
+                 "townhouse": ["--townhouse"]}[name]
         subprocess.run([args.binary, "example", fixture, *flags, "--force"], check=True)
-        levels = ["--all"] if name == "duplex" else []
+        levels = ["--all"] if name in ("duplex", "townhouse") else []
         subprocess.run([args.binary, "export", fixture, root / (name + ".html"), *levels, "--force"], check=True)
 
 
@@ -41,7 +42,7 @@ def test(browser, kind):
             HTMLCanvasElement.prototype.getContext = function(kind,...args) {
               return kind === 'webgl2' ? null : real.call(this,kind,...args);
             }""")
-    for name in ("alder", "rooms", "duplex"):
+    for name in ("alder", "rooms", "duplex", "townhouse"):
         page.goto((root / (name + ".html")).as_uri())
         try:
             page.locator("#view[data-renderer]").wait_for(timeout=18000)
@@ -76,7 +77,37 @@ def test(browser, kind):
             page.locator("#reset").click()
             page.wait_for_timeout(400)
             assert x() < 3.9
-        if name == "duplex":
+        if name == "townhouse":
+            floor = page.locator("#floors")
+            shots = page.locator("#shots")
+            assert floor.locator("option").count() == 3
+            def walk_until(key, predicate):
+                page.keyboard.down(key)
+                try:
+                    deadline = time.monotonic() + 25
+                    while time.monotonic() < deadline:
+                        at = list(map(float, canvas.get_attribute("data-position").split(",")))
+                        if predicate(*at):
+                            break
+                        page.wait_for_timeout(35)
+                    else:
+                        raise AssertionError((key, at, canvas.get_attribute("data-elevation")))
+                finally:
+                    page.keyboard.up(key)
+                page.wait_for_timeout(180)
+            walk_until("w", lambda x,z: z < 3.02)
+            assert canvas.get_attribute("data-elevation") == "1.400"
+            walk_until("d", lambda x,z: x > 7.17)
+            assert floor.input_value() == "1"
+            assert canvas.get_attribute("data-elevation") == "2.800"
+            page.screenshot(path=root / f"{name}-{kind}-studio.png")
+            walk_until("a", lambda x,z: x < 4.65)
+            assert canvas.get_attribute("data-elevation") == "1.400"
+            walk_until("s", lambda x,z: z > 5.57)
+            assert floor.input_value() == "0"
+            assert canvas.get_attribute("data-elevation") == "0.000"
+            print("Turned on the landing and returned downstairs", flush=True)
+        elif name == "duplex":
             floor = page.locator("#floors")
             shots = page.locator("#shots")
             assert floor.input_value() == "0" and shots.locator("option").count() == 3
@@ -105,7 +136,7 @@ def test(browser, kind):
         page.screenshot(path=root / f"{name}-{kind}-walk.png")
         page.set_viewport_size({"width": 390, "height": 680})
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
-        if name == "duplex":
+        if name in ("duplex", "townhouse"):
             page.wait_for_timeout(200)
             page.screenshot(path=root / f"{name}-{kind}-phone.png")
             for width in (320, 720, 880):
