@@ -950,10 +950,27 @@ impl Editor {
                         0.
                     };
                     if ray.y < -0.01 && pose.eye.y > floor {
-                        self.drop_item(
-                            key,
-                            scene::on_plan(pose.eye - ray * ((pose.eye.y - floor) / ray.y)),
-                        )
+                        let ground =
+                            scene::on_plan(pose.eye - ray * ((pose.eye.y - floor) / ray.y));
+                        let mut point = ground;
+                        if let Some(mut item) = make(&key, 0, ground)
+                            && item.tabletop()
+                            && let Some((id, _)) = self.hit_model(pose, ray)
+                            && let Some(surface) =
+                                self.floor().item(id).filter(|i| i.has_work_surface())
+                        {
+                            let elevation =
+                                floor + (surface.height + surface.elevation) as f32 * 0.001;
+                            let location =
+                                scene::on_plan(pose.eye + ray * ((elevation - pose.eye.y) / ray.y));
+                            item.pos = location;
+                            point = if surface.supports(&item) {
+                                location
+                            } else {
+                                surface.pos
+                            };
+                        }
+                        self.drop_item(key, point)
                     }
                 } else {
                     let id = self.hit_model(pose, ray).map(|hit| hit.0);

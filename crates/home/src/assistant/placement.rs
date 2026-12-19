@@ -43,6 +43,91 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
             })
     })
 }
+/// Search the surface in its own coordinate system. A rotated table can
+/// carry an aligned object, with a second choice turned through 90 degrees.
+pub(super) fn on_surface(
+    l: &Level,
+    room: &Room,
+    mut item: Item,
+    kind: Option<&str>,
+    selection: Option<Id>,
+    variant: usize,
+) -> Result<(Point, f64)> {
+    let mut surfaces: Vec<_> = l
+        .items
+        .iter()
+        .filter(|s| {
+            s.has_work_surface()
+                && inside(s.pos, &room.points)
+                && kind.is_none_or(|k| k == s.kind || k == s.library_key())
+        })
+        .collect();
+    surfaces.sort_by_key(|s| {
+        let preferred = match item.kind.as_str() {
+            "laptop" | "screen" | "task-lamp" | "printer" => {
+                matches!(s.kind.as_str(), "desk" | "standing")
+            }
+            "vinyl" | "tv" => matches!(s.kind.as_str(), "console" | "sideboard"),
+            "kettle" | "microwave" | "board" | "cooktop" | "toaster" | "espresso" => matches!(
+                s.kind.as_str(),
+                "counter" | "island" | "drawers-unit" | "worktop"
+            ),
+            "light" => s.kind == "nightstand",
+            _ => true,
+        };
+        (Some(s.id) != selection, !preferred)
+    });
+    let offsets = [
+        Point::ZERO,
+        pt(-1., 0.),
+        pt(1., 0.),
+        pt(0., -1.),
+        pt(0., 1.),
+        pt(-1., -1.),
+        pt(1., -1.),
+        pt(-1., 1.),
+        pt(1., 1.),
+    ];
+    for s in surfaces {
+        for turn in [0., 90.] {
+            item.angle = s.angle + turn;
+            let fit = if turn == 0. {
+                pt(item.width, item.depth)
+            } else {
+                pt(item.depth, item.width)
+            };
+            let space = (pt(s.width, s.depth) - fit) * 0.5;
+            if space.min_element() < 0. {
+                continue;
+            }
+            for offset in 0..offsets.len() {
+                item.pos = s.pos
+                    + rotate(
+                        offsets[(offset + variant) % offsets.len()] * space * 0.91,
+                        s.angle.to_radians(),
+                    );
+                if !s.supports(&item) {
+                    continue;
+                }
+                item.elevation = l.drop_height(&item);
+                if (item.elevation - s.height - s.elevation).abs() > 0.01
+                    || item.elevation + item.height > l.ceiling_at(item.pos)
+                {
+                    continue;
+                }
+                if item.points().iter().all(|q| inside(*q, &room.points))
+                    && collisions(l, &item).is_empty()
+                {
+                    return Ok((item.pos, item.angle));
+                }
+            }
+        }
+    }
+    Err(format!(
+        "Place a table, desk or counter with clear space for {} first.",
+        item.name
+    ))
+}
 pub(super) fn find_slot(
     l: &Level,
     room: &Room,
@@ -128,6 +213,9 @@ pub(super) fn find_slot(
                     continue;
                 }
                 item.pos = at;
+                if item.overhead() {
+                    item.elevation = l.drop_height(&item);
+                }
                 if !item.points().into_iter().all(|q| inside(q, &room.points))
                     || !clear_entry(l, &item)
                     || stairs.iter().any(|f| f.obstruction(level, &item).is_some())

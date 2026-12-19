@@ -239,14 +239,7 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
     }
 }
 pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) {
-    let (a, b) = bounds(r.points.iter().copied()).unwrap();
-    let height = l
-        .walls
-        .iter()
-        .filter(|w| r.boundary.contains(&w.id))
-        .map(|w| w.height)
-        .reduce(f64::max)
-        .unwrap_or(HEIGHT);
+    let ceiling = r.ceiling_line(l);
     for is_top in [false, true] {
         let surface = if is_top {
             let Some(s) = &r.ceiling else { continue };
@@ -296,7 +289,7 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
                 std::mem::swap(&mut v, &mut w)
             }
             if is_top {
-                let t = |p: Point| xyz(p, height + r.slope * (p.x - a.x) / (b.x - a.x).max(1.));
+                let t = |p: Point| xyz(p, ceiling(p));
                 builder.tri(t(u), t(w), t(v), surface.color)
             } else {
                 builder.tri(xyz(u, 0.), xyz(v, 0.), xyz(w, 0.), surface.color);

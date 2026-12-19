@@ -105,7 +105,10 @@ fn phrase(
     let l = &p.levels[idx];
     let words: Vec<_> = text.split_whitespace().collect();
     let has = |s: &str| words.contains(&s);
-    let kind = product(p, text);
+    let (subject, support) = text
+        .split_once(" on ")
+        .map_or((text, None), |(a, b)| (a, product(p, b)));
+    let kind = product(p, subject).or_else(|| product(p, text));
     let against = direction(&words);
     let cmd = match intent(&words)? {
         Intent::Add if has("room") && kind.is_none() && !has("door") && !has("window") => {
@@ -161,8 +164,11 @@ fn phrase(
             } else {
                 vec![]
             };
-            let (at, angle) =
-                placement::find_slot(l, r, item, variant, against, idx, &p.stair_links(false))?;
+            let (at, angle) = if item.tabletop() {
+                placement::on_surface(l, r, item, support, selected, variant)?
+            } else {
+                placement::find_slot(l, r, item, variant, against, idx, &p.stair_links(false))?
+            };
             let mut commands = vec![Command::Place {
                 kind: key.into(),
                 at,

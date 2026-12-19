@@ -8,6 +8,7 @@ import argparse
 import base64
 import contextlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess as sp
@@ -24,7 +25,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -647,6 +648,42 @@ def exercise_structure(root):
         assert sum(ImageStat.Stat(delta).mean) > 10
         find(window, "Balcony")
         window.shot("rowan-balcony")
+
+
+def exercise_support(root):
+    path = root / "support.oh3d"
+    sp.run([binary, "example", path], check=True)
+
+    def piece(kind):
+        return next(i for i in read(path)["items"] if i["kind"] == kind)
+
+    with editor("support", path) as window:
+        for i, (name, kind, base, x, y) in enumerate([
+            ("Laptop", "laptop", "coffee", 1062, 443),
+            ("Kettle", "kettle", "counter", 476, 646),
+            ("Dome pendant", "pendant", None, 409, 574),
+        ]):
+            if i:
+                window.click(44, 125)
+            window.click(103, 213)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "45", name)
+            time.sleep(.45)
+            window.click(63, 317)
+            window.click(x, y)
+            window.key("ctrl+s")
+            window.shot("support-" + kind)
+            item = piece(kind)
+            if base:
+                table = min((i for i in read(path)["items"] if i["kind"] == base),
+                            key=lambda support: math.dist(item["pos"], support["pos"]))
+                assert item["elevation"] == table["height"] + table["elevation"], item
+                assert math.dist(item["pos"], table["pos"]) < 200, item
+            else:
+                assert item["height"] + item["elevation"] == 2650, item
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert all(i["kind"] != "pendant" for i in read(path)["items"])
 
 
 def exercise_cabinet(root):

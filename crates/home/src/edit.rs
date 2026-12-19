@@ -197,7 +197,10 @@ impl Command {
             }
             Self::Place { kind, at, angle } => {
                 let id = p.add_item(level, kind, *at)?;
-                p.levels[level].items.last_mut().unwrap().angle = *angle;
+                let l = &mut p.levels[level];
+                l.items.last_mut().unwrap().angle = *angle;
+                let height = l.drop_height(l.items.last().unwrap());
+                l.items.last_mut().unwrap().elevation = height;
                 selected = Some(id)
             }
             Self::Move { id, delta } => {
@@ -216,6 +219,7 @@ impl Command {
                     w.validate()?;
                 } else if let Some(item) = l.item(*id) {
                     let group = item.group;
+                    let moved_height = l.moved_height(item, *delta);
                     for i in p.levels[level]
                         .items
                         .iter_mut()
@@ -225,6 +229,9 @@ impl Command {
                             return Err("A group member is locked".into());
                         }
                         i.pos += *delta;
+                        if i.id == *id {
+                            i.elevation = moved_height;
+                        }
                     }
                 } else if let Some(n) = p.levels[level].notes.iter_mut().find(|n| n.id == *id) {
                     n.pos += *delta;

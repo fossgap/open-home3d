@@ -8,6 +8,7 @@ pub mod geometry;
 mod library;
 pub mod model;
 mod stairs;
+mod support;
 pub use stairs::Stairway;
 pub mod assistant;
 pub mod edit;
