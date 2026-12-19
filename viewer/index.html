@@ -99,9 +99,17 @@ let x0,z0,x1,z1,center,span,unit,links,neighbours,shot,feet=0;
 const plan=(x,z)=>[186+(x-center[0])*unit,126+(z-center[2])*unit];
 let drawing,nav,walking=false,turn=.46,tilt=.93,zoom=1,heading=meta.heading,look=-.14,position=meta.start.slice();
 const keys=new Set();
-let frame=0,previous=0;
+let frame=0,previous=0,interacting=false,settle=0;
 let immersive=null;
 function request(){if(!frame&&!immersive) frame=requestAnimationFrame(draw)}
+function interactive(){
+  if(view.dataset.renderer==='Canvas'){
+    interacting=true;
+    clearTimeout(settle);
+    settle=setTimeout(()=>{interacting=false;request()},140);
+  }
+  request();
+}
 function putBarriers(floor){
   new Float32Array(nav.memory.buffer,nav.barriers(),floor.boxes.length*6).set(floor.boxes.flat());
 }
@@ -264,7 +272,7 @@ function setMode(walk,saved=null){
   hint.textContent=shot?'Drag to look around   ·   Scroll to zoom   ·   Choose Orbit to return':walk?'Drag to look around   ·   W A S D to move   ·   Click the plan to jump':'Drag to orbit   ·   Scroll to zoom   ·   Choose Walk to go inside';
   request();
 }
-function changeZoom(factor){zoom=limit(zoom*factor,.3,5);request()}
+function changeZoom(factor){zoom=limit(zoom*factor,.3,5);interactive()}
 function bind(){
   byId('walk').onclick=()=>setMode(true);byId('orbit').onclick=()=>setMode(false);
   byId('reset').onclick=()=>{shot=null;reset()};
@@ -283,7 +291,7 @@ function bind(){
     const dx=(e.clientX-at[0])*.006,dy=(e.clientY-at[1])*.006;
     if(walking||shot){heading+=dx;look=limit(look-dy,-1.45,1.45)}
     else{turn-=dx;tilt=limit(tilt+dy,.045,1.545)}
-    at=[e.clientX,e.clientY];request();
+    at=[e.clientX,e.clientY];interactive();
   };
   view.onwheel=e=>{e.preventDefault();if(!walking)changeZoom(Math.exp(-e.deltaY*.0012))};
   map.onclick=e=>{
@@ -294,7 +302,7 @@ function bind(){
   };
   for(const btn of document.querySelectorAll('[data-key]')){
     btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key);request()};
-    btn.onlostpointercapture=()=>keys.delete(btn.dataset.key);
+    btn.onlostpointercapture=()=>{keys.delete(btn.dataset.key);request()};
   }
   window.onkeydown=e=>{
     if(immersive){
@@ -308,8 +316,8 @@ function bind(){
       if(k!=='shift')e.preventDefault();keys.add(k);request();
     }
   };
-  window.onkeyup=e=>keys.delete(e.key.toLowerCase());
-  window.onblur=()=>keys.clear();window.onresize=request;
+  window.onkeyup=e=>{if(keys.delete(e.key.toLowerCase()))request()};
+  window.onblur=()=>{keys.clear();request()};window.onresize=interactive;
 }
 // The same interleaved vertices are used for GLB downloads and both renderers.
 async function webGL(gl,scenery){
@@ -531,104 +539,7 @@ async function webGL(gl,scenery){
   };
 }
 
-// Software depth buffer for browsers that disable WebGL. Use flat material
-// colours and clip against the eye plane so interiors remain walkable.
-function software(scenery){
-  const target=view.getContext('2d',{alpha:false});
-  const canvas=document.createElement('canvas'),g=canvas.getContext('2d',{alpha:false});
-  const sw=canvas.width=scenery.width,sh=canvas.height=scenery.height;
-  g.drawImage(scenery,0,0);
-  const sky=g.getImageData(0,0,sw,sh).data;
-  for(let i=0;i<3;i++){
-    const tint=Math.pow(tour.skyTint[i],1/2.2);
-    for(let j=i;j<sky.length;j+=4)sky[j]*=tint;
-  }
-  const skyColor=new Uint32Array(sky.buffer);
-  for(const {contact} of tour.floors){
-    if(!contact)continue;
-    const {width:w,height:h}=contact.bitmap;
-    const mask=document.createElement('canvas'),ctx=mask.getContext('2d');
-    mask.width=contact.w=w;mask.height=contact.h=h;
-    ctx.drawImage(contact.bitmap,0,0);
-    contact.data=ctx.getImageData(0,0,w,h).data;
-  }
-  const f=new Float32Array(bin.buffer,bin.byteOffset,Math.floor(bin.length/4));
-  return (c,selected)=>{
-    const ratio=min(1,1024/view.width,840/view.height);
-    const w=canvas.width=Math.ceil(view.width*ratio),h=canvas.height=Math.ceil(view.height*ratio);
-    const pixels=g.createImageData(w,h),color=new Uint32Array(pixels.data.buffer),depth=new Float32Array(w*h);
-    color.fill(0xfff0ebe6);
-    const project=p=>[w/2+p[0]*h/(2*c.angle*p[2]),h/2-p[1]*h/(2*c.angle*p[2]),1/p[2]];
-    function triangle(a,b,d,rgb){
-      const x0=max(0,Math.floor(min(a[0],b[0],d[0]))),x1=min(w,Math.ceil(max(a[0],b[0],d[0])));
-      const y0=max(0,Math.floor(min(a[1],b[1],d[1]))),y1=min(h,Math.ceil(max(a[1],b[1],d[1])));
-      const ux=b[0]-a[0],uy=b[1]-a[1],vx=d[0]-a[0],vy=d[1]-a[1],det=ux*vy-uy*vx;
-      if(abs(det)<.01||x0>=x1||y0>=y1)return;
-      for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
-        const xx=x+.5-a[0],yy=y+.5-a[1],u=(xx*vy-yy*vx)/det,v=(yy*ux-xx*uy)/det;
-        if(u<0||v<0||u+v>1)continue;
-        const idx=y*w+x,z=a[2]+u*(b[2]-a[2])+v*(d[2]-a[2]);
-        if(depth[idx]<z){color[idx]=rgb;depth[idx]=z}
-      }
-    }
-    for(const part of selected){
-      if(part.glass)continue;
-      for(let i=part.offset/4,end=i+part.count*9;i<end;i+=27){
-        const v=[];
-        for(let j=i;j<i+27;j+=9){
-          const a=[f[j]-c.eye[0],f[j+1]-c.eye[1],f[j+2]-c.eye[2]];
-          v.push([dot(a,c.right),dot(a,c.up),dot(a,c.forward)]);
-        }
-        const clip=[];
-        for(let k=0;k<3;k++){
-          const a=v[k],b=v[(k+1)%3];
-          if(a[2]>=.03)clip.push(project(a));
-          if((a[2]>=.03)!==(b[2]>=.03))clip.push(project(add(a,dir(b,a),(.03-a[2])/(b[2]-a[2]))));
-        }
-        if(clip.length<3)continue;
-        const bright=.61+.65*max(0,dot(tour.sun,[f[i+3],f[i+4],f[i+5]]));
-        let rgb=0xff000000;
-        for(let k=0;k<3;k++)rgb|=min(255,Math.round(255*Math.sqrt(bin[i*4+24+k]/255*bright)))<<(k*8);
-        for(let k=2;k<clip.length;k++)triangle(clip[0],clip[k-1],clip[k],rgb);
-      }
-    }
-    if(walking||(shot&&!shot.cutaway)){
-      for(let y=0;y<h;y++){
-        const d=add(c.forward,c.up,(1-(2*y+1)/h)*c.angle);
-        for(let x=0;x<w;x++){
-          const idx=y*w+x;
-          if(depth[idx])continue;
-          const t=((2*x+1)-w)*c.angle/h;
-          const a=d[0]+c.right[0]*t,b=d[1]+c.right[1]*t,z=d[2]+c.right[2]*t;
-          const u=Math.floor((Math.atan2(a,-z)/(2*Math.PI)+.5)*sw)%sw;
-          const v=min(sh-1,Math.floor(Math.acos(limit(b/Math.sqrt(a*a+b*b+z*z),-1,1))/Math.PI*sh));
-          color[idx]=skyColor[v*sw+u];
-        }
-      }
-    }
-    // Reconstruct only the pixels near the floor from inverse depth. The mask
-    // stays in plan coordinates when a recipient changes the camera angle.
-    const mask=meta.contact;
-    if(mask){
-      for(let y=0;y<h;y++){
-        const d=add(c.forward,c.up,(1-(2*y+1)/h)*c.angle);
-        for(let x=0;x<w;x++){
-          const idx=y*w+x;
-          if(!depth[idx])continue;
-          const dy=abs(c.eye[1]-meta.y+d[1]/depth[idx]);
-          if(dy>.11)continue;
-          const t=((2*x+1)-w)*c.angle/h;
-          const u=Math.floor((c.eye[0]+(d[0]+c.right[0]*t)/depth[idx]-mask.origin[0])*mask.w/mask.size[0]);
-          const v=Math.floor((c.eye[2]+(d[2]+c.right[2]*t)/depth[idx]-mask.origin[1])*mask.h/mask.size[1]);
-          if(u<0||v<0||u>=mask.w||v>=mask.h)continue;
-          const k=1-mask.data[4*(v*mask.w+u)+3]/510*min(1,(.11-dy)/.09);
-          for(let n=0;n<3;n++)pixels.data[idx*4+n]*=k;
-        }
-      }
-    }
-    g.putImageData(pixels,0,0);target.drawImage(canvas,0,0,view.width,view.height);
-  };
-}
+@SOFTWARE@
 @IMMERSIVE@
 
 async function createRenderer(gl){
@@ -637,7 +548,7 @@ async function createRenderer(gl){
     for(const {contact} of tour.floors){
       if(contact)contact.bitmap=await createImageBitmap(new Blob([decode(contact.image)],{type:'image/png'}));
     }
-    return gl?await webGL(gl,scenery):software(scenery);
+    return gl?await webGL(gl,scenery):await software(scenery);
   }finally{
     for(const {contact} of tour.floors)contact?.bitmap.close();
     scenery.close();

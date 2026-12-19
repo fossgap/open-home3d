@@ -170,6 +170,11 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
             "@IMMERSIVE@",
             include_str!("../../../../viewer/immersive.js"),
         )
+        .replace("@SOFTWARE@", include_str!("../../../../viewer/software.js"))
+        .replace(
+            "@RASTER@",
+            &STANDARD.encode(include_bytes!("../../../../viewer/raster.wasm")),
+        )
         .replace("@DATA@", &STANDARD.encode(meta))
         .replace("@SKY@", &STANDARD.encode(sky))
         .replace(

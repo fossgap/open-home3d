@@ -104,6 +104,8 @@ fn offline_page_is_self_contained_and_does_not_inject_names() {
     assert!(!page.contains("@MODEL@") && !page.contains("@SKY@") && !page.contains("https://"));
     assert!(!page.contains("@IMMERSIVE@") && page.contains("XRWebGLLayer"));
     assert!(!page.contains("xrTest") && page.contains("gl.scissor("));
+    assert!(!page.contains("@RASTER@") && !page.contains("@SOFTWARE@"));
+    assert!(page.contains("raster.prepare("));
     assert!(!page.contains("fetch("))
 }
 

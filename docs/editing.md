@@ -116,7 +116,7 @@ Choose **Export → Save walkthrough**. The default HTML file includes the activ
 
 In Rowan, hold W from the front door until you reach the first flat landing. Release W and hold D to go up the right-hand flight. Return using A, then S. The second staircase on the opposite side of the studio leads up to the top floor. The same routes work in an all-levels HTML tour.
 
-Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
+Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. Without WebGL 2 the browser uses a WebAssembly renderer with Canvas. It still shows textures, lighting, glass and shadows. During movement it adjusts the pixel count to keep controls responsive. Pause to see the detailed view.
 
 ### Optional headset viewing
 

@@ -61,10 +61,10 @@ def stage(binary, prefix):
         "README.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
         "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
         "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
-        "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html", "viewer/immersive.js",
-        "viewer/navigation.rs", "viewer/navigation.wasm",
+        "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html", "viewer/*.js",
+        "viewer/**/*.rs", "viewer/*.wasm",
         "assets/fonts/Lato-*.ttf", "assets/fonts/LICENSE-Lato.txt", "assets/locales/*.tsv",
-        "docs/*.md", "docs/images/alder.png", "docs/images/willow.png",
+        "docs/*.md", "docs/images/*.png",
         "examples/mcp_client.py", "examples/plugins/*.json",
         "scripts/*.py", "scripts/*.sh", "scripts/*.js", "scripts/drag-probe.c",
         "packaging/linux/AppRun", "packaging/linux/LICENSE-AppImage.txt", f"packaging/linux/{APP_ID}.*",
@@ -77,7 +77,8 @@ def stage(binary, prefix):
     (doc / "copyright").write_text(
         (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
         + notices, encoding="utf-8")
-    for kind, args in [("Alder", []), ("Two rooms", ["--prototype"]), ("Willow", ["--duplex"])]:
+    for kind, args in [("Alder", []), ("Two rooms", ["--prototype"]), ("Willow", ["--duplex"]),
+                       ("Rowan", ["--townhouse"])]:
         path = doc / "examples" / f"{kind}.oh3d"
         run(app, "example", path, *args)
         path.chmod(0o644)

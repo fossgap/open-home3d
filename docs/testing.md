@@ -10,6 +10,8 @@ The version 0.1.0 x86-64 build passed 85 Rust tests, including the optional refe
 
 The browser checks used Chromium 154.0.8037.92 and Firefox 119.0 with offline browser contexts. Chromium used WebGL 2 and Firefox selected Canvas on this host. Tests cover Alder, adjoining rooms, Willow, Rowan, stair movement in both directions, saved views and narrow screens. In a separate [offline system Firefox test](../scripts/test-firefox.py), Firefox 140.5.0 ESR used WebGL 2 through llvmpipe. It crossed the shared doorway from x = 2.060 m to 7.006 m, stopped at the far wall and climbed the Willow staircase. These tests use software graphics drivers.
 
+The [viewer comparison](../scripts/test-viewer-render.py) captures Alder at the same camera in Chromium with WebGL 2 and Canvas. Across the three colour channels the largest mean absolute difference was 1.73 out of 255 in Orbit and 1.43 in Walk. Canvas lowered its internal resolution during motion and restored the full 1,200 × 722 drawing area on key release. Over 30 animation-frame intervals while holding W, Chromium delivered 63.1 callbacks per second in WebGL 2 and 45.8 in Canvas. Firefox 119 delivered 18.5 in Canvas. These are short, browser-specific measurements of the page's animation loop. The [desktop trial](#performance) measures the native editor separately.
+
 The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR device](../scripts/xr-fixture.js) in Chromium. It renders to a real colour and depth buffer with two asymmetric projections. It verifies a 64 mm eye separation, distinct images in both viewports, floor and local reference spaces, tracked translation, snap turning, collision with a wall, denied sessions, tracking loss, exit and WebGL context restoration. The device simulator stays out of exports. This test does not measure optical comfort, motion latency or physical headset support.
 
 ## Two-room acceptance exercise
@@ -73,6 +75,7 @@ python3 scripts/test-viewer.py target/browser --binary "$app"
 python3 scripts/test-viewer.py target/browser --software
 python3 scripts/test-firefox.py target/browser
 python3 scripts/test-immersive.py target/browser
+xvfb-run -a python3 scripts/test-viewer-render.py target/browser
 "$app" export target/browser/rooms.oh3d target/browser/rooms.pdf --scale 50 --force
 python3 scripts/test-print.py target/browser/rooms.pdf
 python3 scripts/test-drawings.py "$app"

@@ -33,6 +33,9 @@ def check(prefix, name, root):
                 target = (page.parent / link.split("#", 1)[0]).resolve()
                 assert target.is_relative_to(docs.resolve()) and target.exists(), (page, link)
     for member in ("Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
+                   "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js",
+                   "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
+                   "docs/images/catalogue.png", "docs/images/photo-modelling.png",
                    "assets/fonts/Lato-Regular.ttf", "src/main.rs", "src/world/composite.wgsl"):
         assert (docs / member).is_file()
     home = root / (name + " example.oh3d")
@@ -43,10 +46,14 @@ def check(prefix, name, root):
     tour = root / (name + ".html")
     run(binary, "export", docs / "examples/Two rooms.oh3d", tour)
     assert "WebAssembly.instantiate" in tour.read_text()
+    assert "raster.prepare(" in tour.read_text() and "immersive-vr" in tour.read_text()
+    assert "@RASTER@" not in tour.read_text()
     assert (docs / "examples/mcp_client.py").is_file()
     house = docs / "examples/Willow.oh3d"
     assert len(json.loads(run(binary, "check", house))["levels"]) == 2
     run(binary, "export", house, root / (name+"-willow.html"), "--all")
+    rowan = docs / "examples/Rowan.oh3d"
+    assert len(json.loads(run(binary, "check", rowan))["levels"]) == 3
     print(name, run(binary, "--version"), info["project"], flush=True)
 
 
