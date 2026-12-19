@@ -78,6 +78,7 @@ impl Shell {
                             let quad = points.map(|point| ModelVertex {
                                 point,
                                 color: [255; 3],
+                                glass: false,
                                 uv: Some(photos.uv(axis, point)),
                             });
                             let normal = (points[1] - points[0]).cross(points[2] - points[0]);

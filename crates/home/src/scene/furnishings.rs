@@ -52,24 +52,7 @@ pub(super) fn build(
         match loaded {
             Ok(data) => {
                 b.part.vertices.reserve(data.len());
-                for tri in data.chunks_exact(3) {
-                    let size = vec3(w, h, d);
-                    let first = b.part.vertices.len();
-                    b.tri(
-                        tri[0].point * size,
-                        tri[1].point * size,
-                        tri[2].point * size,
-                        c,
-                    );
-                    for (dst, src) in b.part.vertices[first..].iter_mut().zip(tri) {
-                        dst.color = std::array::from_fn(|ch| {
-                            ((src.color[ch] as u16 * c[ch] as u16) / 255) as u8
-                        });
-                        if let Some(uv) = src.uv {
-                            dst.uv = uv
-                        }
-                    }
-                }
+                imports::append(&mut b, None, data, vec3(w, h, d));
                 return (part, None);
             }
             Err(e) => warning = Some(format!("{} · {e}", i.name)),

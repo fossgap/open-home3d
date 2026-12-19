@@ -125,3 +125,57 @@ fn cluster(data: Vec<ModelVertex>, budget: usize) -> Vec<ModelVertex> {
         .copied()
         .collect()
 }
+
+/// Thumbnails use one merged mesh. Full scenes keep the translucent triangles
+/// apart from the opaque material, with the same object identity and UV atlas.
+pub(super) fn append<'a>(
+    solid: &mut Builder<'a>,
+    mut pane: Option<&mut Builder<'a>>,
+    data: &[ModelVertex],
+    size: Vec3,
+) {
+    let mirrored = size.x * size.z < 0.;
+    let order = if mirrored { [0, 2, 1] } else { [0, 1, 2] };
+    for tri in data.chunks_exact(3) {
+        let b = if tri[0].glass {
+            pane.as_deref_mut().unwrap_or(solid)
+        } else {
+            &mut *solid
+        };
+        let paint = b.part.surface.color;
+        let first = b.part.vertices.len();
+        let [a, c, d] = order.map(|n| tri[n].point * size);
+        b.tri(a, c, d, paint);
+        for (dst, index) in b.part.vertices[first..].iter_mut().zip(order) {
+            let src = &tri[index];
+            dst.color =
+                std::array::from_fn(|ch| ((src.color[ch] as u16 * paint[ch] as u16) / 255) as u8);
+            if let Some(uv) = src.uv {
+                dst.uv = uv
+            }
+        }
+    }
+}
+
+pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> Vec<Part> {
+    let mut solid = Part::new(i.id, &i.surface);
+    solid.role = role;
+    let mut pane = Part::new(i.id, &i.surface);
+    pane.role = Role::Glass(role.exterior());
+    pane.surface.finish = Finish::Gloss;
+    let panes = data.chunks_exact(3).filter(|tri| tri[0].glass).count() * 3;
+    solid.vertices.reserve(data.len() - panes);
+    pane.vertices.reserve(panes);
+    let center = xyz(i.pos, i.elevation);
+    let yaw = i.angle.to_radians() as f32;
+    append(
+        &mut Builder::new(&mut solid, center, yaw),
+        Some(&mut Builder::new(&mut pane, center, yaw)),
+        data,
+        vec3(i.width as f32, i.height as f32, i.depth as f32) * 0.001 * signs,
+    );
+    [solid, pane]
+        .into_iter()
+        .filter(|p| !p.vertices.is_empty())
+        .collect()
+}

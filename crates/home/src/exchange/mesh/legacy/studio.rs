@@ -76,6 +76,15 @@ fn material(data: Bytes) -> Result<(String, Material, Option<String>)> {
                     }
                 }
             }
+            0xa050 => {
+                for (tag, mut amount) in field.chunks()? {
+                    match tag {
+                        0x0030 => mat.glass = amount.word()? > 0,
+                        0x0031 => mat.glass = amount.float()? > 0.01,
+                        _ => {}
+                    }
+                }
+            }
             0xa200 => {
                 for (tag, mut value) in field.chunks()? {
                     if tag == 0xa300 {
@@ -180,6 +189,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                 Ok(ModelVertex {
                     point: *points.get(i).ok_or("Invalid 3DS face index.")?,
                     color: [255; 3],
+                    glass: false,
                     uv: coords.get(i).copied(),
                 })
             };

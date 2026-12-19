@@ -186,6 +186,7 @@ impl SceneData {
         }
         for v in &mut tri {
             v.point = transform.transform_point3(v.point);
+            v.glass = mat.glass;
             v.color =
                 std::array::from_fn(|i| (v.color[i] as u16 * mat.color[i] as u16 / 255) as u8);
         }

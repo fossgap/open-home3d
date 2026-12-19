@@ -101,7 +101,7 @@ impl Cache {
             i.model,
             (&i.photo_mask, &i.photo_views),
             i.construction,
-            i.model_style
+            (&i.model_style, part.role.is_glass())
         );
         let handle = self
             .models

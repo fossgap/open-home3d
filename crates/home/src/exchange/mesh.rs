@@ -18,6 +18,8 @@ pub struct ModelVertex {
     pub point: Vec3,
     pub color: Paint,
     pub uv: Option<Vec2>,
+    /// A translucent pane is drawn separately from the solid frame.
+    pub glass: bool,
 }
 pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
     Ok(model_vertices(asset)?
@@ -75,6 +77,7 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
             wavefront::Material {
                 color: m.color,
                 image,
+                glass: wavefront::Material::named(name).glass,
             },
         );
     }
@@ -158,6 +161,7 @@ fn obj_vertices(
     images: BTreeMap<usize, RgbaImage>,
 ) -> Result<Imported> {
     let mut material = wavefront::Material::default();
+    let mut pane = false;
     let mut spans: Vec<(std::ops::Range<usize>, Option<usize>)> = vec![];
     let text = String::from_utf8_lossy(data);
     let mut points = vec![];
@@ -199,11 +203,15 @@ fn obj_vertices(
                 points.push(ModelVertex {
                     point,
                     color,
+                    glass: false,
                     uv: None,
                 });
                 if points.len() > MAX_VERTICES {
                     return Err("Too many OBJ vertices".into());
                 }
+            }
+            Some("g" | "o") => {
+                pane = tokens.any(|s| s.starts_with("sweethome3d_window_pane"));
             }
             Some("usemtl") => {
                 let name = line
@@ -245,6 +253,7 @@ fn obj_vertices(
                     vertex.color = std::array::from_fn(|i| {
                         (vertex.color[i] as u16 * material.color[i] as u16 / 255) as u8
                     });
+                    vertex.glass = material.glass || pane;
                     face.push(vertex);
                     if face.len() > 8192 {
                         return Err("Oversized OBJ polygon".into());
@@ -401,7 +410,9 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                 return Err("Invalid glTF index type".into());
             }
             let pbr = primitive.material().pbr_metallic_roughness();
-            let [r, g, b, _] = pbr.base_color_factor();
+            let [r, g, b, alpha] = pbr.base_color_factor();
+            let glass = primitive.material().alpha_mode() == gltf::material::AlphaMode::Blend
+                && alpha < 0.99;
             let material = Vec3::new(r, g, b);
             let texture = pbr.base_color_texture();
             let uv_set = texture.as_ref().map_or(0, |t| t.tex_coord());
@@ -463,6 +474,7 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                         point: world.transform_point3(Vec3::from(v)),
                         color: color.to_array().map(srgb),
                         uv,
+                        glass,
                     }
                 })
                 .collect();

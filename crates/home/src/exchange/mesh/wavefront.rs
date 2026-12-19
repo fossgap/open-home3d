@@ -11,12 +11,14 @@ const MTL_LIMIT: usize = 2 * 1024 * 1024;
 pub(super) struct Material {
     pub color: Paint,
     pub image: Option<usize>,
+    pub glass: bool,
 }
 impl Default for Material {
     fn default() -> Self {
         Self {
             color: [255; 3],
             image: None,
+            glass: false,
         }
     }
 }
@@ -42,7 +44,15 @@ impl Material {
             "amber" | "yelloworng" | "amber_trans" => [218, 150, 49],
             _ => [255; 3],
         };
-        Self { color, image: None }
+        let glass = matches!(
+            short.to_ascii_lowercase().as_str(),
+            "glass" | "glasstransparent" | "windowpane" | "glass_transparent"
+        );
+        Self {
+            color,
+            image: None,
+            glass,
+        }
     }
 }
 fn local(origin: &str, link: &str) -> Option<String> {
@@ -178,7 +188,7 @@ pub(super) fn read(bytes: &[u8], decor: Decor) -> Result<Imported> {
                     return Err("Invalid or oversized material library.".into());
                 }
                 current = Some(value.to_owned());
-                materials.insert(value.to_owned(), Material::default());
+                materials.insert(value.to_owned(), Material::named(value));
                 continue;
             }
             let Some(mat) = current.as_ref().and_then(|k| materials.get_mut(k)) else {
@@ -195,6 +205,13 @@ pub(super) fn read(bytes: &[u8], decor: Decor) -> Result<Imported> {
                         && components.iter().all(|n| n.is_finite())
                     {
                         mat.color = [*r, *g, *b].map(srgb);
+                    }
+                }
+                "d" | "Tr" => {
+                    if let Ok(t) = value.trim_start_matches("-halo ").trim().parse::<f32>()
+                        && (0.0..=1.).contains(&t)
+                    {
+                        mat.glass = if field == "d" { t < 0.99 } else { t > 0.01 };
                     }
                 }
                 "map_Kd" => {

@@ -272,3 +272,54 @@ fn obj_zip_ignores_external_files_and_rejects_ambiguous_models() {
             .contains("exactly one")
     );
 }
+
+#[test]
+fn separate_panes_move_with_the_frame_and_survive_all_textured_formats() {
+    let source = "v -1 0 0\nv 1 0 0\nv 1 2 0\nv -1 2 0\ng trim\nf 1 2 3\ng sweethome3d_window_pane_on_hinge_1\nf 3 4 1";
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("partition.obj");
+    fs::write(&path, source).unwrap();
+    let mut p = Project::blank();
+    let key = import_mesh(&mut p, &path, [2000., 60., 2000.]).unwrap();
+    let id = p.add_item(0, &key, pt(1200., 500.)).unwrap();
+    let initial = Scene::build(&p, 0);
+    let inspect = |scene: &Scene, center: f32| {
+        let mut generations = vec![];
+        for glass in [false, true] {
+            let parts: Vec<_> = scene
+                .parts
+                .iter()
+                .filter(|part| part.id == id && part.role.is_glass() == glass)
+                .collect();
+            assert_eq!(parts.len(), 1);
+            let part = parts[0];
+            assert_eq!(part.triangle_count(), 1);
+            let (lo, hi) = part.bounds();
+            assert!(((lo.x + hi.x) / 2. - center).abs() < 0.0001);
+            generations.push(part.generation);
+        }
+        generations
+    };
+    let before = inspect(&initial, 1.2);
+    let previous = p.levels[0].clone();
+    p.add_wall(0, Point::ZERO, pt(5000., 0.));
+    let reused = Scene::update(&p, 0, Some((previous, initial)));
+    assert_eq!(inspect(&reused, 1.2), before);
+    let previous = p.levels[0].clone();
+    p.levels[0].items[0].pos.x = 2100.;
+    let mut scene = Scene::update(&p, 0, Some((previous, reused)));
+    assert!(inspect(&scene, 2.1).iter().all(|n| !before.contains(n)));
+    scene.parts.retain(|part| part.id == id);
+    for (name, data) in [
+        ("window.glb", gltf(&p, &scene, true).unwrap()),
+        ("window.gltf", gltf(&p, &scene, false).unwrap()),
+        ("window.zip", obj_bundle(&p, &scene).unwrap()),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, data).unwrap();
+        let mut q = Project::blank();
+        let key = import_mesh(&mut q, &path, [2000., 60., 2000.]).unwrap();
+        assert_eq!(q.add_item(0, &key, pt(1300., 0.)).unwrap(), id);
+        inspect(&Scene::build(&q, 0), 1.3);
+    }
+}

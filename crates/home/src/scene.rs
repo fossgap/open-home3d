@@ -165,7 +165,7 @@ impl Scene {
     ) -> Self {
         let l = &p.levels[level];
         let mut scene = Self::default();
-        let mut reusable = HashMap::new();
+        let mut reusable: HashMap<Id, (Item, Vec<Part>)> = HashMap::new();
         let mut architecture = false;
         if let Some((before, old)) = previous
             && before.id == l.id
@@ -178,8 +178,10 @@ impl Scene {
                 && l.rooms == before.rooms;
             let mut placed: HashMap<_, _> = before.items.into_iter().map(|i| (i.id, i)).collect();
             for part in old.parts {
-                if let Some(i) = placed.remove(&part.id) {
-                    reusable.insert(part.id, (i, part));
+                if let Some((_, parts)) = reusable.get_mut(&part.id) {
+                    parts.push(part);
+                } else if let Some(i) = placed.remove(&part.id) {
+                    reusable.insert(part.id, (i, vec![part]));
                 } else if architecture {
                     scene.parts.push(part)
                 }
@@ -202,7 +204,18 @@ impl Scene {
             reusable.retain(|_, (item, _)| item.model.is_none());
         }
         if !l.layers[1].hidden {
-            let build = |i: &&Item| furnishings::build(i, p, scene.models.get(i), false);
+            let build = |i: &&Item| {
+                let loaded = scene.models.get(i);
+                let result = if let Some(Ok(data)) = loaded
+                    && i.cabinet().is_none()
+                {
+                    (imports::parts(i, data, Role::Solid, Vec3::ONE), None)
+                } else {
+                    let (part, warning) = furnishings::build(i, p, loaded, false);
+                    (vec![part], warning)
+                };
+                (i.id, result)
+            };
             let pending: Vec<_> = l
                 .items
                 .iter()
@@ -213,10 +226,7 @@ impl Scene {
             } else {
                 pending.par_iter().map(build).collect()
             };
-            let mut changed: HashMap<_, _> = built
-                .into_iter()
-                .map(|(part, warning)| (part.id, (part, warning)))
-                .collect();
+            let mut changed: HashMap<_, _> = built.into_iter().collect();
             for i in &l.items {
                 let part = if let Some((part, warning)) = changed.remove(&i.id) {
                     if let Some(w) = warning {
@@ -237,7 +247,7 @@ impl Scene {
                         settings,
                     })
                 }
-                scene.parts.push(part);
+                scene.parts.extend(part);
             }
         }
         scene.parts.retain(|p| !p.vertices.is_empty());

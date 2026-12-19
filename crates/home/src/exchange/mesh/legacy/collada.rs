@@ -197,7 +197,12 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
             } else {
                 [255; 3]
             };
-            Ok(ModelVertex { point, uv, color })
+            Ok(ModelVertex {
+                point,
+                uv,
+                color,
+                glass: false,
+            })
         };
         let counts = primitive
             .children()
@@ -284,6 +289,33 @@ fn materials(scene: &mut SceneData, doc: &Document) -> Result<BTreeMap<String, M
             {
                 params.insert(sid, value.trim());
             }
+        }
+        if let Some(transparent) = fx.descendants().find(|c| c.has_tag_name("transparent")) {
+            let rgba = transparent
+                .children()
+                .find(|c| c.has_tag_name("color"))
+                .map(|n| floats(n, 4))
+                .transpose()?
+                .unwrap_or_else(|| vec![1.; 4]);
+            let factor = fx
+                .descendants()
+                .find(|c| c.has_tag_name("transparency"))
+                .and_then(|c| c.children().find(|n| n.has_tag_name("float")))
+                .and_then(|n| n.text())
+                .and_then(|s| s.trim().parse::<f32>().ok())
+                .unwrap_or(1.);
+            let opaque = transparent.attribute("opaque").unwrap_or("A_ONE");
+            let channel = if opaque.starts_with("RGB") && rgba.len() >= 3 {
+                rgba[..3].iter().sum::<f32>() / 3.
+            } else {
+                rgba.get(3).copied().unwrap_or(1.)
+            };
+            let opacity = if opaque.ends_with("ZERO") {
+                1. - channel * factor
+            } else {
+                channel * factor
+            };
+            mat.glass = opacity < 0.99;
         }
         if let Some(diffuse) = fx.descendants().find(|c| c.has_tag_name("diffuse")) {
             if let Some(rgb) = diffuse.children().find(|c| c.has_tag_name("color")) {
