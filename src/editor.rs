@@ -498,44 +498,70 @@ impl Editor {
         let selected = self.selection.clone();
         let level = self.level;
         self.change("Delete selection", move |p| {
-            for id in selected {
-                Command::Delete { id }.apply(p, level)?;
-            }
-            Ok(())
+            p.delete_selection(level, &selected)
         });
     }
     fn copy(&mut self) {
         match Clipboard::copy(self.project(), self.level, &self.selection) {
             Ok(clip) => {
                 self.clipboard = Some(clip);
-                self.message("Furniture copied")
+                self.message("Selection copied")
             }
             Err(e) => self.fail(e),
         }
     }
-    fn paste(&mut self) {
-        let Some(clip) = self.clipboard.clone() else {
-            self.fail("Copy furniture first");
-            return;
-        };
-        let index = self.level;
-        if let Some(ids) = self.change("Paste furniture", |p| clip.paste(p, index, pt(300., 300.)))
-        {
-            self.selection = ids;
-            self.side = Side::Inspect
+    fn cut(&mut self) {
+        let level = self.level;
+        let ids = self.selection.clone();
+        if let Some(clip) = self.change("Cut selection", |p| Clipboard::cut(p, level, &ids)) {
+            self.clipboard = Some(clip);
+            self.message("Selection cut")
         }
     }
+    fn paste(&mut self) {
+        let Some(clip) = self.clipboard.clone() else {
+            self.fail("Copy a selection first");
+            return;
+        };
+        self.place_copy(clip);
+    }
     fn duplicate(&mut self) {
-        if let Ok(clip) = Clipboard::copy(self.project(), self.level, &self.selection) {
-            self.clipboard = Some(clip);
-            self.paste()
-        } else {
-            self.fail("Select furniture to duplicate")
+        match Clipboard::copy(self.project(), self.level, &self.selection) {
+            Ok(clip) => self.place_copy(clip),
+            Err(e) => self.fail(e),
+        }
+    }
+    fn place_copy(&mut self, clip: Clipboard) {
+        let index = self.level;
+        let offset = clip.suggested_offset(self.floor());
+        let target = match self.selection.as_slice() {
+            [id] => self
+                .floor()
+                .wall(*id)
+                .or_else(|| self.floor().opening(*id).map(|(w, _)| w))
+                .map(|w| w.id),
+            _ => None,
+        };
+        if let Some(ids) = self.change("Paste selection", |p| {
+            clip.paste_on(p, index, offset, target)
+        }) {
+            self.set_tool(Tool::Select);
+            self.tools.wall_side = None;
+            self.selection = ids;
+            self.side = Side::Inspect;
+            self.sidebar = true;
+            if clip.has_structure() {
+                self.reset_views();
+            }
         }
     }
     fn rotate(&mut self, degrees: f64) {
-        if let Some(&id) = self.selection.first() {
-            self.execute(Command::Rotate { id, degrees });
+        if !self.selection.is_empty() {
+            let ids = self.selection.clone();
+            let level = self.level;
+            self.change("Rotate selection", |p| {
+                p.rotate_selection(level, &ids, degrees)
+            });
         }
     }
     pub fn request_close(&mut self) {
@@ -628,6 +654,7 @@ impl Editor {
                     'y' => self.travel(true),
                     'd' => self.duplicate(),
                     'c' => self.copy(),
+                    'x' => self.cut(),
                     'v' => self.paste(),
                     'g' => self.group(!shift),
                     'p' => self.tools.print = true,
@@ -671,7 +698,7 @@ impl Editor {
                 self.complete_floor()
             }
             let step = if shift { 100. } else { 10. };
-            if let Some(&id) = self.selection.first() {
+            if !self.selection.is_empty() {
                 for (k, d) in [
                     (Key::ArrowUp, -Point::Y),
                     (Key::ArrowDown, Point::Y),
@@ -679,9 +706,10 @@ impl Editor {
                     (Key::ArrowRight, Point::X),
                 ] {
                     if key(k) {
-                        self.execute(Command::Move {
-                            id,
-                            delta: d * step,
+                        let ids = self.selection.clone();
+                        let level = self.level;
+                        self.change("Move selection", |p| {
+                            p.move_selection(level, &ids, d * step)
                         });
                     }
                 }

@@ -1,6 +1,8 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+mod clipboard;
+pub use clipboard::Clipboard;
+mod selection;
 
 /// An opening on a wall created in the same command. Offsets are measured
 /// from the start, so an imported run never has to predict allocated IDs.
@@ -454,53 +456,6 @@ impl Project {
         Ok(self.levels.len() - 1)
     }
 }
-use std::collections::BTreeMap;
-#[derive(Clone)]
-pub struct Clipboard {
-    items: Vec<Item>,
-    assets: BTreeMap<String, Asset>,
-}
-impl Clipboard {
-    pub fn copy(p: &Project, level: usize, ids: &[Id]) -> Result<Self> {
-        let items: Vec<_> = p.levels[level]
-            .items
-            .iter()
-            .filter(|i| ids.contains(&i.id))
-            .cloned()
-            .collect();
-        if items.is_empty() {
-            return Err("Select furniture to copy".into());
-        }
-        let keys: BTreeSet<_> = items.iter().flat_map(Item::asset_keys).collect();
-        let assets = p
-            .assets
-            .iter()
-            .filter(|(k, _)| keys.contains(k))
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
-        Ok(Self { items, assets })
-    }
-    pub fn paste(&self, p: &mut Project, level: usize, delta: Point) -> Result<Vec<Id>> {
-        if p.levels[level].layers[1].locked || p.levels[level].layers[1].hidden {
-            return Err("Unlock and show furniture first".into());
-        }
-        p.assets.extend(self.assets.clone());
-        let mut groups = BTreeMap::new();
-        let mut result = vec![];
-        for mut i in self.items.clone() {
-            i.id = p.id();
-            i.pos += delta;
-            i.locked = false;
-            if let Some(g) = i.group {
-                i.group = Some(*groups.entry(g).or_insert_with(|| p.id()))
-            }
-            result.push(i.id);
-            p.levels[level].items.push(i);
-        }
-        Ok(result)
-    }
-}
-
 #[derive(Clone)]
 struct Entry {
     project: Project,

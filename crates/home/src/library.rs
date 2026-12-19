@@ -116,24 +116,7 @@ impl Project {
     pub fn import_floor(&mut self, source: &Project, idx: usize, elevation: f64) -> Result<usize> {
         source.validate()?;
         let l = source.levels.get(idx).ok_or("No such template level.")?;
-        let mut keys = vec![];
-        for w in &l.walls {
-            keys.extend(w.surfaces().filter_map(|s| s.texture.as_ref()))
-        }
-        for r in &l.rooms {
-            keys.extend(r.surface.texture.iter());
-            if let Some(c) = &r.ceiling {
-                keys.extend(c.texture.iter())
-            }
-        }
-        for i in l.items.iter().chain(l.fittings()) {
-            keys.extend(i.asset_keys())
-        }
-        if let Some(b) = &l.blueprint {
-            keys.push(&b.asset);
-            keys.extend(b.original.iter())
-        }
-        self.copy_assets(source, keys.into_iter())?;
+        self.copy_assets(source, l.asset_keys().into_iter())?;
         self.duplicate_floor(l.clone(), &l.name, elevation)
     }
     pub(crate) fn duplicate_floor(
@@ -142,8 +125,16 @@ impl Project {
         name: &str,
         elevation: f64,
     ) -> Result<usize> {
+        self.remap_level(&mut l)?;
+        l.id = self.id();
+        l.elevation = elevation;
+        l.name = name.into();
+        self.levels.push(l);
+        Ok(self.levels.len() - 1)
+    }
+    pub(crate) fn remap_level(&mut self, l: &mut Level) -> Result<()> {
         let mut mapping = BTreeMap::new();
-        for id in l.ids() {
+        for id in l.ids().skip(1) {
             mapping.insert(id, self.id());
         }
         for w in &mut l.walls {
@@ -157,6 +148,7 @@ impl Project {
             for w in &mut r.boundary {
                 *w = *mapping.get(w).ok_or("Dangling wall reference")?
             }
+            r.boundary.sort_unstable();
         }
         for i in &mut l.items {
             i.id = mapping[&i.id];
@@ -167,11 +159,7 @@ impl Project {
         for n in &mut l.notes {
             n.id = mapping[&n.id]
         }
-        l.id = mapping[&l.id];
-        l.elevation = elevation;
-        l.name = name.into();
-        self.levels.push(l);
-        Ok(self.levels.len() - 1)
+        Ok(())
     }
 }
 impl Project {
@@ -185,26 +173,9 @@ impl Project {
                 .filter_map(|s| s.surface.texture.as_deref()),
         );
         for l in &self.levels {
-            for w in &l.walls {
-                used.extend(w.surfaces().filter_map(|s| s.texture.as_deref()))
-            }
-            for r in &l.rooms {
-                used.extend(r.surface.texture.as_deref());
-                if let Some(c) = &r.ceiling {
-                    used.extend(c.texture.as_deref())
-                }
-            }
-            if let Some(plan) = &l.blueprint {
-                used.insert(&plan.asset);
-                used.extend(plan.original.as_deref())
-            }
+            used.extend(l.asset_keys().into_iter().map(String::as_str));
         }
-        for item in self
-            .levels
-            .iter()
-            .flat_map(|l| l.items.iter().chain(l.fittings()))
-            .chain(&self.custom)
-        {
+        for item in &self.custom {
             used.extend(item.asset_keys().map(String::as_str))
         }
         used
@@ -226,6 +197,28 @@ impl Project {
 }
 
 impl Level {
+    /// Include structural finishes, fittings and saved source photos. The same
+    /// dependencies are used for floor templates, selection copies and cleanup.
+    pub(crate) fn asset_keys(&self) -> BTreeSet<&String> {
+        let mut keys = BTreeSet::new();
+        for w in &self.walls {
+            keys.extend(w.surfaces().filter_map(|s| s.texture.as_ref()));
+        }
+        for r in &self.rooms {
+            keys.extend(r.surface.texture.iter());
+            if let Some(c) = &r.ceiling {
+                keys.extend(c.texture.iter());
+            }
+        }
+        for i in self.items.iter().chain(self.fittings()) {
+            keys.extend(i.asset_keys());
+        }
+        if let Some(b) = &self.blueprint {
+            keys.insert(&b.asset);
+            keys.extend(b.original.iter());
+        }
+        keys
+    }
     pub fn finish_at(&self, id: Id, side: Option<WallSide>) -> Option<&Surface> {
         if let Some(w) = self.wall(id) {
             return Some(side.map_or(&w.surface, |s| w.face(s)));

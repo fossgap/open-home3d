@@ -251,7 +251,10 @@ impl Network {
         }
         Ok(graph)
     }
-    fn faces(&self) -> Vec<(Vec<Point>, Vec<Id>)> {
+    fn faces(
+        &self,
+        mut visit: impl FnMut(&[Id], &[Point], &[(usize, Edge)]),
+    ) -> Vec<(Vec<Point>, Vec<Id>)> {
         let mut seen = HashSet::new();
         let mut result = vec![];
         for (i, out) in self.out.iter().enumerate() {
@@ -305,11 +308,46 @@ impl Network {
                 boundary.sort_unstable();
                 boundary.dedup();
                 if signed_area(&points) > 100. && simple_polygon(&points) {
+                    visit(&boundary, &points, &path);
                     result.push((points, boundary))
                 }
             }
         }
         result
+    }
+}
+pub(crate) struct RoomEdge {
+    pub room: Id,
+    pub a: Point,
+    pub b: Point,
+}
+
+impl Level {
+    /// The finished floor polygon is inset and may have mitred corners.
+    /// Recover its exact centreline runs before extracting part of a plan.
+    pub(crate) fn room_spans(&self, rooms: &[Room]) -> Result<BTreeMap<Id, Vec<RoomEdge>>> {
+        let mut runs = BTreeMap::<Id, Vec<RoomEdge>>::new();
+        let wanted = rooms
+            .iter()
+            .filter(|r| !r.boundary.is_empty())
+            .map(|r| (r.boundary.as_slice(), r))
+            .collect::<BTreeMap<_, _>>();
+        if wanted.is_empty() {
+            return Ok(runs);
+        }
+        let network = Network::build(&self.walls)?;
+        network.faces(|ids, _, path| {
+            if let Some(r) = wanted.get(ids) {
+                for (u, e) in path {
+                    runs.entry(e.id).or_default().push(RoomEdge {
+                        room: r.id,
+                        a: network.coords[*u],
+                        b: network.coords[e.end],
+                    })
+                }
+            }
+        });
+        Ok(runs)
     }
 }
 impl Project {
@@ -319,7 +357,7 @@ impl Project {
         for wall in &l.walls {
             wall.validate()?
         }
-        let faces = Network::build(&l.walls)?.faces();
+        let faces = Network::build(&l.walls)?.faces(|_, _, _| {});
         let old = std::mem::take(&mut self.levels[level].rooms);
         // Trace order depends on the direction of a wall. Reserve unchanged
         // boundaries before assigning split or merged faces. Otherwise a new

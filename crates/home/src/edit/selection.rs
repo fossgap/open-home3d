@@ -1,0 +1,186 @@
+//! Multi-object edits are computed from the original geometry. A joint,
+//! grouped item or fitted opening must never move twice during one gesture.
+use crate::*;
+use std::collections::BTreeSet;
+
+impl Level {
+    fn editable_set(&self, ids: &[Id]) -> Result<BTreeSet<Id>> {
+        let mut selected = ids.iter().copied().collect::<BTreeSet<_>>();
+        let groups = self
+            .items
+            .iter()
+            .filter(|i| selected.contains(&i.id))
+            .filter_map(|i| i.group)
+            .collect::<BTreeSet<_>>();
+        selected.extend(
+            self.items
+                .iter()
+                .filter(|i| i.group.is_some_and(|g| groups.contains(&g)))
+                .map(|i| i.id),
+        );
+        for &id in &selected {
+            self.editable(id)?;
+        }
+        Ok(selected)
+    }
+}
+
+impl Project {
+    pub fn move_selection(&mut self, level: usize, ids: &[Id], delta: Point) -> Result<()> {
+        self.transform_selection(level, ids, delta, 0.)
+    }
+
+    pub fn rotate_selection(&mut self, level: usize, ids: &[Id], degrees: f64) -> Result<()> {
+        self.transform_selection(level, ids, Point::ZERO, degrees)
+    }
+
+    fn transform_selection(
+        &mut self,
+        level: usize,
+        ids: &[Id],
+        delta: Point,
+        degrees: f64,
+    ) -> Result<()> {
+        let l = self.levels.get(level).ok_or("Unknown level")?;
+        let ids = l.editable_set(ids)?;
+        let center = if degrees != 0. {
+            let footprint = l
+                .rooms
+                .iter()
+                .filter(|r| ids.contains(&r.id))
+                .flat_map(|r| r.points.iter().copied())
+                .chain(
+                    l.walls
+                        .iter()
+                        .filter(|w| ids.contains(&w.id))
+                        .flat_map(|w| w.spans().flat_map(|(a, b)| [a, b])),
+                )
+                .chain(
+                    l.notes
+                        .iter()
+                        .filter(|n| ids.contains(&n.id))
+                        .flat_map(|n| [n.pos, n.end.unwrap_or(n.pos)]),
+                )
+                .chain(
+                    l.items
+                        .iter()
+                        .filter(|i| ids.contains(&i.id))
+                        .flat_map(Item::points),
+                );
+            let (lo, hi) = bounds(footprint).ok_or("Select a wall to rotate its openings.")?;
+            (lo + hi) / 2.
+        } else {
+            Point::ZERO
+        };
+        let transform = |p: Point| {
+            if degrees == 0. {
+                p + delta
+            } else {
+                center + rotate(p - center, degrees.to_radians())
+            }
+        };
+        let mut draft = self.clone();
+        let dst = &mut draft.levels[level];
+        let moving = l
+            .walls
+            .iter()
+            .filter(|w| ids.contains(&w.id))
+            .collect::<Vec<_>>();
+        for r in &mut dst.rooms {
+            if ids.contains(&r.id) {
+                if r.boundary.iter().any(|id| !ids.contains(id)) {
+                    return Err("Move a boundary wall to resize this room".into());
+                }
+                for p in &mut r.points {
+                    *p = transform(*p);
+                }
+            }
+        }
+        for (original, w) in l.walls.iter().zip(&mut dst.walls) {
+            let joined =
+                |p| ids.contains(&w.id) || moving.iter().any(|other| other.project(p).1 <= JOIN);
+            let (a, b) = (joined(w.a), joined(w.b));
+            if (a || b) && w.locked {
+                return Err("A joined wall is locked".into());
+            }
+            if a {
+                w.a = transform(w.a);
+            }
+            if b {
+                w.b = transform(w.b);
+            }
+            if !ids.contains(&w.id) {
+                for o in &mut w.openings {
+                    if ids.contains(&o.id) {
+                        if degrees != 0. {
+                            return Err("Select a wall to rotate its openings.".into());
+                        }
+                        let len = original.length();
+                        let x = original.project(original.point(o.offset) + delta).0;
+                        o.offset = x.clamp(o.width / 2., len - o.width / 2.);
+                    }
+                }
+            }
+        }
+        for n in &mut dst.notes {
+            if ids.contains(&n.id) {
+                n.pos = transform(n.pos);
+                if let Some(end) = &mut n.end {
+                    *end = transform(*end);
+                }
+            }
+        }
+        let mut supported = vec![];
+        for (k, i) in dst.items.iter_mut().enumerate() {
+            if ids.contains(&i.id) {
+                if i.group.is_none()
+                    && (i.tabletop() || i.overhead())
+                    && (l.drop_height(i) - i.elevation).abs() < 0.01
+                {
+                    supported.push(k);
+                }
+                i.pos = transform(i.pos);
+                if degrees != 0. {
+                    i.angle = (i.angle + degrees).rem_euclid(360.);
+                }
+            }
+        }
+        if !moving.is_empty() {
+            draft.detect_rooms(level)?;
+        }
+        let dst = &mut draft.levels[level];
+        for k in supported {
+            dst.items[k].elevation = dst.drop_height(&dst.items[k]);
+        }
+        draft.validate()?;
+        *self = draft;
+        Ok(())
+    }
+
+    pub fn delete_selection(&mut self, level: usize, ids: &[Id]) -> Result<()> {
+        let l = self.levels.get(level).ok_or("Unknown level")?;
+        let ids = l.editable_set(ids)?;
+        if l.rooms.iter().any(|r| {
+            ids.contains(&r.id)
+                && !r.boundary.is_empty()
+                && !r.boundary.iter().any(|id| ids.contains(id))
+        }) {
+            return Err("Remove a boundary wall to open this room".into());
+        }
+        let mut draft = self.clone();
+        let dst = &mut draft.levels[level];
+        dst.items.retain(|i| !ids.contains(&i.id));
+        dst.walls.retain(|w| !ids.contains(&w.id));
+        dst.notes.retain(|n| !ids.contains(&n.id));
+        dst.rooms.retain(|r| !ids.contains(&r.id));
+        for w in &mut dst.walls {
+            w.openings.retain(|o| !ids.contains(&o.id));
+        }
+        if dst.walls.len() != l.walls.len() {
+            draft.detect_rooms(level)?;
+        }
+        draft.validate()?;
+        *self = draft;
+        Ok(())
+    }
+}

@@ -1037,3 +1037,17 @@ Choose a door or window from the library.	Tür oder Fenster aus der Bibliothek w
 Invalid frame dimensions.	Ungültige Rahmenmaße.
 Unknown fitting.	Unbekanntes Bauteil.
 Drag across wall   ·   Alt for free movement	Wand verschieben   ·   Alt für freie Bewegung
+Select visible objects to copy	Sichtbare Objekte zum Kopieren auswählen
+A fitting or short wall crosses the room boundary. Select the full wall too.	Eine Öffnung oder kurze Wand kreuzt die Raumgrenze. Wählen Sie die ganze Wand mit aus.
+Select the boundary walls of this room too.	Wählen Sie auch die Wände aus, die diesen Raum begrenzen.
+The pasted walls would overlap another room.	Die eingefügten Wände würden einen anderen Raum überlappen.
+Select an unlocked wall with space for this opening.	Wählen Sie eine entsperrte Wand mit Platz für diese Öffnung.
+Select a wall to rotate its openings.	Wählen Sie eine Wand aus, um ihre Öffnungen zu drehen.
+Cut    Ctrl+X	Ausschneiden    Strg+X
+Selection copied	Auswahl kopiert
+Cut selection	Auswahl ausschneiden
+Selection cut	Auswahl ausgeschnitten
+Paste selection	Auswahl einfügen
+Move selection	Auswahl verschieben
+Rotate selection	Auswahl drehen
+Copy a selection first	Kopieren Sie zuerst eine Auswahl

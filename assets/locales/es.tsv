@@ -1037,3 +1037,17 @@ Choose a door or window from the library.	Elige una puerta o una ventana en la b
 Invalid frame dimensions.	Dimensiones de marco no válidas.
 Unknown fitting.	Abertura desconocida.
 Drag across wall   ·   Alt for free movement	Mover la pared   ·   Alt para mover libremente
+Select visible objects to copy	Selecciona objetos visibles para copiar
+A fitting or short wall crosses the room boundary. Select the full wall too.	Una abertura o pared corta cruza el límite de la habitación. Selecciona también la pared entera.
+Select the boundary walls of this room too.	Selecciona también las paredes que delimitan esta habitación.
+The pasted walls would overlap another room.	Las paredes pegadas se superpondrían a otra habitación.
+Select an unlocked wall with space for this opening.	Selecciona una pared desbloqueada con espacio para esta abertura.
+Select a wall to rotate its openings.	Selecciona una pared para girar sus aberturas.
+Cut    Ctrl+X	Cortar    Ctrl+X
+Selection copied	Selección copiada
+Cut selection	Cortar selección
+Selection cut	Selección cortada
+Paste selection	Pegar selección
+Move selection	Mover selección
+Rotate selection	Girar selección
+Copy a selection first	Primero copia una selección

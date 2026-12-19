@@ -36,6 +36,16 @@ In Orbit, select **Door** or **Window**, then click a visible wall on the curren
 
 Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. A price above zero adds this fitting to **Costs → Furniture** and the shopping CSV. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
 
+## Reuse a room or selection
+
+Click the floor of a room and press **Ctrl+C**. Open a second home in the same editor with **Ctrl+O** and press **Ctrl+V**. On an empty level the selection keeps its original coordinates. In a furnished home the editor leaves room alongside the existing plan. **Ctrl+D** makes a duplicate in the current drawing and leaves the clipboard intact.
+
+- A room carries its wall segments, doors, windows, surface finishes, visible furniture centred inside it and notes with both ends inside. Groups stay together. Hide furniture or notes under **Project** to leave that layer behind. Use **Shift+click** to add individual objects or neighbouring rooms.
+- To copy just one door or window, select it, copy, select a destination wall and paste. The editor checks the nearest clear space and the height at both edges. A locked wall or a gap too small for the opening leaves the home unchanged. With no wall selected, it looks for the nearest suitable wall.
+- Drag the copy, use arrows to place it precisely or press **R** to rotate it 15 degrees clockwise. Hold **Shift** to turn the other way. One **Ctrl+Z** reverses each change. **Ctrl+X** cuts the objects you selected. To cut a detected room, select all of its boundary walls too. Removing a shared wall affects the neighbouring room.
+
+New objects get fresh IDs and independent locks. A copy carries original models, embedded source photos, textures and their credits. Other assets, background plans and camera shots stay in the source home. The clipboard lasts for the current editor session.
+
 ## Trace a blueprint
 
 1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. The first page becomes a tracing layer. The width in the file chooser refers to the whole page, including its margins.
@@ -198,7 +208,7 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Extend or toggle a selection | Shift+click |
 | Move the selection in Orbit | Arrow keys for 10 mm, Shift+arrows for 100 mm |
 | Rotate furniture by 15° in either direction | R or Shift+R |
-| Copy, paste, duplicate | Ctrl+C, Ctrl+V, Ctrl+D |
+| Cut, copy, paste, duplicate | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D |
 | Group and ungroup furniture | Ctrl+G, Ctrl+Shift+G |
 | Delete selection | Delete or Backspace |
 | Fit both views | F |

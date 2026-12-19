@@ -77,6 +77,7 @@ impl Editor {
                             for (label, n) in [
                                 ("Undo    Ctrl+Z", 0),
                                 ("Redo    Ctrl+Y", 1),
+                                ("Cut    Ctrl+X", 9),
                                 ("Copy    Ctrl+C", 2),
                                 ("Paste    Ctrl+V", 3),
                                 ("Duplicate    Ctrl+D", 4),
@@ -91,6 +92,7 @@ impl Editor {
                                         0 => self.travel(false),
                                         1 => self.travel(true),
                                         2 => self.copy(),
+                                        9 => self.cut(),
                                         3 => self.paste(),
                                         4 => self.duplicate(),
                                         5 => self.rotate(15.),

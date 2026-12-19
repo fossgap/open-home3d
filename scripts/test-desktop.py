@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "architecture", "fittings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -419,6 +419,60 @@ f 11 12 13 14""")
     with editor("fittings-reopen", path) as window:
         assert current() == [mirrored]
         window.shot("fittings-reopened")
+
+
+def exercise_clipboard(root):
+    path = prototype(root, "clipboard")
+    initial = read(path)
+    def save():
+        window.key("ctrl+s")
+        return read(path)
+
+    with editor("clipboard", path) as window:
+        window.click(581, 506)
+        window.key("ctrl+c")
+        window.click(435, 405)
+        window.key("ctrl+v")
+        window.shot("clipboard-door")
+        door, = save()["walls"][0]["openings"]
+        assert door["kind"] == "door" and door["width"] == 900 and door["id"] != 9, door
+        window.key("ctrl+x")
+        assert save() == initial
+        window.key("ctrl+v")
+        assert sum(len(w["openings"]) for w in save()["walls"]) == 2
+        window.key("ctrl+z")
+        window.click(455, 521)
+        window.key("ctrl+d")
+        window.shot("clipboard-room")
+        block = save()
+        assert len(block["rooms"]) == 3 and len(block["walls"]) == 11, block["rooms"]
+        twin, = [r for r in block["rooms"] if r["id"] > 11]
+        assert twin["name"] == "Living room" and len(twin["boundary"]) == 4, twin
+        assert sum(len(w["openings"]) for w in block["walls"]) == 2
+        window.key("Right")
+        shifted = save()
+        for w, v in zip(block["walls"], shifted["walls"]):
+            if w["id"] in twin["boundary"]:
+                assert v["a"] == [w["a"][0] + 10, w["a"][1]], v
+                assert v["b"] == [w["b"][0] + 10, w["b"][1]], v
+                assert v["openings"] == w["openings"]
+            else:
+                assert v == w
+        window.key("r")
+        window.shot("clipboard-turned")
+        turned = save()
+        assert len(turned["rooms"]) == 3 and turned != shifted
+        window.key("ctrl+z")
+        assert save() == shifted
+        window.key("ctrl+y")
+        assert save() == turned
+        window.key("Delete")
+        assert save() == initial
+        window.key("ctrl+z")
+        assert save() == turned
+    with editor("clipboard-reopen", path) as window:
+        window.shot("clipboard-reopened")
+        assert read(path) == turned
 
 
 def exercise_editing(root):

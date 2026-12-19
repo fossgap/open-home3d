@@ -426,6 +426,7 @@ impl Editor {
         // A small depth error in a perspective drag must not skew both
         // neighbouring rooms. Alt intentionally releases this constraint.
         if self.model_drag.is_some()
+            && self.selection.len() == 1
             && !free
             && let Some(w) = l.wall(id)
         {
@@ -479,23 +480,9 @@ impl Editor {
                     }
                 }
                 DragKind::Body => {
-                    let mut ids = vec![id];
-                    if self.selection.contains(&id)
-                        && self.selection.iter().all(|i| l.item(*i).is_some())
-                    {
-                        ids.clear();
-                        let mut groups = vec![];
-                        for &key in &self.selection {
-                            if let Some(g) = l.item(key).and_then(|i| i.group) {
-                                if groups.contains(&g) {
-                                    continue;
-                                }
-                                groups.push(g)
-                            }
-                            ids.push(key)
-                        }
-                    }
-                    for id in ids {
+                    if self.selection.contains(&id) && self.selection.len() > 1 {
+                        p.move_selection(level, &self.selection, delta)?;
+                    } else {
                         Command::Move { id, delta }.apply(&mut p, level)?;
                     }
                 }
@@ -593,11 +580,14 @@ impl Editor {
             if self.tool == Tool::Select {
                 let hit = self.hit(origin, map);
                 let (id, kind) = hit.unwrap_or((0, DragKind::Pan));
-                let kind = if self
-                    .floor()
-                    .room(id)
-                    .is_some_and(|room| !room.boundary.is_empty())
-                {
+                let kind = if self.floor().room(id).is_some_and(|room| {
+                    !room.boundary.is_empty()
+                        && (!self.selection.contains(&id)
+                            || room
+                                .boundary
+                                .iter()
+                                .any(|wall| !self.selection.contains(wall)))
+                }) {
                     DragKind::Pan
                 } else {
                     kind
@@ -777,7 +767,11 @@ impl Editor {
                 && self.selection.contains(&id)
                 && (self.floor().item(id).is_some()
                     || self.floor().wall(id).is_some()
-                    || self.floor().opening(id).is_some())
+                    || self.floor().opening(id).is_some()
+                    || self
+                        .floor()
+                        .room(id)
+                        .is_some_and(|r| r.boundary.iter().all(|w| self.selection.contains(w))))
                 && self.floor().editable(id).is_ok()
             {
                 let hit = pose.eye + ray * distance;
