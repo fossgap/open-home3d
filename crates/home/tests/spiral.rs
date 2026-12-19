@@ -43,6 +43,8 @@ fn round_trip_on_mirrored_and_rotated_helices() {
             let i = &p.levels[0].items[0];
             let links = p.stairways();
             assert_eq!(links.len(), 1);
+            let access = p.stair_access();
+            assert!(access[0].blocked.is_none(), "{access:?}");
             let s = &links[0];
             let sign = if layout == StairLayout::SpiralRight {
                 1.

@@ -8,6 +8,7 @@ use i_overlay::{
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Shaft {
+    item: Id,
     outline: Vec<Point>,
     bounds: (Point, Point),
     bottom: f64,
@@ -35,6 +36,7 @@ impl Item {
                 self.shaft = Some(ShaftProfile {
                     outline: ring,
                     enabled: true,
+                    treads: None,
                 });
             }
             Err(_) => warnings.push(format!(
@@ -44,7 +46,11 @@ impl Item {
         }
     }
     pub fn shaft_outline(&self) -> Option<Vec<Point>> {
-        let ring = &self.shaft.as_ref().filter(|s| s.enabled)?.outline;
+        self.shaft.as_ref().filter(|s| s.enabled)?;
+        self.tread_outline()
+    }
+    pub(crate) fn tread_outline(&self) -> Option<Vec<Point>> {
+        let ring = &self.shaft.as_ref()?.outline;
         if ring.is_empty() {
             return Some(self.points().to_vec());
         }
@@ -101,6 +107,7 @@ impl ThroughCuts {
             }
             let bounds = bounds(outline.iter().copied()).unwrap_or_default();
             self.shafts.entry(l.id).or_default().push(Shaft {
+                item: i.id,
                 outline,
                 bounds,
                 bottom,
@@ -134,11 +141,14 @@ impl ThroughCuts {
         self.shafts(l).iter().any(|s| s.floor)
     }
     pub(crate) fn shaft_openings(&self, l: &Level) -> impl Iterator<Item = &[Point]> {
+        self.shaft_rings(l).map(|(_, ring)| ring)
+    }
+    pub(crate) fn shaft_rings(&self, l: &Level) -> impl Iterator<Item = (Id, &[Point])> {
         let visible = !l.layers[0].hidden;
         self.shafts(l)
             .iter()
             .filter(move |s| visible && s.floor)
-            .map(|s| s.outline.as_slice())
+            .map(|s| (s.item, s.outline.as_slice()))
     }
     pub fn clearance(
         &self,
@@ -165,9 +175,20 @@ impl ThroughCuts {
         issues
     }
     pub fn over_shaft(&self, l: &Level, p: Point, radius: f64) -> bool {
-        self.shaft_openings(l).any(|ring| {
-            inside(p, ring) || edges(ring).any(|(a, b)| segment_projection(p, a, b).1 < radius)
-        })
+        self.over_shaft_except(l, p, radius, |_| false)
+    }
+    pub(crate) fn over_shaft_except(
+        &self,
+        l: &Level,
+        p: Point,
+        radius: f64,
+        skip: impl Fn(Id) -> bool,
+    ) -> bool {
+        self.shaft_rings(l)
+            .filter(|(id, _)| !skip(*id))
+            .any(|(_, ring)| {
+                inside(p, ring) || edges(ring).any(|(a, b)| segment_projection(p, a, b).1 < radius)
+            })
     }
     /// Return zero or more disjoint surfaces, each with its own inner loops.
     /// The editable room boundary and authored holes never change.
@@ -176,6 +197,7 @@ impl ThroughCuts {
         holes.extend(
             links
                 .iter()
+                .filter(|s| !s.measured())
                 .filter(|s| {
                     if ceiling {
                         s.bottom_room == r.id
@@ -216,18 +238,39 @@ impl ThroughCuts {
         room.extend(holes.iter().map(|h| oriented(h, false)));
         // Union coincident cuts with non-zero winding. Even/odd would
         // incorrectly restore the floor where two tall pieces overlap.
-        room.overlay_as::<i64>(&cuts, OverlayRule::Difference, FillRule::NonZero)
-            .into_iter()
-            .filter_map(|shape| {
-                let mut rings = shape
-                    .into_iter()
-                    .map(|ring| ring.into_iter().map(Point::from_array).collect::<Vec<_>>());
-                let outer = rings.next()?;
-                Some(Region {
-                    outer,
-                    holes: rings.collect(),
-                })
-            })
-            .collect()
+        difference(&room, &cuts)
     }
+}
+
+impl Level {
+    /// A terrace may be drawn as a large ring enclosing a house. A room
+    /// inside that ring provides a real floor, including in walk mode.
+    pub(crate) fn uncovered_voids(&self) -> Vec<Region> {
+        let openings: Vec<_> = self.voids().map(|ring| oriented(ring, true)).collect();
+        if openings.is_empty() {
+            return vec![];
+        }
+        let mut slabs = vec![];
+        for r in self.rooms.iter().filter(|r| !r.floor_hidden) {
+            slabs.push(oriented(&r.points, true));
+            slabs.extend(r.voids.iter().map(|ring| oriented(ring, false)));
+        }
+        difference(&openings, &slabs)
+    }
+}
+
+fn difference(room: &Vec<Vec<[f64; 2]>>, cuts: &Vec<Vec<[f64; 2]>>) -> Vec<Region> {
+    room.overlay_as::<i64>(cuts, OverlayRule::Difference, FillRule::NonZero)
+        .into_iter()
+        .filter_map(|shape| {
+            let mut rings = shape
+                .into_iter()
+                .map(|ring| ring.into_iter().map(Point::from_array).collect::<Vec<_>>());
+            let outer = rings.next()?;
+            Some(Region {
+                outer,
+                holes: rings.collect(),
+            })
+        })
+        .collect()
 }

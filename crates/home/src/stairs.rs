@@ -1,7 +1,11 @@
 //! A staircase links floors only when it ends at a landing and fits entirely
 //! inside both room outlines. Moving the stairs recomputes both slab cutouts.
 use crate::*;
+mod audit;
+pub use audit::{StairAccess, WalkStop};
+mod measured;
 mod path;
+mod scan;
 mod spiral;
 use spiral::Spiral;
 mod step;
@@ -21,6 +25,7 @@ pub struct Stairway {
     path: StairPath,
     parts: Vec<[Point; 4]>,
     pub outline: Vec<Point>,
+    pub(crate) route: Vec<[f64; 3]>,
 }
 impl Stairway {
     fn local(&self, p: Point) -> Point {
@@ -30,6 +35,9 @@ impl Stairway {
         self.center + rotate(p, self.angle)
     }
     fn progress(&self, p: Point) -> f64 {
+        if self.measured() {
+            return self.trace().progress((self.local(p) * 0.001).to_array());
+        }
         self.path
             .profile
             .progress((self.local(p) * 0.001).to_array())
@@ -42,7 +50,15 @@ impl Stairway {
     }
     pub(crate) fn viewer_profile(&self) -> (i32, f64, f64) {
         let s = self.path.profile;
-        (s.turn, s.width, s.rest)
+        (
+            s.turn,
+            s.width,
+            if self.measured() {
+                self.route.len() as f64
+            } else {
+                s.rest
+            },
+        )
     }
     /// A valid arrival point should be on a landing, away from the floor opening.
     pub fn entrance(l: &Level, level: usize, links: &[Self]) -> (Point, f32) {
@@ -84,7 +100,9 @@ impl Stairway {
             let side = run.side() * self.path.width * 0.5;
             let first = usize::from(run.first == 0);
             let stop = run.count
-                + usize::from(spiral.is_none() && run.first + run.count < self.path.steps);
+                + usize::from(
+                    spiral.is_none() && !self.measured() && run.first + run.count < self.path.steps,
+                );
             (first..stop).map(move |k| {
                 if let Some(s) = spiral {
                     let t = run.first as f64 / self.path.steps as f64;
@@ -108,6 +126,9 @@ impl Stairway {
         } else {
             vec![first.start.lerp(first.end, 0.14)]
         };
+        if self.measured() {
+            points.extend(self.path.runs.iter().skip(1).map(|r| r.start));
+        }
         if self.path.landing.is_some() {
             points.push(first.end + first.dir() * self.path.width * 0.5);
             if self.path.profile.turn.abs() == 2 {
@@ -142,6 +163,19 @@ impl Stairway {
     /// Room for an UP/DN badge depends on the usable run, including the
     /// bend. The subdivision of an arc into short chords is immaterial.
     pub fn arrow_label(&self, level: usize) -> (Point, f64) {
+        if self.measured() {
+            let at = if level == self.upper { 0.72 } else { 0.28 };
+            let idx = (at * self.path.steps as f64) as usize;
+            return (
+                self.world(self.path.runs[idx].start),
+                self.path
+                    .runs
+                    .iter()
+                    .map(|r| r.start.distance(r.end))
+                    .sum::<f64>()
+                    * 0.4,
+            );
+        }
         if let Some(s) = self.path.spiral() {
             let at = if level == self.upper { 0.76 } else { 0.24 };
             let length = self
@@ -244,7 +278,7 @@ impl Project {
         if self.levels.len() < 2 {
             return vec![];
         }
-        let mut result: Vec<Stairway> = vec![];
+        let mut result = self.measured_stairs(visible_only);
         for (lower, l) in self.levels.iter().enumerate() {
             if visible_only && (l.layers[0].hidden || l.layers[1].hidden) {
                 continue;
@@ -310,6 +344,7 @@ impl Project {
                     path,
                     parts,
                     outline,
+                    route: vec![],
                 });
             }
         }
@@ -324,20 +359,48 @@ impl Project {
         pos: Point,
         delta: Point,
     ) -> (usize, Point, f64) {
+        self.walk_levels_in(links, level, pos, delta, &self.walking_cuts())
+    }
+    fn walking_cuts(&self) -> ThroughCuts {
         let mut cuts = ThroughCuts::default();
         for l in &self.levels {
             cuts.append(self.through_cuts(l));
         }
-        self.walk_levels_in(links, level, pos, delta, &cuts)
+        cuts
     }
     pub fn walk_levels_in(
         &self,
         links: &[Stairway],
-        mut level: usize,
-        mut pos: Point,
+        level: usize,
+        pos: Point,
         delta: Point,
         cuts: &ThroughCuts,
     ) -> (usize, Point, f64) {
+        self.walk_at_height(links, (level, pos, None), delta, cuts)
+    }
+
+    /// The reference elevation keeps a visitor on the same flight when
+    /// staircases share the same well on adjacent floors.
+    pub fn walk_at_height(
+        &self,
+        links: &[Stairway],
+        (mut level, mut pos, height): (usize, Point, Option<f64>),
+        delta: Point,
+        cuts: &ThroughCuts,
+    ) -> (usize, Point, f64) {
+        let distance = |s: &Stairway| match height {
+            Some(y) => (s.height(self, pos) - y).abs(),
+            None => s.trace().distance2((s.local(pos) * 0.001).to_array()),
+        };
+        let mut active = links
+            .iter()
+            .filter(|s| {
+                s.measured()
+                    && s.connects(level)
+                    && s.contains(pos)
+                    && (s.progress(pos) >= 0.5) == (s.upper == level)
+            })
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)));
         let steps = (delta.length() / 45.).ceil().clamp(1., 300.) as usize;
         let step = delta / steps as f64;
         for _ in 0..steps {
@@ -348,26 +411,68 @@ impl Project {
                 let to = pos + d;
                 let mut dest = level;
                 let mut clear = true;
-                for link in links.iter().filter(|s| s.connects(level)) {
+                let mut traced = false;
+                let mut feet = 0.;
+                let mut following = None;
+                for link in links
+                    .iter()
+                    .filter(|s| s.connects(level) && active.is_none_or(|a| s.item == a.item))
+                {
                     let start = (link.local(pos) * 0.001).to_array();
                     let end = (link.local(to) * 0.001).to_array();
-                    match link.path.profile.landing(start, end, level == link.upper) {
+                    // When two measured flights share a well, the current
+                    // storey distinguishes the lower and upper half-turns.
+                    if link.measured() {
+                        let t = link.trace().progress(start);
+                        if t >= 0. && (t >= 0.5) != (level == link.upper) {
+                            continue;
+                        }
+                    }
+                    match link.gate(start, end, level == link.upper) {
                         Landing::Outside => continue,
-                        Landing::Blocked => clear = false,
+                        Landing::Blocked => {
+                            clear = false;
+                            if link.measured() {
+                                continue;
+                            }
+                            break;
+                        }
                         Landing::Lower => dest = link.lower,
                         Landing::Upper => dest = link.upper,
                     }
+                    clear = true;
+                    traced = link.measured();
+                    if link.contains(to) {
+                        feet = link.height(self, to) - self.levels[dest].elevation;
+                        if traced {
+                            following = Some(link);
+                        }
+                    }
                     break;
                 }
-                if clear && cuts.can_walk(&self.levels[dest], to, 160.) {
+                if clear
+                    && cuts.can_walk_route(
+                        &self.levels[dest],
+                        to,
+                        160.,
+                        links,
+                        (dest, traced, feet),
+                    )
+                {
                     pos = to;
+                    active = following;
                     level = dest
                 }
             }
         }
-        let elevation = links
-            .iter()
-            .find(|s| s.connects(level) && s.contains(pos))
+        let elevation = active
+            .into_iter()
+            .chain(links.iter())
+            .find(|s| {
+                s.connects(level)
+                    && s.contains(pos)
+                    && (!s.measured() || (s.progress(pos) >= 0.5) == (level == s.upper))
+            })
             .map_or(self.levels[level].elevation, |stair| {
                 stair.height(self, pos)
             });

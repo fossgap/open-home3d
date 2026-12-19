@@ -49,7 +49,13 @@ On each level, expand **Project → Floor and ceiling**. **Slab thickness** meas
 
 Place a **Custom block** or an imported model on the lowest level. In **Inspect**, set its height to reach the underside of the floor above and enable **Cut floors above**. A tall shaft can pass through several storeys. Moving, turning or resizing it also changes the opening. The ceiling is cut where it meets the shaft, even if it slopes. Clearing the option closes the openings and keeps any saved outline.
 
-Sweet Home 3D staircases and lifts can supply their own outline. A model with a cutout keeps its original shape. Use a connected flight to walk between storeys. The plan, drawings and material quantities count only the floor left around a shaft. Overlapping cuts count once.
+Sweet Home 3D staircases and lifts can supply their own outline. The plan, drawings and material quantities count only the floor left around a shaft. Overlapping cuts count once.
+
+If an imported model has a sequence of broad, regularly rising treads, **Inspect → Walk on treads** shows the count and the connected storey. A handrail above the last tread does not add to the climb. Follow the arrow on the plan. Clearing this option leaves the opening and the original model in place. If the piece is locked, unlock it to change the setting.
+
+Check both ends of a flight before a tour. A closed door will still stop a visitor. Select it in **Inspect**, set how far it opens and try again. [Check stair access](automation.md) can test all connected flights in a saved file and give the coordinates of a blockage. For broad imported slopes and vaulted roofs, visitor clearance follows a sampled surface. Small details in an irregular imported mesh may still need manual adjustment.
+
+**No matching landing** means the path could not connect to a storey at the measured height. Check the floor elevations, the size of the model and the space at each end. A ramp, a vertical ladder or a lift can have a cutout without a walkable path. Inspect the result after migration, especially where flights share a well or intersect a wall.
 
 ### Fit a door, window or passage
 

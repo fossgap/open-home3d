@@ -406,6 +406,35 @@ impl Editor {
                         .changed()
                     {
                         item.shaft.get_or_insert_with(Default::default).enabled = enabled;
+                        if enabled
+                            && item.model.is_some()
+                            && item.shaft.as_ref().is_some_and(|s| s.treads.is_none())
+                            && let Some(scan) = self.scene.measure_stairs(&item)
+                            && let Some(shaft) = &mut item.shaft
+                        {
+                            shaft.treads = Some(scan);
+                        }
+                    }
+                    if let Some(scan) = item.shaft.as_mut().and_then(|s| s.treads.as_mut()) {
+                        ui.checkbox(&mut scan.enabled, tr("Walk on treads"));
+                        if scan.enabled {
+                            let status = if let Some(link) =
+                                self.stairs.iter().find(|f| f.item == item.id)
+                            {
+                                format!(
+                                    "{} {}",
+                                    tr("Connected to"),
+                                    self.project().levels[link.upper].name
+                                )
+                            } else {
+                                tr("No matching landing").to_string()
+                            };
+                            ui.label(sub(format!(
+                                "{} {} · {status}",
+                                scan.samples.len(),
+                                tr("treads")
+                            )));
+                        }
                     }
                 }
             });

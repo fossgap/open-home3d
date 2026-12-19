@@ -1,5 +1,9 @@
 //! Shared with the offline viewer via viewer/navigation.rs.
 //! Flight coordinates are metres. Positive local y points to the entrance.
+#[path = "step/trace.rs"]
+mod trace;
+pub use trace::Trace;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(i32)]
 pub enum Landing {

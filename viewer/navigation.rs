@@ -7,8 +7,34 @@ mod contact;
 #[path = "../crates/home/src/stairs/step.rs"]
 mod step;
 
+const TRACE_MAX: usize = 132;
+static mut TRACK: [[f64; 3]; TRACE_MAX] = [[0.; 3]; TRACE_MAX];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn track() -> *mut f64 {
+    (&raw mut TRACK).cast()
+}
+
+/// The single-threaded viewer loads the current trace immediately before
+/// querying it. This module has no imports and cannot re-enter the host.
+fn trace(width: f64, count: f64) -> step::Trace<'static> {
+    let points = unsafe {
+        core::slice::from_raw_parts(
+            (&raw const TRACK).cast::<[f64; 3]>(),
+            (count as usize).min(TRACE_MAX),
+        )
+    };
+    step::Trace { points, width }
+}
+
 const MAX: usize = 65536;
 static mut BARRIERS: [[f32; 6]; MAX] = [[0.; 6]; MAX];
+static mut TOPS: [[f32; 2]; MAX] = [[0.; 2]; MAX];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tops() -> *mut f32 {
+    (&raw mut TOPS).cast()
+}
 
 #[panic_handler]
 fn abort(_: &core::panic::PanicInfo) -> ! {
@@ -23,7 +49,14 @@ pub extern "C" fn barriers() -> *mut f32 {
 /// Bounds are oriented boxes or ellipses (negative half-width). A 16 cm body passes through doors
 /// and slides along solid edges. Each step from the host is at most 6 cm.
 #[unsafe(no_mangle)]
-pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
+pub extern "C" fn clear(
+    x: f32,
+    z: f32,
+    radius: f32,
+    count: usize,
+    traced: bool,
+    feet: f32,
+) -> bool {
     if count > MAX || !x.is_finite() || !z.is_finite() {
         return false;
     }
@@ -31,6 +64,17 @@ pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
     for i in 0..count {
         // Only the single-threaded loader writes to the region, before navigation starts.
         let [cx, cz, c, s, w, d] = unsafe { BARRIERS[i] };
+        let [base, top] = unsafe { TOPS[i] };
+        if base < 0. {
+            if traced && feet > 0. && top < feet + 0.20 {
+                continue;
+            }
+        } else if top > 0. && (base >= feet + 1.85 || top < feet + 0.065) {
+            continue;
+        }
+        if d == -2. && traced {
+            continue;
+        }
         if d < 0. {
             hole.edge(
                 [x as f64, z as f64],
@@ -82,6 +126,9 @@ pub extern "C" fn landing(
     rest: f64,
     upper: bool,
 ) -> i32 {
+    if turn == 4 {
+        return trace(width, rest).landing([x0, z0], [x1, z1], upper) as i32;
+    }
     step::Profile {
         w,
         d,
@@ -102,6 +149,9 @@ pub extern "C" fn progress(
     width: f64,
     rest: f64,
 ) -> f64 {
+    if turn == 4 {
+        return trace(width, rest).progress([x, z]);
+    }
     step::Profile {
         w,
         d,

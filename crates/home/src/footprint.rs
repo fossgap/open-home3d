@@ -2,6 +2,8 @@
 //! Keep the bounding rectangle for dimension handles and image mapping.
 use crate::*;
 mod contact;
+mod terrain;
+pub use terrain::HeightField;
 const CLEAR: f64 = 0.01;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -270,10 +272,13 @@ impl Item {
         }
         self.pads().any(|a| other.pads().any(|b| a.intersects(b)))
     }
-    pub(crate) fn blocks_visitor(&self, p: Point, radius: f64) -> bool {
+    pub(crate) fn blocks_at(&self, p: Point, radius: f64, feet: f64) -> bool {
         let reach = (self.width + self.depth) * 0.5 + radius;
         (self.mount.is_some() || self.pos.distance_squared(p) <= reach * reach)
-            && self.visitor_pads().any(|pad| pad.blocks(p, radius))
+            && self.elevation < feet + 1850.
+            && self.visitor_volumes().any(|(pad, base, top)| {
+                base < feet + 1850. && top >= feet + 65. && pad.blocks(p, radius)
+            })
     }
 }
 
@@ -373,12 +378,19 @@ impl Item {
             .collect()
     }
     pub(crate) fn visitor_pads(&self) -> impl Iterator<Item = Pad> + '_ {
+        self.visitor_volumes()
+            .filter(|&(_, base, _)| base < 1850.)
+            .map(|(pad, _, _)| pad)
+    }
+    pub(crate) fn visitor_volumes(&self) -> impl Iterator<Item = (Pad, f64, f64)> + '_ {
         let panels = self
             .mount
             .is_some()
             .then(|| self.frame_pads(self.elevation));
         let low_balcony = self.kind == "balcony" && self.elevation <= 35.;
-        let pieces = (panels.is_none() && !low_balcony && !self.walkable()).then(|| self.pads());
+        let pieces =
+            (panels.is_none() && !low_balcony && !self.walkable() && self.height_field.is_none())
+                .then(|| self.pads());
         let rails = low_balcony.then(|| {
             let angle = self.angle.to_radians();
             self.balcony_edges().map(move |[a, b]| {
@@ -394,6 +406,14 @@ impl Item {
             .flatten()
             .chain(rails.into_iter().flatten())
             .chain(panels.into_iter().flatten())
+            .map(|p| (p, self.elevation, self.elevation + self.height))
+            .chain(
+                self.height_field
+                    .iter()
+                    .filter(|_| !self.walkable())
+                    .flat_map(|m| m.pads(self))
+                    .filter(|(_, _, top)| *top >= 65.),
+            )
     }
 }
 
@@ -469,17 +489,20 @@ impl Level {
             .filter(|r| !r.floor_hidden && !self.layers[0].hidden)
             .flat_map(|r| r.voids.iter().map(Vec::as_slice))
     }
+}
 
-    pub(crate) fn over_void(&self, p: Point, radius: f64) -> bool {
-        self.voids().any(|ring| {
+impl ThroughCuts {
+    pub(crate) fn over_void(&self, l: &Level, p: Point, radius: f64) -> bool {
+        self.voids(l).iter().any(|region| {
             let mut probe = contact::Void::default();
-            for (a, b) in edges(ring) {
+            for (a, b) in region.rings().flat_map(edges) {
                 probe.edge(p.to_array(), a.to_array(), b.to_array(), radius);
             }
             probe.blocks()
         })
     }
-
+}
+impl Level {
     pub(crate) fn visitor_pads<'a>(
         &'a self,
         cuts: &'a ThroughCuts,

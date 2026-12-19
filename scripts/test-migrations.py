@@ -48,14 +48,14 @@ def read_source(path, legacy):
         return root
 
 
-def convert(binary, src, dest):
+def convert(binary, src, dest, test_door=False):
     def run(*cmd):
         r = subprocess.run([binary, *cmd], capture_output=True, timeout=300, text=True)
         require(not r.returncode, r.stderr or f"Exit {r.returncode}")
         return r
 
     converted = run("convert", src, dest)
-    result = json.loads(run("check", dest).stdout)
+    result = json.loads(run("check", dest, "--walk").stdout)
     with zipfile.ZipFile(dest) as f:
         p = json.loads(f.read("project.json"))
         for key in p["assets"]:
@@ -63,7 +63,30 @@ def convert(binary, src, dest):
                 require(hashlib.file_digest(data, "sha256").hexdigest() == key, "Asset mismatch")
     require(result["assets"] == len(p["assets"]), "Mismatched asset count")
     require(len(result["levels"]) == len(p["levels"]), "Mismatched level count")
-    return p, converted.stderr.strip().splitlines()
+    flights = result["stair_access"]
+    if test_door:
+        # The source puts a closed door at the curved stair. Exercise
+        # opening it in a copy with the public edit command.
+        stops = [s for s in flights if s["blocked"]]
+        require(len(stops) == 1, "Expected one closed landing door")
+        stop = stops[0]["blocked"]
+        require(not stop["descending"] and stop["level"] == 4 and
+                math.dist(stop["position_mm"], [7065, 4788]) < 2, "Wrong landing obstacle")
+        level = p["levels"][stop["level"] - 1]
+        entries = [o for w in level["walls"] if w["id"] == 138
+                   for o in w["openings"] if o["kind"] == "door"]
+        require(len(entries) == 1, "Missing landing door")
+        door = entries[0]
+        require(door["joinery"]["open"] == 0, "Door should start closed")
+        edit = dict(op="fit", id=door["id"], flip=door["flip"],
+                    settings={**door["joinery"], "open": 100})
+        command, opened = dest.with_suffix(".json"), dest.with_suffix(".open.oh3d")
+        command.write_text(json.dumps([edit]), encoding="utf-8")
+        run("apply", dest, command, opened, "--level", str(stop["level"]))
+        changed = json.loads(run("check", opened, "--walk").stdout)["stair_access"]
+        require(len(changed) == len(flights) and all(f["blocked"] is None for f in changed),
+                "Opening the landing door should clear both flights")
+    return p, converted.stderr.strip().splitlines(), flights
 
 
 def records(project):
@@ -266,6 +289,15 @@ def compare_sources(root, p, strict):
             if shape.replace(' ', '') != 'M0,0v1h1v-1z':
                 require(len(shaft.get('outline', [])) >= 3, f'Lost custom floor outline on {name}')
             finishes['shafts'] += 1
+            if 'treads' in shaft:
+                trace = shaft['treads']
+                samples = trace['samples']
+                require(trace['enabled'] and 4 <= len(samples) <= 64,
+                        f'Invalid measured flight on {name}')
+                require(all(s[2] < t[2] for s, t in zip(samples, samples[1:])),
+                        f'Inconsistent risers on {name}')
+                finishes['flights'] += 1
+                finishes['treads'] += len(samples)
         if node.tag == 'light':
             lighting(node, item, finishes)
         measured += 1
@@ -284,8 +316,19 @@ def compare_legacy(p, q):
     for (floor, item, pos), (other, second, at) in zip(records(p), records(q)):
         name = item.get("name", "Opening")
         require(floor == other, f"Floor changed for {name}")
-        for key in ("model", "name", "lamp", "shaft"):
+        for key in ("model", "name", "lamp"):
             require(item.get(key) == second.get(key), f"Binary {key} mismatch for {name}")
+        shafts = [dict(x.get("shaft", {})) for x in (item, second)]
+        profiles = [s.pop("treads", None) for s in shafts]
+        require(shafts[0] == shafts[1], f"Binary shaft mismatch for {name}")
+        if any(profiles):
+            require(all(profiles), f"Missing measured stair path for {name}")
+            first, last = profiles
+            require(first["enabled"] == last["enabled"] and
+                    abs(first["width"] - last["width"]) < 1e-5 and
+                    len(first["samples"]) == len(last["samples"]) and
+                    all(math.dist(a, b) < 1e-5 for a, b in zip(first["samples"], last["samples"])),
+                    f"Binary measured path mismatch for {name}")
         for key in ("texture", "optics", "color"):
             require(item.get("surface", {}).get(key) == second.get("surface", {}).get(key),
                     f"Binary {key} mismatch for {name}")
@@ -310,12 +353,17 @@ def test(binary, path, strict):
         folder = Path(tmp)
         legacy = folder / "binary.sh3d"
         root = read_source(path, legacy)
-        p, warnings = convert(binary, path, folder / "converted.oh3d")
-        result = dict(name=path.name, source_sha256=original, totals=summary(p), warnings=warnings)
+        door_check = strict and path.name.startswith("SweetHome3DExample15-")
+        p, warnings, flights = convert(binary, path, folder / "converted.oh3d", door_check)
+        result = dict(name=path.name, source_sha256=original, totals=summary(p), warnings=warnings,
+                      stair_access=flights)
         if root is not None:
             result.update(compare_sources(root, p, strict))
         if legacy.is_file():
-            q, notices = convert(binary, legacy, folder / "legacy.oh3d")
+            q, notices, second = convert(binary, legacy, folder / "legacy.oh3d", door_check)
+            def access(seq):
+                return [(f["lower"], f["upper"], f["measured"], f["blocked"] is None) for f in seq]
+            require(access(flights) == access(second), "Legacy stair access changed")
             result["legacy_error_mm"] = compare_legacy(p, q)
             result["legacy_warnings"] = notices
         require(digest(path) == original, "Source archive changed")
@@ -333,6 +381,9 @@ def gallery(results):
             tutorials.append(r["name"])
     require(set(homes) == set(range(1, 21)), "Expected the twenty Sweet Home 3D examples")
     require(len(set(tutorials)) == 3, "Expected the three binary slope tutorials")
+    routes = [f for r in homes.values() for f in r["stair_access"]]
+    require(len(routes) == 17 and all(f["measured"] for f in routes), "Expected 17 measured stairs")
+    require(sum(bool(f["blocked"]) for f in routes) == 1, "Unexpected stair obstruction")
     total, finishes = Counter(), Counter()
     for r in homes.values():
         require("legacy_error_mm" in r, f"Missing legacy record in {r['name']}")
@@ -343,7 +394,7 @@ def gallery(results):
         require(total[key] == count, f"Gallery {key} {total[key]} differs from {count}")
     require(total["fitted"] + total["standalone"] == 474, "Missing doors or windows")
     for key, count in dict(images=2048, polished=1751, colours=1384, rotated=413,
-                           fixtures=452, bulbs=451, diffusers=45, shafts=21, storeys=53,
+                           fixtures=452, bulbs=451, diffusers=45, shafts=21, flights=16, treads=192, storeys=53,
                            invisible=384, default_size=167, transforms=77, trim_on_connectors=3).items():
         require(finishes[key] == count, f"Gallery {key} {finishes[key]} differs from {count}")
     print("20 homes + 3 tutorials", dict(total), dict(finishes))

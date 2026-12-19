@@ -17,27 +17,79 @@ fn barrier(pos: Point, angle: f64, width: f64, depth: f64) -> [f32; 6] {
     ]
     .map(|v| v as f32)
 }
-fn obstacles(l: &Level, cuts: &ThroughCuts) -> Result<Vec<[f32; 6]>> {
+struct Obstacles {
+    boxes: Vec<[f32; 6]>,
+    tops: Vec<[f32; 2]>,
+}
+fn obstacles(
+    l: &mut Level,
+    cuts: &ThroughCuts,
+    index: usize,
+    links: &[Stairway],
+) -> Result<Obstacles> {
+    let measured = |id| {
+        links
+            .iter()
+            .any(|s| s.item == id && s.connects(index) && s.measured())
+    };
+    let items = std::mem::take(&mut l.items);
+    let mut stairs = vec![];
+    let mut tops = vec![];
     // A negative width marks the ellipse variant of the six-float
     // obstacle record in navigation.wasm. Use the same solids as Walk.
-    let mut boxes = l
-        .visitor_pads(cuts)
-        .take(65537)
-        .map(|p| {
-            barrier(
-                p.center,
-                p.axis.to_angle(),
-                if p.ellipse {
-                    -p.half.x * 2.
-                } else {
-                    p.half.x * 2.
-                },
-                p.half.y * 2.,
-            )
-        })
-        .collect::<Vec<_>>();
+    let to_box = |p: crate::footprint::Pad| {
+        barrier(
+            p.center,
+            p.axis.to_angle(),
+            if p.ellipse {
+                -p.half.x * 2.
+            } else {
+                p.half.x * 2.
+            },
+            p.half.y * 2.,
+        )
+    };
+    let mut boxes = vec![];
+    for i in items {
+        if measured(i.id) {
+            if let Some(shape) = i.tread_outline() {
+                stairs.push(shape);
+            }
+            continue;
+        }
+        for (pad, base, top) in i.visitor_volumes() {
+            if boxes.len() >= 65536 {
+                return Err("This floor has too many obstacles for the offline viewer".into());
+            }
+            boxes.push(to_box(pad));
+            tops.push([(base * 0.001) as f32, (top * 0.001) as f32]);
+        }
+    }
+    for w in &l.walls {
+        for pad in w.visitor_pads(cuts) {
+            boxes.push(to_box(pad));
+            tops.push([-1., (w.height.max(w.end_height) * 0.001) as f32]);
+            if boxes.len() > 65536 {
+                return Err("This floor has too many obstacles for the offline viewer".into());
+            }
+        }
+    }
+    boxes.extend(cuts.spanning(l.id).map(to_box));
     // Negative depth is a polygon edge, followed by an end-of-ring bit.
-    for ring in l.voids().chain(cuts.shaft_openings(l)) {
+    // -2 marks an imported stair or its opening. Only a visitor on a
+    // measured flight may cross these barriers. Other holes stay solid.
+    let rings = cuts
+        .voids(l)
+        .iter()
+        .flat_map(|region| {
+            region
+                .rings()
+                .enumerate()
+                .map(|(k, r)| (r, false, k == region.holes.len()))
+        })
+        .chain(cuts.shaft_rings(l).map(|(id, r)| (r, measured(id), true)))
+        .chain(stairs.iter().map(|p| (p.as_slice(), true, true)));
+    for (ring, linked, last) in rings {
         for (idx, (a, b)) in edges(ring).enumerate() {
             boxes.push(
                 [
@@ -45,8 +97,12 @@ fn obstacles(l: &Level, cuts: &ThroughCuts) -> Result<Vec<[f32; 6]>> {
                     a.y * 0.001,
                     b.x * 0.001,
                     b.y * 0.001,
-                    if idx + 1 == ring.len() { 1. } else { 0. },
-                    -1.,
+                    if last && idx + 1 == ring.len() {
+                        1.
+                    } else {
+                        0.
+                    },
+                    if linked { -2. } else { -1. },
                 ]
                 .map(|v| v as f32),
             );
@@ -55,7 +111,7 @@ fn obstacles(l: &Level, cuts: &ThroughCuts) -> Result<Vec<[f32; 6]>> {
     if boxes.len() > 65536 {
         return Err("This floor has too many obstacles for the offline viewer".into());
     }
-    Ok(boxes)
+    Ok(Obstacles { boxes, tops })
 }
 fn floor_data(
     p: &Project,
@@ -107,10 +163,11 @@ fn floor_data(
     } else {
         serde_json::Value::Null
     };
+    let Obstacles { boxes, tops } = obstacles(&mut l, scene.through_cuts(), index, links)?;
     Ok(json!({
-        "contact":contact,
+        "contact":contact,"tops":tops,
         "index":index,"level":l.name,"area":scene.through_cuts().level_area(&l),"bounds":[a*0.001,b*0.001],
-        "start":start*0.001,"heading":heading,"boxes":obstacles(&l,scene.through_cuts())?,"rooms":rooms,
+        "start":start*0.001,"heading":heading,"boxes":boxes,"rooms":rooms,
         "y": y, "top": top, "shots": l.shots,
         "lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
         "lightColors":scene.lights.iter().take(8).map(|l|l.radiance()).collect::<Vec<_>>(),
@@ -142,6 +199,7 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
         flights.push(json!({
             "outline":outline,"treads":treads,
             "lower":flight.lower,"upper":flight.upper,"profile":flight.viewer_profile(),
+            "route":flight.route,
             "box":barrier(i.pos,i.angle.to_radians(),i.width,i.depth)
         }));
     }

@@ -958,10 +958,9 @@ impl Editor {
                     motion = dir * dt as f64 * if i.modifiers.shift { 3700. } else { 1850. };
                 });
                 let next = if self.show_building() {
-                    let (level, next, feet) = self.project().walk_levels_in(
+                    let (level, next, feet) = self.project().walk_at_height(
                         &self.stairs,
-                        self.level,
-                        self.walker,
+                        (self.level, self.walker, Some(self.feet)),
                         motion,
                         self.scene.through_cuts(),
                     );

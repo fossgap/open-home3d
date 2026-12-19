@@ -85,6 +85,15 @@ fn orbit_all_covers_each_floor_in_narrow_and_wide_views() {
 }
 
 #[test]
+fn walking_the_centreline_of_both_example_houses() {
+    for p in [Project::duplex(), Project::townhouse()] {
+        let routes = p.stair_access();
+        assert_eq!(routes.len(), p.levels.len() - 1);
+        assert!(routes.iter().all(|r| r.blocked.is_none()), "{routes:?}");
+    }
+}
+
+#[test]
 fn duplex_has_a_clear_route_from_the_door_to_the_landing() {
     let p = Project::duplex();
     p.validate().unwrap();

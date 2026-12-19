@@ -552,9 +552,10 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
     }
     let mut warnings = vec![];
     if item.elevation < 65.
-        && l.voids().any(|ring| {
-            inside(item.pos, ring)
-                || edges(ring).any(|(a, b)| {
+        && l.uncovered_voids().iter().any(|region| {
+            (inside(item.pos, &region.outer)
+                && !region.holes.iter().any(|hole| inside(item.pos, hole)))
+                || region.rings().flat_map(edges).any(|(a, b)| {
                     item.intersects_rect(&rectangle(
                         (a + b) * 0.5,
                         pt(a.distance(b), JOIN),
@@ -624,13 +625,43 @@ pub fn walk(l: &Level, p: Point, delta: Point) -> Point {
 }
 impl ThroughCuts {
     pub fn can_walk(&self, l: &Level, p: Point, radius: f64) -> bool {
-        !l.over_void(p, radius)
-            && !self.over_shaft(l, p, radius)
+        self.can_walk_route(l, p, radius, &[], (0, false, 0.))
+    }
+    pub(crate) fn can_walk_route(
+        &self,
+        l: &Level,
+        p: Point,
+        radius: f64,
+        paths: &[Stairway],
+        (level, on_route, feet): (usize, bool, f64),
+    ) -> bool {
+        let flight = |id| {
+            paths
+                .iter()
+                .find(|s| s.item == id && s.measured() && s.connects(level))
+        };
+        !self.over_void(l, p, radius)
+            && !self.over_shaft_except(l, p, radius, |id| on_route && flight(id).is_some())
             && (l.layers[0].hidden
                 || !l.walls.iter().any(|w| {
-                    w.may_reach(p, radius) && w.visitor_pads(self).any(|pad| pad.blocks(p, radius))
+                    // A wall that supports the next tread can extend one
+                    // riser above the current foot position.
+                    !(on_route && feet > 0. && w.height.max(w.end_height) < feet + 200.)
+                        && w.may_reach(p, radius)
+                        && w.visitor_pads(self).any(|pad| pad.blocks(p, radius))
                 }))
-            && (l.layers[1].hidden || !l.items.iter().any(|i| i.blocks_visitor(p, radius)))
+            && (l.layers[1].hidden
+                || !l.items.iter().any(|i| {
+                    if i.shaft.is_some()
+                        && let Some(s) = flight(i.id)
+                    {
+                        return !on_route
+                            && (inside(p, &s.outline)
+                                || edges(&s.outline)
+                                    .any(|(a, b)| segment_projection(p, a, b).1 < radius));
+                    }
+                    i.blocks_at(p, radius, feet)
+                }))
             && !self.spanning(l.id).any(|pad| pad.blocks(p, radius))
     }
     pub fn walk(&self, l: &Level, mut p: Point, delta: Point) -> Point {

@@ -327,6 +327,7 @@ pub fn import_mesh(p: &mut Project, path: &Path, size: [f64; 3]) -> Result<Strin
     let hash = p.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
     item.kind = format!("model-{hash}");
     item.model = Some(hash);
+    item.height_field = crate::HeightField::read(&item, &data.vertices);
     let colored = texture.is_some() || data.vertices.iter().any(|v| v.color != [255; 3]);
     item.surface = Surface::new(if colored { [255; 3] } else { [210; 3] }, Finish::Matte);
     if let Some(texture) = texture {

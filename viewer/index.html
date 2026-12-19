@@ -115,6 +115,8 @@ function interactive(){
 }
 function putBarriers(floor){
   new Float32Array(nav.memory.buffer,nav.barriers(),floor.boxes.length*6).set(floor.boxes.flat());
+  const tops=new Float32Array(nav.memory.buffer,nav.tops(),floor.boxes.length*2);
+  tops.fill(0);tops.set(floor.tops.flat());
 }
 function activate(floor){
   meta=floor;
@@ -137,11 +139,19 @@ function local(f,pos){
   const [x,z,c,s]=f.box,dx=pos[0]-x,dz=pos[1]-z;
   return [dx*c+dz*s,dz*c-dx*s];
 }
+let loadedTrack=null,climb=null;
+function prepareTrack(f){
+  if(!f.route.length||loadedTrack===f)return;
+  new Float64Array(nav.memory.buffer,nav.track(),f.route.length*3).set(f.route.flat());
+  loadedTrack=f;
+}
 function ground(){
   for(const f of links){
+    if(climb&&climb!==f)continue;
     const [x,z]=local(f,position),w=f.box[4],d=f.box[5];
+    prepareTrack(f);
     const progress=nav.progress(x,z,w,d,...f.profile);
-    if(progress<0)continue;
+    if(progress<0||(f.route.length&&(progress>=.5)!==(meta.index===f.upper)))continue;
     const low=floors.get(f.lower).y,high=floors.get(f.upper).y;
     return low+(high-low)*progress;
   }
@@ -150,21 +160,39 @@ function ground(){
 function step(dx,dz){
   if(!dx&&!dz)return;
   const to=[position[0]+dx,position[1]+dz];
-  let dest=meta;
+  let dest=meta,blocked=false,traced=false,feet=0,following=null;
   for(const f of links){
+    if(climb&&climb!==f)continue;
+    if(f.route.length){
+      prepareTrack(f);
+      const t=nav.progress(...local(f,position),f.box[4],f.box[5],...f.profile);
+      if(t>=0&&(t>=.5)!==(meta.index===f.upper))continue;
+    }
     const gate=nav.landing(...local(f,position),...local(f,to),f.box[4],f.box[5],...f.profile,meta.index===f.upper);
-    if(gate<0)return;
+    if(gate<0){
+      if(!f.route.length)return;
+      blocked=true;
+      continue;
+    }
     if(gate===0)continue;
+    blocked=false;
+    traced=!!f.route.length;
     dest=floors.get(gate===1?f.lower:f.upper);
+    const t=nav.progress(...local(f,to),f.box[4],f.box[5],...f.profile);
+    if(t>=0)feet=floors.get(f.lower).y*(1-t)+floors.get(f.upper).y*t-dest.y;
+    if(t>=0&&traced)following=f;
     break;
   }
+  if(blocked)return;
   if(dest!==meta)putBarriers(dest);
-  if(nav.clear(...to,.16,dest.boxes.length)){
+  if(nav.clear(...to,.16,dest.boxes.length,traced,feet)){
     position=to;
+    climb=following;
     if(dest!==meta)activate(dest);
   }else if(dest!==meta)putBarriers(meta);
 }
 function reset(){
+  climb=null;
   turn=.46;tilt=.93;zoom=1;position=meta.start.slice();heading=meta.heading;look=-.14;
   setMode(walking);
 }
@@ -275,6 +303,7 @@ function setMode(walk,saved=null){
   if(shot&&!saved){
     zoom=1;
     const [x,,z]=shot.pose.eye;
+    climb=null;
     if(nav.clear(x,z,.16,meta.boxes.length))position=[x,z];
     else{position=meta.start.slice();heading=meta.heading;look=-.14}
   }
@@ -311,7 +340,7 @@ function bind(){
     const r=map.getBoundingClientRect();
     const x=center[0]+((e.clientX-r.left)*372/r.width-186)/unit;
     const z=center[2]+((e.clientY-r.top)*252/r.height-126)/unit;
-    if(nav.clear(x,z,.16,meta.boxes.length)){position=[x,z];request()}
+    if(nav.clear(x,z,.16,meta.boxes.length)){climb=null;position=[x,z];request()}
   };
   for(const btn of document.querySelectorAll('[data-key]')){
     btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key);request()};

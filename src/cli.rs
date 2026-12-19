@@ -19,7 +19,7 @@ const HELP:&str="Open Home 3D
                        [--stereo RIGHT [--disparity NEAR_PX,FAR_PX[,Y_PX]]] [--depth-map FRONT]
                        [--back-map FILE] [--side-map FILE] [--opposite-map FILE] [--top-map FILE]
                        [--bottom-map FILE] [--invert-maps] [--smooth]
-  open-home3d check PROJECT
+  open-home3d check PROJECT [--walk]
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
@@ -320,14 +320,19 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         "check" => {
             let p = load_home(Path::new(arg(1)?))?;
             p.validate()?;
-            println!(
-                "{}",
-                serde_json::json!({"project":p.name,"revision":storage::fingerprint(&p)?,
+            let mut result = serde_json::json!({"project":p.name,"revision":storage::fingerprint(&p)?,
                 "assets":p.assets.len(),"levels":p.levels.iter().map(|l|serde_json::json!({
                     "id":l.id,"name":l.name,"rooms":l.rooms.len(),"area_m2":l.area(),"walls":l.walls.len(),
                     "openings":l.walls.iter().map(|w|w.openings.len()).sum::<usize>(),"items":l.items.len()
-                })).collect::<Vec<_>>()})
-            )
+                })).collect::<Vec<_>>()});
+            match &args[2..] {
+                [] => (),
+                [walk] if walk == "--walk" => {
+                    result["stair_access"] = serde_json::json!(p.stair_access())
+                }
+                _ => return Err("Use check PROJECT [--walk]".into()),
+            }
+            println!("{result}");
         }
         "convert" | "apply" | "export" => {
             let p = load_home(Path::new(arg(1)?))?;

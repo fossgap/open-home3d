@@ -146,3 +146,38 @@ fn reject_touches_crossings_and_nested_cuts_and_keep_the_assistant_off_the_void(
         );
     }
 }
+
+#[test]
+fn separate_rooms_cover_a_terrace_opening_but_leave_the_uncovered_moat_blocked() {
+    let mut p = court();
+    let center = pt(4000., 3000.);
+    Command::AddFloor {
+        name: "Garden room".into(),
+        points: rectangle(center, pt(3000., 2000.), 0.).to_vec(),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let l = &p.levels[0];
+    assert!(can_walk(l, center, 160.));
+    assert!(can_walk(l, pt(2661., 3000.), 160.));
+    assert!(!can_walk(l, pt(2659., 3000.), 160.));
+    assert!(!can_walk(l, pt(2250., 3000.), 160.));
+    assert!(can_walk(l, pt(1800., 3000.), 160.));
+    let mut stool = make("stool", 50_000, center).unwrap();
+    assert!(collisions(l, &stool).is_empty());
+    stool.pos.x = 2550.;
+    assert!(
+        collisions(l, &stool)
+            .iter()
+            .any(|w| w == "Crosses a floor cutout")
+    );
+    p.levels[0].rooms[1].floor_hidden = true;
+    assert!(!can_walk(&p.levels[0], center, 160.));
+    p.levels[0].rooms[1].floor_hidden = false;
+    // Fill the complete gap with a separate floor. No edge is left to block
+    // movement at the outline of the first room.
+    p.levels[0].rooms[1].points = p.levels[0].rooms[0].voids[0].clone();
+    assert!(can_walk(&p.levels[0], pt(2000., 3000.), 160.));
+    let to = walk(&p.levels[0], pt(1800., 3000.), pt(4600., 0.));
+    assert!(to.distance(pt(6400., 3000.)) < 0.01);
+}

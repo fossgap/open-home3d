@@ -58,6 +58,8 @@ pub(super) fn polish(n: Node, key: &str) -> Option<Optics> {
 }
 
 struct MaterialInfo {
+    treads: Option<Box<TreadSeries>>,
+    terrain: Option<Box<HeightField>>,
     closed: bool,
     rest: Option<u8>,
     texture: Option<String>,
@@ -449,6 +451,12 @@ impl Contents<'_> {
         if let Some(m) = &i.mount {
             key.push_str(&format!("{m:?}:{}:{}", i.width, i.depth))
         }
+        if HeightField::candidate(i) {
+            key.push_str(&format!(":terrain:{}:{}:{}", i.width, i.depth, i.height));
+        }
+        if i.shaft.is_some() {
+            key.push_str(&format!(":stair:{}:{}:{}", i.width, i.depth, i.height));
+        }
         if !self.variants.contains_key(&key) {
             let material = match exchange::mesh::item_geometry(p, i) {
                 Ok(mesh) => {
@@ -467,6 +475,11 @@ impl Contents<'_> {
                         })
                         .transpose()?;
                     Some(MaterialInfo {
+                        terrain: HeightField::read(i, &mesh.vertices),
+                        treads: i
+                            .shaft
+                            .as_ref()
+                            .and_then(|_| TreadSeries::read(i, &mesh.vertices)),
                         closed: i.mount.is_some() && WallMount::is_closed(&mesh.vertices),
                         rest: i.mount.as_ref().and_then(|m| {
                             m.initial_pose(&mesh.vertices, i.width, i.depth, i.height)
@@ -483,6 +496,10 @@ impl Contents<'_> {
             self.variants.insert(key.clone(), material);
         }
         if let Some(info) = &self.variants[&key] {
+            i.height_field = info.terrain.clone();
+            if let Some(shaft) = &mut i.shaft {
+                shaft.treads = info.treads.clone();
+            }
             if let Some(m) = &mut i.mount {
                 m.closed = info.closed;
                 m.rest = info.rest;

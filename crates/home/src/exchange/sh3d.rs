@@ -279,6 +279,30 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         }
         p.levels[index].items.push(i)
     }
+    // Identical stair models can repeat in a well which was drawn into
+    // the upper room boundary by hand. Keep that boundary authoritative.
+    let known: HashMap<_, _> = p
+        .levels
+        .iter()
+        .flat_map(|l| &l.items)
+        .filter_map(|i| {
+            let profile = i.shaft.as_ref()?;
+            profile.treads.as_ref()?;
+            Some((i.model_key()?, profile.clone()))
+        })
+        .collect();
+    if !known.is_empty() {
+        for item in p.levels.iter_mut().flat_map(|l| &mut l.items) {
+            if item.shaft.is_none()
+                && let Some(profile) = item.model_key().and_then(|key| known.get(&key))
+            {
+                item.shaft = Some(ShaftProfile {
+                    enabled: false,
+                    ..profile.clone()
+                });
+            }
+        }
+    }
     // An opening across a joint or storeys is kept at its original
     // coordinates. Only warn for intended attachments with no resulting cut.
     if !unmatched.is_empty() {

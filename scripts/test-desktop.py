@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1273,6 +1273,48 @@ def exercise_slabs(root):
             assert sum(delta) > 10, ("Opening not updated", rect, delta)
         window.key("ctrl+z")
         verify(True, 235)
+
+
+def exercise_treads(root):
+    from tour_fixtures import measured_stairs
+    source, path = root / "wood.sh3d", root / "wood.oh3d"
+    measured_stairs(source)
+    sp.run([binary, "convert", source, path], check=True)
+
+    def verify(enabled):
+        window.key("ctrl+s")
+        item = read(path)["items"][0]
+        shaft = item["shaft"]
+        assert item["height"] == 3300 and item["model"], item
+        assert shaft["enabled"] and shaft["treads"]["enabled"] == enabled
+        assert len(shaft["treads"]["samples"]) == 12
+
+    def choose():
+        window.key("ctrl+f")
+        xdo("type", "--delay", "35", "Loft access")
+        window.key("Return")
+        window.move(156, 625)
+        xdo("click", "--repeat", 8, "--delay", 80, 5)
+        time.sleep(.8)
+
+    with editor("treads", path) as window:
+        choose()
+        verify(True)
+        before = window.shot("connected-treads")
+        window.click(19, 543)
+        verify(False)
+        after = window.shot("off-treads")
+        region = (417, 270, 675, 735)
+        delta = ImageChops.difference(before.crop(region), after.crop(region))
+        assert sum(ImageStat.Stat(delta).mean) > .25
+        window.key("ctrl+z")
+        verify(True)
+        window.key("ctrl+y")
+        verify(False)
+    with editor("treads-reopened", path) as window:
+        choose()
+        verify(False)
+        window.shot("reopened-treads")
 
 
 def exercise_duplex(root):

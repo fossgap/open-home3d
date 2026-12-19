@@ -253,7 +253,7 @@ impl Scene {
             for room in &l.rooms {
                 architecture::floor(&mut scene, room, l, links)
             }
-            for stair in links.iter().filter(|f| f.upper == level) {
+            for stair in links.iter().filter(|f| f.upper == level && !f.measured()) {
                 if let Some(item) = p.levels[stair.lower].item(stair.item) {
                     structure::guard(&mut scene, stair, item);
                 }
@@ -340,6 +340,12 @@ impl Scene {
             light.position.y += dy
         }
         s
+    }
+    /// Scan a placed model already decoded for this scene. Library
+    /// imports measure the original mesh before display simplification.
+    pub fn measure_stairs(&self, item: &Item) -> Option<Box<TreadSeries>> {
+        let data = self.models.get(item)?.as_ref().ok()?;
+        TreadSeries::read(item, data)
     }
     pub fn through_cuts(&self) -> &ThroughCuts {
         &self.cuts

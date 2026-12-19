@@ -86,10 +86,16 @@ impl Grid {
 
     pub fn floor(&self, level: &Level, room: &Room, flights: &[&Stairway]) -> Vec<bool> {
         let mut free = self.interior(room);
-        for (a, b) in level.voids().flat_map(edges) {
+        let cuts = level.through_cuts();
+        for (a, b) in cuts
+            .voids(level)
+            .iter()
+            .flat_map(|region| region.rings())
+            .flat_map(edges)
+        {
             self.exclude(Pad::beam(a, b, 0.), &mut free);
         }
-        for pad in level.visitor_pads(&level.through_cuts()) {
+        for pad in level.visitor_pads(&cuts) {
             self.exclude(pad, &mut free);
         }
         for f in flights {

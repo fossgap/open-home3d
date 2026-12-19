@@ -211,3 +211,253 @@ fn entrances_and_layout_candidates_use_the_remaining_floor() {
         assert!(plant.points().iter().all(|q| !cuts.over_shaft(l, *q, 0.)));
     }
 }
+
+fn measured() -> Project {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("studio.sh3d");
+    let mut z = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+    let opt = zip::write::SimpleFileOptions::default();
+    z.start_file("Home.xml", opt).unwrap();
+    z.write_all(br#"<home>
+       <level name="Ground" id="0" elevation="0" height="230"/>
+       <level name="Loft" id="1" elevation="240" floorThickness="10" height="230"/>
+       <room level="0" name="Studio">
+          <point x="0" y="0"/><point x="500" y="0"/><point x="500" y="600"/><point x="0" y="600"/>
+       </room>
+       <room level="1" name="Gallery">
+          <point x="0" y="0"/><point x="500" y="0"/><point x="500" y="600"/><point x="0" y="600"/>
+       </room>
+       <pieceOfFurniture name="Loft access" level="0" model="access.obj" modelMirrored="true" x="250" y="300" width="90" depth="240" height="330" staircaseCutOutShape="M0,0 v1 h1 v-1 Z" />
+       <pieceOfFurniture name="Chest" level="0" x="250" y="300" width="65" depth="24" height="70" />
+    </home>"#).unwrap();
+    z.start_file("access.obj", opt).unwrap();
+    writeln!(z, "v -45 0 120\nv -45 330 -120\nv -44 330 -120\nf 1 2 3").unwrap();
+    for k in 0..12 {
+        let h = (k + 1) * 20;
+        let y = 120 - k * 20;
+        let back = y - 20;
+        writeln!(
+            z,
+            "v -45 {h} {y}\nv 45 {h} {y}\nv 45 {h} {back}\nv -45 {h} {back}\nf -4 -3 -2 -1"
+        )
+        .unwrap();
+    }
+    z.finish().unwrap();
+    let report = import_sh3d(&path).unwrap();
+    assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+    let p = report.project;
+    let archive = dir.path().join("stored.oh3d");
+    storage::save(&archive, &p).unwrap();
+    let saved = storage::load(&archive).unwrap();
+    assert_eq!(saved.levels, p.levels);
+    saved
+}
+
+#[test]
+fn read_the_treads_not_the_height_of_the_handrail() {
+    let mut p = measured();
+    let lo = &p.levels[0];
+    let stair = &lo.items[0];
+    let model = stair.model.clone().unwrap();
+    let asset = p.assets[&model].bytes.clone();
+    let trace = stair.shaft.as_ref().unwrap().treads.as_ref().unwrap();
+    assert_eq!(trace.samples.len(), 12);
+    close(trace.samples.last().unwrap()[2] * stair.height, 2400.);
+    let links = p.stairways();
+    assert_eq!(links.len(), 1);
+    let path = &links[0];
+    assert!(path.measured());
+    let access = p.stair_access();
+    assert!(access[0].blocked.is_none(), "{access:?}");
+    let l = &p.levels[1];
+    let cuts = p.through_cuts(l);
+    close(cuts.room_area(l, &l.rooms[0]), 27.84);
+    let ground = pt(2500., 4700.);
+    let landing = pt(2500., 1300.);
+    for k in 1..=12 {
+        let goal = pt(2500., 4300. - k as f64 * 200.);
+        let (_, pos, height) = p.walk_levels(&links, 0, ground, goal - ground);
+        assert!(pos.distance(goal) < 0.001, "{k} {pos}");
+        // A model vertex is stored as a normalized f32. Check the
+        // interpolated height to a micrometre after rescaling to mm.
+        assert!((height - k as f64 * 200.).abs() < 0.001);
+    }
+    let (n, at, h) = p.walk_levels(&links, 0, ground, landing - ground);
+    assert_eq!(n, 1);
+    close(h, 2400.);
+    assert!(at.distance(landing) < 0.01);
+    let (n, at, h) = p.walk_levels(&links, n, at, ground - at);
+    assert_eq!(n, 0);
+    close(h, 0.);
+    assert!(at.distance(ground) < 0.01);
+    let (_, blocked, _) = p.walk_levels(&links, 0, pt(1600., 3000.), pt(900., 0.));
+    assert!(blocked.x < 2050.);
+    p.levels[0].items[1].height = 2100.;
+    let stop = p.stair_access()[0].blocked.clone().unwrap();
+    assert!(!stop.descending && stop.position_mm.y > 3200. && stop.elevation_mm > 0.);
+    let (_, blocked, _) = p.walk_levels(&links, 0, ground, landing - ground);
+    assert!(blocked.y > 3200.);
+    p.levels[0].items[0]
+        .shaft
+        .as_mut()
+        .unwrap()
+        .treads
+        .as_mut()
+        .unwrap()
+        .enabled = false;
+    assert!(p.stairways().is_empty());
+    assert_eq!(p.assets[&model].bytes, asset);
+    let l = &p.levels[1];
+    close(p.through_cuts(l).room_area(l, &l.rooms[0]), 27.84);
+}
+
+#[test]
+fn measured_routes_follow_resizing_and_select_the_nearest_matching_split_level() {
+    let mut p = measured();
+    p.levels[0].items.pop();
+    p.add_level("Half landing", 1200., None).unwrap();
+    let upper = p.levels.iter().position(|l| l.name == "Loft").unwrap();
+    let i = &mut p.levels[0].items[0];
+    i.angle = 71.;
+    i.pos += pt(-250., 250.);
+    i.width = 1150.;
+    i.depth = 2850.;
+    let links = p.stairways();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].upper, upper);
+    let pts: Vec<_> = links[0].walk_path().collect();
+    let mut at = pts[0].0;
+    let mut floor = 0;
+    for &(to, frac) in &pts[1..] {
+        let (next, q, h) = p.walk_levels(&links, floor, at, to - at);
+        assert!(q.distance(to) < 0.01);
+        assert!((h - frac * 2400.).abs() < 0.01);
+        at = q;
+        floor = next;
+    }
+    assert_eq!(floor, upper);
+    p.levels[upper].elevation = 3150.;
+    assert!(p.stairways().is_empty());
+    let series = p.levels[0].items[0]
+        .shaft
+        .as_mut()
+        .unwrap()
+        .treads
+        .as_mut()
+        .unwrap();
+    series.samples[2][2] = 0.;
+    assert!(p.validate().is_err());
+}
+
+#[test]
+fn the_two_approaches_in_a_shared_well_do_not_switch_flights_in_midair() {
+    let mut p = measured();
+    p.levels[0].items.pop();
+    p.add_level("Second loft", 4800., None).unwrap();
+    let mut copy = p.levels[0].items[0].clone();
+    copy.id = p.id();
+    copy.pos.x += 50.;
+    copy.pos.y -= 2.;
+    // An upper flight may run through a loft whose floor stops at the well.
+    copy.shaft.as_mut().unwrap().enabled = false;
+    p.levels[1].items.push(copy);
+    p.validate().unwrap();
+    let links = p.stairways();
+    assert_eq!(links.len(), 2);
+    let at = pt(2550., 3180.);
+    let (n, _, h) = p.walk_levels(&links, 1, at, pt(0., -230.));
+    assert_eq!(n, 2);
+    assert!((h - 3748.).abs() < 0.01, "{h}");
+    // On the lower flight at the same plan position, the visitor's
+    // current elevation identifies the appropriate staircase.
+    let mut last = 0.;
+    let mut level = 0;
+    let mut pos = pt(2525., 4700.);
+    let cuts = ThroughCuts::default();
+    for _ in 0..340 {
+        let (n, q, h) = p.walk_at_height(&links, (level, pos, Some(last)), pt(0., -10.), &cuts);
+        assert!(h >= last - 0.01 && h - last < 15., "{last} -> {h}");
+        last = h;
+        pos = q;
+        level = n;
+    }
+    assert_eq!(level, 1);
+    assert!((last - 2400.).abs() < 0.001);
+    // Walk back in 1 mm steps over the two distinct gate locations.
+    for _ in 0..3400 {
+        let (n, q, h) = p.walk_at_height(&links, (level, pos, Some(last)), pt(0., 1.), &cuts);
+        assert!(h <= last + 0.01 && last - h < 2., "{last} -> {h}");
+        last = h;
+        pos = q;
+        level = n;
+    }
+    assert_eq!((level, last, pos), (0, 0., pt(2525., 4700.)));
+    let floor = rectangle(pt(2500., 3000.), pt(5000., 6000.), 0.).to_vec();
+    Command::AddFloor {
+        name: "Blocked".into(),
+        points: floor,
+    }
+    .apply(&mut p, 2)
+    .unwrap();
+    assert_eq!(p.stairways().len(), 1);
+}
+
+#[test]
+fn a_measured_slope_does_not_block_the_whole_garden() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bank.obj");
+    // Close both ends of a ramp down to grade. The vertical sides
+    // must not fool a roof detector sampling the lowest intersection.
+    std::fs::write(
+        &path,
+        "v 0 0 0\nv 8 0 0\nv 8 2 6\nv 0 2 6\nv 0 0 6\nv 8 0 6\nf 1 4 3 2\nf 1 5 4\nf 2 3 6",
+    )
+    .unwrap();
+    let mut p = Project::blank();
+    import_mesh(&mut p, &path, [8000., 6000., 2000.]).unwrap();
+    let mut slope = p.custom[0].clone();
+    assert!(slope.height_field.is_some());
+    slope.id = p.id();
+    slope.angle = 90.;
+    let low = slope.pos + rotate(pt(0., -2970.), slope.angle.to_radians());
+    let high = slope.pos + rotate(pt(0., 2400.), slope.angle.to_radians());
+    p.levels[0].items.push(slope);
+    p.validate().unwrap();
+    assert!(can_walk(&p.levels[0], low, 35.));
+    assert!(!can_walk(&p.levels[0], high, 35.));
+    let st = p.levels[0].items[0].height_field.as_ref().unwrap();
+    assert!(serde_json::to_string(st).unwrap().len() < 3000);
+    // A tall vertical step across the middle is not a continuous slope.
+    let ledge = dir.path().join("ledge.obj");
+    std::fs::write(&ledge,"v 0 0 0\nv 8 0 0\nv 8 0 3\nv 0 0 3\nf 1 4 3 2\nv 0 2 3\nv 8 2 3\nv 8 2 6\nv 0 2 6\nf 5 8 7 6").unwrap();
+    import_mesh(&mut p, &ledge, [8000., 6000., 2000.]).unwrap();
+    assert!(p.custom.last().unwrap().height_field.is_none());
+}
+
+#[test]
+fn pitched_roofs_leave_headroom_but_never_hide_low_eaves_or_vertical_posts() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("vault.obj");
+    std::fs::write(&path, "v -4 0 -3\nv 0 3 -3\nv 4 0 -3\nv -4 0 3\nv 0 3 3\nv 4 0 3\nf 1 4 5 2\nf 2 5 6 3\nv 0 0 -0.07\nv 0 0 0.07\nv 0 3 0.07\nv 0 3 -0.07\nf 7 8 9 10").unwrap();
+    let mut p = Project::blank();
+    import_mesh(&mut p, &path, [8000., 6000., 3000.]).unwrap();
+    let mut roof = p.custom[0].clone();
+    assert!(roof.height_field.is_some());
+    roof.id = p.id();
+    roof.angle = 40.;
+    roof.elevation = 350.;
+    let samples = [pt(200., 1200.), pt(3000., 100.), pt(0., 0.)]
+        .map(|q| roof.pos + rotate(q, roof.angle.to_radians()));
+    p.levels[0].items.push(roof);
+    p.validate().unwrap();
+    let load = serde_json::from_slice::<Project>(&serde_json::to_vec(&p).unwrap()).unwrap();
+    for q in [&p, &load] {
+        assert_eq!(
+            samples.map(|at| can_walk(&q.levels[0], at, 160.)),
+            [true, false, false]
+        );
+    }
+    p.levels[0].items[0].height = 1100.;
+    assert!(!can_walk(&p.levels[0], samples[0], 160.));
+}

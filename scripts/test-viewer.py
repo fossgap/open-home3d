@@ -42,7 +42,11 @@ if args.binary:
     subprocess.run([args.binary, "apply", root / "townhouse.oh3d", edits, fixture, "--force"], check=True)
     subprocess.run([args.binary, "export", fixture, root / "spiral.html", "--all", "--force"], check=True)
 
-    from tour_fixtures import service_lift
+    from tour_fixtures import service_lift, measured_stairs
+    source, fixture = root / "wood.sh3d", root / "wood.oh3d"
+    measured_stairs(source)
+    subprocess.run([args.binary, "convert", source, fixture, "--force"], check=True)
+    subprocess.run([args.binary, "export", fixture, root / "wood.html", "--all", "--force"], check=True)
     source, fixture = root / "lift.sh3d", root / "lift.oh3d"
     service_lift(source)
     subprocess.run([args.binary, "convert", source, fixture, "--force"], check=True)
@@ -58,7 +62,8 @@ if args.binary:
         {"op": "place", "kind": "corner-desk", "at": [4000, 0]},
         {"op": "place", "kind": "corner-sofa", "at": [8000, 0]},
         {"op": "add_floor", "name": "Courtyard", "points": [[10000,0], [15000,0], [15000,4000], [10000,4000]]},
-        {"op": "cut_floor", "id": 5, "points": [[11000,1000], [14000,1000], [14000,3000], [11000,3000]]}
+        {"op": "cut_floor", "id": 5, "points": [[11000,1000], [14000,1000], [14000,3000], [11000,3000]]},
+        {"op": "add_floor", "name": "Garden room", "points": [[12500,1400], [13500,1400], [13500,2600], [12500,2600]]}
     ]))
     subprocess.run([args.binary, "example", empty, "--blank", "--force"], check=True)
     subprocess.run([args.binary, "apply", empty, edits, fixture, "--force"], check=True)
@@ -194,9 +199,10 @@ def test(browser, kind):
             const oval = (u,v) => ok(c*u-s*v,s*u+c*v);
             return [n,oval(0,0),oval(.90,.46),oval(1.109,0),oval(1.111,0),
                 ok(4.4,.4),ok(3.5,.4),ok(7.5,.45),ok(8.76,.45),
-                ok(12,2),ok(10.839,2),ok(10.841,2),ok(10.8,.8)];
+                ok(12,2),ok(10.839,2),ok(10.841,2),ok(10.8,.8),
+                ok(13,2),ok(12.659,2),ok(12.661,2),ok(13.6,2)];
         }""")
-        assert probes == [9, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1], probes
+        assert probes == [13, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 1, 0], probes
         print(kind, "ellipse, corner and floor clearances", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
@@ -244,6 +250,32 @@ def test(browser, kind):
         }""")
         assert probes[:2] == [1, 0] and max(probes[2:]) < .00001, probes
         print(kind, "rotated spiral ascent and descent", probes, flush=True)
+        assert not errors, errors
+        assert not requests, requests
+    if (root / "wood.html").exists():
+        page.goto((root / "wood.html").as_uri())
+        page.locator("#view[data-renderer]").wait_for(timeout=18000)
+        page.locator("#walk").click()
+        probes = page.evaluate("""() => {
+            position=[2.5,4.7];
+            let dz=0;
+            const walk=sign=>{
+                for(let k=0;k<170;k++){
+                    step(0,sign*.02);
+                    const z=position[1];
+                    if(z>1.92&&z<4.08)dz=Math.max(dz,Math.abs(ground()-(4.3-z)));
+                }
+                return [meta.index,+position[1].toFixed(3),+ground().toFixed(3)];
+            };
+            const up=walk(-1),down=walk(1);
+            // Approaching from the side must not jump to the seventh tread.
+            position=[1.6,3];
+            for(let k=0;k<45;k++)step(.02,0);
+            return [...up,...down,position[0],dz];
+        }""")
+        assert probes[:6] == [1, 1.3, 2.4, 0, 4.7, 0], probes
+        assert probes[6] < 2.05 and probes[7] < .00001, probes
+        print(kind, "measured treads and clearance over chest", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

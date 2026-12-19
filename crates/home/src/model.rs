@@ -565,15 +565,28 @@ impl Bulb {
     }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TreadSeries {
+    pub enabled: bool,
+    /// Walkable width relative to the shorter plan dimension.
+    pub width: f64,
+    /// Local X and Y from the item's centre and rise from the base, as
+    /// fractions of its width, depth and height.
+    pub samples: Vec<[f64; 3]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShaftProfile {
     pub enabled: bool,
     pub outline: Vec<Point>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub treads: Option<Box<TreadSeries>>,
 }
 impl Default for ShaftProfile {
     fn default() -> Self {
         Self {
             enabled: true,
             outline: vec![],
+            treads: None,
         }
     }
 }
@@ -674,6 +687,8 @@ pub struct Item {
     /// fitting. An empty outline is the complete, rotated footprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shaft: Option<ShaftProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub height_field: Option<Box<crate::HeightField>>,
 }
 fn default_sections() -> u8 {
     3
@@ -744,7 +759,8 @@ impl Item {
     pub fn walkable(&self) -> bool {
         self.height + self.elevation < 65.
             || self.elevation >= 1850.
-            || matches!(self.kind.as_str(), "stairs" | "roof" | "outlet" | "switch")
+            || (self.kind == "stairs" && self.shaft.is_none())
+            || matches!(self.kind.as_str(), "roof" | "outlet" | "switch")
     }
     pub fn valid(&self) -> bool {
         valid(self.pos)
@@ -776,10 +792,16 @@ impl Item {
             && self.photo_mask.as_ref().is_none_or(|m| {
                 m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
             })
+            && self.shaft.as_ref().is_none_or(|s| {
+                crate::cutout::valid_profile(&s.outline)
+                    && s.treads
+                        .as_ref()
+                        .is_none_or(|t| self.model.is_some() && t.valid())
+            })
             && self
-                .shaft
+                .height_field
                 .as_ref()
-                .is_none_or(|s| crate::cutout::valid_profile(&s.outline))
+                .is_none_or(|f| self.model.is_some() && f.valid())
             && (self.bulbs.is_empty()
                 || (self.lighting().is_some()
                     && self.bulbs.len() <= 64

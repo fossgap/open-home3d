@@ -211,3 +211,44 @@ fn cli_render_includes_the_building_from_an_upstairs_view() {
     assert_ne!(orbit, render(&[]));
     assert_ne!(orbit, render(&["--level", "2"]));
 }
+
+#[test]
+fn cli_stair_report_is_one_based_optional_and_read_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("rowan.oh3d");
+    let project = Project::townhouse();
+    storage::save(&path, &project).unwrap();
+    let expected = std::fs::read(&path).unwrap();
+    let read = |opts: &[&str]| {
+        let r = app().arg("check").arg(&path).args(opts).output().unwrap();
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        serde_json::from_slice::<Value>(&r.stdout).unwrap()
+    };
+    let basic = read(&[]);
+    let mut full = read(&["--walk"]);
+    let access = full
+        .as_object_mut()
+        .unwrap()
+        .remove("stair_access")
+        .unwrap();
+    assert_eq!(basic, full);
+    assert_eq!(access.as_array().unwrap().len(), 2);
+    for (n, item) in access.as_array().unwrap().iter().enumerate() {
+        assert_eq!(item["lower"], n + 1);
+        assert_eq!(item["upper"], n + 2);
+        assert_eq!(item["measured"], false);
+        assert!(item["blocked"].is_null());
+    }
+    assert_eq!(std::fs::read(&path).unwrap(), expected);
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+    assert!(
+        !app()
+            .arg("check")
+            .arg(&path)
+            .arg("--invalid")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}

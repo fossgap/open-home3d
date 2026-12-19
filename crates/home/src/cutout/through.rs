@@ -10,6 +10,7 @@ const EPS: f64 = 1e-5;
 pub struct ThroughCuts {
     sections: BTreeMap<Id, Section>,
     pub(super) shafts: BTreeMap<Id, Vec<super::slabs::Shaft>>,
+    voids: BTreeMap<Id, Vec<Region>>,
     across: BTreeMap<Id, Vec<Pad>>,
     pub limited: bool,
 }
@@ -36,6 +37,10 @@ impl Level {
 impl ThroughCuts {
     fn build<'a>(destination: &Level, levels: impl Iterator<Item = &'a Level>) -> Self {
         let mut cuts = Self::default();
+        let holes = destination.uncovered_voids();
+        if !holes.is_empty() {
+            cuts.voids.insert(destination.id, holes);
+        }
         let mut budget = 8_000_000usize;
         let mut shaft_edges = 0;
         for l in levels {
@@ -130,7 +135,11 @@ impl ThroughCuts {
         self.sections.extend(other.sections);
         self.across.extend(other.across);
         self.shafts.extend(other.shafts);
+        self.voids.extend(other.voids);
         self.limited |= other.limited;
+    }
+    pub(crate) fn voids(&self, l: &Level) -> &[Region] {
+        self.voids.get(&l.id).map_or(&[], Vec::as_slice)
     }
     pub(crate) fn spanning(&self, level: Id) -> impl Iterator<Item = Pad> + '_ {
         self.across.get(&level).into_iter().flatten().copied()

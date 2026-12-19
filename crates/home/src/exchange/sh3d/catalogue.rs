@@ -294,6 +294,12 @@ impl Entry<'_> {
         }
         item.model = Some(key);
         let mesh = exchange::mesh::item_geometry(p, &item)?;
+        if item.shaft.is_some() {
+            let treads = TreadSeries::read(&item, &mesh.vertices);
+            if let Some(shaft) = &mut item.shaft {
+                shaft.treads = treads;
+            }
+        }
         if self
             .get("doorOrWindow")
             .is_some_and(|s| s.eq_ignore_ascii_case("true"))
@@ -311,6 +317,7 @@ impl Entry<'_> {
             mount.rest = mount.initial_pose(&mesh.vertices, item.width, item.depth, item.height);
             item.mount = Some(Box::new(mount));
         }
+        item.height_field = HeightField::read(&item, &mesh.vertices);
         let colored = mesh.texture.is_some() || mesh.vertices.iter().any(|v| v.color != [255; 3]);
         item.surface = Surface::new(if colored { [255; 3] } else { [211; 3] }, Finish::Matte);
         if let Some(img) = mesh.texture {
