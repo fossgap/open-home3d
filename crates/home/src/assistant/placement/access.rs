@@ -85,10 +85,7 @@ impl Routes {
         let mut landings: Vec<_> = flights.iter().map(|s| s.landing(index)).collect();
         for wall in level.walls.iter().filter(|w| room.boundary.contains(&w.id)) {
             for opening in &wall.openings {
-                if opening.kind == OpeningKind::Window
-                    || opening.sill > 35.
-                    || opening.height < 1800.
-                {
+                if !opening.walkable() {
                     continue;
                 }
                 let pos = wall.point(opening.offset);

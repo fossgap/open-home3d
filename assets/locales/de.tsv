@@ -478,7 +478,7 @@ U-turn right	Kehrtwende rechts
 U-turn left	Kehrtwende links
 Flight width	Laufbreite
 Risers	Steigungen
-Auto	Automatisch
+Auto	Auto
 Rise per step	Stufenhöhe
 Open risers	Offene Stufen
 Fit height to next floor	Höhe bis zum nächsten Geschoss
@@ -1013,3 +1013,17 @@ Unlock and show this object and layer first	Objekt und Ebene zuerst entsperren u
 Use a simple, non-crossing floor outline	Die Bodenkontur darf sich nicht kreuzen
 Choose a wall first	Zuerst eine Wand wählen
 Custom block	Freier Block
+Hinged	Drehtür
+Sliding	Schiebetür
+Folding	Falttür
+Open by	Öffnung
+Hinge on the right	Anschlag rechts
+Slide to the right	Nach rechts schieben
+Opposite face	Gegenseite
+Glazed panels	Verglaste Türblätter
+Panes across	Scheiben nebeneinander
+Panes high	Scheiben übereinander
+Type	Typ
+Select a door, window or passage.	Tür, Fenster oder Durchgang auswählen.
+These settings do not fit this opening.	Diese Einstellungen passen nicht zur Öffnung.
+Convert opening	Öffnung umwandeln

@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -268,6 +268,41 @@ def exercise_measured(root):
         window.shot("room-reopened")
         window.key("ctrl+s")
         assert verify(250) == ids
+
+
+def exercise_openings(root):
+    path = prototype(root, "doors")
+    def current():
+        door, = [o for w in read(path)["walls"] for o in w["openings"]]
+        return door
+    with editor("doors", path) as window:
+        window.click(581, 506)
+        before = window.shot("door-before")
+        window.click(130, 375)
+        window.click(95, 446)
+        window.click(20, 447)
+        window.click(20, 483)
+        window.key("ctrl+s")
+        opened = window.shot("door-glazed")
+        door = current()
+        assert door["flip"] and door["joinery"]["glazed"] and door["joinery"]["style"] == "double", door
+        delta = ImageChops.difference(before, opened)
+        for rect in [(478,427,692,588), (1060,380,1280,655)]:
+            assert sum(ImageStat.Stat(delta.crop(rect)).mean) > .3, rect
+        window.drag(175, 410, -100, 0)
+        window.key("ctrl+s")
+        window.shot("door-closed")
+        assert current()["joinery"]["open"] == 0, current()
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert current() == door
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        closed = current()
+        assert closed["joinery"]["open"] == 0
+    with editor("doors-reopen", path) as window:
+        window.shot("door-reopened")
+        assert closed == current()
 
 
 def exercise_editing(root):

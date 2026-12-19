@@ -261,6 +261,12 @@ impl Project {
         let mut budget = 4_000_000;
         for (index, l) in self.levels.iter().enumerate() {
             estimate.furniture += l.items.iter().map(|i| cents(i.price)).sum::<f64>();
+            estimate.furniture += l
+                .walls
+                .iter()
+                .flat_map(|w| &w.openings)
+                .map(|o| cents(o.joinery.price))
+                .sum::<f64>();
             let mut add = |work: Work,
                            s: &Surface,
                            room: Option<Id>,

@@ -532,6 +532,12 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
         Command::Rotate { id, degrees } => {
             format!("{} {}   {degrees:.0}°", tr("Rotate"), name(*id))
         }
+        Command::Fit { id, settings, .. } => format!(
+            "{} {}   ·   {} %",
+            tr("Change opening"),
+            name(*id),
+            settings.open
+        ),
         Command::Configure { id, settings } => match settings {
             Construction::Cabinet(c) => format!(
                 "{} {}   ·   {} {}",

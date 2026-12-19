@@ -294,28 +294,27 @@ impl Drawing {
                         let t = (b - a).normalize_or_zero().perp() * w.thickness * 0.55;
                         d.path(&[a - t, b - t, b + t, a + t], Some([255; 3]), DIM, 0.14);
                         if o.kind == OpeningKind::Door {
-                            let side = if o.flip { -1. } else { 1. };
-                            // Reserve the swing quadrant as well as the doorway.
-                            if objects.len() < 512 {
-                                let leaf = b - a;
-                                objects.push(rectangle(
-                                    (a + b + leaf.perp() * side) * 0.5,
-                                    Point::splat(leaf.length() + 40.),
-                                    leaf.to_angle(),
-                                ));
+                            for leaf in o.leaves(w) {
+                                if objects.len() < 512 {
+                                    let (lo, hi) = leaf.envelope();
+                                    objects.push(rectangle(
+                                        (lo + hi) * 0.5,
+                                        hi - lo + Point::splat(40.),
+                                        0.,
+                                    ));
+                                }
+                                let path = leaf.trace();
+                                if path.len() > 1 {
+                                    d.path(&path, None, DIM, 0.18)
+                                }
+                                d.path(&leaf.panel(), None, DIM, 0.28);
                             }
-                            let mut pts: Vec<_> = (0..=24)
-                                .map(|i| {
-                                    a + rotate(
-                                        b - a,
-                                        side * std::f64::consts::FRAC_PI_2 * i as f64 / 24.,
-                                    )
-                                })
-                                .collect();
-                            pts.push(a);
-                            d.path(&pts, None, DIM, 0.23);
                         } else if o.kind == OpeningKind::Window {
-                            d.path(&[a, b], None, [52, 136, 188], 0.4)
+                            d.path(&[a, b], None, [52, 136, 188], 0.4);
+                            for column in 1..o.columns() {
+                                let at = a.lerp(b, column as f64 / o.columns() as f64);
+                                d.path(&[at - t, at + t], None, DIM, 0.18);
+                            }
                         }
                     }
                 }

@@ -2,7 +2,12 @@ use super::*;
 
 impl Editor {
     pub(super) fn saved_finishes(&mut self, ui: &mut Ui, id: Id, face: Option<WallSide>) {
-        let Some(paint) = self.floor().finish_at(id, face).cloned() else {
+        let Some(paint) = self
+            .floor()
+            .finish_at(id, face)
+            .cloned()
+            .or_else(|| self.floor().opening(id).map(|(_, o)| o.default_surface()))
+        else {
             return;
         };
         let level = self.level;

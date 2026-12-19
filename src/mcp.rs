@@ -130,6 +130,18 @@ fn command_schema() -> Value {
             "open",
             json!({"wall":id,"kind":{"enum":["door","window","passage"]},"offset":length,"width":length}),
         ),
+        (
+            "fit",
+            json!({"id":id,"flip":{"type":"boolean"},"settings":{
+                "type":"object","additionalProperties":false,
+                "properties":{"style":{"enum":["hinged","double","sliding","folding"]},
+                    "right":{"type":"boolean"},"glazed":{"type":"boolean"},
+                    "columns":{"type":"integer","minimum":0,"maximum":8},
+                    "rows":{"type":"integer","minimum":1,"maximum":8},
+                    "open":{"type":"integer","minimum":0,"maximum":100},
+                    "price":{"type":"number","minimum":0,"maximum":1000000000}}
+            }}),
+        ),
         ("place", json!({"kind":text,"at":point,"angle":scalar})),
         ("move", json!({"id":id,"delta":point})),
         (
@@ -155,7 +167,7 @@ fn command_schema() -> Value {
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
-        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings")).collect();
+        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip")).collect();
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }).collect();
     json!({"oneOf":schemas})

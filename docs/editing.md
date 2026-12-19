@@ -28,6 +28,12 @@ In a file dialog, browse folders or enter a file name or full path. The file lis
 
 The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
 
+### Fit a door, window or passage
+
+Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line shows the current position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use its current position. Open the doors on your route before exporting.
+
+Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. A price above zero adds this fitting to **Costs → Furniture** and the shopping CSV. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
+
 ## Trace a blueprint
 
 1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. The first page becomes a tracing layer. The width in the file chooser refers to the whole page, including its margins.

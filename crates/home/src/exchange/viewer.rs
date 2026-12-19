@@ -21,6 +21,16 @@ fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
     let mut boxes = vec![];
     if !l.layers[0].hidden {
         for w in &l.walls {
+            for o in &w.openings {
+                for [a, b] in o.barriers(w) {
+                    boxes.push(barrier(
+                        (a + b) * 0.5,
+                        (b - a).to_angle(),
+                        a.distance(b),
+                        38.,
+                    ));
+                }
+            }
             for cell in wall_cells(w) {
                 if cell.bottom >= 1800. || cell.top[0].max(cell.top[1]) <= 35. {
                     continue;

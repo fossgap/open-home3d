@@ -173,76 +173,7 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
             .filter(|part| !part.vertices.is_empty()),
     );
     for o in &w.openings {
-        let mut frame = Part::new(o.id, &Surface::new(PLASTER, Finish::Matte));
-        frame.role = role;
-        let mut glass = Part::new(o.id, &Surface::new([173, 209, 221], Finish::Gloss));
-        glass.role = Role::Glass(role.exterior());
-        let (left, right) = o.range();
-        let a = w.point(left);
-        let b = w.point(right);
-        let angle = (b - a).to_angle() as f32;
-        let center = xyz((a + b) * 0.5, o.sill);
-        let mut f = Builder::new(&mut frame, center, angle);
-        let width = (a.distance(b) * 0.001) as f32;
-        let h = (o.height * 0.001) as f32;
-        let depth = w.thickness as f32 * 0.001;
-        let trim = if o.kind == OpeningKind::Window {
-            [72, 81, 83]
-        } else {
-            [191, 157, 117]
-        };
-        let edge = 0.042_f32.min(width * 0.1).min(h * 0.1);
-        for sign in [-1., 1.] {
-            f.block(
-                vec3(sign * (width - edge) / 2., h / 2., 0.),
-                vec3(edge, h, depth + 0.018),
-                trim,
-            )
-        }
-        f.block(
-            vec3(0., h - edge / 2., 0.),
-            vec3(width, edge, depth + 0.018),
-            trim,
-        );
-        if o.kind == OpeningKind::Window {
-            f.block(
-                vec3(0., edge / 2., 0.),
-                vec3(width + 0.07, edge, depth + 0.12),
-                [227, 216, 198],
-            );
-            if width > 0.85 {
-                f.block(vec3(0., h / 2., 0.), vec3(edge, h, 0.052), trim)
-            }
-            let mut g = Builder::new(&mut glass, center, angle);
-            g.block(
-                vec3(0., h / 2., 0.),
-                vec3(width - edge * 2., h - edge * 2., 0.008),
-                [167, 205, 220],
-            );
-            s.parts.push(glass)
-        } else {
-            f.block(
-                Vec3::Y * 0.002,
-                vec3(width, 0.006, depth + 0.02),
-                [178, 138, 94],
-            );
-            if o.kind == OpeningKind::Door {
-                let sign = if o.flip { -1. } else { 1. };
-                let x = -width / 2. + edge + 0.018;
-                let z = sign * (width / 2. - edge);
-                f.block(
-                    vec3(x, h / 2., z),
-                    vec3(0.038, h - edge * 1.1, width - edge * 2.),
-                    [188, 146, 101],
-                );
-                f.block(
-                    vec3(x, h * 0.48, z * 1.8),
-                    vec3(0.133, 0.032, 0.07),
-                    [77, 70, 60],
-                );
-            }
-        }
-        s.parts.push(frame)
+        frames::opening(s, w, o, role);
     }
 }
 pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) {

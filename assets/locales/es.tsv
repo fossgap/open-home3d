@@ -478,7 +478,7 @@ U-turn right	En U a la derecha
 U-turn left	En U a la izquierda
 Flight width	Ancho de tramo
 Risers	Contrahuellas
-Auto	Auto
+Auto	Automático
 Rise per step	Altura de peldaño
 Open risers	Sin contrahuellas
 Fit height to next floor	Ajustar a la planta superior
@@ -565,7 +565,7 @@ Clothes rail	Barra de ropa
 Door style	Tipo de puerta
 Open shelves	Estantes abiertos
 Single door	Puerta simple
-Double doors	Puerta doble
+Double doors	Dos hojas
 Slatted	Lamas
 Framed	Con marco
 Move left	A la izquierda
@@ -1013,3 +1013,17 @@ Unlock and show this object and layer first	Desbloquea y muestra el objeto y la 
 Use a simple, non-crossing floor outline	Usa un contorno de suelo sin cruces
 Choose a wall first	Elige primero una pared
 Custom block	Bloque personalizado
+Hinged	Abatible
+Sliding	Corredera
+Folding	Plegable
+Open by	Apertura
+Hinge on the right	Bisagra a la derecha
+Slide to the right	Deslizar a la derecha
+Opposite face	Cara opuesta
+Glazed panels	Hojas acristaladas
+Panes across	Paneles a lo ancho
+Panes high	Paneles a lo alto
+Type	Tipo
+Select a door, window or passage.	Selecciona una puerta, ventana o paso.
+These settings do not fit this opening.	Estos ajustes no sirven para este hueco.
+Convert opening	Cambiar el hueco

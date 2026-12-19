@@ -196,17 +196,22 @@ fn opening(p: &Painter, map: Map, w: &Wall, o: &Opening, selected: bool) {
             Color::from_rgb(181, 222, 239),
             Stroke::new(1.0_f32, color),
         ));
-        line(p, a + axis / 2. - offset, a + axis / 2. + offset, 1., color);
+        for k in 1..o.columns() {
+            let at = a + axis * k as f32 / o.columns() as f32;
+            line(p, at - offset, at + offset, 1., color);
+        }
     } else if o.kind == OpeningKind::Door {
-        let side = if o.flip { -1. } else { 1. };
-        let arc: Vec<_> = (0..=20)
-            .map(|k| {
-                let angle = k as f32 * std::f32::consts::FRAC_PI_2 / 20.;
-                a + axis * angle.cos() + n * axis.length() * angle.sin() * side
-            })
-            .collect();
-        p.add(Shape::line(arc, Stroke::new(1.05_f32, color)));
-        line(p, a, a + n * axis.length() * side, 2., color)
+        for leaf in o.leaves(w) {
+            let path = leaf.trace();
+            if path.len() > 1 {
+                p.add(Shape::line(
+                    path.into_iter().map(|pt| map.to_px(pt)).collect(),
+                    Stroke::new(1.05_f32, color),
+                ));
+            }
+            let [from, to] = leaf.panel();
+            line(p, map.to_px(from), map.to_px(to), 2., color)
+        }
     }
     if selected {
         disc(p, a + axis / 2., 4.)
@@ -418,17 +423,11 @@ impl Editor {
                 if l.walls.len() < 150 {
                     for wall in &l.walls {
                         for o in &wall.openings {
-                            if o.kind == OpeningKind::Door {
-                                let half = (o.width as f32 * map.k) * 0.5;
-                                let start = map.to_px(wall.point(o.offset));
-                                let end = map.to_px(wall.point(o.offset + o.width * 0.5));
-                                let axis = (end - start).normalized();
-                                let dir = if o.flip { -1. } else { 1. };
-                                let midpoint = start - axis.rot90() * dir * half;
-                                obstacles.push(Rect::from_center_size(
-                                    midpoint,
-                                    Vec2::splat(2. * half + 4.),
-                                ));
+                            for leaf in o.leaves(wall) {
+                                let (lo, hi) = leaf.envelope();
+                                obstacles.push(
+                                    Rect::from_two_pos(map.to_px(lo), map.to_px(hi)).expand(2.),
+                                );
                             }
                         }
                     }

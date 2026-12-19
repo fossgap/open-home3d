@@ -5,6 +5,8 @@ pub use casework::*;
 mod construction;
 pub use construction::*;
 pub mod geometry;
+mod joinery;
+pub use joinery::*;
 mod library;
 pub mod model;
 mod stairs;

@@ -1,0 +1,233 @@
+//! Plan, printed symbol, sweep clearance, visit barriers and solid panels all
+//! use the same motion in millimetres. Offset is always along the wall arc.
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::f64::consts::FRAC_PI_2;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoorStyle {
+    #[default]
+    Hinged,
+    Double,
+    Sliding,
+    Folding,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Joinery {
+    pub style: DoorStyle,
+    pub right: bool,
+    pub glazed: bool,
+    /// Zero columns selects a width-dependent default.
+    pub columns: u8,
+    pub rows: u8,
+    /// Percentage of the complete travel, from closed to fully open.
+    pub open: u8,
+    pub price: f64,
+}
+impl Default for Joinery {
+    fn default() -> Self {
+        Self {
+            style: DoorStyle::Hinged,
+            right: false,
+            glazed: false,
+            columns: 0,
+            rows: 1,
+            open: 100,
+            price: 0.,
+        }
+    }
+}
+impl Joinery {
+    pub(crate) fn standard(&self) -> bool {
+        *self == Self::default()
+    }
+    pub(crate) fn valid(&self, kind: OpeningKind) -> bool {
+        self.columns <= 8
+            && (1..=8).contains(&self.rows)
+            && self.open <= 100
+            && (0.0..=1e9).contains(&self.price)
+            && (kind == OpeningKind::Door
+                || self.style == DoorStyle::Hinged
+                    && !self.right
+                    && !self.glazed
+                    && self.open == 100)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Motion {
+    Swing(f64),
+    Slide(Point),
+    Return(f64),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Leaf {
+    hinge: Point,
+    arm: Point,
+    motion: Motion,
+    amount: f64,
+}
+impl Leaf {
+    /// The two panels of a folding door share a moving hinge. Its free
+    /// end stays on the rail as their angles change in opposite directions.
+    pub fn at(&self, fraction: f64) -> [Point; 2] {
+        let t = fraction.clamp(0., 1.);
+        let (origin, arm) = match self.motion {
+            Motion::Swing(a) => (self.hinge, rotate(self.arm, t * a)),
+            Motion::Slide(delta) => (self.hinge + t * delta, self.arm),
+            Motion::Return(a) => (
+                self.hinge + rotate(self.arm, t * a),
+                rotate(self.arm, -t * a),
+            ),
+        };
+        [origin, origin + arm]
+    }
+    pub fn panel(&self) -> [Point; 2] {
+        self.at(self.amount)
+    }
+    pub fn trace(&self) -> Vec<Point> {
+        match self.motion {
+            Motion::Swing(_) => (0..=24).map(|k| self.at(k as f64 / 24.)[1]).collect(),
+            Motion::Slide(_) => vec![self.at(0.)[0], self.at(0.)[1]],
+            Motion::Return(_) => vec![],
+        }
+    }
+    /// Reserve the whole path for labels and furniture, even with the leaf
+    /// currently closed. The obstacle for a walking visitor is only the leaf.
+    pub fn envelope(&self) -> (Point, Point) {
+        bounds((0..=12).flat_map(|k| self.at(k as f64 / 12.))).unwrap()
+    }
+    pub fn obstructed(&self, footprint: &[Point; 4]) -> bool {
+        let n = if matches!(self.motion, Motion::Slide(_)) {
+            2
+        } else {
+            16
+        };
+        (0..=n).any(|k| {
+            let [a, b] = self.at(k as f64 / n as f64);
+            overlap(
+                footprint,
+                &rectangle((a + b) * 0.5, pt(a.distance(b), 38.), (b - a).to_angle()),
+            )
+        })
+    }
+}
+
+impl Opening {
+    pub fn label(&self) -> String {
+        format!("{:?}", self.kind)
+    }
+    /// Keep the opening and lintel fixed. A door or passage reaches the
+    /// floor, while a new window gets an editable sill below the lintel.
+    pub fn convert(&mut self, kind: OpeningKind) {
+        if self.kind == kind {
+            return;
+        }
+        let top = self.sill + self.height;
+        self.kind = kind;
+        self.sill = if kind == OpeningKind::Window {
+            850_f64.min((top - 10.).max(0.))
+        } else {
+            0.
+        };
+        self.height = top - self.sill;
+        self.joinery = Joinery {
+            price: self.joinery.price,
+            ..Default::default()
+        };
+        self.flip = false;
+    }
+    pub fn default_surface(&self) -> Surface {
+        match self.kind {
+            OpeningKind::Window => Surface::new([72, 81, 83], Finish::Matte),
+            _ => Surface::new([191, 157, 117], Finish::Matte),
+        }
+    }
+    pub fn finish_mut(&mut self) -> &mut Surface {
+        let fallback = self.default_surface();
+        self.finish.get_or_insert(fallback)
+    }
+    pub fn columns(&self) -> usize {
+        match self.joinery.columns {
+            0 if self.kind == OpeningKind::Window && self.width > 850. => 2,
+            0 => 1,
+            n => n as usize,
+        }
+    }
+    pub fn walkable(&self) -> bool {
+        self.kind != OpeningKind::Window
+            && self.sill <= 35.
+            && self.height >= 1800.
+            && (self.kind == OpeningKind::Passage || self.joinery.open > 0)
+    }
+    pub fn leaves(&self, wall: &Wall) -> Vec<Leaf> {
+        if self.kind != OpeningKind::Door {
+            return vec![];
+        }
+        let (left, right) = self.range();
+        let a = wall.point(left);
+        let b = wall.point(right);
+        let axis = (b - a).normalize_or_zero();
+        let normal = axis.perp();
+        let edge = 42_f64.min(self.height * 0.1).min(a.distance(b) * 0.1);
+        let inset = if self.joinery.style == DoorStyle::Sliding {
+            0.
+        } else {
+            edge
+        };
+        let (a, b) = (a + axis * inset, b - axis * inset);
+        let side = if self.flip { -1. } else { 1. };
+        let j = &self.joinery;
+        let amount = j.open as f64 / 100.;
+        let (hinge, arm, direction) = if j.right {
+            (b, a - b, -side)
+        } else {
+            (a, b - a, side)
+        };
+        let turn = |hinge, arm, angle| Leaf {
+            hinge,
+            arm,
+            motion: Motion::Swing(angle),
+            amount,
+        };
+        match j.style {
+            DoorStyle::Hinged => vec![turn(hinge, arm, direction * FRAC_PI_2)],
+            DoorStyle::Double => vec![
+                turn(a, (b - a) * 0.5, side * FRAC_PI_2),
+                turn(b, (a - b) * 0.5, -side * FRAC_PI_2),
+            ],
+            DoorStyle::Sliding => vec![Leaf {
+                hinge: hinge + normal * side * (wall.thickness / 2. + 35.),
+                arm,
+                motion: Motion::Slide(-arm),
+                amount,
+            }],
+            DoorStyle::Folding => {
+                let angle = direction * 84_f64.to_radians();
+                vec![
+                    turn(hinge, arm * 0.5, angle),
+                    Leaf {
+                        hinge,
+                        arm: arm * 0.5,
+                        motion: Motion::Return(angle),
+                        amount,
+                    },
+                ]
+            }
+        }
+    }
+    pub fn barriers(&self, wall: &Wall) -> Vec<[Point; 2]> {
+        if self.sill >= 1800. || self.sill + self.height <= 35. {
+            return vec![];
+        }
+        if self.kind == OpeningKind::Window {
+            let (l, r) = self.range();
+            return vec![[wall.point(l), wall.point(r)]];
+        }
+        self.leaves(wall).iter().map(Leaf::panel).collect()
+    }
+}

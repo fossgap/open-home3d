@@ -541,7 +541,7 @@ impl Editor {
             let before = o.clone();
             let len = w.length();
             let parent = w.id;
-            ui.label(title(format!("{:?}", o.kind)));
+            ui.label(title(tr(&o.label())));
             ui.label(sub(locale::with_value("Attached to wall {value}", parent)));
             if w.locked {
                 ui.label(tr("Unlock this wall to edit the opening."));
@@ -551,9 +551,8 @@ impl Editor {
             value(ui, "Width", &mut o.width, 10.0..=len, imp);
             value(ui, "Height", &mut o.height, 10.0..=50000., imp);
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
-            if o.kind == OpeningKind::Door {
-                ui.checkbox(&mut o.flip, tr("Reverse swing"));
-            }
+            joinery(ui, &mut o, imp, &mut self.cache);
+            surface = true;
             if o != before {
                 self.modified(ui, "Change opening", move |p| {
                     *p.levels[level]
@@ -799,4 +798,92 @@ impl Editor {
         }
         ui.label(sub(&self.adapter));
     }
+}
+
+fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) {
+    let visible_columns = o.columns();
+    let j = &mut o.joinery;
+    if o.kind == OpeningKind::Door {
+        let style_label = |style| {
+            tr(match style {
+                DoorStyle::Hinged => "Hinged",
+                DoorStyle::Double => "Double doors",
+                DoorStyle::Sliding => "Sliding",
+                DoorStyle::Folding => "Folding",
+            })
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Type"));
+            egui::ComboBox::from_id_salt("leaf-style")
+                .selected_text(style_label(j.style))
+                .show_ui(ui, |ui| {
+                    for style in [
+                        DoorStyle::Hinged,
+                        DoorStyle::Double,
+                        DoorStyle::Sliding,
+                        DoorStyle::Folding,
+                    ] {
+                        ui.selectable_value(&mut j.style, style, style_label(style));
+                    }
+                });
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Open by"));
+            ui.add(egui::Slider::new(&mut j.open, 0..=100).suffix(" %"));
+        });
+        if j.style != DoorStyle::Double {
+            ui.checkbox(
+                &mut j.right,
+                tr(if j.style == DoorStyle::Sliding {
+                    "Slide to the right"
+                } else {
+                    "Hinge on the right"
+                }),
+            );
+        }
+        ui.checkbox(
+            &mut o.flip,
+            tr(if j.style == DoorStyle::Sliding {
+                "Opposite face"
+            } else {
+                "Reverse swing"
+            }),
+        );
+        ui.checkbox(&mut j.glazed, tr("Glazed panels"));
+    }
+    if o.kind == OpeningKind::Window || j.glazed {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr("Panes across"));
+            let mut shown = visible_columns as u8;
+            if ui
+                .add(egui::DragValue::new(&mut shown).range(1..=8))
+                .changed()
+            {
+                j.columns = shown
+            }
+            let mut auto = j.columns == 0;
+            if ui.checkbox(&mut auto, tr("Auto")).changed() {
+                j.columns = if auto { 0 } else { shown }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Panes high"));
+            ui.add(egui::DragValue::new(&mut j.rows).range(1..=8));
+        });
+    }
+    number(ui, "Price", &mut j.price, 0.0..=1e9, " €");
+    let mut surface = o.finish.clone().unwrap_or_else(|| o.default_surface());
+    let previous = surface.clone();
+    architectural_finish(ui, &mut surface, imp, cache);
+    if previous != surface {
+        o.finish = Some(surface)
+    }
+    ui.menu_button(tr("Convert opening"), |ui| {
+        for kind in [OpeningKind::Door, OpeningKind::Window, OpeningKind::Passage] {
+            if kind != o.kind && ui.button(tr(&format!("{kind:?}"))).clicked() {
+                o.convert(kind);
+                ui.close();
+            }
+        }
+    });
 }

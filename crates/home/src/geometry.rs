@@ -531,21 +531,13 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             }
         }
         for o in &w.openings {
-            if o.kind != OpeningKind::Door || item.elevation > o.height {
+            if o.kind != OpeningKind::Door
+                || item.elevation >= o.sill + o.height
+                || item.elevation + item.height <= o.sill
+            {
                 continue;
             }
-            let a = w.point(o.range().0);
-            let v = (w.point(o.range().1) - a).normalize_or_zero();
-            if (0..=12).any(|k| {
-                let arm = rotate(
-                    v,
-                    (if o.flip { -1. } else { 1. }) * k as f64 * std::f64::consts::FRAC_PI_2 / 12.,
-                );
-                overlap(
-                    &points,
-                    &rectangle(a + arm * o.width / 2., pt(o.width, 35.), arm.to_angle()),
-                )
-            }) {
+            if o.leaves(w).iter().any(|leaf| leaf.obstructed(&points)) {
                 warnings.push(format!("Blocks door {}", o.id))
             }
         }
@@ -556,12 +548,19 @@ pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
     if !l.layers[0].hidden
         && l.walls.iter().any(|w| {
             let (s, d) = w.project(p);
-            d < w.thickness / 2. + radius
+            let blocked = d < w.thickness / 2. + radius
                 && w.height_at(s) > 100.
-                && !w.openings.iter().any(|o| {
-                    o.sill <= 35.
-                        && o.height >= 1800.
-                        && (s - o.offset).abs() + radius <= o.width / 2.
+                && !w
+                    .openings
+                    .iter()
+                    .any(|o| o.walkable() && (s - o.offset).abs() + radius <= o.width / 2.);
+            blocked
+                || w.openings.iter().any(|o| {
+                    o.kind == OpeningKind::Door
+                        && d < w.thickness / 2. + o.width + radius + 60.
+                        && o.barriers(w)
+                            .into_iter()
+                            .any(|[a, b]| segment_projection(p, a, b).1 < radius + 19.)
                 })
         })
     {
@@ -641,12 +640,11 @@ pub fn visit_start(l: &Level) -> (Point, f32) {
                 continue;
             };
             let shared = touching.next().is_some();
-            for o in w.openings.iter().filter(|o| {
-                o.kind != OpeningKind::Window
-                    && o.sill <= 35.
-                    && o.height >= 1800.
-                    && o.width >= 375.
-            }) {
+            for o in w
+                .openings
+                .iter()
+                .filter(|o| o.walkable() && o.width >= 375.)
+            {
                 let middle = w.point(o.offset);
                 if shared {
                     internal.push(middle);

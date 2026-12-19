@@ -42,6 +42,12 @@ pub enum Command {
         offset: f64,
         width: f64,
     },
+    Fit {
+        id: Id,
+        settings: Joinery,
+        #[serde(default)]
+        flip: bool,
+    },
     Place {
         kind: String,
         at: Point,
@@ -102,6 +108,7 @@ impl Command {
         match self {
             Self::Open { wall, .. } => Some(*wall),
             Self::Move { id, .. }
+            | Self::Fit { id, .. }
             | Self::Rotate { id, .. }
             | Self::Configure { id, .. }
             | Self::Resize { id, .. }
@@ -194,6 +201,20 @@ impl Command {
                 w.openings.push(o);
                 w.validate()?;
                 selected = Some(id)
+            }
+            Self::Fit { id, settings, flip } => {
+                let o = p.levels[level]
+                    .walls
+                    .iter_mut()
+                    .flat_map(|w| &mut w.openings)
+                    .find(|o| o.id == *id)
+                    .ok_or("Select a door, window or passage.")?;
+                if !settings.valid(o.kind) {
+                    return Err("These settings do not fit this opening.".into());
+                }
+                o.joinery = settings.clone();
+                o.flip = *flip;
+                selected = Some(*id);
             }
             Self::Place { kind, at, angle } => {
                 let id = p.add_item(level, kind, *at)?;
@@ -351,9 +372,15 @@ impl Command {
 }
 impl Level {
     pub fn surface_mut(&mut self, id: Id) -> Option<&mut Surface> {
-        if let Some(w) = self.walls.iter_mut().find(|w| w.id == id) {
-            Some(&mut w.surface)
-        } else if let Some(r) = self.rooms.iter_mut().find(|w| w.id == id) {
+        for w in &mut self.walls {
+            if w.id == id {
+                return Some(&mut w.surface);
+            }
+            if let Some(o) = w.openings.iter_mut().find(|o| o.id == id) {
+                return Some(o.finish_mut());
+            }
+        }
+        if let Some(r) = self.rooms.iter_mut().find(|w| w.id == id) {
             Some(&mut r.surface)
         } else {
             self.items
@@ -582,6 +609,7 @@ impl History {
             Command::AddFloor { .. } => "Draw floor",
             Command::Place { .. } => "Add furniture",
             Command::Open { .. } => "Cut opening",
+            Command::Fit { .. } => "Change opening",
             Command::Move { .. } => "Move",
             Command::Configure { .. } => "Configure",
             Command::Resize { .. } => "Resize",

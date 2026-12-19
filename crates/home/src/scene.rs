@@ -11,6 +11,7 @@ mod casework;
 mod collection;
 mod contacts;
 pub use contacts::ContactMap;
+mod frames;
 mod furnishings;
 mod imports;
 mod materials;

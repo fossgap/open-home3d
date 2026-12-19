@@ -50,11 +50,12 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
 | `open` | `wall`, `kind`, `offset`, `width` | Wall ID, `door`, `window` or `passage`, centre distance from the wall start, opening width |
 | `place` | `kind`, `at`, optional `angle` | Catalogue key, bottom centre, rotation defaulting to zero |
+| `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |
 | `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
 | `resize` | `id`, `width`, `depth`, `height` | Replace a furniture item's dimensions |
 | `configure` | `id`, `settings` | Replace editable `cabinet`, `stairs`, `roof` or `balcony` settings. Use a matching [construction type](project-format.md#contents-and-views) |
-| `paint` | `id`, `color` | Wall, floor or item, using three integer sRGB channels from 0 to 255 |
+| `paint` | `id`, `color` | Wall, opening, floor or item, using three integer sRGB channels from 0 to 255 |
 | `paint_side` | `id`, `side`, `color` | Paint only the `left` or `right` face, seen from the start toward the end of the wall |
 | `rename` | `id`, `name` | Furniture, room or note text |
 | `note` | `at`, `text`, optional `end` | Place a label, or a dimension if a second point is provided |

@@ -313,19 +313,30 @@ impl Draft {
         let pieces: Vec<_> = p
             .levels
             .iter()
-            .flat_map(|l| l.items.iter().map(move |i| (l, i)))
+            .flat_map(|l| {
+                l.items
+                    .iter()
+                    .map(move |i| (l, i.name.clone(), i.price))
+                    .chain(
+                        l.walls
+                            .iter()
+                            .flat_map(|w| &w.openings)
+                            .filter(|o| o.joinery.price > 0.)
+                            .map(move |o| (l, o.label(), o.joinery.price)),
+                    )
+            })
             .collect();
         egui::ScrollArea::vertical()
             .id_salt("shopping")
             .auto_shrink([false, false])
             .max_height(310.)
             .show_rows(ui, 25., pieces.len(), |ui, range| {
-                for (l, i) in &pieces[range] {
+                for (l, name, price) in &pieces[range] {
                     ui.horizontal(|ui| {
                         let w = ui.available_width() - 136.;
                         ui.add_sized([w * 0.34, 25.], egui::Label::new(&l.name).truncate());
-                        ui.add_sized([w * 0.66, 25.], egui::Label::new(tr(&i.name)).truncate());
-                        ui.label(money(i.price));
+                        ui.add_sized([w * 0.66, 25.], egui::Label::new(tr(name)).truncate());
+                        ui.label(money(*price));
                     });
                 }
             });

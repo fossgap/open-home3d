@@ -54,6 +54,24 @@ pub fn shopping(p: &Project) -> String {
         list.push('\n');
     };
     for l in &p.levels {
+        for w in &l.walls {
+            for o in w.openings.iter().filter(|o| o.joinery.price > 0.) {
+                append(
+                    "Opening",
+                    &[
+                        (0, quote(&l.name)),
+                        (1, quote(&o.label())),
+                        (2, o.width.to_string()),
+                        (3, w.thickness.to_string()),
+                        (4, o.height.to_string()),
+                        (5, format!("{:.2}", cents(o.joinery.price))),
+                        (8, o.id.to_string()),
+                        (17, "1".into()),
+                        (18, "Item".into()),
+                    ],
+                );
+            }
+        }
         for i in &l.items {
             let room = l
                 .rooms

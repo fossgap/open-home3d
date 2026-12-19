@@ -1,0 +1,164 @@
+use super::*;
+
+const GLASS: Paint = [167, 205, 220];
+const BRONZE: Paint = [95, 76, 51];
+
+pub(super) fn opening(scene: &mut Scene, w: &Wall, o: &Opening, role: Role) {
+    let finish = o.finish.clone().unwrap_or_else(|| o.default_surface());
+    let trim = finish.color;
+    let mut frame = Part::new(o.id, &finish);
+    frame.role = role;
+    let mut glass = Part::new(o.id, &Surface::new(GLASS, Finish::Gloss));
+    glass.role = Role::Glass(role.exterior());
+    let mut hardware = Part::new(o.id, &Surface::new(BRONZE, Finish::Brass));
+    hardware.role = role;
+    let (left, right) = o.range();
+    let a = w.point(left);
+    let b = w.point(right);
+    let angle = (b - a).to_angle() as f32;
+    let center = xyz((a + b) * 0.5, o.sill);
+    let mut f = Builder::new(&mut frame, center, angle);
+    let width = (a.distance(b) * 0.001) as f32;
+    let h = (o.height * 0.001) as f32;
+    let depth = w.thickness as f32 * 0.001;
+    let edge = 0.042_f32.min(width * 0.1).min(h * 0.1);
+    for sign in [-1., 1.] {
+        f.block(
+            vec3(sign * (width - edge) / 2., h / 2., 0.),
+            vec3(edge, h, depth + 0.018),
+            trim,
+        )
+    }
+    f.block(
+        vec3(0., h - edge / 2., 0.),
+        vec3(width - 2. * edge, edge, depth + 0.018),
+        trim,
+    );
+    if o.kind == OpeningKind::Window {
+        let mut g = Builder::new(&mut glass, center, angle);
+        f.block(
+            vec3(0., edge / 2., 0.),
+            vec3(width + 0.07, edge, depth + 0.12),
+            if o.finish.is_some() {
+                trim
+            } else {
+                [227, 216, 198]
+            },
+        );
+        glazing(
+            &mut f,
+            &mut g,
+            o,
+            width - 2. * edge,
+            h - 2. * edge,
+            h / 2.,
+            edge,
+        );
+    } else {
+        f.block(
+            Vec3::Y * 0.002,
+            vec3(width, 0.006_f32.min(h * 0.05), depth + 0.02),
+            trim,
+        );
+        if o.kind == OpeningKind::Door {
+            if o.joinery.style == DoorStyle::Sliding {
+                let sign = if o.flip { -1. } else { 1. };
+                let offset = if o.joinery.right { 0.5 } else { -0.5 };
+                let mut rail = Builder::new(&mut hardware, center, angle);
+                rail.block(
+                    vec3(offset * width, h + 0.024, sign * (depth / 2. + 0.035)),
+                    vec3(width * 2., 0.04, 0.042),
+                    BRONZE,
+                );
+            }
+            for (idx, leaf) in o.leaves(w).iter().enumerate() {
+                let [from, to] = leaf.panel();
+                let yaw = (to - from).to_angle() as f32;
+                let origin = xyz((from + to) * 0.5, o.sill);
+                let mut f = Builder::new(&mut frame, origin, yaw);
+                let mut g = Builder::new(&mut glass, origin, yaw);
+                let mut handle = Builder::new(&mut hardware, origin, yaw);
+                let width = from.distance(to) as f32 * 0.001;
+                let pane_h = h - edge;
+                let mid = (pane_h + edge * 0.22) * 0.5;
+                let pane_h = pane_h - edge * 0.22;
+                let thick = 0.038_f32.min(width * 0.17);
+                if o.joinery.glazed {
+                    let trim_width = 0.092_f32.min(width * 0.16).min(pane_h * 0.16);
+                    for side in [-1., 1.] {
+                        f.block(
+                            vec3(side * (width - trim_width) / 2., mid, 0.),
+                            vec3(trim_width, pane_h, thick),
+                            trim,
+                        );
+                        f.block(
+                            vec3(0., mid + side * (pane_h - trim_width) / 2., 0.),
+                            vec3(width - 2. * trim_width, trim_width, thick),
+                            trim,
+                        );
+                    }
+                    glazing(
+                        &mut f,
+                        &mut g,
+                        o,
+                        width - 2. * trim_width,
+                        pane_h - 2. * trim_width,
+                        mid,
+                        trim_width * 0.36,
+                    );
+                } else {
+                    f.block(vec3(0., mid, 0.), vec3(width, pane_h, thick), trim);
+                    if width > 0.3 && h > 1.3 {
+                        for fraction in [-0.24, 0.24] {
+                            f.block(
+                                vec3(0., mid + fraction * pane_h, 0.),
+                                vec3(width * 0.76, pane_h * 0.39, thick + 0.006),
+                                trim,
+                            );
+                        }
+                    }
+                }
+                if width > 0.16 && h > 0.45 && (idx == 1 || o.joinery.style != DoorStyle::Folding) {
+                    let x = 0.5 * width - 0.052;
+                    let y = (h * 0.48).min(1.05);
+                    handle.block(vec3(x, y, 0.), vec3(0.026, 0.026, thick + 0.094), BRONZE);
+                    for side in [-1., 1.] {
+                        let z = side * (thick / 2. + 0.043);
+                        handle.block(vec3(x - 0.042, y, z), vec3(0.112, 0.023, 0.023), BRONZE);
+                    }
+                }
+            }
+        }
+    }
+    scene.parts.extend(
+        [frame, hardware, glass]
+            .into_iter()
+            .filter(|p| !p.vertices.is_empty()),
+    );
+}
+
+fn glazing(
+    f: &mut Builder,
+    g: &mut Builder,
+    o: &Opening,
+    width: f32,
+    height: f32,
+    mid: f32,
+    edge: f32,
+) {
+    let trim = f.part.surface.color;
+    let columns = o.columns();
+    let rows = o.joinery.rows as usize;
+    let bar = edge
+        .min(width / columns as f32 * 0.2)
+        .min(height / rows as f32 * 0.2);
+    for k in 1..columns {
+        let x = width * (k as f32 / columns as f32 - 0.5);
+        f.block(vec3(x, mid, 0.), vec3(bar, height, 0.034), trim);
+    }
+    for k in 1..rows {
+        let y = mid + height * (k as f32 / rows as f32 - 0.5);
+        f.block(vec3(0., y, 0.), vec3(width, bar, 0.033), trim);
+    }
+    g.block(vec3(0., mid, 0.), vec3(width, height, 0.008), GLASS);
+}

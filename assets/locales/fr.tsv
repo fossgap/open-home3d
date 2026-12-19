@@ -565,7 +565,7 @@ Clothes rail	Tringle
 Door style	Style des portes
 Open shelves	Sans porte
 Single door	Porte simple
-Double doors	Porte double
+Double doors	Double battant
 Slatted	À claire-voie
 Framed	À cadre
 Move left	Vers la gauche
@@ -1013,3 +1013,17 @@ Unlock and show this object and layer first	Déverrouillez et affichez d’abord
 Use a simple, non-crossing floor outline	Utilisez un contour de sol sans croisement
 Choose a wall first	Choisissez d’abord un mur
 Custom block	Bloc personnalisé
+Hinged	Battante
+Sliding	Coulissante
+Folding	Pliante
+Open by	Ouverture
+Hinge on the right	Charnières à droite
+Slide to the right	Glisser vers la droite
+Opposite face	Face opposée
+Glazed panels	Vantaux vitrés
+Panes across	Vitrages en largeur
+Panes high	Vitrages en hauteur
+Type	Type
+Select a door, window or passage.	Sélectionnez une porte, une fenêtre ou un passage.
+These settings do not fit this opening.	Ces réglages ne conviennent pas à cette ouverture.
+Convert opening	Convertir l’ouverture

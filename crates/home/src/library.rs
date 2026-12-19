@@ -231,6 +231,7 @@ impl Level {
         self.item(id)
             .map(|i| &i.surface)
             .or_else(|| self.room(id).map(|r| &r.surface))
+            .or_else(|| self.opening(id).and_then(|(_, o)| o.finish.as_ref()))
     }
     pub fn apply_finish(&mut self, id: Id, side: Option<WallSide>, paint: Surface) -> Result<()> {
         self.editable(id)?;

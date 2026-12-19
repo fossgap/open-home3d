@@ -1,4 +1,4 @@
-use crate::{Point, Result, catalog, geometry::*, pt};
+use crate::{Joinery, Point, Result, catalog, geometry::*, pt};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -225,6 +225,10 @@ pub struct Opening {
     pub sill: f64,
     pub height: f64,
     pub flip: bool,
+    #[serde(default, skip_serializing_if = "Joinery::standard")]
+    pub joinery: Joinery,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<Surface>,
 }
 impl Opening {
     pub fn new(id: Id, kind: OpeningKind, offset: f64) -> Self {
@@ -241,6 +245,8 @@ impl Opening {
             sill,
             height,
             flip: false,
+            joinery: Joinery::default(),
+            finish: None,
         }
     }
     pub fn range(&self) -> (f64, f64) {
@@ -309,6 +315,7 @@ impl Wall {
         std::iter::once(&self.surface)
             .chain(&self.left)
             .chain(&self.right)
+            .chain(self.openings.iter().filter_map(|o| o.finish.as_ref()))
     }
     pub fn room_side(&self, r: &Room) -> WallSide {
         // A concave room's centroid can be outside the room. Sample the wall
@@ -399,6 +406,12 @@ impl Wall {
         }
         for (i, o) in self.openings.iter().enumerate() {
             let (l, r) = o.range();
+            if !o.joinery.valid(o.kind) {
+                return Err(format!(
+                    "Invalid frame, panel or price for opening {}",
+                    o.id
+                ));
+            }
             if !o.offset.is_finite()
                 || !(10.0..=self.length()).contains(&o.width)
                 || l < -0.001
