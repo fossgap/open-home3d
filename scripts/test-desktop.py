@@ -1815,8 +1815,8 @@ def exercise_blueprint(root):
         xdo("click", "--repeat", 14, "--delay", 75, 5)
         time.sleep(.8)
         window.shot("scan-loaded")
-        window.click(19, 518)
-        window.click(92, 589)
+        window.click(19, 482)
+        window.click(92, 553)
         time.sleep(.8)
         initial = window.shot("traced")
         window.click(19, 317)  # Temporarily omit the partition
@@ -1879,17 +1879,17 @@ def exercise_pages(root):
         second = read(path)["blueprint"]
         assert second["pdf"] == {"page": 2, "pages": 9}, second
         pdf.rename(root / "moved-book.pdf")
-        window.click(132, 590)
+        window.click(132, 554)
         xdo("key", "ctrl+a", "3", "Return")
         time.sleep(.3)
-        window.click(211, 588)
+        window.click(211, 552)
         time.sleep(.45)
         window.shot("third-plan")
         window.key("ctrl+s")
         third = read(path)["blueprint"]
         assert third["pdf"]["page"] == 3 and third["asset"] != second["asset"], third
         assert third["original"] == second["original"]
-        window.click(104, 627)
+        window.click(104, 591)
         window.shot("adjust-page")
         window.drag(454, 228, 134, 64)
         window.drag(985, 228, -134, 64)
@@ -1921,7 +1921,7 @@ def exercise_pages(root):
         xdo("click", "--repeat", 16, "--delay", 70, 5)
         time.sleep(.8)
         window.shot("corrected-reopen")
-        window.click(105, 591)
+        window.click(105, 555)
         xdo("windowsize", window.id, 860, 550)
         time.sleep(.8)
         assert window.shot("page-compact").size == (860, 550)
@@ -1931,7 +1931,7 @@ def exercise_pages(root):
         window.move(130, 777)
         xdo("click", "--repeat", 16, "--delay", 70, 5)
         time.sleep(.8)
-        window.click(110, 627)
+        window.click(110, 591)
         window.key("ctrl+s")
         assert read(path)["blueprint"] == third
 
