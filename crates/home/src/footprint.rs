@@ -1,6 +1,7 @@
 //! Occupied plan regions used for picking, placement, visits and drawings.
 //! Keep the bounding rectangle for dimension handles and image mapping.
 use crate::*;
+mod clearance;
 mod contact;
 mod terrain;
 pub use terrain::HeightField;
@@ -349,8 +350,11 @@ impl Item {
         {
             return false;
         }
-        w.solid_pads(self.elevation, self.elevation + self.height, cuts.cells(w))
-            .any(|pad| self.pads().any(|p| p.intersects(pad)))
+        let cells = cuts.cells(w);
+        self.solids().any(|(pad, low, top)| {
+            w.solid_pads(low, top, cells.iter().copied())
+                .any(|p| pad.intersects(p))
+        })
     }
 
     pub(crate) fn frame_pads(&self, sill: f64) -> Vec<Pad> {
@@ -388,9 +392,13 @@ impl Item {
             .is_some()
             .then(|| self.frame_pads(self.elevation));
         let low_balcony = self.kind == "balcony" && self.elevation <= 35.;
-        let pieces =
-            (panels.is_none() && !low_balcony && !self.walkable() && self.height_field.is_none())
-                .then(|| self.pads());
+        let field = if !self.walkable() || (self.kind == "roof" && self.elevation < 1850.) {
+            self.relief_field()
+        } else {
+            None
+        };
+        let pieces = (panels.is_none() && !low_balcony && !self.walkable() && field.is_none())
+            .then(|| self.pads());
         let rails = low_balcony.then(|| {
             let angle = self.angle.to_radians();
             self.balcony_edges().map(move |[a, b]| {
@@ -408,9 +416,8 @@ impl Item {
             .chain(panels.into_iter().flatten())
             .map(|p| (p, self.elevation, self.elevation + self.height))
             .chain(
-                self.height_field
-                    .iter()
-                    .filter(|_| !self.walkable())
+                field
+                    .into_iter()
                     .flat_map(|m| m.pads(self))
                     .filter(|(_, _, top)| *top >= 65.),
             )
@@ -429,12 +436,12 @@ impl Pad {
 }
 
 impl Wall {
-    fn solid_pads(
-        &self,
+    fn solid_pads<'a>(
+        &'a self,
         bottom: f64,
         top: f64,
-        cells: Vec<scene::Cell>,
-    ) -> impl Iterator<Item = Pad> + '_ {
+        cells: impl IntoIterator<Item = scene::Cell> + 'a,
+    ) -> impl Iterator<Item = Pad> + 'a {
         cells.into_iter().filter_map(move |mut cell| {
             let (a, b, _) = scene::wall_span(self, &mut cell);
             // Clip each solid strip at the object's bottom and top. This also

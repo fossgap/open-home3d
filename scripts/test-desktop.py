@@ -1288,6 +1288,7 @@ def exercise_treads(root):
         assert item["height"] == 3300 and item["model"], item
         assert shaft["enabled"] and shaft["treads"]["enabled"] == enabled
         assert len(shaft["treads"]["samples"]) == 12
+        assert item["height_field"]["overhead"], item
 
     def choose():
         window.key("ctrl+f")
@@ -1301,7 +1302,7 @@ def exercise_treads(root):
         choose()
         verify(True)
         before = window.shot("connected-treads")
-        window.click(19, 543)
+        window.click(19, 568)  # Walk on treads, no false chest warning
         verify(False)
         after = window.shot("off-treads")
         region = (417, 270, 675, 735)

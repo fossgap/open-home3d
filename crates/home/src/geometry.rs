@@ -571,7 +571,7 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             && (item.group.is_none() || item.group != other.group)
             && other.height + other.elevation > item.elevation.max(65.)
             && other.elevation < item.elevation + item.height
-            && item.overlaps_item(other)
+            && item.intersects_body(other)
         {
             warnings.push(format!("Overlaps {}", other.name))
         }
@@ -595,17 +595,23 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             }
             let (x, y) = o.range();
             let (a, b) = (w.point(x), w.point(y));
-            let hit = item.intersects_rect(&rectangle(
-                (a + b) * 0.5,
-                pt(a.distance(b), w.thickness),
-                (b - a).to_angle(),
-            ));
+            let hit = item.occupies(
+                &rectangle(
+                    (a + b) * 0.5,
+                    pt(a.distance(b), w.thickness),
+                    (b - a).to_angle(),
+                ),
+                o.sill,
+                o.sill + o.height,
+            );
             match o.kind {
                 OpeningKind::Door
                     if hit
-                        || o.leaves(w)
-                            .iter()
-                            .any(|leaf| item.pads().any(|pad| leaf.hits(pad))) =>
+                        || o.leaves(w).iter().any(|leaf| {
+                            item.solids().any(|(pad, b, t)| {
+                                b < o.sill + o.height && t > o.sill && leaf.hits(pad)
+                            })
+                        }) =>
                 {
                     warnings.push(format!("Blocks door {}", o.id))
                 }
@@ -655,6 +661,9 @@ impl ThroughCuts {
                     if i.shaft.is_some()
                         && let Some(s) = flight(i.id)
                     {
+                        if s.lower == level && s.has_underpass() {
+                            return !on_route && s.blocked_below(p, radius);
+                        }
                         return !on_route
                             && (inside(p, &s.outline)
                                 || edges(&s.outline)

@@ -233,6 +233,12 @@ fn measured() -> Project {
     </home>"#).unwrap();
     z.start_file("access.obj", opt).unwrap();
     writeln!(z, "v -45 0 120\nv -45 330 -120\nv -44 330 -120\nf 1 2 3").unwrap();
+    // A slim post against one side of the middle step.
+    writeln!(
+        z,
+        "v 44 0 -7\nv 44 0 7\nv 44 330 7\nv 44 330 -7\nf -4 -3 -2 -1"
+    )
+    .unwrap();
     for k in 0..12 {
         let h = (k + 1) * 20;
         let y = 120 - k * 20;
@@ -460,4 +466,83 @@ fn pitched_roofs_leave_headroom_but_never_hide_low_eaves_or_vertical_posts() {
     }
     p.levels[0].items[0].height = 1100.;
     assert!(!can_walk(&p.levels[0], samples[0], 160.));
+}
+
+#[test]
+fn the_chest_below_a_measured_flight_is_clear_until_it_reaches_the_steps_or_newel() {
+    let mut p = measured();
+    let links = p.stairways();
+    let l = &p.levels[0];
+    assert!(l.items[0].height_field.is_some());
+    for piece in &l.items {
+        let issues = clearance(l, 0, piece, &links);
+        assert!(issues.is_empty(), "{} {issues:?}", piece.name);
+    }
+    let mut chest = l.items[1].clone();
+    assert!(l.items[0].overlaps_item(&chest));
+    chest.height = 1400.;
+    assert!(
+        collisions(l, &chest)
+            .iter()
+            .any(|s| s.contains("Loft access"))
+    );
+    assert_eq!(links[0].obstruction(0, &chest), Some("Overlaps the stairs"));
+    chest.height = 400.;
+    chest.width = 900.;
+    assert!(
+        collisions(l, &chest)
+            .iter()
+            .any(|s| s.contains("Loft access"))
+    );
+    p.levels[0].items[0].angle = 53.;
+    p.levels[0].items[1].angle = 53.;
+    let l = &p.levels[0];
+    assert!(clearance(l, 0, &l.items[1], &p.stairways()).is_empty());
+}
+
+#[test]
+fn custom_roof_geometry_accepts_a_low_shelf_near_the_ridge_but_not_at_the_eaves() {
+    let mut p = Project::blank();
+    p.add_item(0, "roof", pt(4000., 3700.)).unwrap();
+    let roof = &mut p.levels[0].items[0];
+    roof.width = 8000.;
+    roof.depth = 5600.;
+    roof.height = 2650.;
+    roof.elevation = 600.;
+    roof.angle = 27.;
+    let center = roof.pos;
+    let foot = center + rotate(pt(0., 2450.), roof.angle.to_radians());
+    p.add_item(0, "block", center).unwrap();
+    let l = &p.levels[0];
+    let mut shelf = l.items[1].clone();
+    shelf.width = 650.;
+    shelf.depth = 440.;
+    shelf.height = 1250.;
+    shelf.angle = 27.;
+    assert!(collisions(l, &shelf).is_empty());
+    assert!(can_walk(l, center + pt(990., 0.), 130.));
+    assert!(!can_walk(l, foot, 130.));
+    shelf.pos = foot;
+    assert!(!collisions(l, &shelf).is_empty());
+    shelf.pos = center;
+    shelf.height = 3150.;
+    assert!(!collisions(l, &shelf).is_empty());
+}
+
+#[test]
+fn walk_across_the_ground_floor_below_the_high_end_of_a_measured_flight() {
+    let p = measured();
+    let links = p.stairways();
+    let (floor, under, height) = p.walk_levels(&links, 0, pt(1600., 1960.), pt(900., 0.));
+    close(height, 0.);
+    assert_eq!(floor, 0);
+    close(under.x, 2500.);
+    let (floor, out, height) = p.walk_levels(&links, 0, under, pt(900., 0.));
+    close(out.x, 3400.);
+    close(height, 0.);
+    assert_eq!(floor, 0);
+    let (floor, stopped, height) = p.walk_levels(&links, 0, under, pt(0., 2400.));
+    assert!(stopped.y < 2400., "{stopped:?}");
+    close(height, 0.);
+    assert_eq!(floor, 0);
 }

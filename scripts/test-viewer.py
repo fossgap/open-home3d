@@ -148,7 +148,17 @@ def test(browser, kind):
             walk_until("s", lambda x,z: z > 5.57)
             assert floor.input_value() == "0"
             assert canvas.get_attribute("data-elevation") == "0.000"
-            print("Turned on the landing and returned downstairs", flush=True)
+            beneath = page.evaluate("""() => {
+                const before=position;
+                position=[6.70,3.8];
+                let high=0;
+                for(let k=0;k<90;k++){step(0,-.02);high=Math.max(high,ground())}
+                const result=[meta.index,+position[1].toFixed(3),high];
+                position=before;
+                return result;
+            }""")
+            assert beneath == [0, 2, 0], beneath
+            print("Turned on the landing, returned downstairs and crossed below the upper flight", flush=True)
         elif name == "duplex":
             floor = page.locator("#floors")
             shots = page.locator("#shots")
@@ -287,11 +297,16 @@ def test(browser, kind):
             // Approaching from the side must not jump to the seventh tread.
             position=[1.6,3];
             for(let k=0;k<45;k++)step(.02,0);
-            return [...up,...down,position[0],dz];
+            const stop=position[0];
+            position=[1.6,1.96];
+            let highest=0;
+            for(let k=0;k<90;k++){step(.02,0);highest=Math.max(highest,ground())}
+            return [...up,...down,stop,dz,meta.index,+position[0].toFixed(3),highest];
         }""")
         assert probes[:6] == [1, 1.3, 2.4, 0, 4.7, 0], probes
         assert probes[6] < 2.05 and probes[7] < .00001, probes
-        print(kind, "measured treads and clearance over chest", probes, flush=True)
+        assert probes[8:] == [0, 3.4, 0], probes
+        print(kind, "measured treads, clearance over chest and under the high steps", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

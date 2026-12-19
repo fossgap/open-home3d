@@ -543,3 +543,16 @@ impl CameraPose {
             .normalize_or_zero()
     }
 }
+
+/// Reuse the authored mesh, including columns, stringers and gable ends.
+/// Return unrotated metre coordinates for the placement height field.
+pub(crate) fn structural_surface(i: &Item) -> Vec<Vertex> {
+    let mut part = Part::new(i.id, &i.surface);
+    let mut builder = Builder::new(&mut part, Vec3::ZERO, 0.);
+    match i.kind.as_str() {
+        "stairs" => structure::stairs(&mut builder, i),
+        "roof" => roofs::roof(&mut builder, i),
+        _ => {}
+    }
+    part.vertices
+}

@@ -152,7 +152,7 @@ function ground(){
     const [x,z]=local(f,position),w=f.box[4],d=f.box[5];
     prepareTrack(f);
     const progress=nav.progress(x,z,w,d,...f.profile);
-    if(progress<0||(f.route.length&&(progress>=.5)!==(meta.index===f.upper)))continue;
+    if(progress<0||((f.route.length||f.under)&&(progress>=.5)!==(meta.index===f.upper)))continue;
     const low=floors.get(f.lower).y,high=floors.get(f.upper).y;
     return low+(high-low)*progress;
   }
@@ -161,7 +161,7 @@ function ground(){
 function step(dx,dz){
   if(!dx&&!dz)return;
   const to=[position[0]+dx,position[1]+dz];
-  let dest=meta,blocked=false,traced=false,feet=0,following=null;
+  let dest=meta,blocked=false,traced=false,beneath=false,feet=0,following=null;
   for(const f of links){
     if(climb&&climb!==f)continue;
     if(f.route.length){
@@ -169,7 +169,8 @@ function step(dx,dz){
       const t=nav.progress(...local(f,position),f.box[4],f.box[5],...f.profile);
       if(t>=0&&(t>=.5)!==(meta.index===f.upper))continue;
     }
-    const gate=nav.landing(...local(f,position),...local(f,to),f.box[4],f.box[5],...f.profile,meta.index===f.upper);
+    const gate=nav.landing(...local(f,position),...local(f,to),f.box[4],f.box[5],...f.profile,meta.index===f.upper,f.under);
+    if(gate===3){beneath=true;continue}
     if(gate<0){
       if(!f.route.length)return;
       blocked=true;
@@ -186,7 +187,7 @@ function step(dx,dz){
   }
   if(blocked)return;
   if(dest!==meta)putBarriers(dest);
-  if(nav.clear(...to,.16,dest.boxes.length,traced,feet)){
+  if(nav.clear(...to,.16,dest.boxes.length,traced,feet,beneath)){
     position=to;
     climb=following;
     if(dest!==meta)activate(dest);

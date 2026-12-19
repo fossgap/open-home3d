@@ -22,7 +22,9 @@ impl Stairway {
         if self.measured() {
             self.trace().landing(from, to, upstairs)
         } else {
-            self.path.profile.landing(from, to, upstairs)
+            self.path
+                .profile
+                .landing(from, to, upstairs, self.has_underpass())
         }
     }
 
@@ -195,6 +197,7 @@ impl Stairway {
             corners: item.points(),
             outline,
             parts: path.rectangles(item.pos, angle),
+            underside: item.underside(),
             path,
             route,
         })

@@ -99,6 +99,12 @@ impl Grid {
             self.exclude(pad, &mut free);
         }
         for f in flights {
+            if f.has_underpass() && level.item(f.item).is_some() {
+                for part in f.low_parts() {
+                    self.exclude(part, &mut free);
+                }
+                continue;
+            }
             if let Some((a, b)) = bounds(f.outline.iter().copied()) {
                 let r = Point::splat(self.radius);
                 for (idx, q) in self.region(a - r, b + r) {

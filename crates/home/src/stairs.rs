@@ -24,6 +24,7 @@ pub struct Stairway {
     angle: f64,
     path: StairPath,
     parts: Vec<[Point; 4]>,
+    underside: Vec<(crate::footprint::Pad, f64)>,
     pub outline: Vec<Point>,
     pub(crate) route: Vec<[f64; 3]>,
 }
@@ -218,11 +219,30 @@ impl Stairway {
         self.contains(at)
             || edges(&self.outline).any(|(a, b)| segment_projection(at, a, b).1 < radius)
     }
+    pub(crate) fn has_underpass(&self) -> bool {
+        self.underside.iter().any(|&(_, base)| base >= 1850.)
+    }
+    pub(crate) fn low_parts(&self) -> impl Iterator<Item = crate::footprint::Pad> + '_ {
+        self.underside
+            .iter()
+            .filter(|(_, base)| *base < 1850.)
+            .map(|&(p, _)| p)
+    }
+    pub(crate) fn blocked_below(&self, at: Point, radius: f64) -> bool {
+        self.low_parts().any(|p| p.blocks(at, radius))
+    }
     pub fn obstruction(&self, level: usize, item: &Item) -> Option<&'static str> {
         if !self.connects(level) || self.item == item.id || item.elevation >= 2000. {
             return None;
         }
-        if self.parts.iter().any(|rect| item.intersects_rect(rect)) {
+        if self.parts.iter().any(|rect| item.intersects_rect(rect))
+            && (level == self.upper
+                || self.underside.is_empty()
+                || self.underside.iter().any(|(p, under)| {
+                    item.elevation + item.height > *under + 0.01
+                        && item.pads().any(|a| p.intersects(a))
+                }))
+        {
             return Some(if level == self.upper {
                 "Overlaps the stair opening"
             } else {
@@ -234,7 +254,7 @@ impl Stairway {
             pt(self.path.width, 720.),
             self.end(level).1.perp().to_angle(),
         );
-        if !item.walkable() && item.intersects_rect(&zone) {
+        if !item.walkable() && item.occupies(&zone, 65., 1850.) {
             return Some("Blocks the stair landing");
         }
         None
@@ -342,6 +362,7 @@ impl Project {
                     center: stair.pos,
                     angle,
                     path,
+                    underside: stair.underside(),
                     parts,
                     outline,
                     route: vec![],
@@ -430,6 +451,13 @@ impl Project {
                     }
                     match link.gate(start, end, level == link.upper) {
                         Landing::Outside => continue,
+                        Landing::Beneath => {
+                            if link.blocked_below(to, 160.) {
+                                clear = false;
+                                break;
+                            }
+                            continue;
+                        }
                         Landing::Blocked => {
                             clear = false;
                             if link.measured() {
@@ -471,7 +499,8 @@ impl Project {
             .find(|s| {
                 s.connects(level)
                     && s.contains(pos)
-                    && (!s.measured() || (s.progress(pos) >= 0.5) == (level == s.upper))
+                    && (!(s.measured() || s.has_underpass())
+                        || (s.progress(pos) >= 0.5) == (level == s.upper))
             })
             .map_or(self.levels[level].elevation, |stair| {
                 stair.height(self, pos)

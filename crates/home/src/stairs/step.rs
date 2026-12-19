@@ -11,6 +11,7 @@ pub enum Landing {
     Outside = 0,
     Lower = 1,
     Upper = 2,
+    Beneath = 3,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -151,9 +152,30 @@ impl Profile {
             Landing::Blocked
         }
     }
-    pub fn landing(self, start: [f64; 2], end: [f64; 2], upstairs: bool) -> Landing {
+    pub fn landing(
+        self,
+        start: [f64; 2],
+        end: [f64; 2],
+        upstairs: bool,
+        underpass: bool,
+    ) -> Landing {
         let from = self.progress(start);
         let to = self.progress(end);
+        // An arrival at the high half from the floor underneath must
+        // never teleport onto a tread. Remain downstairs and check the
+        // actual underside. Stop if walking into the lower half from here.
+        if underpass && !upstairs {
+            if from >= 0.5 {
+                return if (0.0..0.5).contains(&to) {
+                    Landing::Blocked
+                } else {
+                    Landing::Beneath
+                };
+            }
+            if from < 0. && to >= 0.5 {
+                return Landing::Beneath;
+            }
+        }
         if to < 0. {
             return if from < 0. {
                 Landing::Outside

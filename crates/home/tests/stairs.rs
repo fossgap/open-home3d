@@ -302,3 +302,67 @@ fn quarter_turn_keeps_real_slab_in_the_unused_corner_and_costs_only_the_cutout()
     let gross = p.levels.iter().map(Level::area).sum::<f64>();
     assert!((exchange::estimate(&p).0 - gross + 4.59).abs() < 1e-8);
 }
+
+#[test]
+fn a_low_cupboard_fits_under_an_open_flight_and_clearance_updates_on_edits() {
+    let mut p = sample();
+    p.add_item(0, "block", pt(2400., 3000.)).unwrap();
+    let items = &mut p.levels[0].items;
+    items[1].width = 460.;
+    items[1].depth = 300.;
+    items[1].height = 630.;
+    for angle in [0., 33., -77.] {
+        for open in [true, false, true] {
+            let stair = &mut p.levels[0].items[0];
+            stair.angle = angle;
+            stair.construction = Some(Box::new(Construction::Stairs(StairOptions {
+                open_risers: open,
+                ..Default::default()
+            })));
+            let l = &p.levels[0];
+            let links = p.stairways();
+            assert_eq!(links.len(), 1);
+            let mut cabinet = l.items[1].clone();
+            let issues = clearance(l, 0, &cabinet, &links);
+            assert_eq!(issues.is_empty(), open, "{angle} open={open} {issues:?}");
+            cabinet.height = 1700.;
+            assert!(
+                clearance(l, 0, &cabinet, &links)
+                    .iter()
+                    .any(|s| s.contains("stairs"))
+            );
+            assert!(links[0].obstruction(1, &cabinet).is_some());
+        }
+    }
+}
+
+#[test]
+fn crossing_under_the_high_steps_is_limited_by_the_risers_and_beams() {
+    let mut p = sample();
+    for open in [true, false] {
+        let stair = &mut p.levels[0].items[0];
+        stair.construction = Some(Box::new(Construction::Stairs(StairOptions {
+            open_risers: open,
+            ..Default::default()
+        })));
+        let links = p.stairways();
+        for (z, high) in [(1500., true), (3250., false)] {
+            let (n, under, height) = p.walk_levels(&links, 0, pt(1300., z), pt(1100., 0.));
+            assert_eq!(n, 0);
+            assert_eq!(height, 0.);
+            if open && high {
+                assert!(under.distance(pt(2400., z)) < 0.01, "{under:?}");
+                let (n, end, height) = p.walk_levels(&links, n, under, pt(1100., 0.));
+                assert_eq!((n, height), (0, 0.));
+                assert!(end.distance(pt(3500., z)) < 0.01, "{end:?}");
+                let (n, end, height) = p.walk_levels(&links, n, under, pt(0., 2000.));
+                assert_eq!((n, height), (0, 0.));
+                assert!(end.y < 2800.);
+            } else {
+                assert!(under.x < 1900.1);
+            }
+        }
+        let (floor, _, height) = p.walk_levels(&links, 0, pt(2400., 5000.), pt(0., -4000.));
+        assert_eq!((floor, height), (1, 2800.));
+    }
+}

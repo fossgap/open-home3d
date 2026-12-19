@@ -56,6 +56,7 @@ pub extern "C" fn clear(
     count: usize,
     traced: bool,
     feet: f32,
+    beneath: bool,
 ) -> bool {
     if count > MAX || !x.is_finite() || !z.is_finite() {
         return false;
@@ -65,7 +66,14 @@ pub extern "C" fn clear(
         // Only the single-threaded loader writes to the region, before navigation starts.
         let [cx, cz, c, s, w, d] = unsafe { BARRIERS[i] };
         let [base, top] = unsafe { TOPS[i] };
-        if base < 0. {
+        // Measured stair supports stop visitors standing downstairs.
+        // Generated flights use their own entrance gates, so their low
+        // supports apply only while crossing under the high end.
+        if base == -2. || base == -3. {
+            if (base == -2. && traced) || (base == -3. && !beneath) {
+                continue;
+            }
+        } else if base < 0. {
             if traced && feet > 0. && top < feet + 0.20 {
                 continue;
             }
@@ -125,6 +133,7 @@ pub extern "C" fn landing(
     width: f64,
     rest: f64,
     upper: bool,
+    underpass: bool,
 ) -> i32 {
     if turn == 4 {
         return trace(width, rest).landing([x0, z0], [x1, z1], upper) as i32;
@@ -136,7 +145,7 @@ pub extern "C" fn landing(
         width,
         rest,
     }
-    .landing([x0, z0], [x1, z1], upper) as i32
+    .landing([x0, z0], [x1, z1], upper, underpass) as i32
 }
 /// Return the fraction of total rise at this point, or -1 outside the opening.
 #[unsafe(no_mangle)]

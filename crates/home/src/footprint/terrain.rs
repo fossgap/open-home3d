@@ -3,7 +3,9 @@
 //! shell into horizontal strips for both native and offline navigation.
 use super::*;
 use crate::exchange::ModelVertex;
+use glam::DVec3;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct HeightField {
@@ -14,6 +16,34 @@ pub struct HeightField {
     strips: Vec<[u8; 5]>,
 }
 
+/// Lower bound over a one-cell slice of a steep face. A vertical triangle
+/// may run the entire length of a stringer. Its lowest vertex supports
+/// only one end and must not obstruct the full flight. Clip each edge
+/// along the longer axis. Ignoring the shorter axis stays conservative.
+fn strip_low(ends: [(f64, f64); 3], center: f64) -> f64 {
+    let mut low = 1_f64;
+    let left = center - 0.50000001;
+    let right = center + 0.50000001;
+    for idx in 0..3 {
+        let (mut a, mut h) = ends[idx];
+        let (mut b, mut k) = ends[(idx + 1) % 3];
+        if b < a {
+            std::mem::swap(&mut a, &mut b);
+            std::mem::swap(&mut h, &mut k);
+        }
+        if a > right || b < left {
+            continue;
+        }
+        let y = if (b - a).abs() < 1e-10 {
+            h.min(k)
+        } else {
+            let x = if h <= k { a.max(left) } else { b.min(right) };
+            h + (k - h) * ((x - a) / (b - a)).clamp(0., 1.)
+        };
+        low = low.min(y);
+    }
+    low.clamp(0., 1.)
+}
 impl HeightField {
     pub(crate) fn valid(&self) -> bool {
         self.size.iter().all(|n| (2..=96).contains(n))
@@ -30,17 +60,31 @@ impl HeightField {
             && i.height >= 150.
             && i.width.max(i.depth) > 2. * i.height
     }
-    pub(crate) fn read(i: &Item, mesh: &[ModelVertex]) -> Option<Box<Self>> {
-        if !Self::candidate(i) {
+    pub(crate) fn read(i: &Item, mesh: &[ModelVertex]) -> Option<Arc<Self>> {
+        let stair = i.shaft.as_ref().is_some_and(|s| s.treads.is_some());
+        Self::read_shape(i, mesh, stair)
+    }
+    pub(crate) fn read_shape(i: &Item, mesh: &[ModelVertex], stair: bool) -> Option<Arc<Self>> {
+        if !stair && !Self::candidate(i) {
             return None;
         }
-        let [nx, ny] = [i.width, i.depth].map(|d| (d / 135.).ceil().clamp(8., 96.) as usize);
+        let triangles = mesh
+            .chunks_exact(3)
+            .map(|face| [0, 1, 2].map(|n| face[n].point.as_dvec3()));
+        Self::project(i, triangles, stair)
+    }
+    pub(super) fn project(
+        i: &Item,
+        triangles: impl Iterator<Item = [DVec3; 3]>,
+        shell: bool,
+    ) -> Option<Arc<Self>> {
+        let resolution = if shell { 45. } else { 135. };
+        let [nx, ny] = [i.width, i.depth].map(|d| (d / resolution).ceil().clamp(8., 96.) as usize);
         let dims = pt(nx as f64, ny as f64);
         let mut heights = vec![-1_f64; nx * ny];
         let mut bottom = vec![2_f64; nx * ny];
         let mut budget = 2_000_000usize;
-        for face in mesh.chunks_exact(3) {
-            let [a, b, c] = [0, 1, 2].map(|n| face[n].point.as_dvec3());
+        for [a, b, c] in triangles {
             let [p, q, r] = [a, b, c].map(|v| (pt(v.x, v.z) + Point::splat(0.5)) * dims);
             let area = (q - p).perp_dot(r - p);
             let start = (p.min(q).min(r) - Point::splat(1e-8))
@@ -63,6 +107,8 @@ impl HeightField {
                 ((q - p).perp() * (c.y - a.y) - (r - p).perp() * (b.y - a.y)) / area
             };
             let fall = gradient.abs().element_sum() * 0.5;
+            let axis = usize::from(end.y - start.y > end.x - start.x);
+            let section = [(p[axis], a.y), (q[axis], b.y), (r[axis], c.y)];
             for y in start.y as usize..end.y as usize {
                 for x in start.x as usize..end.x as usize {
                     budget = budget.checked_sub(1)?;
@@ -74,11 +120,14 @@ impl HeightField {
                         continue;
                     }
                     let at = center - p;
-                    let min = if vertical {
+                    let mut min = if vertical {
                         low
                     } else {
                         (a.y + at.dot(gradient) - fall).clamp(low, 1.)
                     };
+                    if (vertical || fall > 0.1) && end[axis] - start[axis] > 1. {
+                        min = min.max(strip_low(section, center[axis]));
+                    }
                     let cell = &mut bottom[y * nx + x];
                     *cell = cell.min(min);
                     if vertical {
@@ -125,14 +174,23 @@ impl HeightField {
                 * 4
                 >= rows
         };
-        let overhead = bottom.iter().filter(|&&b| b <= 1.).count() * 4 >= nx * ny * 3
-            && (ridge(ny, nx, nx, 1) || ridge(nx, ny, 1, nx));
+        let overhead = shell
+            || bottom.iter().filter(|&&b| b <= 1.).count() * 4 >= nx * ny * 3
+                && (ridge(ny, nx, nx, 1) || ridge(nx, ny, 1, nx));
         let cells: Vec<_> = if overhead {
             // Unknown cells stay solid. Quantise toward the room so a
             // threshold error never grants extra headroom.
             bottom
                 .iter()
-                .map(|&h| if h > 1. { 0 } else { (h * 255.).floor() as u8 })
+                .map(|&h| {
+                    if shell && h > 1. {
+                        255
+                    } else if h > 1. {
+                        0
+                    } else {
+                        ((h * 255.).floor() as u8).min(if shell { 254 } else { 255 })
+                    }
+                })
                 .collect()
         } else if bank {
             heights
@@ -148,20 +206,25 @@ impl HeightField {
             let bands: Vec<_> = cells
                 .iter()
                 .map(|v| {
-                    if overhead {
+                    if shell && *v == 255 {
+                        255
+                    } else if overhead {
                         *v & (255u8 << shift)
                     } else {
                         *v | !(255u8 << shift)
                     }
                 })
                 .collect();
-            if let Some(strips) = Self::compress(&bands, nx) {
+            if let Some(mut strips) = Self::compress(&bands, nx) {
+                if shell {
+                    strips.retain(|s| s[4] != 255);
+                }
                 let field = Self {
                     size: [nx as u8, ny as u8],
                     overhead,
                     strips,
                 };
-                return field.valid().then(|| Box::new(field));
+                return field.valid().then(|| Arc::new(field));
             }
         }
         None
@@ -188,13 +251,14 @@ impl HeightField {
         }
         Some(strips)
     }
-    pub(super) fn pads<'a>(&'a self, i: &Item) -> impl Iterator<Item = (Pad, f64, f64)> + 'a {
+    pub(super) fn pads(self: Arc<Self>, i: &Item) -> impl Iterator<Item = (Pad, f64, f64)> + use<> {
         let full = pt(i.width, i.depth);
         let cell = full / pt(self.size[0] as f64, self.size[1] as f64);
         let axis = Point::from_angle(i.angle.to_radians());
         let pos = i.pos;
         let (height, base) = (i.height, i.elevation);
-        self.strips.iter().map(move |&[x, y, r, b, h]| {
+        (0..self.strips.len()).map(move |index| {
+            let [x, y, r, b, h] = self.strips[index];
             let lo = cell * pt(x as f64, y as f64);
             let hi = cell * pt(r as f64, b as f64);
             let surface = base + height * h as f64 / 255.;

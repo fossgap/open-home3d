@@ -69,7 +69,7 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
                 let a = w.point(o.range().0);
                 let b = w.point(o.range().1);
                 let zone = rectangle((a + b) * 0.5, pt(o.width, 1700.), (b - a).to_angle());
-                !i.intersects_rect(&zone)
+                !i.occupies(&zone, 65., 1850.)
             })
     })
 }

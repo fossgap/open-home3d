@@ -209,6 +209,8 @@ Use **Project** to add a storey, copy a floor or create a basement. Set elevatio
 
 A connected flight has an arrow pointing up on the lower plan and down on the upper plan. The printed sheets use **UP** and **DN**. Move or turn the stairs on the lower level to reposition the opening and landing guard. The editor warns about furniture placed across the flight or its landing. Automatic layouts reserve the stair opening and 720 mm of approach space at each end. These are editing aids. Room labels give the area inside the walls after manual cutouts and shafts. Flooring estimates also deduct the upper stair opening.
 
+You can fit a low cupboard beneath open stairs. Rotate or resize it and check **Inspect** for any conflicts with the treads or their supports. Walk across the high end from below where the steps leave at least 1.85 m of headroom and 16 cm of space on either side of the visitor’s centre. Low beams, posts and closed risers block the path. Measurements for imported structures use a conservative grid. Leave room for errors and check the actual dimensions before building.
+
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
 ### Fit a storage unit

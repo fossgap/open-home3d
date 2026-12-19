@@ -700,7 +700,7 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shaft: Option<ShaftProfile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub height_field: Option<Box<crate::HeightField>>,
+    pub height_field: Option<std::sync::Arc<crate::HeightField>>,
 }
 fn default_sections() -> u8 {
     3

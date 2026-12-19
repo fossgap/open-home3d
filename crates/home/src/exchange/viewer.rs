@@ -51,8 +51,22 @@ fn obstacles(
     };
     let mut boxes = vec![];
     for i in items {
-        if measured(i.id) {
-            if let Some(shape) = i.tread_outline() {
+        if let Some(link) = links.iter().find(|f| f.item == i.id && f.lower == index) {
+            if link.has_underpass() {
+                // Keep low stringers and supports as ground obstacles.
+                // A visitor on the treads crosses these from above.
+                for part in link.low_parts() {
+                    if boxes.len() >= 65536 {
+                        return Err(
+                            "This floor has too many obstacles for the offline viewer".into()
+                        );
+                    }
+                    boxes.push(to_box(part));
+                    tops.push([if link.measured() { -2. } else { -3. }, 0.]);
+                }
+            } else if link.measured()
+                && let Some(shape) = i.tread_outline()
+            {
                 stairs.push(shape);
             }
             continue;
@@ -199,7 +213,7 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
         flights.push(json!({
             "outline":outline,"treads":treads,
             "lower":flight.lower,"upper":flight.upper,"profile":flight.viewer_profile(),
-            "route":flight.route,
+            "route":flight.route,"under":flight.has_underpass(),
             "box":barrier(i.pos,i.angle.to_radians(),i.width,i.depth)
         }));
     }

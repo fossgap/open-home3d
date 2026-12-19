@@ -59,7 +59,7 @@ pub(super) fn polish(n: Node, key: &str) -> Option<Optics> {
 
 struct MaterialInfo {
     treads: Option<Box<TreadSeries>>,
-    terrain: Option<Box<HeightField>>,
+    terrain: Option<std::sync::Arc<HeightField>>,
     closed: bool,
     rest: Option<u8>,
     texture: Option<String>,
@@ -474,12 +474,13 @@ impl Contents<'_> {
                             )
                         })
                         .transpose()?;
+                    let treads = i
+                        .shaft
+                        .as_ref()
+                        .and_then(|_| TreadSeries::read(i, &mesh.vertices));
                     Some(MaterialInfo {
-                        terrain: HeightField::read(i, &mesh.vertices),
-                        treads: i
-                            .shaft
-                            .as_ref()
-                            .and_then(|_| TreadSeries::read(i, &mesh.vertices)),
+                        terrain: HeightField::read_shape(i, &mesh.vertices, treads.is_some()),
+                        treads,
                         closed: i.mount.is_some() && WallMount::is_closed(&mesh.vertices),
                         rest: i.mount.as_ref().and_then(|m| {
                             m.initial_pose(&mesh.vertices, i.width, i.depth, i.height)

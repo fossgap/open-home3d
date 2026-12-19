@@ -84,8 +84,8 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
 }
 
 pub(super) fn compatible(i: &Item, candidate: &Item) -> bool {
-    !front(i, candidate).is_some_and(|zone| candidate.intersects_rect(&zone))
-        && !front(candidate, i).is_some_and(|zone| i.intersects_rect(&zone))
+    !front(i, candidate).is_some_and(|zone| candidate.occupies(&zone, 65., 1850.))
+        && !front(candidate, i).is_some_and(|zone| i.occupies(&zone, 65., 1850.))
 }
 
 pub(super) struct Routes {
