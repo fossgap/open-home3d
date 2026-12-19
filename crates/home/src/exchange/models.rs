@@ -38,9 +38,12 @@ pub fn obj(p: &Project, scene: &Scene) -> String {
             let [x, y, z] = v.position.to_array();
             let [r, g, b] = v.color.map(|n| n as f32 / 255.);
             let _ = writeln!(result, "v {x:.6} {y:.6} {z:.6} {r:.4} {g:.4} {b:.4}");
+            let [a, b, c] = v.normal.to_array();
+            let _ = writeln!(result, "vn {a:.7} {b:.7} {c:.7}");
         }
         for _ in part.vertices.chunks_exact(3) {
-            let _ = writeln!(result, "f {count} {} {}", count + 1, count + 2);
+            let (a, b, c) = (count, count + 1, count + 2);
+            let _ = writeln!(result, "f {a}//{a} {b}//{b} {c}//{c}");
             count += 3;
         }
     }

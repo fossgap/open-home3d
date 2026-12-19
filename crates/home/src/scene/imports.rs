@@ -140,6 +140,11 @@ pub(super) fn append<'a>(b: &mut Builder<'a>, data: &[ModelVertex], size: Vec3) 
         b.tri(a, c, d, paint);
         for (dst, index) in b.part.vertices[first..].iter_mut().zip(order) {
             let src = &tri[index];
+            if src.normal != Vec3::ZERO
+                && let Some(n) = (src.normal / size).try_normalize()
+            {
+                dst.normal = b.rotation * n;
+            }
             dst.diffuser = src.diffuser;
             dst.color =
                 std::array::from_fn(|ch| ((src.color[ch] as u16 * paint[ch] as u16) / 255) as u8);

@@ -17,6 +17,8 @@ const MAX_VERTICES: usize = 750_000;
 #[derive(Clone, Copy, Debug)]
 pub struct ModelVertex {
     pub point: Vec3,
+    /// In the same local frame as the point. Zero selects the geometric normal.
+    pub normal: Vec3,
     pub color: Paint,
     pub uv: Option<Vec2>,
     /// A translucent pane is drawn separately from the solid frame.
@@ -26,6 +28,20 @@ pub struct ModelVertex {
     pub(crate) diffuser: bool,
     /// One-based leaf index in a model that declares moving components.
     pub hinge: u8,
+}
+// Cofactors give the inverse transpose up to a common scale. Fold in
+// orientation to match the winding reversal on mirrored source instances.
+// For singular transforms fall back to the surviving triangle's normal.
+fn normal_matrix(m: glam::Mat3) -> glam::Mat3 {
+    let sign = m.determinant();
+    if !sign.is_finite() || sign == 0. {
+        return glam::Mat3::ZERO;
+    }
+    glam::Mat3::from_cols(
+        m.y_axis.cross(m.z_axis),
+        m.z_axis.cross(m.x_axis),
+        m.x_axis.cross(m.y_axis),
+    ) * sign.signum()
 }
 pub fn model_triangles(asset: &Asset) -> Result<Vec<Vec3>> {
     Ok(model_vertices(asset)?
@@ -137,8 +153,10 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
     }
     let axes = glam::Mat3::from_cols_array(&style.axes);
     if axes != glam::Mat3::IDENTITY {
+        let n = normal_matrix(axes);
         for v in &mut vertices {
             v.point = axes * v.point;
+            v.normal = (n * v.normal).normalize_or_zero();
         }
         if axes.determinant() < 0. {
             for tri in vertices.chunks_exact_mut(3) {
@@ -161,7 +179,10 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
     let size = (max - min).max(Vec3::splat(1e-8));
     let pivot = Vec3::new((min.x + max.x) * 0.5, min.y, (min.z + max.z) * 0.5);
     for v in &mut vertices {
-        v.point = (v.point - pivot) / size
+        v.point = (v.point - pivot) / size;
+        // The inverse transpose of the bounding-box normalization
+        // multiplies a normal by the unnormalized axis lengths.
+        v.normal = (v.normal * size).normalize_or_zero();
     }
     if !vertices.chunks_exact(3).any(|tri| {
         (tri[1].point - tri[0].point)
@@ -179,7 +200,7 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
 
 /// A fan triangulation fills the empty centre of a U-shaped door frame.
 /// Project the face along its dominant normal and preserve its winding.
-fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([ModelVertex; 3])) -> Result<()> {
+fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([usize; 3])) -> Result<()> {
     if vertices
         .iter()
         .any(|v| !v.point.is_finite() || v.point.abs().max_element() > 1e9)
@@ -187,7 +208,7 @@ fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([ModelVertex; 3]))
         return Err("Invalid face coordinates.".into());
     }
     if vertices.len() == 3 {
-        emit([vertices[0], vertices[1], vertices[2]]);
+        emit([0, 1, 2]);
         return Ok(());
     }
     let normal = vertices
@@ -208,15 +229,16 @@ fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([ModelVertex; 3]))
         .collect();
     let ids = earcutr::earcut(&flat, &[], 2).map_err(err)?;
     for tri in ids.chunks_exact(3) {
-        let mut face = [vertices[tri[0]], vertices[tri[1]], vertices[tri[2]]];
+        let mut indices = [tri[0], tri[1], tri[2]];
+        let face = indices.map(|i| vertices[i]);
         if (face[1].point - face[0].point)
             .cross(face[2].point - face[0].point)
             .dot(normal)
             < 0.
         {
-            face.swap(1, 2);
+            indices.swap(1, 2);
         }
-        emit(face);
+        emit(indices);
     }
     Ok(())
 }
@@ -243,6 +265,7 @@ fn obj_vertices(
     let text = String::from_utf8_lossy(data);
     let mut points = vec![];
     let mut uv = vec![];
+    let mut normals = vec![];
     let mut out = vec![];
     // Positive references can point forward, including UVs shared between
     // submeshes. Negative references stay relative to the face's own line.
@@ -281,6 +304,7 @@ fn obj_vertices(
                 }
                 points.push(ModelVertex {
                     point,
+                    normal: Vec3::ZERO,
                     color,
                     hinge: 0,
                     hidden: false,
@@ -291,6 +315,19 @@ fn obj_vertices(
                 });
                 if points.len() > MAX_VERTICES {
                     return Err("Too many OBJ vertices".into());
+                }
+            }
+            Some("vn") => {
+                let mut value = || {
+                    tokens
+                        .next()
+                        .ok_or("Missing OBJ normal")?
+                        .parse::<f32>()
+                        .map_err(err)
+                };
+                normals.push(Vec3::new(value()?, value()?, value()?).normalize_or_zero());
+                if normals.len() > MAX_VERTICES {
+                    return Err("Too many OBJ normals".into());
                 }
             }
             Some("vt") => {
@@ -308,7 +345,10 @@ fn obj_vertices(
             _ => (),
         }
     }
-    let (mut seen_points, mut seen_uv) = (0, 0);
+    let (mut seen_points, mut seen_uv, mut seen_normals) = (0, 0, 0);
+    let mut group = 0u32;
+    let mut corners = Vec::new();
+    let mut averaged = std::collections::HashMap::<(u32, usize), Vec3>::new();
     for line in text.lines() {
         let mut tokens = line
             .split('#')
@@ -316,8 +356,16 @@ fn obj_vertices(
             .unwrap_or("")
             .split_ascii_whitespace();
         match tokens.next() {
+            Some("s") => {
+                group = match tokens.next() {
+                    Some("on") => 1,
+                    Some(n) => n.parse().unwrap_or(0),
+                    None => 0,
+                }
+            }
             Some("v") => seen_points += 1,
             Some("vt") => seen_uv += 1,
+            Some("vn") => seen_normals += 1,
             Some("g" | "o") => {
                 pane = false;
                 hinge = 0;
@@ -358,15 +406,28 @@ fn obj_vertices(
             }
             Some("f") => {
                 let mut face = vec![];
+                let mut indices = vec![];
                 for word in tokens {
                     let mut fields = word.split('/');
-                    let mut vertex =
-                        points[obj_index(fields.next().unwrap_or(""), points.len(), seen_points)?];
+                    let index = obj_index(fields.next().unwrap_or(""), points.len(), seen_points)?;
+                    if group != 0 {
+                        indices.push(index)
+                    }
+                    let mut vertex = points[index];
                     if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
                         vertex.uv = Some(uv[obj_index(t, uv.len(), seen_uv)?])
                     }
+                    if let Some(n) = fields.next().filter(|v| !v.is_empty()) {
+                        // Some exporters leave dangling vn references on
+                        // otherwise intact faces. Keep the geometric normal.
+                        if let Ok(index) = obj_index(n, normals.len(), seen_normals) {
+                            vertex.normal = normals[index];
+                        }
+                    }
                     if let Some(matrix) = placement {
                         vertex.point = matrix.transform_point3(vertex.point);
+                        vertex.normal =
+                            normal_matrix(glam::Mat3::from_mat4(matrix)) * vertex.normal;
                     }
                     material.shade(&mut vertex);
                     vertex.glass |= pane;
@@ -387,8 +448,22 @@ fn obj_vertices(
                 }
                 if placement.is_some_and(|m| m.determinant() < 0.) {
                     face.reverse();
+                    indices.reverse();
                 }
-                triangulate(&face, |tri| out.extend(tri))?;
+                triangulate(&face, |ids| {
+                    let tri = ids.map(|j| face[j]);
+                    if group != 0 {
+                        let n = (tri[1].point - tri[0].point).cross(tri[2].point - tri[0].point);
+                        for (k, j) in ids.into_iter().enumerate() {
+                            if tri[k].normal == Vec3::ZERO {
+                                let key = (group, indices[j]);
+                                *averaged.entry(key).or_default() += n;
+                                corners.push((out.len() + k, key));
+                            }
+                        }
+                    }
+                    out.extend(tri)
+                })?;
                 if out.len() > MAX_VERTICES {
                     return Err("Use a mesh with at most 250,000 triangles".into());
                 }
@@ -396,6 +471,9 @@ fn obj_vertices(
             }
             _ => (),
         }
+    }
+    for (index, key) in corners {
+        out[index].normal = averaged[&key].normalize_or_zero();
     }
     Ok(pack(out, spans, images))
 }
@@ -536,6 +614,15 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
             let uv_set = texture.as_ref().map_or(0, |t| t.tex_coord());
             for (semantic, acc) in primitive.attributes() {
                 match semantic {
+                    Semantic::Normals => {
+                        if acc.dimensions() != D::Vec3
+                            || acc.data_type() != T::F32
+                            || acc.count() != position.count()
+                        {
+                            return Err("Invalid glTF normal array".into());
+                        }
+                        continue;
+                    }
                     Semantic::Colors(0) => {
                         if !matches!(acc.dimensions(), D::Vec3 | D::Vec4) {
                             return Err("Invalid vertex colour dimensions".into());
@@ -555,6 +642,8 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                 }
             }
             let reader = primitive.reader(|b| buffers.get(b.index()).map(Vec::as_slice));
+            let mut normals = reader.read_normals();
+            let normal_transform = normal_matrix(glam::Mat3::from_mat4(world));
             let mut colors = reader.read_colors(0).map(|values| values.into_rgb_f32());
             let mut coords = reader
                 .read_tex_coords(uv_set)
@@ -590,6 +679,10 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                     let uv = coords.as_mut().and_then(Iterator::next).map(Vec2::from);
                     ModelVertex {
                         point: world.transform_point3(Vec3::from(v)),
+                        normal: normals
+                            .as_mut()
+                            .and_then(Iterator::next)
+                            .map_or(Vec3::ZERO, |n| normal_transform * Vec3::from(n)),
                         color: color.to_array().map(srgb),
                         uv,
                         glass,

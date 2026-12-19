@@ -781,3 +781,51 @@ lightSourceMaterialNames#1=spot
             .contains("spot")
     );
 }
+
+#[test]
+fn collada_vertex_and_face_normals_follow_the_same_up_axis() {
+    for tag in [
+        "<vertices id=\"verts\">",
+        "<polylist material=\"M\" count=\"1\">",
+    ] {
+        let input = r##"<input semantic="NORMAL" source="#normals" offset="0"/>"##;
+        let xml=CHAIR.replace("<source id=\"xyz\">",r#"<source id="normals"><float_array count="12">
+           0 0 1 0 0 1 0 0 1 0 0 1</float_array>
+           <technique_common><accessor count="4" stride="3"/></technique_common></source><source id="xyz">"#)
+          .replace(tag,&format!("{tag}{input}"));
+        let (_, v) = imported("chair.dae", xml.as_bytes()).unwrap();
+        assert!(
+            v.iter().all(|v| v.normal.distance(glam::Vec3::Y) < 1e-5),
+            "{tag} {:?}",
+            v[0]
+        );
+    }
+}
+
+#[test]
+fn three_ds_smoothing_masks_merge_only_faces_with_a_shared_bit() {
+    // Z-up source becomes (x,z,-y). The first two faces meet along X.
+    let mut vertices = 4u16.to_le_bytes().to_vec();
+    for v in [0f32, 0., 0., 1., 0., 0., 0., 0., 1., 0., -1., 0.] {
+        vertices.extend(v.to_le_bytes());
+    }
+    let mut faces = 3u16.to_le_bytes().to_vec();
+    for v in [0u16, 1, 2, 7, 0, 3, 1, 7, 0, 2, 3, 7] {
+        faces.extend(v.to_le_bytes());
+    }
+    let mut masks = Vec::new();
+    for m in [3u32, 1, 4] {
+        masks.extend(m.to_le_bytes());
+    }
+    faces.extend(chunk(0x4150, &masks));
+    let mesh = chunk(
+        0x4100,
+        &[chunk(0x4110, &vertices), chunk(0x4120, &faces)].concat(),
+    );
+    let object = chunk(0x4000, &[b"corner\0".as_slice(), &mesh].concat());
+    let source = chunk(0x4d4d, &chunk(0x3d3d, &object));
+    let (_, v) = imported("corner.3ds", &source).unwrap();
+    assert!(v[0].normal.distance(glam::vec3(0., 1., 1.).normalize()) < 1e-5);
+    assert_eq!(v[0].normal, v[3].normal);
+    assert_eq!(v[6].normal, glam::Vec3::X);
+}

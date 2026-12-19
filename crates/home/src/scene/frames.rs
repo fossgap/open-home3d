@@ -229,6 +229,12 @@ fn articulated<'a>(
         let q = center + pose.rotate(size) / target;
         v.point.x = q.x as f32;
         v.point.z = q.y as f32;
+        // Normals turn with the panel. Scaling acts reciprocally on
+        // directions perpendicular to its surface.
+        let n = pt(v.normal.x as f64, v.normal.z as f64);
+        let unposed = undo.rotate(n / original) * original;
+        let turned = pose.rotate(unposed / target) * target;
+        v.normal = vec3(turned.x as f32, v.normal.y, turned.y as f32).normalize_or_zero();
     }
     data.into()
 }

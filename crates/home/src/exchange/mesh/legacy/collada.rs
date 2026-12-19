@@ -93,13 +93,14 @@ impl Batch {
         if !(3..=4096).contains(&vertices.len()) {
             return Err("Invalid COLLADA polygon size.".into());
         }
-        triangulate(vertices, |face| self.faces.push(face))
+        triangulate(vertices, |face| self.faces.push(face.map(|i| vertices[i])))
     }
 }
 
 fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
     let mut sources = BTreeMap::new();
     let mut aliases = BTreeMap::new();
+    let mut vertex_normals = BTreeMap::new();
     for node in mesh.children().filter(Node::is_element) {
         let Some(id) = node.attribute("id") else {
             continue;
@@ -115,6 +116,12 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
                 .find(|n| n.attribute("semantic") == Some("POSITION"))
                 .ok_or("Missing COLLADA positions.")?;
             aliases.insert(id, uri(pos, "source")?);
+            if let Some(n) = node
+                .children()
+                .find(|c| c.attribute("semantic") == Some("NORMAL"))
+            {
+                vertex_normals.insert(id, uri(n, "source")?);
+            }
         }
     }
     let mut result = Vec::new();
@@ -132,6 +139,7 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
         };
         let mut stride = 1;
         let mut positions = None;
+        let mut normals = None;
         let mut uv = None;
         let mut colors = None;
         for input in primitive.children().filter(|n| n.has_tag_name("input")) {
@@ -143,7 +151,16 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
             let name = uri(input, "source")?;
             let src = sources.get(aliases.get(name).copied().unwrap_or(name));
             match input.attribute("semantic").unwrap_or("") {
-                "VERTEX" | "POSITION" => positions = src.map(|s| (offset, s)),
+                "VERTEX" | "POSITION" => {
+                    positions = src.map(|s| (offset, s));
+                    if normals.is_none() {
+                        normals = vertex_normals
+                            .get(name)
+                            .and_then(|n| sources.get(n))
+                            .map(|s| (offset, s));
+                    }
+                }
+                "NORMAL" => normals = src.map(|s| (offset, s)),
                 "TEXCOORD" if uv.is_none() || input.attribute("set") == Some("0") => {
                     uv = src.map(|s| (offset, s))
                 }
@@ -165,8 +182,14 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
             } else {
                 [255; 3]
             };
+            let normal = if let Some((i, source)) = normals {
+                Vec3::from_slice(source.get(v[i], 3)?)
+            } else {
+                Vec3::ZERO
+            };
             Ok(ModelVertex {
                 point,
+                normal,
                 uv,
                 color,
                 glass: false,

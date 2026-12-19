@@ -324,3 +324,74 @@ fn separate_panes_move_with_the_frame_and_survive_all_textured_formats() {
         inspect(&Scene::build(&q, 0), 1.3);
     }
 }
+
+#[test]
+fn authored_normals_survive_a_round_trip_and_resize_with_the_mesh() {
+    use glam::{Vec3, vec3};
+    let mut p = Project::blank();
+    let mut scene = Scene::default();
+    let mut part = Part::new(p.id(), &Surface::new([255; 3], Finish::Matte));
+    let input = [vec3(0.25, -2., 1.), vec3(-0.3, -1., 1.), vec3(0., -3., 1.)];
+    for (point, n) in [Vec3::ZERO, Vec3::X * 2., vec3(0., 1., 3.)]
+        .into_iter()
+        .zip(input)
+    {
+        part.vertices.push(Vertex {
+            position: point,
+            normal: n.normalize(),
+            color: [255; 3],
+            diffuser: false,
+            uv: glam::Vec2::ZERO,
+        });
+    }
+    scene.parts.push(part);
+    let dir = tempfile::tempdir().unwrap();
+    let gltf_json = gltf(&p, &scene, false).unwrap();
+    let mut reflected: Value = serde_json::from_slice(&gltf_json).unwrap();
+    reflected["nodes"][0]["scale"] = json!([-1., 1., 1.]);
+    for (filename, bytes, mirror) in [
+        (
+            "reflect.gltf",
+            serde_json::to_vec(&reflected).unwrap(),
+            true,
+        ),
+        ("surface.gltf", gltf_json, false),
+        ("surface.glb", gltf(&p, &scene, true).unwrap(), false),
+        ("surface.obj", obj(&p, &scene).into_bytes(), false),
+        ("surface.zip", obj_bundle(&p, &scene).unwrap(), false),
+    ] {
+        let path = dir.path().join(filename);
+        fs::write(&path, bytes).unwrap();
+        let mut q = Project::blank();
+        let key = import_mesh(&mut q, &path, [4000., 1500., 500.]).unwrap();
+        let id = q.add_item(0, &key, Point::ZERO).unwrap();
+        q.levels[0].items[0].angle = 60.;
+        let scene = Scene::all_levels(&q);
+        let part = scene.parts.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(part.vertices.len(), 3);
+        let rotation = glam::Mat3::from_rotation_y(-60f32.to_radians());
+        let scale = vec3(if mirror { -2. } else { 2. }, 0.5, 0.5);
+        for (k, v) in part.vertices.iter().enumerate() {
+            let n = input[if mirror { [0, 2, 1][k] } else { k }];
+            let expected = rotation * (n / scale).normalize();
+            assert!(
+                expected.distance(v.normal) < 1e-5,
+                "{filename} {k} {expected} != {}",
+                v.normal
+            );
+        }
+    }
+}
+
+#[test]
+fn obj_smooth_groups_use_shared_indices_and_respect_explicit_normals() {
+    let source=b"v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nvn 1 0 0\ns 4\nf 1 2 3//-1\nf 1 4 2\ns off\nf 1 3 4\n";
+    let v = model_vertices(&asset(source.to_vec(), "model/obj")).unwrap();
+    let n = glam::vec3(0., 1., 1.).normalize();
+    for i in [0, 1, 3, 5] {
+        assert!(v[i].normal.distance(n) < 1e-6)
+    }
+    assert_eq!(v[2].normal, glam::Vec3::X);
+    assert_eq!(v[4].normal, glam::Vec3::Y);
+    assert_eq!(v[6].normal, glam::Vec3::ZERO);
+}

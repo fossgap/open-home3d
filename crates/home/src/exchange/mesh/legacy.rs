@@ -184,8 +184,10 @@ impl SceneData {
         if self.out.len() + 3 > MAX_VERTICES {
             return Err("Too many triangles in this model.".into());
         }
+        let normals = normal_matrix(glam::Mat3::from_mat4(transform));
         for v in &mut tri {
             v.point = transform.transform_point3(v.point);
+            v.normal = normals * v.normal;
             mat.shade(v);
         }
         if transform.determinant() < 0. {

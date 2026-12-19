@@ -159,12 +159,19 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                     }
                 }
                 0x4120 => {
+                    let first = faces.len();
                     for _ in 0..data.word()? {
                         let indices = [data.word()?, data.word()?, data.word()?];
                         data.word()?;
-                        faces.push((indices, Material::default()));
+                        faces.push((indices, Material::default(), 0_u32));
                     }
                     for (id, mut group) in data.chunks()? {
+                        if id == 0x4150 {
+                            for face in &mut faces[first..] {
+                                face.2 = u32::from_le_bytes(group.take(4)?.try_into().unwrap());
+                            }
+                            continue;
+                        }
                         if id != 0x4130 {
                             continue;
                         }
@@ -175,7 +182,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                             .unwrap_or_else(|| Material::named(&name));
                         for _ in 0..group.word()? {
                             faces
-                                .get_mut(group.word()?)
+                                .get_mut(first + group.word()?)
                                 .ok_or("Invalid 3DS face material index.")?
                                 .1 = mat;
                         }
@@ -190,10 +197,19 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                 return Err("3DS mesh is too large.".into());
             }
         }
-        for ([a, b, c], mat) in faces {
+        let groups = normal_groups(&points, &faces)?;
+        for ([a, b, c], mat, mask) in faces {
             let at = |i: usize| -> Result<ModelVertex> {
                 Ok(ModelVertex {
                     point: *points.get(i).ok_or("Invalid 3DS face index.")?,
+                    normal: groups.get(&i).map_or(Vec3::ZERO, |normals| {
+                        normals
+                            .iter()
+                            .filter(|(group, _)| mask & group != 0)
+                            .map(|&(_, n)| n)
+                            .sum::<Vec3>()
+                            .normalize_or_zero()
+                    }),
                     color: [255; 3],
                     glass: false,
                     hinge: 0,
@@ -207,4 +223,30 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
         }
     }
     Ok(())
+}
+
+/// Faces sharing at least one of the 32 group bits share their lighting.
+/// Sum each adjacent normal once even when two masks have many bits in
+/// common. Cap the fan at a single point for pathological inputs.
+type Groups = BTreeMap<usize, Vec<(u32, Vec3)>>;
+fn normal_groups(points: &[Vec3], faces: &[([usize; 3], Material, u32)]) -> Result<Groups> {
+    let mut groups = Groups::new();
+    for &([a, b, c], _, mask) in faces {
+        if mask == 0 {
+            continue;
+        }
+        if a.max(b).max(c) >= points.len() {
+            return Err("Invalid 3DS face index.".into());
+        }
+        let n = (points[b] - points[a]).cross(points[c] - points[a]);
+        for i in [a, b, c] {
+            let at = groups.entry(i).or_default();
+            if let Some((_, sum)) = at.iter_mut().find(|(m, _)| *m == mask) {
+                *sum += n;
+            } else if at.len() < 64 {
+                at.push((mask, n));
+            }
+        }
+    }
+    Ok(groups)
 }
