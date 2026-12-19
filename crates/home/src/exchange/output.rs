@@ -127,9 +127,20 @@ impl Output {
                     super::gltf(p, &scene, self == Self::Glb)
                 }
             }
-            Self::Svg => Ok(Drawing::new(p, level, paper)?.svg().into_bytes()),
-            Self::Pdf => Ok(Drawing::new(p, level, paper)?.pdf()),
-            Self::Png => super::png(&Drawing::new(p, level, paper)?.raster(width)?),
+            Self::Pdf => paper.pdf(p, level, all_levels),
+            Self::Svg | Self::Png => {
+                if paper.pages(p, all_levels) > 1 {
+                    return Err(
+                        "Choose PDF for a multi-page drawing or export a single sheet.".into(),
+                    );
+                }
+                let page = Drawing::page(p, level, paper, all_levels, 0)?;
+                if self == Self::Svg {
+                    Ok(page.svg().into_bytes())
+                } else {
+                    super::png(&page.raster(width)?)
+                }
+            }
         }
     }
 }

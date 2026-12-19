@@ -31,10 +31,11 @@ Export by extension
 
 Options
   --level N   One-based floor number (default 1)
-  --all       Include all levels in a 3D model, render or HTML tour
-  --scale N   Paper scale denominator (default 50)
-  --paper a4|a3|letter   --portrait
-  --view plan|south|section   --section 0.0..1.0
+  --all       Include all levels in a drawing, 3D model, render or HTML tour
+  --scale N   Paper scale denominator (default 50), or --fit for all sheets
+  --paper a4|a3|a2|a1|a0|letter|legal|tabloid   --portrait
+  --view plan|south|east|north|west|section|set   (sets require PDF)
+  --angle DEGREES  --section 0..1  --section-b 0..1
   --width N   Long side for a plan image (default 2400 pixels)
   --force     Replace an existing output file";
 pub fn count(n: Option<&String>) -> Result<usize> {
@@ -46,6 +47,7 @@ struct Options {
     variant: usize,
     level: usize,
     paper: Paper,
+    fit: bool,
     width: u32,
     all: bool,
     force: bool,
@@ -56,6 +58,7 @@ impl Options {
             variant: 0,
             level: 0,
             paper: Paper::default(),
+            fit: false,
             width: 2400,
             all: false,
             force: false,
@@ -83,10 +86,22 @@ impl Options {
                         .and_then(|i| i.checked_sub(1))
                         .ok_or("Levels start at 1")?
                 }
+                "--fit" => o.fit = true,
                 "--scale" => o.paper.scale = value()?.parse().map_err(storage::err)?,
-                "--section" => {
-                    o.paper.section = value()?.parse().map_err(storage::err)?;
-                    if !(0.0..=1.).contains(&o.paper.section) {
+                "--angle" => {
+                    o.paper.angle = value()?.parse().map_err(storage::err)?;
+                    if !(-360.0..=360.0).contains(&o.paper.angle) {
+                        return Err("Use a cut angle between -360 and 360 degrees".into());
+                    }
+                }
+                "--section" | "--section-b" => {
+                    let pos = value()?.parse().map_err(storage::err)?;
+                    if k == "--section" {
+                        o.paper.section = pos;
+                    } else {
+                        o.paper.section_b = pos;
+                    }
+                    if !(0.0..=1.).contains(&pos) {
                         return Err("Use a section position from 0 to 1".into());
                     }
                 }
@@ -94,16 +109,27 @@ impl Options {
                     o.paper.size = match value()?.to_lowercase().as_str() {
                         "a4" => [210., 297.],
                         "a3" => [297., 420.],
+                        "a2" => [420., 594.],
+                        "a1" => [594., 841.],
+                        "a0" => [841., 1189.],
+                        "legal" => [215.9, 355.6],
+                        "tabloid" => [279.4, 431.8],
                         "letter" => [215.9, 279.4],
-                        _ => return Err("Use a4, a3 or letter".into()),
+                        _ => return Err("Use A4 to A0, letter, legal or tabloid".into()),
                     }
                 }
                 "--view" => {
                     o.paper.view = match value()? {
                         "plan" => SheetView::Plan,
                         "south" => SheetView::South,
+                        "east" => SheetView::East,
+                        "north" => SheetView::North,
+                        "west" => SheetView::West,
+                        "set" => SheetView::Set,
                         "section" => SheetView::Section,
-                        _ => return Err("Use plan, south or section".into()),
+                        _ => {
+                            return Err("Use plan, south, east, north, west, section or set".into());
+                        }
                     }
                 }
                 "--width" => {
@@ -297,7 +323,11 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 }
                 _ => {
                     let kind = Output::from_extension(extension(out))?;
-                    let bytes = kind.bytes(&p, o.level, o.paper, o.width, o.all)?;
+                    let mut paper = o.paper;
+                    if o.fit {
+                        paper.scale = paper.fit_scale(&p, o.level, o.all)?;
+                    }
+                    let bytes = kind.bytes(&p, o.level, paper, o.width, o.all)?;
                     storage::write_output(out, &bytes, o.force)?
                 }
             }

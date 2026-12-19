@@ -1,12 +1,20 @@
 use crate::*;
 use std::fmt::Write as _;
 use tiny_skia as sk;
+mod pages;
+mod projection;
+mod visibility;
+use pages::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SheetView {
     Plan,
     South,
+    West,
+    North,
+    East,
     Section,
+    Set,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Paper {
@@ -15,6 +23,8 @@ pub struct Paper {
     pub scale: f64,
     pub view: SheetView,
     pub section: f64,
+    pub angle: f64,
+    pub section_b: f64,
 }
 impl Default for Paper {
     fn default() -> Self {
@@ -24,10 +34,20 @@ impl Default for Paper {
             scale: 50.,
             view: SheetView::Plan,
             section: 0.5,
+            angle: 0.,
+            section_b: 0.5,
         }
     }
 }
 impl Paper {
+    fn available(self) -> Point {
+        self.dimensions()
+            - if self.view == SheetView::Set {
+                pt(52., 70.)
+            } else {
+                pt(42., 52.)
+            }
+    }
     pub fn dimensions(self) -> Point {
         if self.landscape {
             pt(self.size[1], self.size[0])
@@ -88,6 +108,13 @@ impl Drawing {
         )
     }
     pub fn new(p: &Project, idx: usize, paper: Paper) -> Result<Self> {
+        Self::page(p, idx, paper, false, 0)
+    }
+    pub fn page(p: &Project, idx: usize, paper: Paper, all: bool, number: usize) -> Result<Self> {
+        let count = paper.pages(p, all);
+        let info = paper.info(p, idx, all, number)?;
+        let idx = info.level;
+        let view = info.view;
         let l = p.levels.get(idx).ok_or("Select a level")?;
         let page = paper.dimensions();
         if !(1.0..=5000.).contains(&paper.scale)
@@ -97,23 +124,27 @@ impl Drawing {
         {
             return Err("Invalid paper size or drawing scale".into());
         }
-        let (mut lo, mut hi) = l.bounds();
-        let cut = lo.y + (hi.y - lo.y) * paper.section.clamp(0., 1.);
-        if paper.view != SheetView::Plan {
-            lo.y = -l
-                .walls
-                .iter()
-                .map(|w| w.height.max(w.end_height))
-                .fold(HEIGHT, f64::max);
-            hi.y = 0.;
-        }
+        let projection = if view == SheetView::Plan {
+            None
+        } else {
+            Some(projection::Projection::new(p, idx, paper, info)?)
+        };
+        let (lo, hi) = if let Some(ref projection) = projection {
+            (projection.lo, projection.hi)
+        } else if info.book {
+            plan_bounds(p, idx, info.all)
+        } else {
+            l.bounds()
+        };
         let extent = (hi - lo) / paper.scale;
-        if extent.x > page.x - 42. || extent.y > page.y - 52. {
+        let available = paper.available();
+        if available.min_element() < 1. {
+            return Err("Use a larger sheet.".into());
+        }
+        if extent.x > available.x || extent.y > available.y {
             return Err(format!(
-                "Plan does not fit. Choose a larger sheet or use 1:{:.0} or smaller.",
-                ((hi - lo).x / (page.x - 42.))
-                    .max((hi - lo).y / (page.y - 52.))
-                    .ceil()
+                "Drawing does not fit. Choose a larger sheet or use 1:{:.0} or smaller.",
+                ((hi - lo) / available).max_element().ceil()
             ));
         }
         let mut d = Self {
@@ -123,26 +154,34 @@ impl Drawing {
             offset: page * 0.5 - (lo + hi) * 0.5 / paper.scale,
         };
         let imp = p.imperial;
-        let name = match paper.view {
-            SheetView::Plan => "Plan",
-            SheetView::South => "South elevation",
-            SheetView::Section => "Section",
-        };
+        let name = info.title(p);
         d.label(
             pt(page.x / 2., 10.),
-            format!("{}   /   {}   /   {name}", p.name, l.name),
+            format!("{}   /   {name}", p.name),
             4.3,
         );
+        let scope = if view == SheetView::Plan {
+            area_text(l.area(), imp)
+        } else if view == SheetView::Section {
+            let (_, direction, _) = info.cut(paper);
+            format!("Cut {:.1}°", direction.rem_euclid(360.))
+        } else {
+            String::from("Elevation")
+        };
+        let number = if count > 1 {
+            format!("     {} / {count}", number + 1)
+        } else {
+            String::new()
+        };
         d.label(
             pt(page.x / 2., page.y - 9.),
             format!(
-                "Open Home 3D     1:{:.0}     Print at 100%     {}",
-                paper.scale,
-                area_text(l.area(), imp)
+                "Open Home 3D     1:{}     Print at 100%     {scope}{number}",
+                paper.scale
             ),
             3.,
         );
-        if paper.view == SheetView::Plan {
+        if view == SheetView::Plan {
             let flights: Vec<_> = p
                 .stairways()
                 .into_iter()
@@ -314,78 +353,11 @@ impl Drawing {
                 weight: 0.1,
             });
             d.label(center + arrow * 1.52, "N".into(), 2.6);
-        } else {
-            let mut rows: Vec<_> = l
-                .walls
-                .iter()
-                .flat_map(|w| scene::wall_cells(w).into_iter().map(move |c| (w, c)))
-                .collect();
-            rows.sort_by(|(a, c), (b, e)| a.point(c.left).y.total_cmp(&b.point(e.left).y));
-            for (w, cell) in rows {
-                let a = w.point(cell.left);
-                let b = w.point(cell.right);
-                if paper.view == SheetView::Section {
-                    if cut < a.y.min(b.y) - w.thickness * 0.5
-                        || cut > a.y.max(b.y) + w.thickness * 0.5
-                    {
-                        continue;
-                    }
-                    if (a.y - b.y).abs() > 1. {
-                        let t = ((cut - a.y) / (b.y - a.y)).clamp(0., 1.);
-                        let x = a.lerp(b, t).x;
-                        let z = cell.top[0] * (1. - t) + cell.top[1] * t;
-                        d.path(
-                            &rectangle(
-                                pt(x, -(z + cell.bottom) / 2.),
-                                pt(w.thickness, z - cell.bottom),
-                                0.,
-                            ),
-                            Some(INK),
-                            INK,
-                            0.18,
-                        );
-                        continue;
-                    }
-                }
-                if (b.x - a.x).abs() > 0.1 {
-                    d.path(
-                        &[
-                            pt(a.x, -cell.bottom),
-                            pt(a.x, -cell.top[0]),
-                            pt(b.x, -cell.top[1]),
-                            pt(b.x, -cell.bottom),
-                        ],
-                        Some(
-                            w.face(if b.x >= a.x {
-                                WallSide::Right
-                            } else {
-                                WallSide::Left
-                            })
-                            .color,
-                        ),
-                        INK,
-                        0.22,
-                    )
-                }
+            if info.book {
+                d.section_guides(lo, hi, paper);
             }
-            if paper.view == SheetView::Section {
-                for i in &l.items {
-                    let (a, b) = bounds(i.points().into_iter()).unwrap();
-                    if (a.y..=b.y).contains(&cut) {
-                        d.path(
-                            &rectangle(
-                                pt(i.pos.x, -i.elevation - i.height / 2.),
-                                pt(b.x - a.x, i.height),
-                                0.,
-                            ),
-                            Some(i.surface.color),
-                            DIM,
-                            0.18,
-                        )
-                    }
-                }
-            }
-            d.dimension(pt(lo.x, 8. * paper.scale), pt(hi.x, 8. * paper.scale), imp);
+        } else if let Some(projected) = projection {
+            projected.draw(&mut d, p, info)?;
         }
         Ok(d)
     }
@@ -434,6 +406,11 @@ impl Drawing {
         s
     }
     pub fn pdf(&self) -> Vec<u8> {
+        let mut book = Pdf::new(1);
+        book.page(self);
+        book.finish()
+    }
+    fn stream(&self) -> String {
         let unit = 72. / 25.4;
         let mut stream = String::new();
         let color = |[r, g, b]: Paint| {
@@ -481,36 +458,7 @@ impl Drawing {
                 _ => "S\n",
             });
         });
-        let objects = [
-            "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
-            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_owned(),
-            format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {:.6} {:.6}] /Resources << >> /Contents 4 0 R >>",
-                self.page.x * unit,
-                self.page.y * unit
-            ),
-            format!(
-                "<< /Length {} >>\nstream\n{}endstream",
-                stream.len(),
-                stream
-            ),
-        ];
-        let mut out = String::from("%PDF-1.4\n");
-        let mut xref = vec![];
-        for (i, obj) in objects.iter().enumerate() {
-            xref.push(out.len());
-            let _ = writeln!(out, "{} 0 obj\n{obj}\nendobj", i + 1);
-        }
-        let start = out.len();
-        out.push_str("xref\n0 5\n0000000000 65535 f \n");
-        for pos in xref {
-            let _ = writeln!(out, "{pos:010} 00000 n ");
-        }
-        let _ = writeln!(
-            out,
-            "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF"
-        );
-        out.into_bytes()
+        stream
     }
     fn visit(&self, mut visit: impl FnMut(sk::Path, Option<Paint>, Option<(Paint, f64)>)) {
         let face = ttf_parser::Face::parse(
@@ -578,9 +526,18 @@ impl Drawing {
         let transform = sk::Transform::from_scale(k, k);
         let mut paint = sk::Paint::default();
         self.visit(|path, fill, stroke| {
-            if let Some([r, g, b]) = fill {
+            // Nearly edge-on fragments can collapse to a line in f32 paper
+            // coordinates. Keep their measurable stroke and omit the empty fill.
+            let extent = path.bounds();
+            if let Some(color @ [r, g, b]) = fill
+                && extent.width().min(extent.height()) * k > 0.005
+            {
+                // A shared edge between adjacent mesh faces must not blend
+                // twice with the white sheet at preview resolution.
+                paint.anti_alias = !stroke.is_some_and(|(line, _)| line == color);
                 paint.set_color_rgba8(r, g, b, 255);
                 pixmap.fill_path(&path, &paint, sk::FillRule::Winding, transform, None);
+                paint.anti_alias = true;
             }
             if let Some(([r, g, b], width)) = stroke {
                 paint.set_color_rgba8(r, g, b, 255);

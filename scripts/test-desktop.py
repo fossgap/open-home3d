@@ -25,7 +25,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -648,6 +648,38 @@ def exercise_structure(root):
         assert sum(ImageStat.Stat(delta).mean) > 10
         find(window, "Balcony")
         window.shot("rowan-balcony")
+
+
+def exercise_sheets(root):
+    project = root / "sheets.oh3d"
+    pdf = root / "sheets.pdf"
+    cli = root / "cli-sheets.pdf"
+    sp.run([binary, "example", project, "--townhouse"], check=True)
+    with editor("sheets", project) as window:
+        window.key("ctrl+p")
+        window.click(476, 147)
+        window.shot("sheets-choices")
+        window.click(390, 400)
+        window.shot("sheets-plan")
+        for _ in range(3):
+            window.click(484, 253)
+        window.shot("sheets-elevation")
+        for _ in range(4):
+            window.click(484, 253)
+        window.shot("sheets-section")
+        window.click(340, 798)
+        window.shot("sheets-destination")
+        window.click(630, 592)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "28", str(pdf))
+        window.key("Return")
+        deadline = time.monotonic() + 10
+        while not pdf.exists() and time.monotonic() < deadline:
+            time.sleep(.15)
+        window.shot("sheets-written")
+        assert pdf.is_file() and b"/Count 9 " in pdf.read_bytes()
+        sp.run([binary, "export", project, cli, "--all", "--view", "set", "--fit"], check=True)
+        assert cli.read_bytes() == pdf.read_bytes()
 
 
 def exercise_support(root):

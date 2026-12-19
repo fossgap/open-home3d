@@ -52,6 +52,31 @@ pub fn wall_cells(w: &Wall) -> Vec<Cell> {
     }
     cells
 }
+/// End caps, curve mitres and thickness are shared with printed sections.
+pub(crate) fn wall_span(w: &Wall, cell: &Cell) -> (Point, Point, Point) {
+    let half = w.thickness * 0.5;
+    let mut a = w.point(cell.left);
+    let mut b = w.point(cell.right);
+    let unit = (b - a).normalize_or_zero();
+    let normal = unit.perp();
+    let k = if w.arc == 0. {
+        0.
+    } else {
+        half * (w.arc.to_radians().abs() / w.steps() as f64 * 0.5).tan()
+    };
+    if cell.left < 0.01 {
+        a -= unit * half
+    } else {
+        a -= unit * k
+    }
+    if cell.right > w.length() - 0.01 {
+        b += unit * half
+    } else {
+        b += unit * k
+    }
+    let n = normal * half;
+    (a, b, n)
+}
 fn outward(w: &Wall, l: &Level) -> Role {
     let normal = (w.b - w.a).normalize_or_zero().perp();
     let mut pos = false;
@@ -87,26 +112,8 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
     trim.role = role;
     let half = w.thickness * 0.5;
     for cell in wall_cells(w) {
-        let mut a = w.point(cell.left);
-        let mut b = w.point(cell.right);
+        let (a, b, n) = wall_span(w, &cell);
         let unit = (b - a).normalize_or_zero();
-        let normal = unit.perp();
-        let k = if w.arc == 0. {
-            0.
-        } else {
-            half * (w.arc.to_radians().abs() / w.steps() as f64 * 0.5).tan()
-        };
-        if cell.left < 0.01 {
-            a -= unit * half
-        } else {
-            a -= unit * k
-        }
-        if cell.right > w.length() - 0.01 {
-            b += unit * half
-        } else {
-            b += unit * k
-        }
-        let n = normal * half;
         let [h1, h2] = cell.top;
         let q = [
             xyz(a - n, cell.bottom),

@@ -11,6 +11,8 @@ pub(super) struct Tools {
     pub output: render::Settings,
     paper: exchange::Paper,
     sheet: Option<printing::Preview>,
+    print_all: bool,
+    sheet_number: usize,
     export_all: bool,
     pub tour_all: bool,
     pub light: bool,
@@ -32,6 +34,8 @@ impl Default for Tools {
             output: Default::default(),
             paper: Default::default(),
             sheet: None,
+            print_all: false,
+            sheet_number: 0,
             export_all: false,
             tour_all: false,
             light: false,
@@ -70,7 +74,9 @@ impl Tools {
 }
 impl Editor {
     pub(super) fn export(&mut self, kind: Output, path: PathBuf, replace: bool) -> Result<()> {
-        let all = if kind == Output::Html {
+        let all = if matches!(kind, Output::Pdf | Output::Png | Output::Svg) {
+            self.tools.print_all
+        } else if kind == Output::Html {
             self.tools.tour_all
         } else {
             self.tools.export_all

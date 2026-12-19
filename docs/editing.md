@@ -87,6 +87,21 @@ In Rowan, hold W from the front door until you reach the first flat landing. Rel
 
 Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
 
+## Print plans, elevations and sections
+
+Press **Ctrl+P** and choose a drawing. **Include all levels** prints the plans in order of elevation, starting with the lowest floor. In an elevation or section it stacks the storeys at their real heights. The four elevation directions use the project’s north arrow.
+
+Choose **Drawing set** for floor plans followed by the four compass elevations and two perpendicular sections. Each plan marks both cuts and the direction you are looking. Change **Cut angle** to rotate A–A clockwise from a horizontal line on the plan. At 0° it looks up the plan, toward decreasing Y. B–B turns a further 90°. Each position slider runs from the far edge of the plan to the near edge in that view. A value of 0.500 crosses the centre. Sections show the clipped scene, hatch wall cuts and retain the actual doorway and window openings.
+
+Choose paper size and orientation, then **Fit sheets** for a common scale. Check the dimensions with **Previous page** and **Next page**. Save the PDF and print at 100% or actual size. A single sheet can also be exported as SVG or PNG.
+
+```sh
+open-home3d example Rowan.oh3d --townhouse
+open-home3d export Rowan.oh3d drawings.pdf --all --view set --paper a3 --fit --angle 24 --section 0.53 --section-b 0.44
+open-home3d export Rowan.oh3d east.svg --all --view east --paper a3 --scale 50
+open-home3d export Rowan.oh3d crossing.png --view section --angle 45 --section 0.4 --width 2400
+```
+
 ## Export while you edit
 
 Drawings, tours, models, project JSON, shopping lists and renders use a snapshot of the home when you confirm the file name. You can continue editing while the file is prepared. Those later changes appear in the next export. One export runs at a time.
