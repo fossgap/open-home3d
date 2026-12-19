@@ -307,7 +307,10 @@ impl Editor {
         if let Some(item) = l.item(id) {
             let mut item = item.clone();
             let before = item.clone();
-            let warnings = clearance(l, level, &item, &self.stairs);
+            let warnings = self
+                .scene
+                .through_cuts()
+                .clearance(l, level, &item, &self.stairs);
             ui.label(title(if self.selection.len() > 1 {
                 locale::with_value("{value} selected", self.selection.len())
             } else {
@@ -392,6 +395,18 @@ impl Editor {
                     finish(ui, &mut item.surface, &mut self.cache);
                     let mapped = item.model.is_none() || item.surface.repeat.is_some();
                     material_controls(ui, &mut item.surface, mapped);
+                }
+                if item.shaft.is_some() || item.model.is_some() || item.kind == "block" {
+                    let mut enabled = item.shaft.as_ref().is_some_and(|s| s.enabled);
+                    if ui
+                        .checkbox(&mut enabled, tr("Cut floors above"))
+                        .on_hover_text(tr(
+                            "Open each slab this piece reaches and the ceiling below it.",
+                        ))
+                        .changed()
+                    {
+                        item.shaft.get_or_insert_with(Default::default).enabled = enabled;
+                    }
                 }
             });
             surface = !item.locked && !item.kind.starts_with("photo-");
@@ -611,7 +626,7 @@ impl Editor {
             }));
             accessibility::field(&ui.text_edit_singleline(&mut r.name), "Room name", focus);
             ui.label(
-                RichText::new(area_text(r.area(), imp))
+                RichText::new(area_text(self.scene.through_cuts().room_area(l, &r), imp))
                     .font(bold(20.))
                     .color(BLUE),
             );
@@ -977,6 +992,34 @@ impl Editor {
         }
         if ui.button(tr("Daylight & shadows")).clicked() {
             self.tools.light = true
+        }
+        let mut settings = self.floor().storey;
+        ui.collapsing(tr("Floor and ceiling"), |ui| {
+            value(ui, "Slab thickness", &mut settings.slab, 0.0..=5000., imp);
+            let mut automatic = settings.ceiling.is_none();
+            if ui
+                .checkbox(&mut automatic, tr("Follow wall heights"))
+                .changed()
+            {
+                settings.ceiling = (!automatic).then(|| {
+                    self.floor()
+                        .walls
+                        .iter()
+                        .map(|w| w.height.max(w.end_height))
+                        .reduce(f64::max)
+                        .unwrap_or(HEIGHT)
+                        .clamp(1., 100000.)
+                });
+            }
+            if let Some(h) = &mut settings.ceiling {
+                value(ui, "Ceiling height", h, 1.0..=100_000., imp);
+            }
+        });
+        if settings != self.floor().storey {
+            self.modified(ui, "Floor and ceiling", move |p| {
+                p.levels[level].storey = settings;
+                Ok(())
+            });
         }
         ui.label(sub(&self.adapter));
     }

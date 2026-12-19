@@ -146,6 +146,19 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         } else {
             p.add_level(name, y, None)?;
         }
+        let slab = attr(n, "floorThickness", 10.)? * 10.;
+        let ceiling = n
+            .attribute("height")
+            .map(|_| attr(n, "height", 0.).map(|h| h * 10.))
+            .transpose()?;
+        let storey = Storey { slab, ceiling };
+        if storey.valid() {
+            p.levels[index].storey = storey;
+        } else {
+            warnings.push(format!(
+                "{name} · Used standard slab and ceiling dimensions."
+            ));
+        }
         if let Some(id) = n.attribute("id") {
             level_ids.insert(id, index);
         }
@@ -218,6 +231,11 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         i.elevation = elevation.max(0.);
         i.price = attr(n, "price", 0.)?.max(0.);
         i.locked = n.attribute("movable") == Some("false");
+        i.read_shaft(
+            n.attribute("staircaseCutOutShape"),
+            n.attribute("modelMirrored") == Some("true"),
+            &mut warnings,
+        );
         if fitted {
             let mut mount = project_mount(n, &i).unwrap_or_else(|e| {
                 warnings.push(format!("{name} · {e}"));

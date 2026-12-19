@@ -275,7 +275,10 @@ impl Editor {
     }
     pub(super) fn check_clearance(&mut self, id: Id) {
         if let Some(i) = self.floor().item(id) {
-            let warnings = clearance(self.floor(), self.level, i, &self.stairs);
+            let warnings =
+                self.scene
+                    .through_cuts()
+                    .clearance(self.floor(), self.level, i, &self.stairs);
             if let Some(reason) = warnings.first() {
                 self.message(format!("{} · {}", tr("Clearance"), locale::notice(reason)))
             }
@@ -869,8 +872,12 @@ impl Editor {
                                     .iter()
                                     .any(|s| s.connects(self.level) && s.contains(self.walker)))
                         {
-                            (self.walker, self.heading) =
-                                Stairway::entrance(self.floor(), self.level, &flights)
+                            (self.walker, self.heading) = Stairway::entrance_in(
+                                self.floor(),
+                                self.level,
+                                &flights,
+                                self.scene.through_cuts(),
+                            )
                         }
                         self.set_tool(Tool::Select);
                         self.refresh()

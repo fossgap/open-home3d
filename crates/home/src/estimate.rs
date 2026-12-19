@@ -372,36 +372,31 @@ impl Project {
                     pieces,
                 })
             };
+            let cuts = self.construction_cuts(l);
             for r in &l.rooms {
-                let mut floor = r.rings().map(<[Point]>::to_vec).collect::<Vec<_>>();
-                floor.extend(
-                    stairs
-                        .iter()
-                        .filter(|s| s.top_room == r.id)
-                        .map(|s| s.outline.clone()),
-                );
                 if !r.floor_hidden {
-                    add(Work::Floor, &r.surface, Some(r.id), None, floor);
+                    for plate in cuts.plates(l, r, false, &stairs) {
+                        add(
+                            Work::Floor,
+                            &r.surface,
+                            Some(r.id),
+                            None,
+                            plate.into_rings(),
+                        );
+                    }
                 }
                 if let Some(s) = &r.ceiling {
                     let (lo, hi) = bounds(r.points.iter().copied()).unwrap_or_default();
                     let slope = (r.slope / (hi.x - lo.x).max(1.)).hypot(1.);
-                    let flatten = |poly: &[Point]| {
-                        poly.iter()
-                            .map(|p| pt((p.x - lo.x) * slope, p.y))
-                            .collect::<Vec<_>>()
-                    };
-                    let mut top = r.rings().map(flatten).collect::<Vec<_>>();
-                    top.extend(
-                        stairs
-                            .iter()
-                            .filter(|s| s.bottom_room == r.id)
-                            .map(|s| flatten(&s.outline)),
-                    );
-                    add(Work::Ceiling, s, Some(r.id), None, top)
+                    for plate in cuts.plates(l, r, true, &stairs) {
+                        let mut rings = plate.into_rings();
+                        for p in rings.iter_mut().flatten() {
+                            p.x = (p.x - lo.x) * slope;
+                        }
+                        add(Work::Ceiling, s, Some(r.id), None, rings)
+                    }
                 }
             }
-            let cuts = self.construction_cuts(l);
             let walls = l.wall_runs();
             for w in &l.walls {
                 for &run in &walls[&w.id] {

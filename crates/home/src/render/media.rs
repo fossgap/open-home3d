@@ -113,10 +113,12 @@ impl Settings {
         if self.all_levels
             && let Some(index) = p.levels.iter().position(|f| f.id == l.id)
         {
-            let (at, yaw) = crate::Stairway::entrance(l, index, &p.stairways());
+            let (at, yaw) =
+                crate::Stairway::entrance_in(l, index, &p.stairways(), &p.through_cuts(l));
             CameraPose::walk(at, yaw, -0.14, false, l)
         } else {
-            CameraPose::entrance(l)
+            let (at, yaw) = crate::visit_start_in(l, &p.through_cuts(l));
+            CameraPose::walk(at, yaw, -0.14, false, l)
         }
     }
     pub fn default_shot(&self, p: &Project, l: &Level) -> Shot {

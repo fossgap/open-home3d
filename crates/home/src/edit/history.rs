@@ -85,6 +85,7 @@ enum Change {
     Levels(Span<Level>),
     LevelName(usize, String),
     Elevation(usize, f64),
+    Storey(usize, Storey),
     Layers(usize, [Layer; 4]),
     Blueprint(usize, Option<Box<Blueprint>>),
     Walls(usize, Span<Wall>),
@@ -119,6 +120,7 @@ impl Change {
             Self::Levels(s) => s.added(&p.levels),
             Self::LevelName(i, _) => encoded_len(&p.levels[*i].name),
             Self::Layers(i, _) => encoded_len(&p.levels[*i].layers),
+            Self::Storey(i, _) => encoded_len(&p.levels[*i].storey),
             Self::Blueprint(i, _) => encoded_len(&p.levels[*i].blueprint),
             Self::Walls(i, s) => s.added(&p.levels[*i].walls),
             Self::Rooms(i, s) => s.added(&p.levels[*i].rooms),
@@ -152,6 +154,7 @@ impl Change {
             Self::LevelName(i, v) => swap(v, &mut p.levels[*i].name),
             Self::Elevation(i, v) => swap(v, &mut p.levels[*i].elevation),
             Self::Layers(i, v) => swap(v, &mut p.levels[*i].layers),
+            Self::Storey(i, v) => swap(v, &mut p.levels[*i].storey),
             Self::Blueprint(i, v) => {
                 *v = std::mem::replace(&mut p.levels[*i].blueprint, v.take().map(|b| *b))
                     .map(Box::new);
@@ -230,6 +233,7 @@ impl Step {
                     id: _,
                     name,
                     elevation,
+                    storey,
                     layers,
                     blueprint,
                     items,
@@ -243,6 +247,9 @@ impl Step {
                 }
                 if elevation != next.elevation {
                     edits.push(Change::Elevation(i, elevation));
+                }
+                if storey != next.storey {
+                    edits.push(Change::Storey(i, storey));
                 }
                 if layers != next.layers {
                     edits.push(Change::Layers(i, layers));

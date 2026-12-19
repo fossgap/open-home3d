@@ -236,6 +236,14 @@ def compare_sources(root, p, strict):
     require(expected == counts["fitted"] + counts["standalone"], "Opening count changed")
     measured, error = 0, 0
     finishes = Counter(trim_on_connectors=joined)
+    for src, dst in zip(root.findall('level'), p['levels']):
+        saved_storey = dst.get('storey', {})
+        for original, output in [('floorThickness', 'slab'), ('height', 'ceiling')]:
+            value = src.get(original)
+            if value is not None:
+                require(abs(float(value) * 10 - saved_storey.get(output, 100)) < MM,
+                        f'Storey {original} changed')
+        finishes['storeys'] += 1
     for node, (_, item, at) in zip(pieces, saved):
         name = node.get("name", "Furniture")
         if strict and node.get("model"):
@@ -251,6 +259,13 @@ def compare_sources(root, p, strict):
                          float(node.get("angle", "0"))])
         error = max(error, compare_position(name, expected, at))
         appearance(node, item, finishes)
+        shape = node.get('staircaseCutOutShape')
+        if shape and shape != 'false':
+            shaft = item.get('shaft', {})
+            require(shaft.get('enabled'), f'Missing floor opening on {name}')
+            if shape.replace(' ', '') != 'M0,0v1h1v-1z':
+                require(len(shaft.get('outline', [])) >= 3, f'Lost custom floor outline on {name}')
+            finishes['shafts'] += 1
         if node.tag == 'light':
             lighting(node, item, finishes)
         measured += 1
@@ -261,11 +276,15 @@ def compare_sources(root, p, strict):
 def compare_legacy(p, q):
     require(summary(p) == summary(q), f"Binary summary differs: {summary(q)} vs {summary(p)}")
     require(set(p["assets"]) == set(q["assets"]), "Binary asset keys differ")
+    for lvl, other in zip(p["levels"], q["levels"]):
+        for key in ("slab", "ceiling"):
+            one, two = (x.get("storey", {}).get(key, 0) for x in (lvl, other))
+            require(abs(one - two) < MM, f"Binary {key} mismatch")
     error = 0
     for (floor, item, pos), (other, second, at) in zip(records(p), records(q)):
         name = item.get("name", "Opening")
         require(floor == other, f"Floor changed for {name}")
-        for key in ("model", "name", "lamp"):
+        for key in ("model", "name", "lamp", "shaft"):
             require(item.get(key) == second.get(key), f"Binary {key} mismatch for {name}")
         for key in ("texture", "optics", "color"):
             require(item.get("surface", {}).get(key) == second.get("surface", {}).get(key),
@@ -324,7 +343,7 @@ def gallery(results):
         require(total[key] == count, f"Gallery {key} {total[key]} differs from {count}")
     require(total["fitted"] + total["standalone"] == 474, "Missing doors or windows")
     for key, count in dict(images=2048, polished=1751, colours=1384, rotated=413,
-                           fixtures=452, bulbs=451, diffusers=45,
+                           fixtures=452, bulbs=451, diffusers=45, shafts=21, storeys=53,
                            invisible=384, default_size=167, transforms=77, trim_on_connectors=3).items():
         require(finishes[key] == count, f"Gallery {key} {finishes[key]} differs from {count}")
     print("20 homes + 3 tutorials", dict(total), dict(finishes))

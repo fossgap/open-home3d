@@ -133,7 +133,7 @@ impl Xml {
         };
         self.open(tag)?;
         self.level(item)?;
-        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape boundToWall shininess")?;
+        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape boundToWall shininess staircaseCutOutShape")?;
         // Pre-dimmer records contain no power field. Deserializing a
         // missing primitive float leaves it at zero, even though the XML
         // format has a separate default for new lamps.

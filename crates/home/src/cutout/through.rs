@@ -9,6 +9,7 @@ const EPS: f64 = 1e-5;
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct ThroughCuts {
     sections: BTreeMap<Id, Section>,
+    pub(super) shafts: BTreeMap<Id, Vec<super::slabs::Shaft>>,
     across: BTreeMap<Id, Vec<Pad>>,
     pub limited: bool,
 }
@@ -36,7 +37,9 @@ impl ThroughCuts {
     fn build<'a>(destination: &Level, levels: impl Iterator<Item = &'a Level>) -> Self {
         let mut cuts = Self::default();
         let mut budget = 8_000_000usize;
+        let mut shaft_edges = 0;
         for l in levels {
+            cuts.add_shafts(destination, l, &mut shaft_edges);
             for i in l.items.iter().filter(|i| i.mount.is_some()) {
                 let mount = i.mount.as_ref().unwrap();
                 let direction = Point::from_angle(i.angle.to_radians());
@@ -126,6 +129,7 @@ impl ThroughCuts {
     pub(crate) fn append(&mut self, other: Self) {
         self.sections.extend(other.sections);
         self.across.extend(other.across);
+        self.shafts.extend(other.shafts);
         self.limited |= other.limited;
     }
     pub(crate) fn spanning(&self, level: Id) -> impl Iterator<Item = Pad> + '_ {

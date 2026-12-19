@@ -3,7 +3,8 @@
 //! simple contours. The editor never stores a self-intersecting floor.
 use super::*;
 
-pub(crate) struct Region {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Region {
     pub outer: Vec<Point>,
     pub holes: Vec<Vec<Point>>,
 }
@@ -123,16 +124,35 @@ impl Room {
     }
     /// Room fill for plan views and drawings. Inner loops are left transparent.
     pub fn triangles(&self) -> Result<(Vec<Point>, Vec<u32>)> {
-        let mut points = self.points.clone();
-        let mut starts = Vec::with_capacity(self.voids.len());
-        for ring in &self.voids {
-            starts.push(points.len());
-            points.extend_from_slice(ring);
-        }
-        let flat: Vec<_> = points.iter().flat_map(|p| p.to_array()).collect();
-        let result = earcutr::earcut(&flat, &starts, 2).map_err(crate::storage::err)?;
-        Ok((points, result.into_iter().map(|i| i as u32).collect()))
+        triangulate(&self.points, &self.voids)
     }
+}
+impl Region {
+    pub fn triangles(&self) -> Result<(Vec<Point>, Vec<u32>)> {
+        triangulate(&self.outer, &self.holes)
+    }
+    pub fn rings(&self) -> impl Iterator<Item = &[Point]> {
+        std::iter::once(self.outer.as_slice()).chain(self.holes.iter().map(Vec::as_slice))
+    }
+    pub fn into_rings(self) -> Vec<Vec<Point>> {
+        std::iter::once(self.outer).chain(self.holes).collect()
+    }
+    pub fn area(&self) -> f64 {
+        (signed_area(&self.outer).abs()
+            - self.holes.iter().map(|h| signed_area(h).abs()).sum::<f64>())
+            * 1e-6
+    }
+}
+fn triangulate(outline: &[Point], holes: &[Vec<Point>]) -> Result<(Vec<Point>, Vec<u32>)> {
+    let mut points = outline.to_vec();
+    let mut starts = Vec::with_capacity(holes.len());
+    for ring in holes {
+        starts.push(points.len());
+        points.extend_from_slice(ring);
+    }
+    let flat: Vec<_> = points.iter().flat_map(|p| p.to_array()).collect();
+    let result = earcutr::earcut(&flat, &starts, 2).map_err(crate::storage::err)?;
+    Ok((points, result.into_iter().map(|i| i as u32).collect()))
 }
 
 #[cfg(test)]

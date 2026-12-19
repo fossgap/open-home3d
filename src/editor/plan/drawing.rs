@@ -86,9 +86,24 @@ fn polygon(p: &Painter, pts: Vec<Pos2>, fill: Color, stroke: Stroke) {
     p.add(Shape::closed_line(pts, stroke));
 }
 fn draw_floor(p: &Painter, map: Map, room: &Room, fill: Color, stroke: Stroke) {
-    if !room.floor_hidden
-        && let Ok((points, indices)) = room.triangles()
-    {
+    draw_surface(
+        p,
+        map,
+        room.rings(),
+        (!room.floor_hidden).then(|| room.triangles()),
+        fill,
+        stroke,
+    )
+}
+fn draw_surface<'a>(
+    p: &Painter,
+    map: Map,
+    rings: impl Iterator<Item = &'a [Point]>,
+    mesh: Option<Result<(Vec<Point>, Vec<u32>)>>,
+    fill: Color,
+    stroke: Stroke,
+) {
+    if let Some(Ok((points, indices))) = mesh {
         let mut mesh = egui::Mesh::default();
         for point in points {
             mesh.colored_vertex(map.to_px(point), fill);
@@ -96,7 +111,7 @@ fn draw_floor(p: &Painter, map: Map, room: &Room, fill: Color, stroke: Stroke) {
         mesh.indices = indices;
         p.add(Shape::mesh(mesh));
     }
-    for ring in room.rings() {
+    for ring in rings {
         p.add(Shape::closed_line(
             ring.iter().map(|q| map.to_px(*q)).collect(),
             stroke,
@@ -105,7 +120,13 @@ fn draw_floor(p: &Painter, map: Map, room: &Room, fill: Color, stroke: Stroke) {
 }
 /// Choose a label position inside the room, preferring open floor near its centre.
 /// Keep the candidate count independent of zoom, even for long, narrow rooms.
-fn label_position(room: &Room, map: Map, size: Vec2, obstacles: &[Rect]) -> Option<Pos2> {
+fn label_position(
+    room: &Room,
+    map: Map,
+    size: Vec2,
+    obstacles: &[Rect],
+    solid: impl Fn(Point) -> bool,
+) -> Option<Pos2> {
     let center = map.to_px(room.center());
     let (a, b) = bounds(room.points.iter().copied())?;
     let rect = Rect::from_min_max(map.to_px(a), map.to_px(b));
@@ -128,7 +149,7 @@ fn label_position(room: &Room, map: Map, size: Vec2, obstacles: &[Rect]) -> Opti
             box_.right_bottom(),
         ]
         .into_iter()
-        .all(|point| room.contains(map.world(point)))
+        .all(|point| room.contains(map.world(point)) && solid(map.world(point)))
         {
             return None;
         }
@@ -310,7 +331,15 @@ impl Editor {
                 } else {
                     rgb(scene::tint(room.surface.color, [255; 3], 0.62))
                 };
-                draw_floor(p, map, room, c, Stroke::new(1.0_f32, DIVIDER));
+                let stroke = Stroke::new(1.0_f32, DIVIDER);
+                let cuts = self.scene.through_cuts();
+                if !room.floor_hidden && cuts.has_shafts(l) {
+                    for plate in cuts.plates(l, room, false, &[]) {
+                        draw_surface(p, map, plate.rings(), Some(plate.triangles()), c, stroke);
+                    }
+                } else {
+                    draw_floor(p, map, room, c, stroke);
+                }
             }
         }
         if !l.layers[1].hidden {
@@ -456,7 +485,8 @@ impl Editor {
                         continue;
                     }
                     let label = p.layout_no_wrap(room.name.clone(), bold(13.5), INK);
-                    let area_text = area_text(room.area(), home.imperial);
+                    let area_text =
+                        area_text(self.scene.through_cuts().room_area(l, room), home.imperial);
                     let show_name = width > label.size().x + 10.;
                     let height = if show_name { 40. } else { 21. };
                     let size = vec2(
@@ -467,7 +497,9 @@ impl Editor {
                         },
                         height,
                     );
-                    let Some(center) = label_position(room, map, size, &obstacles) else {
+                    let Some(center) = label_position(room, map, size, &obstacles, |point| {
+                        !self.scene.through_cuts().over_shaft(l, point, 0.)
+                    }) else {
                         continue;
                     };
                     let rect = Rect::from_center_size(center, size);

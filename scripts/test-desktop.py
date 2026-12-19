@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1213,6 +1213,66 @@ def exercise_preview(root):
             time.sleep(.15)
         assert Image.open(destination).size == (1280, 640)
         window.shot("preview-exported")
+
+
+def exercise_slabs(root):
+    from tour_fixtures import service_lift
+    source = root / "lift.sh3d"
+    service_lift(source)
+    path = root / "lift.oh3d"
+    sp.run([binary, "convert", source, path], check=True)
+
+    def verify(enabled, slab):
+        window.key("ctrl+s")
+        with zipfile.ZipFile(path) as data:
+            ground, loft = json.loads(data.read("project.json"))["levels"]
+        shaft = ground["items"][0]["shaft"]
+        assert shaft["enabled"] == enabled and len(shaft["outline"]) == 4, shaft
+        assert loft["storey"] == {"slab": slab, "ceiling": 2300}, loft["storey"]
+
+    def bottom():
+        window.move(156, 625)
+        xdo("click", "--repeat", 8, "--delay", 80, 5)
+        time.sleep(.8)
+
+    def visit_loft(label):
+        window.click(407, 123)
+        window.click(407, 199)
+        time.sleep(.6)
+        return window.shot("slab-" + label)
+
+    with editor("slabs", path) as window:
+        opened = visit_loft("opening")
+        window.click(176, 124)
+        bottom()
+        window.click(47, 821)
+        bottom()
+        window.shot("slab-settings")
+        window.click(180, 746)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "48", "235")
+        window.key("Return")
+        verify(True, 235)
+        window.key("ctrl+z")
+        verify(True, 150)
+        window.key("ctrl+y")
+        verify(True, 235)
+
+    with editor("slabs-reopen", path) as window:
+        window.key("ctrl+f")
+        xdo("type", "--delay", "36", "Service lift")
+        window.key("Return")
+        bottom()
+        window.shot("slab-inspect")
+        window.click(20, 627)
+        verify(False, 235)
+        closed = visit_loft("closed")
+        for rect in [(451, 423, 536, 568), (992, 421, 1270, 620)]:
+            delta = ImageStat.Stat(ImageChops.difference(
+                opened.crop(rect), closed.crop(rect))).mean
+            assert sum(delta) > 10, ("Opening not updated", rect, delta)
+        window.key("ctrl+z")
+        verify(True, 235)
 
 
 def exercise_duplex(root):

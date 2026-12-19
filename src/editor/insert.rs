@@ -589,7 +589,10 @@ impl Editor {
             tr("The plan and model show your preview.").into()
         };
         if let Some(item) = l.item(id)
-            && let Some(issue) = clearance(l, self.level, item, &draft.stairways()).first()
+            && let Some(issue) = draft
+                .through_cuts(l)
+                .clearance(l, self.level, item, &draft.stairways())
+                .first()
         {
             summary.push_str(&format!(
                 " · {} · {}",

@@ -264,6 +264,11 @@ impl Entry<'_> {
             .max(0.)
             * 10.;
         item.price = self.get("price").unwrap_or("0").parse().map_err(err)?;
+        item.read_shaft(
+            self.get("staircaseCutOutShape"),
+            false,
+            &mut source.warnings,
+        );
         let axes = interiors::orientation(self.get("modelRotation"), false, 0., 0.)?;
         if axes != ModelStyle::default().axes {
             item.model_style = Some(Box::new(ModelStyle {

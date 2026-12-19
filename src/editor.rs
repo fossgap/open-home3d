@@ -177,7 +177,10 @@ impl Editor {
     fn from_project(project: Project, path: Option<PathBuf>) -> Self {
         let scene = Scene::build(&project, 0);
         let stairs = project.stairways();
-        let (walker, heading) = visit_start(&project.levels[0]);
+        let (walker, heading) = visit_start_in(
+            &project.levels[0],
+            &project.through_cuts(&project.levels[0]),
+        );
         let now = Instant::now();
         Self {
             rendered_floor: Some(project.levels[0].clone()),
@@ -431,7 +434,8 @@ impl Editor {
         self.pitch = 0.93;
         self.shift = Point::ZERO;
         self.distance = 1.;
-        (self.walker, self.heading) = visit_start(self.floor());
+        (self.walker, self.heading) =
+            visit_start_in(self.floor(), &self.project().through_cuts(self.floor()));
         self.look = -0.14;
     }
     fn reset_views(&mut self) {

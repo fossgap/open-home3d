@@ -293,9 +293,12 @@ impl Editor {
                 ui.horizontal_centered(|ui| {
                     let unit = self.project().imperial;
                     ui.label(
-                        RichText::new(area_text(self.floor().area(), unit))
-                            .font(bold(13.))
-                            .color(INK),
+                        RichText::new(area_text(
+                            self.scene.through_cuts().level_area(self.floor()),
+                            unit,
+                        ))
+                        .font(bold(13.))
+                        .color(INK),
                     );
                     let count = self.floor().rooms.len();
                     ui.label(sub(format!(

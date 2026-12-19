@@ -1298,3 +1298,9 @@ Last frame	Letztes Bild
 Frame	Bild
 Preview unavailable	Vorschau nicht verfügbar
 The preview stopped unexpectedly.	Die Vorschau wurde unerwartet beendet.
+Floor and ceiling	Boden und Decke
+Cut floors above	Böden darüber ausschneiden
+Open each slab this piece reaches and the ceiling below it.	Alle berührten Deckenplatten und die Decke darunter öffnen.
+Slab thickness	Plattenstärke
+Follow wall heights	Wandhöhen übernehmen
+Ceiling height	Deckenhöhe

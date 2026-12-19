@@ -44,7 +44,15 @@ impl Stairway {
     }
     /// A valid arrival point should be on a landing, away from the floor opening.
     pub fn entrance(l: &Level, level: usize, links: &[Self]) -> (Point, f32) {
-        let start = visit_start(l);
+        Self::entrance_in(l, level, links, &l.through_cuts())
+    }
+    pub fn entrance_in(
+        l: &Level,
+        level: usize,
+        links: &[Self],
+        cuts: &ThroughCuts,
+    ) -> (Point, f32) {
+        let start = visit_start_in(l, cuts);
         let Some(flight) = links
             .iter()
             .find(|f| f.connects(level) && f.contains(start.0))
@@ -55,7 +63,7 @@ impl Stairway {
         for space in [650., 350., 175.] {
             let at = door - dir * space;
             if l.rooms.iter().any(|r| r.contains(at))
-                && can_walk(l, at, 160.)
+                && cuts.can_walk(l, at, 160.)
                 && !links.iter().any(|f| f.connects(level) && f.contains(at))
             {
                 let d = door - at;
@@ -206,7 +214,11 @@ impl Project {
                 continue;
             }
             for stair in l.items.iter().filter(|i| {
-                i.kind == "stairs" && i.elevation <= 35. && i.width >= 400. && i.depth >= 500.
+                i.kind == "stairs"
+                    && i.shaft.is_none()
+                    && i.elevation <= 35.
+                    && i.width >= 400.
+                    && i.depth >= 500.
             }) {
                 if (l.elevation + stair.elevation + stair.height - landing.elevation).abs() > 100. {
                     continue;

@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashSet};
 mod measured;
 mod rings;
 pub use measured::measured_corner;
+pub use rings::Region;
 pub(crate) use rings::{disjoint, floor_regions};
 pub const JOIN: f64 = 0.5;
 pub fn rotate(v: Point, radians: f64) -> Point {
@@ -624,6 +625,7 @@ pub fn walk(l: &Level, p: Point, delta: Point) -> Point {
 impl ThroughCuts {
     pub fn can_walk(&self, l: &Level, p: Point, radius: f64) -> bool {
         !l.over_void(p, radius)
+            && !self.over_shaft(l, p, radius)
             && (l.layers[0].hidden
                 || !l.walls.iter().any(|w| {
                     w.may_reach(p, radius) && w.visitor_pads(self).any(|pad| pad.blocks(p, radius))
@@ -645,16 +647,19 @@ impl ThroughCuts {
     }
 }
 pub fn walk_start(l: &Level) -> Point {
+    walk_start_in(l, &l.through_cuts())
+}
+fn walk_start_in(l: &Level, cuts: &ThroughCuts) -> Point {
     for r in l.rooms.iter().filter(|r| !r.floor_hidden) {
         let c = r.center();
-        if r.contains(c) && can_walk(l, c, 200.) {
+        if r.contains(c) && cuts.can_walk(l, c, 200.) {
             return c;
         }
         if let Some((a, b)) = bounds(r.points.iter().copied()) {
             for i in 1..10 {
                 for j in 1..10 {
                     let p = a + (b - a) * pt(i as f64 / 10., j as f64 / 10.);
-                    if r.contains(p) && can_walk(l, p, 180.) {
+                    if r.contains(p) && cuts.can_walk(l, p, 180.) {
                         return p;
                     }
                 }
@@ -663,7 +668,7 @@ pub fn walk_start(l: &Level) -> Point {
     }
     let (a, b) = l.bounds();
     let c = (a + b) * 0.5;
-    if can_walk(l, c, 160.) {
+    if cuts.can_walk(l, c, 160.) {
         c
     } else {
         a - Point::splat(500.)
@@ -679,6 +684,9 @@ pub fn earcutr_poly(flat: &[f64]) -> Result<Vec<u32>> {
 /// Begin inside a clear external doorway and look into its room. When the
 /// project only has internal doors, face the nearest one from a free point.
 pub fn visit_start(l: &Level) -> (Point, f32) {
+    visit_start_in(l, &l.through_cuts())
+}
+pub fn visit_start_in(l: &Level, cuts: &ThroughCuts) -> (Point, f32) {
     let heading = |d: Point| d.x.atan2(-d.y) as f32;
     let mut entry: Option<(f64, Point, f32)> = None;
     let mut internal = vec![];
@@ -717,7 +725,7 @@ pub fn visit_start(l: &Level) -> (Point, f32) {
                 'side: for axis in [normal, -normal] {
                     for depth in [1050., 720., 430., 215.] {
                         let p = middle + axis * (depth + w.thickness / 2.);
-                        if !room.contains(p) || !can_walk(l, p, 195.) {
+                        if !room.contains(p) || !cuts.can_walk(l, p, 195.) {
                             continue;
                         }
                         let dir = axis * 0.52 + (room.center() - p).normalize_or_zero() * 0.48;
@@ -731,7 +739,7 @@ pub fn visit_start(l: &Level) -> (Point, f32) {
     if let Some((_, pos, yaw)) = entry {
         return (pos, yaw);
     }
-    let start = walk_start(l);
+    let start = walk_start_in(l, cuts);
     let dir = internal
         .into_iter()
         .min_by(|a, b| {

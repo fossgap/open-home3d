@@ -228,6 +228,7 @@ impl Scene {
             architecture = !l.layers[0].hidden
                 && !before.layers[0].hidden
                 && scene.cuts == old.cuts
+                && l.storey == before.storey
                 && l.walls == before.walls
                 && l.rooms == before.rooms;
             let mut placed: HashMap<_, _> = before.items.into_iter().map(|i| (i.id, i)).collect();

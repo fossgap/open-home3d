@@ -37,7 +37,7 @@ fn obstacles(l: &Level, cuts: &ThroughCuts) -> Result<Vec<[f32; 6]>> {
         })
         .collect::<Vec<_>>();
     // Negative depth is a polygon edge, followed by an end-of-ring bit.
-    for ring in l.voids() {
+    for ring in l.voids().chain(cuts.shaft_openings(l)) {
         for (idx, (a, b)) in edges(ring).enumerate() {
             boxes.push(
                 [
@@ -80,20 +80,26 @@ fn floor_data(
         .map(|part| part.bounds().1.y as f64 - y)
         .fold(2.7, f64::max);
     let (a, b) = l.bounds();
-    let (start, heading) = Stairway::entrance(&l, index, links);
+    let (start, heading) = Stairway::entrance_in(&l, index, links, scene.through_cuts());
     let rooms: Vec<_> = l
         .rooms
         .iter()
         .filter(|r| !r.floor_hidden)
-        .map(|r| {
-            json!([
-                r.name,
-                r.points.iter().map(|q| *q * 0.001).collect::<Vec<_>>(),
-                r.voids
-                    .iter()
-                    .map(|ring| ring.iter().map(|q| *q * 0.001).collect::<Vec<_>>())
-                    .collect::<Vec<_>>()
-            ])
+        .flat_map(|r| {
+            scene
+                .through_cuts()
+                .plates(&l, r, false, &[])
+                .into_iter()
+                .map(move |part| {
+                    json!([
+                        r.name,
+                        part.outer.iter().map(|q| *q * 0.001).collect::<Vec<_>>(),
+                        part.holes
+                            .iter()
+                            .map(|ring| ring.iter().map(|q| *q * 0.001).collect::<Vec<_>>())
+                            .collect::<Vec<_>>()
+                    ])
+                })
         })
         .collect();
     let contact = if let Some(map) = scene::ContactMap::build(&l) {
@@ -103,7 +109,7 @@ fn floor_data(
     };
     Ok(json!({
         "contact":contact,
-        "index":index,"level":l.name,"area":l.area(),"bounds":[a*0.001,b*0.001],
+        "index":index,"level":l.name,"area":scene.through_cuts().level_area(&l),"bounds":[a*0.001,b*0.001],
         "start":start*0.001,"heading":heading,"boxes":obstacles(&l,scene.through_cuts())?,"rooms":rooms,
         "y": y, "top": top, "shots": l.shots,
         "lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),

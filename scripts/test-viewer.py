@@ -30,6 +30,12 @@ if args.binary:
         levels = ["--all"] if name in ("duplex", "townhouse") else []
         subprocess.run([args.binary, "export", fixture, root / (name + ".html"), *levels, "--force"], check=True)
 
+    from tour_fixtures import service_lift
+    source, fixture = root / "lift.sh3d", root / "lift.oh3d"
+    service_lift(source)
+    subprocess.run([args.binary, "convert", source, fixture, "--force"], check=True)
+    subprocess.run([args.binary, "export", fixture, root / "lift.html", "--level", "2", "--force"], check=True)
+
     # A rotated ellipse and the empty returns of an L desk and a sofa
     # exercise the actual obstacle table loaded by the embedded WebAssembly.
     empty = root / "blank.oh3d"
@@ -180,6 +186,20 @@ def test(browser, kind):
         }""")
         assert probes == [9, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1], probes
         print(kind, "ellipse, corner and floor clearances", probes, flush=True)
+        assert not errors, errors
+        assert not requests, requests
+    if (root / "lift.html").exists():
+        # A tour of the upper floor alone must retain the cut of a mirrored
+        # service lift on the ground floor, without exposing the lower room.
+        page.goto((root / "lift.html").as_uri())
+        page.locator("#view[data-renderer]").wait_for(timeout=18000)
+        page.locator("#walk").click()
+        probes = page.evaluate("""() => {
+            const ok = x => nav.clear(x,2,.16,meta.boxes.length);
+            return [tour.floors.length,meta.index,meta.area.toFixed(2),ok(1.0),ok(1.219),ok(1.221),ok(2.0),ok(2.661)];
+        }""")
+        assert probes == [1, 1, "18.76", 1, 1, 0, 0, 1], probes
+        print(kind, "upper storey lift opening", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

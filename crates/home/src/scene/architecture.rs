@@ -245,63 +245,46 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
         } else {
             &r.surface
         };
-        let mut points = r.points.clone();
-        let mut holes = vec![];
         let mut part = Part::new(r.id, surface);
         if is_top {
-            part.role = Role::Ceiling
+            part.role = Role::Ceiling;
         }
         let mut builder = Builder::new(&mut part, Vec3::ZERO, 0.);
-        let mut edge = |outline: &[Point]| {
-            if !is_top {
-                for (x, y) in edges(outline) {
+        let bottom = -l.storey.slab;
+        for region in scene.through_cuts().plates(l, r, is_top, links) {
+            let Ok((points, indices)) = region.triangles() else {
+                scene
+                    .warnings
+                    .push(format!("Could not triangulate {}", r.name));
+                continue;
+            };
+            if !is_top && bottom < 0. {
+                for (x, y) in region.rings().flat_map(edges) {
                     builder.quad(
-                        [xyz(x, -100.), xyz(x, 0.), xyz(y, 0.), xyz(y, -100.)],
+                        [xyz(x, bottom), xyz(x, 0.), xyz(y, 0.), xyz(y, bottom)],
                         shade(surface.color, 0.8),
                     );
                 }
             }
-        };
-        edge(&r.points);
-        for ring in &r.voids {
-            holes.push(points.len());
-            points.extend_from_slice(ring);
-            edge(ring);
-        }
-        for stair in links.iter().filter(|s| {
-            if is_top {
-                s.bottom_room == r.id
-            } else {
-                s.top_room == r.id
-            }
-        }) {
-            holes.push(points.len());
-            points.extend_from_slice(&stair.outline);
-            edge(&stair.outline)
-        }
-        let flat: Vec<_> = points.iter().flat_map(|p| p.to_array()).collect();
-        let Ok(index) = earcutr::earcut(&flat, &holes, 2) else {
-            scene
-                .warnings
-                .push(format!("Could not triangulate {}", r.name));
-            continue;
-        };
-        for tri in index.chunks_exact(3) {
-            let [u, mut v, mut w] = [0, 1, 2].map(|i| points[tri[i]]);
-            if (v - u).perp_dot(w - u) > 0. {
-                std::mem::swap(&mut v, &mut w)
-            }
-            if is_top {
-                let t = |p: Point| xyz(p, ceiling(p));
-                builder.tri(t(u), t(w), t(v), surface.color)
-            } else {
-                builder.tri(xyz(u, 0.), xyz(v, 0.), xyz(w, 0.), surface.color);
-                builder.tri(
-                    xyz(u, -100.),
-                    xyz(w, -100.),
-                    xyz(v, -100.),
-                    shade(surface.color, 0.78),
-                );
+            for tri in indices.chunks_exact(3) {
+                let [u, mut v, mut w] = [0, 1, 2].map(|i| points[tri[i] as usize]);
+                if (v - u).perp_dot(w - u) > 0. {
+                    std::mem::swap(&mut v, &mut w)
+                }
+                if is_top {
+                    let t = |p: Point| xyz(p, ceiling(p));
+                    builder.tri(t(u), t(w), t(v), surface.color)
+                } else {
+                    builder.tri(xyz(u, 0.), xyz(v, 0.), xyz(w, 0.), surface.color);
+                    if bottom < 0. {
+                        builder.tri(
+                            xyz(u, bottom),
+                            xyz(w, bottom),
+                            xyz(v, bottom),
+                            shade(surface.color, 0.78),
+                        );
+                    }
+                }
             }
         }
         scene.parts.push(part);

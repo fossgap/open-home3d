@@ -1298,3 +1298,9 @@ Last frame	Dernière image
 Frame	Image
 Preview unavailable	Aperçu indisponible
 The preview stopped unexpectedly.	L’aperçu s’est interrompu de façon inattendue.
+Floor and ceiling	Sol et plafond
+Cut floors above	Ouvrir les sols au-dessus
+Open each slab this piece reaches and the ceiling below it.	Créer une trémie dans chaque dalle atteinte par cet élément et le plafond situé en dessous.
+Slab thickness	Épaisseur de dalle
+Follow wall heights	Suivre la hauteur des murs
+Ceiling height	Hauteur sous plafond

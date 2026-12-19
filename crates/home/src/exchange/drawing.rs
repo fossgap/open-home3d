@@ -162,8 +162,9 @@ impl Drawing {
             format!("{}   /   {name}", p.name),
             4.3,
         );
+        let cuts = p.through_cuts(l);
         let scope = if view == SheetView::Plan {
-            area_text(l.area(), imp)
+            area_text(cuts.level_area(l), imp)
         } else if view == SheetView::Section {
             let (_, direction, _) = info.cut(paper);
             format!("Cut {:.1}°", direction.rem_euclid(360.))
@@ -194,26 +195,28 @@ impl Drawing {
                     if r.floor_hidden {
                         continue;
                     }
-                    let positive = signed_area(&r.points) > 0.;
-                    let voids = r
-                        .voids
-                        .iter()
-                        .map(|ring| {
-                            let mut path = ring.iter().map(|p| d.point(*p)).collect::<Vec<_>>();
-                            // Use the opposite winding in the PDF and print preview.
-                            if (signed_area(ring) > 0.) == positive {
-                                path.reverse();
-                            }
-                            path
-                        })
-                        .collect();
-                    d.marks.push(Mark::Path {
-                        points: r.points.iter().map(|p| d.point(*p)).collect(),
-                        voids,
-                        fill: Some(scene::tint(r.surface.color, [255; 3], 0.7)),
-                        stroke: DIM,
-                        weight: 0.12,
-                    });
+                    for plate in cuts.plates(l, r, false, &[]) {
+                        let positive = signed_area(&plate.outer) > 0.;
+                        let voids = plate
+                            .holes
+                            .iter()
+                            .map(|ring| {
+                                let mut path = ring.iter().map(|p| d.point(*p)).collect::<Vec<_>>();
+                                // Use the opposite winding in the PDF and print preview.
+                                if (signed_area(ring) > 0.) == positive {
+                                    path.reverse();
+                                }
+                                path
+                            })
+                            .collect();
+                        d.marks.push(Mark::Path {
+                            points: plate.outer.into_iter().map(|p| d.point(p)).collect(),
+                            voids,
+                            fill: Some(scene::tint(r.surface.color, [255; 3], 0.7)),
+                            stroke: DIM,
+                            weight: 0.12,
+                        });
+                    }
                 }
             }
             if !l.layers[1].hidden {
@@ -294,7 +297,6 @@ impl Drawing {
                 } else {
                     Vec::new()
                 };
-                let cuts = p.through_cuts(l);
                 for w in &l.walls {
                     let projected: Vec<_> = cuts.plan_openings(w.id).collect();
                     for o in projected.iter().chain(&w.openings) {
@@ -329,9 +331,15 @@ impl Drawing {
                     }
                 }
                 for room in &l.rooms {
-                    let c = d.point(room_label(room, &flights, &objects, paper.scale));
+                    let c = d.point(room_label(room, &flights, &objects, paper.scale, |p| {
+                        !cuts.over_shaft(l, p, 0.)
+                    }));
                     d.label(c - pt(0., 1.7), room.name.clone(), 3.2);
-                    d.label(c + pt(0., 2.1), area_text(room.area(), imp), 2.7)
+                    d.label(
+                        c + pt(0., 2.1),
+                        area_text(cuts.room_area(l, room), imp),
+                        2.7,
+                    )
                 }
                 if let Some((a, b)) = bounds(l.rooms.iter().flat_map(|r| r.points.iter().copied()))
                 {
@@ -645,7 +653,13 @@ pub fn escape(s: &str) -> String {
 /// Work in paper millimetres for text and model millimetres for placement.
 /// Prefer open space near the centre, then furniture, then a stair opening.
 /// Bound the search on complex outlines and large furnished plans.
-fn room_label(room: &Room, flights: &[Stairway], objects: &[[Point; 4]], scale: f64) -> Point {
+fn room_label(
+    room: &Room,
+    flights: &[Stairway],
+    objects: &[[Point; 4]],
+    scale: f64,
+    solid: impl Fn(Point) -> bool,
+) -> Point {
     let center = room.center();
     let Some((lo, hi)) = bounds(room.points.iter().copied()) else {
         return center;
@@ -654,7 +668,7 @@ fn room_label(room: &Room, flights: &[Stairway], objects: &[[Point; 4]], scale: 
     let size = pt((room.name.chars().count() as f64 * 1.65 + 1.).max(17.), 8.5) * scale;
     let score = |at: Point| {
         let label = rectangle(at, size, 0.);
-        if !label.iter().all(|q| room.contains(*q)) {
+        if !solid(at) || !label.iter().all(|q| room.contains(*q) && solid(*q)) {
             return f64::INFINITY;
         }
         let over_stairs = flights.iter().any(|s| s.overlaps(&label));

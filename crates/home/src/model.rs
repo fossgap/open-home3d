@@ -564,6 +564,19 @@ impl Bulb {
             && self.diameter.is_none_or(|n| (0.0..=8.0).contains(&n))
     }
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ShaftProfile {
+    pub enabled: bool,
+    pub outline: Vec<Point>,
+}
+impl Default for ShaftProfile {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            outline: vec![],
+        }
+    }
+}
 /// Per-instance edits travel with the placement. Assets can stay shared even
 /// when two copies have different orientations or named material overrides.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -657,6 +670,10 @@ pub struct Item {
     pub lamp: Option<LampSettings>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bulbs: Vec<Bulb>,
+    /// Normalized slab opening on an imported stair, lift or freestanding
+    /// fitting. An empty outline is the complete, rotated footprint.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shaft: Option<ShaftProfile>,
 }
 fn default_sections() -> u8 {
     3
@@ -757,6 +774,10 @@ impl Item {
             && self.photo_mask.as_ref().is_none_or(|m| {
                 m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
             })
+            && self
+                .shaft
+                .as_ref()
+                .is_none_or(|s| crate::cutout::valid_profile(&s.outline))
             && (self.bulbs.is_empty()
                 || (self.lighting().is_some()
                     && self.bulbs.len() <= 64
@@ -813,6 +834,8 @@ pub struct Level {
     pub id: Id,
     pub name: String,
     pub elevation: f64,
+    #[serde(default, skip_serializing_if = "Storey::is_default")]
+    pub storey: Storey,
     pub walls: Vec<Wall>,
     pub rooms: Vec<Room>,
     pub items: Vec<Item>,
@@ -824,12 +847,36 @@ pub struct Level {
     #[serde(default)]
     pub layers: [Layer; 4],
 }
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Storey {
+    pub slab: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ceiling: Option<f64>,
+}
+impl Default for Storey {
+    fn default() -> Self {
+        Self {
+            slab: 100.,
+            ceiling: None,
+        }
+    }
+}
+impl Storey {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+    pub fn valid(self) -> bool {
+        (0.0..=5000.).contains(&self.slab)
+            && self.ceiling.is_none_or(|v| (1.0..=100_000.).contains(&v))
+    }
+}
 impl Level {
     pub fn new(id: Id, name: &str, elevation: f64) -> Self {
         Self {
             id,
             name: name.into(),
             elevation,
+            storey: Storey::default(),
             walls: vec![],
             rooms: vec![],
             items: vec![],
@@ -1147,6 +1194,7 @@ impl Project {
                 || l.notes.len() > 20000
                 || l.elevation.abs() > 1e6
                 || !l.elevation.is_finite()
+                || !l.storey.valid()
                 || l.name.len() > 1024
             {
                 return Err("Level exceeds supported limits".into());

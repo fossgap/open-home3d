@@ -286,7 +286,8 @@ pub fn prepare(
         if !active() {
             return Err("Stopped.".into());
         }
-        let next = phrase(&draft, level, &clause, variant, selected, stop)?;
+        let plan = placement::planning_space(&draft, level);
+        let next = phrase(&plan, level, &clause, variant, selected, stop)?;
         if result.len() + next.len() > 512 {
             return Err("Propose up to 512 edits at a time.".into());
         }
@@ -311,7 +312,10 @@ pub fn check_placement(before: &Project, after: &Project, level: usize) -> Resul
     Ok(())
 }
 pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> {
-    let l = &after.levels[level];
+    let base = placement::planning_space(before, level);
+    let next = placement::planning_space(after, level);
+    let cuts = after.construction_cuts(&after.levels[level]);
+    let l = &next.levels[level];
     let links = after.stair_links(false);
     let changed = l
         .items
@@ -333,7 +337,7 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
     let mut list = changed
         .iter()
         .flat_map(|i| {
-            let mut issues = clearance(l, level, i, &links);
+            let mut issues = cuts.clearance(&after.levels[level], level, i, &links);
             // Collision tests see the destination only. An edit can jump
             // clear over an exterior wall, or out of a floor with no walls.
             if walls_unchanged
@@ -351,7 +355,7 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
         .collect::<Vec<_>>();
     if list.len() < 12 {
         list.extend(placement::circulation(
-            &before.levels[level],
+            &base.levels[level],
             l,
             &changed,
             level,

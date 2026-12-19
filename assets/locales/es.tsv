@@ -1298,3 +1298,9 @@ Last frame	Último fotograma
 Frame	Fotograma
 Preview unavailable	Vista previa no disponible
 The preview stopped unexpectedly.	La vista previa se interrumpió de forma inesperada.
+Floor and ceiling	Suelo y techo
+Cut floors above	Abrir suelos superiores
+Open each slab this piece reaches and the ceiling below it.	Abrir cada losa que alcance esta pieza y el techo de la planta inferior.
+Slab thickness	Espesor de losa
+Follow wall heights	Usar altura de las paredes
+Ceiling height	Altura del techo

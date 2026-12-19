@@ -43,6 +43,14 @@ Choose **Floor**, click the corners inside an existing floor, then press **Shift
 
 The opening passes through the floor and its ceiling. It moves with the room. Keep it away from other openings, walls and linked stairways. A connected staircase cuts its own opening automatically. To close a manual opening, select the room and expand **Floor cutouts** in Inspect. Choose **Fill cutout** beside its area. **Show floor** controls the entire slab independently from the ceiling.
 
+### Set floor thickness and cut a service shaft
+
+On each level, expand **Project → Floor and ceiling**. **Slab thickness** measures down from the walking surface. Choose **Follow wall heights** for rooms of different heights. Clear it to set a common **Ceiling height**. The room's own slope still applies.
+
+Place a **Custom block** or an imported model on the lowest level. In **Inspect**, set its height to reach the underside of the floor above and enable **Cut floors above**. A tall shaft can pass through several storeys. Moving, turning or resizing it also changes the opening. The ceiling is cut where it meets the shaft, even if it slopes. Clearing the option closes the openings and keeps any saved outline.
+
+Sweet Home 3D staircases and lifts can supply their own outline. A model with a cutout keeps its original shape. Use a connected flight to walk between storeys. The plan, drawings and material quantities count only the floor left around a shaft. Overlapping cuts count once.
+
 ### Fit a door, window or passage
 
 To add a fanlight over a 2,100 mm door, select the door and press **Ctrl+K**, then **Alt+5**. Keep the same wall ID, enter the door's centre distance and width, then set **Height** to 250 mm and **Sill** to 2,200 mm. Press Enter. The wall needs at least 2,450 mm of height at both ends of the window. Select either frame in 3D or use **Ctrl+F** to select it by ID.
@@ -193,7 +201,7 @@ Choose **Export → OBJ + MTL · ZIP** to send a Wavefront model with named mate
 
 Use **Project** to add a storey, copy a floor or create a basement. Set elevation in millimetres. A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
 
-A connected flight has an arrow pointing up on the lower plan and down on the upper plan. The printed sheets use **UP** and **DN**. Move or turn the stairs on the lower level to reposition the opening and landing guard. The editor warns about furniture placed across the flight or its landing. Automatic layouts reserve the stair opening and 720 mm of approach space at each end. These are editing aids. Room labels show wall-to-wall areas. Flooring estimates deduct the upper opening.
+A connected flight has an arrow pointing up on the lower plan and down on the upper plan. The printed sheets use **UP** and **DN**. Move or turn the stairs on the lower level to reposition the opening and landing guard. The editor warns about furniture placed across the flight or its landing. Automatic layouts reserve the stair opening and 720 mm of approach space at each end. These are editing aids. Room labels give the area inside the walls after manual cutouts and shafts. Flooring estimates also deduct the upper stair opening.
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 

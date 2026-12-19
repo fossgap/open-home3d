@@ -83,13 +83,15 @@ impl Item {
 impl Room {
     pub(crate) fn ceiling_line(&self, level: &Level) -> impl Fn(Point) -> f64 + use<> {
         let (lo, hi) = bounds(self.points.iter().copied()).unwrap_or_default();
-        let base = level
-            .walls
-            .iter()
-            .filter(|w| self.boundary.contains(&w.id))
-            .map(|w| w.height.max(w.end_height))
-            .reduce(f64::max)
-            .unwrap_or(HEIGHT);
+        let base = level.storey.ceiling.unwrap_or_else(|| {
+            level
+                .walls
+                .iter()
+                .filter(|w| self.boundary.contains(&w.id))
+                .map(|w| w.height.max(w.end_height))
+                .reduce(f64::max)
+                .unwrap_or(HEIGHT)
+        });
         let rise = self.slope / (hi.x - lo.x).max(1.);
         move |p: Point| base + rise * (p.x - lo.x)
     }
@@ -105,7 +107,9 @@ impl Level {
         self.rooms
             .iter()
             .find(|r| r.contains(p))
-            .map_or(HEIGHT, |r| r.ceiling_line(self)(p))
+            .map_or(self.storey.ceiling.unwrap_or(HEIGHT), |r| {
+                r.ceiling_line(self)(p)
+            })
     }
     pub(crate) fn drop_height(&self, i: &Item) -> f64 {
         if i.overhead() {

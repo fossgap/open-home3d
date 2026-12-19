@@ -349,3 +349,35 @@ fn beside(
     additions.dedup_by(|a, b| (*a - *b).abs() < 0.5);
     out.extend(additions);
 }
+
+/// Use actual floor patches while planning. Commands are still applied to
+/// the original editable room. If a shaft divides it, search the larger side.
+pub(super) fn planning_space(p: &Project, idx: usize) -> std::borrow::Cow<'_, Project> {
+    use std::borrow::Cow;
+    let l = &p.levels[idx];
+    if !p
+        .levels
+        .iter()
+        .any(|other| other.elevation < l.elevation && other.items.iter().any(|i| i.shaft.is_some()))
+    {
+        return Cow::Borrowed(p);
+    }
+    let cuts = p.construction_cuts(l);
+    if !cuts.has_shafts(l) {
+        return Cow::Borrowed(p);
+    }
+    let mut plan = p.clone();
+    plan.levels[idx].rooms.retain_mut(|room| {
+        let Some(main) = cuts
+            .plates(l, room, false, &[])
+            .into_iter()
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+        else {
+            return false;
+        };
+        room.points = main.outer;
+        room.voids = main.holes;
+        true
+    });
+    Cow::Owned(plan)
+}
