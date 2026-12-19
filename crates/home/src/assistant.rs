@@ -10,7 +10,7 @@ mod scheme;
 use scheme::style;
 pub use scheme::*;
 mod storage_design;
-use language::{Intent, direction, intent, normalize, numbers, paint, product, room, target};
+use language::{Intent, direction, intent, numbers, paint, product, room, target};
 pub use proposals::*;
 
 pub const EXAMPLES: &[&str] = &[
@@ -127,7 +127,7 @@ fn phrase(
         Intent::Paint => {
             let color = paint(&words)?;
             if has("walls") {
-                let r = room(l, text, selected);
+                let r = language::wall_scope(l, &words, selected)?;
                 return Ok(l
                     .walls
                     .iter()
@@ -231,7 +231,12 @@ pub fn suggest(
         p.preview(level, &commands)?;
         return Ok(commands);
     }
-    let text = normalize(prompt);
+    if language::local::negated(prompt) {
+        return Err(
+            "Describe just the change to make. This small model cannot interpret negation.".into(),
+        );
+    }
+    let text = language::local::request(prompt);
     let mut draft = p.clone();
     let mut result = vec![];
     let mut clauses: Vec<String> = vec![];

@@ -203,27 +203,7 @@ impl Editor {
     }
 }
 
-/// Search translated labels without requiring an accented keyboard. Preserve
-/// the source text (including custom furniture names) throughout the project.
-pub(super) fn search(s: &str) -> String {
-    let mut result = String::with_capacity(s.len());
-    for c in s.chars().flat_map(char::to_lowercase) {
-        match c {
-            'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' => result.push('a'),
-            'é' | 'è' | 'ê' | 'ë' => result.push('e'),
-            'í' | 'ì' | 'î' | 'ï' => result.push('i'),
-            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => result.push('o'),
-            'ú' | 'ù' | 'ü' | 'û' => result.push('u'),
-            'ñ' => result.push('n'),
-            'ç' => result.push('c'),
-            'ß' => result.push_str("ss"),
-            'œ' => result.push_str("oe"),
-            '\u{300}'..='\u{36f}' => (),
-            _ => result.push(c),
-        }
-    }
-    result
-}
+pub(super) use home_model::search_text as search;
 
 /// Validation is also consumed by CLI and MCP clients. Keep their messages
 /// stable and translate the desktop presentation at the UI boundary.
@@ -238,6 +218,7 @@ fn describe(language: Language, message: &str) -> String {
         return message.into();
     }
     for key in [
+        "Select one of the {value} matching furnishings first.",
         "Touches wall {value}",
         "Blocks door {value}",
         "Blocks passage {value}",
@@ -255,6 +236,27 @@ fn describe(language: Language, message: &str) -> String {
         {
             return tr(key).replace("{value}", language.translate(value));
         }
+    }
+    if let Some(issue) = message
+        .strip_prefix("No clear placement. ")
+        .and_then(|s| s.strip_suffix(". Try another location or a smaller piece."))
+    {
+        let issue = if let Some((item, why)) = issue.split_once(" · ") {
+            format!("{} · {}", language.translate(item), describe(language, why))
+        } else {
+            describe(language, issue)
+        };
+        return tr("No clear placement. {issue}. Try another location or a smaller piece.")
+            .replace("{issue}", &issue);
+    }
+    if let Some((item, room)) = message
+        .strip_prefix("No clear space for ")
+        .and_then(|s| s.strip_suffix(". Try a smaller piece or another room."))
+        .and_then(|s| s.rsplit_once(" in "))
+    {
+        return tr("No clear space for {item} in {room}. Try a smaller piece or another room.")
+            .replace("{item}", language.translate(item))
+            .replace("{room}", language.translate(room));
     }
     if let Some((opening, id)) = message.split_once(" would no longer fit wall ")
         && let Some((kind, number)) = opening.split_once(' ')
@@ -319,6 +321,14 @@ mod tests {
                 assert!(keys.contains(f.label()), "{f:?}");
             }
         }
+        assert!(
+            describe(
+                Language::French,
+                "No clear space for Wardrobe in Bedroom. Try a smaller piece or another room."
+            )
+            .contains("« Armoire » dans « Chambre »")
+        );
+        assert!(describe(Language::French,"No clear placement. Lounge sofa · Overlaps Armchair. Try another location or a smaller piece.").contains("Canapé · Chevauche Fauteuil."));
         assert_eq!(
             describe(Language::German, "Touches wall 12"),
             "Berührt Wand 12"

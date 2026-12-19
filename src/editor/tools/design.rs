@@ -310,14 +310,16 @@ impl Editor {
         if self.tools.design.live.is_some() {
             self.connection_panel(ui);
         }
-        ui.label(sub("Local suggestions for this floor. Describe an edit in English or paste a JSON command list."));
+        ui.label(sub(
+            "Describe an edit for this floor or paste a JSON command list.",
+        ));
         if let Some(&id) = self.selection.first() {
             ui.label(sub(locale::with_value("Selected object   #{value}", id)));
         }
         let panel = &mut self.tools.design;
         ui.add(
             egui::TextEdit::multiline(&mut panel.request)
-                .hint_text("Add a plant to the bedroom")
+                .hint_text(tr("Add a plant to the bedroom"))
                 .desired_rows(3)
                 .desired_width(f32::INFINITY),
         );
@@ -335,7 +337,8 @@ impl Editor {
         }
         ui.separator();
         ui.label(title("Try a request"));
-        for &s in assistant::EXAMPLES {
+        for &request in assistant::EXAMPLES {
+            let s = tr(request);
             if ui.button(s).clicked() {
                 self.tools.design.request = s.into();
                 self.suggest()

@@ -343,7 +343,7 @@ Paint / m²	Pintura / m²
 Export CSV	Exportar CSV
 Design assistant	Asistente de diseño
 Try a request	Probar una petición
-Local suggestions for this floor. Describe an edit in English or paste a JSON command list.	Sugerencias locales para esta planta. Describe un cambio en inglés o pega una lista de comandos JSON.
+Describe an edit for this floor or paste a JSON command list.	Describe un cambio en esta planta o pega una lista de comandos JSON.
 Select a piece before using “it”. Each accepted proposal is a single undo step.	Selecciona un mueble antes de usar «it». Cada propuesta aceptada se deshace en un solo paso.
 Save this home to receive proposals from an MCP client.	Guarda la vivienda para recibir propuestas de un cliente MCP.
 Preview changes	Ver cambios
@@ -886,7 +886,7 @@ Disconnect	Desconectar
 Drop a home, 3D model, picture, SVG or PDF	Suelta una vivienda, un modelo 3D, una imagen, un SVG o un PDF
 Enter the known distance under Blueprint	Indica la distancia real en Plano de referencia
 Fit	Encajar
-For multilingual edits and advice, install the optional offline model. See Assistant in the user guide.	Para hacer cambios en varios idiomas y recibir consejos, instala el modelo local opcional. Consulta Asistente en la guía.
+For free-form requests and advice, install the optional offline model. See Assistant in the user guide.	Para consultas abiertas y consejos, instala el modelo local opcional. Consulta el apartado Asistente de la guía.
 Furniture copied	Mueble copiado
 Get advice	Pedir consejo
 Interpret	Interpretar
@@ -1175,3 +1175,27 @@ The project is read-only. Use Save as to keep your changes.	El proyecto es de so
 Blocks passage {value}	Bloquea el paso {value}
 Touches window {value}	Toca la ventana {value}
 Blocks a walking route in {value}	Bloquea el paso en {value}
+Add a plant to the bedroom	Añade una planta al dormitorio
+Paint the sofa sage	Pinta el sofá de verde salvia
+Move the sofa 10 cm east	Mueve el sofá 10 cm al este
+Rotate the armchair 20 degrees	Gira el sillón 20 grados
+Furnish the living room	Amuebla el salón
+Apply Scandinavian style	Aplica el estilo escandinavo
+Draw a room 4 × 3 m	Dibuja una habitación de 4 × 3 m
+Use an action such as add, move, rotate, paint or furnish.	Prueba «añade», «mueve», «gira», «pinta» o «amuebla».
+Describe just the change to make. This small model cannot interpret negation.	Describe solo el cambio que quieres hacer, sin negaciones.
+Describe just what to change. Use Get advice for requests with exceptions.	Describe el cambio. Para consultas con excepciones, pide consejo.
+Give one action per sentence, or separate actions with “and”.	Escribe una acción por frase o separa las acciones con «y».
+Give a distance, for example “Move it 50 cm east”.	Indica una distancia, como «Mueve el sofá 50 cm al este».
+Give clear inside dimensions, for example “Draw a room 4 x 3 m”.	Indica las medidas interiores, como «Dibuja una habitación de 4 x 3 m».
+Give width, depth and height, for example “Resize the sofa 200 x 90 x 80 cm”.	Indica ancho, fondo y alto, como «Redimensiona el sofá a 200 x 90 x 80 cm».
+Name a colour, for example sage, blue, teal, black, white or clay.	Indica un color, como salvia, azul, negro o blanco.
+Name a library item, such as a sofa, desk, bed, island or plant.	Nombra una pieza del catálogo, como un sofá, un escritorio, una cama, una isla o una planta.
+Select an object first, or refer to it by name or by “id 8”.	Selecciona un objeto o indica el nombre o el número, como «id 8».
+That furnishing is not on this floor.	Ese mueble no está en esta planta.
+Specify east, west, north or south.	Indica este, oeste, norte o sur.
+Select a wall before adding an opening.	Selecciona una pared antes de añadir un hueco.
+Draw a room or choose a floor outline first.	Dibuja una habitación o elige primero un contorno de suelo.
+Select one of the {value} matching furnishings first.	Elige primero uno de los {value} muebles coincidentes.
+No clear space for {item} in {room}. Try a smaller piece or another room.	No hay espacio para «{item}» en «{room}». Prueba un mueble más pequeño u otra habitación.
+No clear placement. {issue}. Try another location or a smaller piece.	{issue}. Prueba en otra posición o con un mueble más pequeño.

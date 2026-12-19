@@ -2,6 +2,7 @@
 //! labelled requests. Slots (object, length, direction, colour) are checked
 //! separately. With no recognized action we abstain.
 use super::*;
+pub(super) mod local;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -153,16 +154,6 @@ impl Model {
 }
 pub(super) fn intent(words: &[&str]) -> Result<Intent> {
     static MODEL: OnceLock<Model> = OnceLock::new();
-    if words.iter().any(|w| {
-        matches!(
-            *w,
-            "not" | "never" | "don't" | "dont" | "except" | "avoid" | "without"
-        )
-    }) {
-        return Err(
-            "Describe just the change to make. This small model cannot interpret negation.".into(),
-        );
-    }
     MODEL.get_or_init(Model::train).predict(words)
 }
 pub(super) fn normalize(text: &str) -> String {
@@ -171,7 +162,7 @@ pub(super) fn normalize(text: &str) -> String {
     for c in text.trim().to_lowercase().chars() {
         let c = match c {
             '×' => 'x',
-            '′' => '\'',
+            '′' | '’' => '\'',
             '″' => '"',
             c => c,
         };
@@ -180,7 +171,8 @@ pub(super) fn normalize(text: &str) -> String {
             result.push(' ')
         }
         match c {
-            '0'..='9' | 'a'..='z' | '.' | '-' | '#' => result.push(c),
+            '#' => result.push_str(" id "),
+            '0'..='9' | 'a'..='z' | '.' | '-' => result.push(c),
             '\'' => {
                 if last.is_ascii_digit() {
                     result.push_str(" ft ")
@@ -293,12 +285,94 @@ pub(super) fn product<'a>(p: &'a Project, text: &str) -> Option<&'a str> {
         .max_by_key(|(word, _)| word.len())
         .map(|(_, key)| key)
 }
+/// Never broaden a specific paint or material request to every wall.
+pub(super) fn named_room<'a>(l: &'a Level, specific: &[&str]) -> Result<&'a Room> {
+    let mut choices = l.rooms.iter().filter(|r| {
+        let name = format!(
+            "{} {}",
+            search_text(&normalize(&r.name)),
+            local::room_name(&r.name).unwrap_or_default()
+        )
+        .replace('-', " ");
+        specific
+            .iter()
+            .all(|word| name.split_whitespace().any(|w| w == search_text(word)))
+    });
+    let missing = "Select the room or give its full name.";
+    let only = choices.next().ok_or(missing)?;
+    if choices.next().is_some() {
+        return Err(missing.into());
+    }
+    Ok(only)
+}
+
+pub(super) fn wall_scope<'a>(
+    l: &'a Level,
+    words: &[&str],
+    selected: Option<Id>,
+) -> Result<Option<&'a Room>> {
+    let specific = words
+        .iter()
+        .copied()
+        .filter(|w| {
+            !matches!(
+                *w,
+                "paint"
+                    | "colour"
+                    | "color"
+                    | "recolour"
+                    | "recolor"
+                    | "tint"
+                    | "the"
+                    | "please"
+                    | "my"
+                    | "for"
+                    | "of"
+                    | "to"
+                    | "in"
+                    | "on"
+                    | "all"
+                    | "a"
+                    | "wall"
+                    | "walls"
+                    | "room"
+                    | "this"
+                    | "selected"
+                    | "selection"
+                    | "it"
+                    | "with"
+            ) && paint(&[w]).is_err()
+        })
+        .collect::<Vec<_>>();
+    if !specific.is_empty() {
+        return named_room(l, &specific).map(Some);
+    }
+    if words.contains(&"all") {
+        return Ok(None);
+    }
+    let scope = room(l, "", selected);
+    if scope.is_none()
+        && words
+            .iter()
+            .any(|s| matches!(*s, "selected" | "selection" | "it" | "room" | "this"))
+    {
+        return Err("Select a room first.".into());
+    }
+    Ok(scope)
+}
+
 pub(super) fn room<'a>(l: &'a Level, text: &str, selected: Option<Id>) -> Option<&'a Room> {
     let words: Vec<_> = text.split_whitespace().collect();
+    let padded = format!(" {text} ");
     let named = l
         .rooms
         .iter()
-        .filter(|r| !r.name.is_empty() && text.contains(&normalize(&r.name)))
+        .filter(|r| {
+            !r.name.is_empty()
+                && (padded.contains(&format!(" {} ", normalize(&r.name)))
+                    || local::room_name(&r.name)
+                        .is_some_and(|alias| padded.contains(&format!(" {alias} "))))
+        })
         .max_by_key(|r| r.name.len());
     named
         .or_else(|| {

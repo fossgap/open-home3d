@@ -1,0 +1,95 @@
+# English intent or term	Français	Deutsch	Español
+!add	ajoute,ajouter,place,ajoutez,insère,insérez,insérer,mettez,mets,placer,placez,installe,installez	füge,fügen,hinzufügen,hinzufuegen,fuege,fügt,stelle,stell,stellen,platziere,platzieren,setze,setzen,einfügen,ergänze	añade,añadir,añada,agrega,agregar,agregue,coloca,colocar,pon,poner,inserta,insertar,instala
+!draw	dessine,dessinez,dessiner,crée,créez,créer,trace,tracer	zeichne,zeichnen,erstelle,erstellen,baue,anlegen	dibuja,dibujar,dibuje,crea,crear,cree,traza,trazar
+!move	déplace,déplacez,déplacer,décale,décalez,bouge,bougez,glisse,pousse	verschiebe,verschieb,verschieben,bewege,bewegen,rücke,schiebe,schieben	mueve,mover,mueva,desplaza,desplazar,traslada,trasladar
+!rotate	tourne,tournez,tourner,pivote,fais pivoter,faire pivoter,faites pivoter	rotieren,rotiere,dreh,drehe,drehen	gira,girar,gire,rota,rotar
+!resize	redimensionne,redimensionner,redimensionnez,change les dimensions de	ändere die größe von,größe ändern,skaliere,skalieren,vergrößere,verkleinere	redimensiona,redimensionar,cambia el tamaño de,cambia el tamaño del,ajusta el tamaño de,ajusta el tamaño del
+!paint	peins,peindre,peignez,repeins,peint,colore,colorer,colorez,mets en couleur	streiche,streichen,färbe,farbe ändern,färben,faerbe,bemale,lackiere	pinta,pintar,pinte,colorea,colorear,cambia el color de
+!furnish	meuble,meublez,meubler,aménage,aménagez,aménager,décore,décorer,agence	richte,richten,einrichten,möbliere,moebliere,möblieren,gestalte,gestalten,dekoriere	amuebla,amueblar,amueble,decora,decorar,organiza,organizar,diseña
+!apply	applique,appliquez,appliquer,utilise,adopte,donne	wende,wenden,anwenden,nutze,verwende,übernimm	aplica,aplicar,aplique,usa,utiliza
+!delete	supprime,supprimer,supprimez,enlève,retire,enlever	lösche,loesche,löschen,entferne,entfernen	borra,borrar,elimina,eliminar,quita,quitar
+not	pas,jamais,sans,sauf,aucune,aucun,ne,n,non,évite	kein,keine,keinen,keinem,keiner,nicht,nie,niemals,ohne,außer,vermeide	no,nunca,jamás,sin,excepto,ninguna,ningún,evita
+and	et,puis,ensuite	und,dann,danach	y,luego,después
+please	s il te plaît,s il vous plaît,svp	bitte,sie	por favor
+the	le,la,les,l	der,die,das,den,dem,des	el,la,los,las
+a	un,une	ein,eine,einen,einem,einer	un,una
+to	au,aux,à,vers,vers le	zum,zur,zu,nach,in richtung	a,al,hacia,hacia el
+in	dans,dans la,dans le,en,dans les,du,de la,de l,des	im,ins,in der,in das,in den	en,del,de la,de los
+on	sur,sur le,sur la,sur l	auf,auf den,auf dem,auf die,auf das,an	sobre,encima de,encima del
+for	pour	für,fuer	para
+against	contre,contre le,le long du	an die,an der,an den,gegen,entlang der	contra,contra la,junto a la,pegada a la
+selected	sélection,sélectionné,sélectionnée,cet objet,ce meuble	auswahl,ausgewählt,ausgewählte,ausgewählten,markierte,markierten	selección,seleccionada,seleccionado,este objeto
+all	tout,toute,tous,toutes,l ensemble	ganz,gesamte,ganze,alle	entera,entero,todas,todos,toda,todo
+floor	niveau,étage,appartement	geschoss,stockwerk,wohnung	piso,vivienda
+@room	pièce,pièces,salle	raum,zimmer,räume	habitación,sala,espacio,estancia,cuarto
+@living room	salon,séjour,pièce à vivre,pièce de vie	wohnzimmer,wohnbereich	salón,sala de estar
+@living dining	séjour et salle à manger,salon et salle à manger	wohn und esszimmer,wohn- und esszimmer	salón comedor,salón y comedor
+@bedroom	chambre,chambre à coucher	schlafzimmer,schlafraum	dormitorio,dormitorio principal,recámara
+@bathroom	salle de bain,salle de bains,salle d eau,salle de douche	badezimmer,bad	baño,cuarto de baño
+@dining room	salle à manger	esszimmer,essbereich	comedor
+@office	dans le bureau,dans mon bureau,pièce de travail	büro,arbeitszimmer,buero	oficina,despacho
+@kitchen	cuisine,kitchenette	küche,kueche	cocina
+wall	mur,murale	wand	pared,muro
+walls	murs	wände,waende	paredes,muros
+door	porte	tür,tuer	puerta
+window	fenêtre	fenster	ventana
+north	au nord,vers le nord,nord,du nord	oben,norden,nord,nördlich,nordwand	norte,al norte,arriba
+east	à l est,vers l est,est,à droite	osten,ost,östlich,ostwand,ostwärts	este,al este
+south	au sud,vers le sud,sud,du sud	unten,süden,süd,sued,südwand,südlich	sur,al sur,abajo
+west	à l ouest,vers l ouest,ouest	westen,west,westlich,westwand	oeste,al oeste
+left	gauche,à gauche,sens antihoraire	links,gegen den uhrzeigersinn	izquierda,a la izquierda,sentido antihorario
+right	droite,sens horaire	rechts,im uhrzeigersinn	derecha,a la derecha,sentido horario
+mm	millimètre,millimètres	millimeter,millimetern	milímetro,milímetros
+cm	centimètre,centimètres	zentimeter,zentimetern	centímetro,centímetros
+m	mètre,mètres	meter,metern	metro,metros
+ft	pied,pieds	fuß	pie,pies
+in	pouce,pouces	zoll	pulgada,pulgadas
+wide	largeur,de large	breit,breite	ancho,de ancho
+style	style,dans le style	stil,im stil,dem stil,stilrichtung	estilo,un estilo,el estilo
+scandinavian	scandinave,nordique	skandinavisch,skandinavischen,skandinavischer,skandinavisches,nordisch	escandinavo,escandinava,nórdico
+industrial	industriel,industrielle	industriell,industriellen,industrieller,industriestil	industrial
+minimalist	minimaliste	minimalistisch,minimalistischen,minimalistischer	minimalista
+coastal	bord de mer,côtier,marin	maritim,maritimen,küstenstil	costero,costera
+mid-century	années 50,années cinquante	mid-century	años 50,años cincuenta
+art deco	art déco	art déco,art-deco	art déco
+sage	vert sauge,sauge	salbei,salbeigrün	salvia,verde salvia
+blue	bleu,bleue	blau	azul
+green	vert,verte	grün,gruen	verde
+red	rouge	rot	rojo,roja
+orange	orange	orange	naranja
+white	blanc,blanche	weiß	blanco,blanca
+yellow	jaune	gelb	amarillo,amarilla
+brown	brun,marron	braun	marrón
+purple	violet,violette	violett,lila	violeta,morado,morada
+black	noir,noire	schwarz	negro,negra
+grey	gris,grise	grau	gris
+plant	plante,plante verte	pflanze,zimmerpflanze	planta,planta de interior
+sofa	canapé,divan	sofa,couch	sofá,sillón grande
+chair	fauteuil	sessel	sillón,butaca
+coffee	table basse	couchtisch	mesa baja,mesa de café
+table	table,table à manger	tisch,esstisch	mesa,mesa de comedor
+dining	chaise,chaise de salle à manger	stuhl,esszimmerstuhl	silla
+desk	bureau,table de travail	schreibtisch	escritorio
+lamp	lampe,lampe sur pied	lampe,stehlampe	lámpara
+rug	tapis	teppich	alfombra
+island	ilot,îlot central	insel,kücheninsel	isla,isla de cocina
+fridge	frigo,réfrigérateur	kühlschrank,kuehlschrank	nevera,refrigerador,frigorífico
+stove	four,cuisinière	herd,ofen	cocina con horno,horno
+bed	lit,lit double	bett,doppelbett	cama,cama doble
+wardrobe	armoire,penderie,placard	kleiderschrank,schrank	armario,ropero
+bookcase	bibliothèque	bücherregal	estantería,librería
+tv	télé,télévision	fernseher	tele,televisión
+shelves	étagères,tablettes,étagère,tablette	regalböden,einlegeböden,böden	estantes,baldas,estante,balda
+drawers	tiroirs,tiroir	schubladen,schublade	cajones,cajón
+compartments	compartiments,compartiment,caissons,modules	fächer,fächern,fach,abteile	compartimentos,compartimento,módulos,huecos
+a rail	une tringle,une barre de penderie	kleiderstange,einer kleiderstange	una barra
+two	deux	zwei,zweien	dos
+three	trois	drei	tres
+four	quatre	vier	cuatro
+five	cinq	fünf	cinco
+six	six	sechs	seis
+seven	sept	sieben	siete
+eight	huit	acht	ocho
+nine	neuf	neun	nueve
+ten	dix	zehn	diez
+_	de,d,mon,ma,mes,un style de,du style,un style,le style de,lui	um,hinzu,einmal,meine,meinem,unser,meinen,meiner,hin,aus,fest,vor	de,mi,mis,por,con,le

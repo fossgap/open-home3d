@@ -343,7 +343,7 @@ Paint / m²	Farbe / m²
 Export CSV	CSV exportieren
 Design assistant	Planungsassistent
 Try a request	Anfrage ausprobieren
-Local suggestions for this floor. Describe an edit in English or paste a JSON command list.	Lokale Vorschläge für dieses Geschoss. Beschreiben Sie die Änderung auf Englisch oder fügen Sie eine JSON-Befehlsliste ein.
+Describe an edit for this floor or paste a JSON command list.	Beschreiben Sie eine Änderung am Geschoss oder fügen Sie JSON-Befehle ein.
 Select a piece before using “it”. Each accepted proposal is a single undo step.	Wählen Sie erst ein Möbelstück, bevor Sie „it“ verwenden. Jeder Vorschlag lässt sich in einem Schritt rückgängig machen.
 Save this home to receive proposals from an MCP client.	Speichern Sie dieses Haus, um Vorschläge von einem MCP-Client zu erhalten.
 Preview changes	Vorschau zeigen
@@ -886,7 +886,7 @@ Disconnect	Trennen
 Drop a home, 3D model, picture, SVG or PDF	Haus, 3D-Modell, Bild, SVG oder PDF ablegen
 Enter the known distance under Blueprint	Bekannte Länge unter Planvorlage eingeben
 Fit	Einpassen
-For multilingual edits and advice, install the optional offline model. See Assistant in the user guide.	Für Änderungen in mehreren Sprachen und Beratung installieren Sie das optionale Offline-Modell. Siehe Assistent im Handbuch.
+For free-form requests and advice, install the optional offline model. See Assistant in the user guide.	Für frei formulierte Anfragen und Beratung können Sie das optionale Modell installieren. Siehe Assistent im Handbuch.
 Furniture copied	Möbel kopiert
 Get advice	Rat einholen
 Interpret	Auslegen
@@ -1175,3 +1175,27 @@ The project is read-only. Use Save as to keep your changes.	Das Projekt ist schr
 Blocks passage {value}	Versperrt Durchgang {value}
 Touches window {value}	Berührt Fenster {value}
 Blocks a walking route in {value}	Versperrt einen Weg in {value}
+Add a plant to the bedroom	Pflanze ins Schlafzimmer stellen
+Paint the sofa sage	Sofa salbeigrün färben
+Move the sofa 10 cm east	Sofa 10 cm nach Osten verschieben
+Rotate the armchair 20 degrees	Sessel um 20 Grad drehen
+Furnish the living room	Wohnzimmer einrichten
+Apply Scandinavian style	Skandinavischen Stil anwenden
+Draw a room 4 × 3 m	Raum mit 4 × 3 m zeichnen
+Use an action such as add, move, rotate, paint or furnish.	Versuchen Sie „hinzufügen“, „verschieben“, „drehen“, „färben“ oder „einrichten“.
+Describe just the change to make. This small model cannot interpret negation.	Beschreiben Sie nur die gewünschte Änderung, ohne Verneinung.
+Describe just what to change. Use Get advice for requests with exceptions.	Beschreiben Sie die Änderung. Nutzen Sie bei Ausnahmen die Beratung.
+Give one action per sentence, or separate actions with “and”.	Nennen Sie eine Aktion pro Satz oder trennen Sie die Aktionen mit „und“.
+Give a distance, for example “Move it 50 cm east”.	Geben Sie einen Abstand an, etwa „Sofa 50 cm nach Osten verschieben“.
+Give clear inside dimensions, for example “Draw a room 4 x 3 m”.	Geben Sie die Innenmaße an, etwa „Raum mit 4 x 3 m zeichnen“.
+Give width, depth and height, for example “Resize the sofa 200 x 90 x 80 cm”.	Geben Sie Breite, Tiefe und Höhe an, etwa „Sofa auf 200 x 90 x 80 cm skalieren“.
+Name a colour, for example sage, blue, teal, black, white or clay.	Nennen Sie eine Farbe wie Salbeigrün, Blau, Schwarz oder Weiß.
+Name a library item, such as a sofa, desk, bed, island or plant.	Nennen Sie ein Möbelstück wie Sofa, Schreibtisch, Bett, Kücheninsel oder Pflanze.
+Select an object first, or refer to it by name or by “id 8”.	Wählen Sie ein Objekt oder nennen Sie den Namen oder die Nummer, etwa „id 8“.
+That furnishing is not on this floor.	Dieses Möbelstück steht nicht auf diesem Geschoss.
+Specify east, west, north or south.	Geben Sie Osten, Westen, Norden oder Süden an.
+Select a wall before adding an opening.	Wählen Sie zuerst eine Wand für die Öffnung.
+Draw a room or choose a floor outline first.	Zeichnen Sie zuerst einen Raum oder wählen Sie einen Grundriss.
+Select one of the {value} matching furnishings first.	Wählen Sie zuerst eines der {value} passenden Möbelstücke.
+No clear space for {item} in {room}. Try a smaller piece or another room.	Zu wenig Platz für „{item}“ in „{room}“. Wählen Sie ein kleineres Möbelstück oder einen anderen Raum.
+No clear placement. {issue}. Try another location or a smaller piece.	{issue}. Versuchen Sie eine andere Stelle oder ein kleineres Möbelstück.

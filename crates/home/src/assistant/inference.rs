@@ -115,30 +115,7 @@ impl LocalModel {
         } else {
             // Excluding the design here prevents unrelated labels and positions
             // from changing the translation. Resolve identifiers in Rust.
-            if normalize(&request.replace('’', "'"))
-                .split_whitespace()
-                .any(|w| {
-                    matches!(
-                        w,
-                        "not"
-                            | "don't"
-                            | "dont"
-                            | "never"
-                            | "except"
-                            | "avoid"
-                            | "without"
-                            | "ne"
-                            | "pas"
-                            | "jamais"
-                            | "sin"
-                            | "nicht"
-                            | "kein"
-                            | "no"
-                            | "non"
-                            | "não"
-                    )
-                })
-            {
+            if language::local::negated(request) {
                 return Err(
                     "Describe just what to change. Use Get advice for requests with exceptions."
                         .into(),

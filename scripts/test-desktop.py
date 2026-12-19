@@ -668,7 +668,7 @@ def exercise_live(root):
     with editor("live", path) as window:
         window.click(1171, 26)
         window.shot("live-start")
-        window.click(67, 828)
+        window.click(67, 817)
         window.shot("live-enabled")
         sock, = root.glob("home3d-*/live.sock")
 
@@ -1353,7 +1353,7 @@ def exercise_layouts(root):
     plan = (355, 390, 630, 620)
     with editor("layouts", path) as window:
         window.click(1171, 26)
-        window.click(92, 579)  # Furnish the living room
+        window.click(92, 565)  # Furnish the living room
         time.sleep(1)
         window.move(1, 150)
         first = window.shot("layout-choices")
@@ -1570,6 +1570,20 @@ def exercise_locale(root):
             os.environ["OH3D_LANG"] = code
             with editor("locale-" + name, path) as window:
                 window.shot(name + "-home")
+                window.click(1140, 26)
+                window.shot(name + "-assistant")
+                window.click(73, 508 if name == "german" else 492)
+                window.shot(name + "-proposal")
+                assert read(path) == before
+                window.click(52, 222)
+                window.key("ctrl+s")
+                changed = read(path)
+                edit, = [(a,b) for a,b in zip(before["items"],changed["items"]) if a != b]
+                sofa, moved = edit
+                assert sofa["kind"] == "sofa" and moved["pos"][0] == sofa["pos"][0] + 100
+                window.key("ctrl+z")
+                window.key("ctrl+s")
+                assert read(path) == before
                 window.key("ctrl+f")
                 xdo("type", "--delay", "60", query)
                 window.shot(name + "-search")
@@ -1598,6 +1612,9 @@ with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     os.environ["XDG_RUNTIME_DIR"] = tmp
     os.environ["XDG_STATE_HOME"] = str(root / "state")
+    # Keep test controls independent of an optional per-account model.
+    # scripts/test-assistant.py exercises the actual inference runtime.
+    os.environ["OH3D_MODEL"] = str(root / "no-assistant-model.gguf")
     os.environ["XDG_CONFIG_HOME"] = str(root / "config")
     if args.cold:
         os.environ["XDG_CACHE_HOME"] = str(root / "cache")

@@ -492,3 +492,25 @@ impl Project {
         p
     }
 }
+
+/// Search translated labels without requiring an accented keyboard. Preserve
+/// the source text (including custom furniture names) throughout the project.
+pub fn search_text(s: &str) -> String {
+    let mut result = String::with_capacity(s.len());
+    for c in s.chars().flat_map(char::to_lowercase) {
+        match c {
+            'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' => result.push('a'),
+            'é' | 'è' | 'ê' | 'ë' => result.push('e'),
+            'í' | 'ì' | 'î' | 'ï' => result.push('i'),
+            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => result.push('o'),
+            'ú' | 'ù' | 'ü' | 'û' => result.push('u'),
+            'ñ' => result.push('n'),
+            'ç' => result.push('c'),
+            'ß' => result.push_str("ss"),
+            'œ' => result.push_str("oe"),
+            '\u{300}'..='\u{36f}' => (),
+            _ => result.push(c),
+        }
+    }
+    result
+}

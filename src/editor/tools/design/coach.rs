@@ -102,7 +102,7 @@ impl Editor {
         }
         let Some(model) = LocalModel::discover() else {
             ui.collapsing(tr("Local language model"),|ui|{
-                ui.label(sub("For multilingual edits and advice, install the optional offline model. See Assistant in the user guide."));
+                ui.label(sub("For free-form requests and advice, install the optional offline model. See Assistant in the user guide."));
             });
             return;
         };

@@ -388,20 +388,7 @@ pub(super) fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<C
             }
         }
     } else {
-        let choices = l
-            .rooms
-            .iter()
-            .filter(|r| {
-                let name = normalize(&r.name).replace('-', " ");
-                specific
-                    .iter()
-                    .all(|word| name.split_whitespace().any(|w| w == *word))
-            })
-            .collect::<Vec<_>>();
-        match choices.as_slice() {
-            [r] => Some(*r),
-            _ => return Err("Select the room or give its full name.".into()),
-        }
+        Some(language::named_room(l, &specific)?)
     };
     let mut scheme = style.scheme();
     scheme.colors_only = words.contains("colours only") || words.contains("colors only");
