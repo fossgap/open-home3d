@@ -1060,3 +1060,21 @@ Possible dimension or border	Mögliche Maßlinie oder Rand
 Right hinge	Scharnier rechts
 Double door	Doppeltür
 Only a door can have a swing direction.	Nur Türen haben eine Öffnungsrichtung.
+PDF page	PDF-Seite
+Load page	Seite laden
+Read PDF pages	PDF-Seiten einlesen
+Change PDF page	PDF-Seite wechseln
+Correct perspective…	Perspektive korrigieren…
+Correct perspective	Perspektive korrigieren
+Restore original page	Originalseite wiederherstellen
+Corner	Ecke
+Rotate right	Nach rechts drehen
+Full page	Ganze Seite
+Drag the corners clockwise from the top left. Enter the width and height of that rectangle.	Ziehen Sie die Ecken von links oben im Uhrzeigersinn an ihre Position. Geben Sie die Breite und Höhe des Rechtecks ein.
+Existing walls stay in place. You can restore the original page later.	Vorhandene Wände bleiben an Ort und Stelle. Die Originalseite lässt sich wiederherstellen.
+Place four separate corners clockwise, starting at top left.	Setzen Sie vier unterschiedliche Ecken im Uhrzeigersinn, beginnend oben links.
+Correcting page…	Seite wird korrigiert…
+Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Verwenden Sie Längen von 10 bis 1.000.000 mm und ein Seitenverhältnis von 1:40 bis 40:1.
+The selected area is too small to correct.	Der gewählte Bereich ist zu klein für die Korrektur.
+Unable to read PDF pages.	PDF-Seiten konnten nicht gelesen werden.
+Unable to read this drawing page.	Diese Zeichnungsseite konnte nicht gelesen werden.

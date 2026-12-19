@@ -6,12 +6,29 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
     let width = width.parse::<f64>().map_err(storage::err)?;
     let mut options = exchange::TraceOptions::default();
     let mut review = false;
+    let (mut height, mut corners, mut sheet) = (None, None, None);
     let mut destination = None;
     let mut force = false;
     let mut flags = args.iter();
     while let Some(k) = flags.next() {
         let mut next = || flags.next().ok_or_else(|| format!("{k} needs a value"));
         match k.as_str() {
+            "--page" if sheet.is_none() => {
+                sheet = Some(next()?.parse::<u32>().map_err(storage::err)?)
+            }
+            "--height" if height.is_none() => {
+                height = Some(next()?.parse::<f64>().map_err(storage::err)?)
+            }
+            "--corners" if corners.is_none() => {
+                let raw = next()?
+                    .split(',')
+                    .map(|s| s.trim().parse::<f64>().map_err(storage::err))
+                    .collect::<Result<Vec<_>>>()?;
+                if raw.len() != 8 {
+                    return Err("Give four x,y pairs as fractions of the source image.".into());
+                }
+                corners = Some(std::array::from_fn(|i| pt(raw[i * 2], raw[i * 2 + 1])));
+            }
             "--threshold" => {
                 options.threshold = next()?
                     .parse::<u8>()
@@ -41,7 +58,13 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
     {
         p.name = name.to_owned();
     }
-    exchange::set_blueprint(&mut p, 0, path, width)?;
+    if height.is_some() != corners.is_some() {
+        return Err("Supply both --height MM and --corners x0,y0,x1,y1,x2,y2,x3,y3.".into());
+    }
+    exchange::set_blueprint_page(&mut p, 0, path, width, sheet.unwrap_or(1))?;
+    if let (Some(height), Some(corners)) = (height, corners) {
+        exchange::rectify_blueprint(&mut p, 0, corners, pt(width, height))?;
+    }
     let candidates = exchange::trace_candidates(&p, 0, options)?;
     let commands = candidates
         .iter()

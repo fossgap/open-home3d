@@ -36,6 +36,9 @@ pub fn png(image: &RgbaImage) -> Result<Vec<u8>> {
     Ok(out.into_inner())
 }
 fn convert_page(bytes: &[u8], svg: bool) -> Result<Vec<u8>> {
+    Ok(convert_sheet(bytes, svg, 1)?.0)
+}
+fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
     if svg {
         let text = std::str::from_utf8(bytes).map_err(err)?;
         let doc = roxmltree::Document::parse(text).map_err(err)?;
@@ -61,19 +64,44 @@ fn convert_page(bytes: &[u8], svg: bool) -> Result<Vec<u8>> {
     let input = dir.path().join(if svg { "input.svg" } else { "input.pdf" });
     let out = dir.path().join("page.png");
     std::fs::write(&input, bytes).map_err(err)?;
+    let pages = if svg {
+        1
+    } else {
+        // Mutool clamps out-of-range numbers. Reject them before rendering
+        // so the wrong floor never silently becomes a tracing layer.
+        let count = Process::new("mutool")
+            .arg("show")
+            .arg(&input)
+            .arg("trailer/Root/Pages/Count")
+            .current_dir(dir.path())
+            .output()
+            .map_err(|_| "Install mupdf-tools to load PDF or SVG blueprints")?;
+        if !count.status.success() {
+            return Err("Unable to read PDF pages.".into());
+        }
+        std::str::from_utf8(&count.stdout)
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .filter(|&n| n > 0)
+            .ok_or("Unable to read PDF pages.")?
+    };
+    if page == 0 || page > pages {
+        return Err(format!("Choose a page between 1 and {pages}."));
+    }
     let run = Process::new("mutool")
         .args(["draw", "-q", "-w", "2048", "-h", "2048", "-o"])
         .arg(&out)
         .arg(&input)
-        .arg("1")
+        .arg(page.to_string())
         .current_dir(dir.path())
         .output()
         .map_err(|_| "Install mupdf-tools to load PDF or SVG blueprints")?;
     if !run.status.success() {
-        return Err("Unable to rasterise the first page".into());
+        return Err("Unable to read this drawing page.".into());
     }
-    read_bytes(&out, ASSET_LIMIT)
+    Ok((read_bytes(&out, ASSET_LIMIT)?, pages))
 }
+
 pub fn image_bytes(path: &Path) -> Result<Vec<u8>> {
     let bytes = read_bytes(path, ASSET_LIMIT)?;
     if bytes.starts_with(b"%PDF-") {
@@ -109,46 +137,114 @@ pub fn load_texture(p: &mut Project, path: &Path) -> Result<String> {
     p.asset(data, asset_name(path), mime, "Owner", "Private")
 }
 pub fn set_blueprint(p: &mut Project, index: usize, path: &Path, width: f64) -> Result<()> {
+    set_blueprint_page(p, index, path, width, 1)
+}
+
+pub fn set_blueprint_page(
+    p: &mut Project,
+    index: usize,
+    path: &Path,
+    width: f64,
+    page: u32,
+) -> Result<()> {
+    let source = read_bytes(path, ASSET_LIMIT)?;
+    let svg = path
+        .extension()
+        .is_some_and(|s| s.eq_ignore_ascii_case("svg"));
+    let name = asset_name(path);
+    let bp = import_plan(p, index, width, page, source, name, svg)?;
+    p.levels[index].blueprint = Some(bp);
+    Ok(())
+}
+
+pub fn switch_page(p: &mut Project, index: usize, page: u32) -> Result<()> {
+    let bp = p
+        .levels
+        .get(index)
+        .and_then(|l| l.blueprint.as_ref())
+        .ok_or("Load a blueprint before tracing")?
+        .clone();
+    let source = bp
+        .original
+        .as_ref()
+        .and_then(|k| p.assets.get(k))
+        .filter(|a| a.media == "application/pdf")
+        .ok_or("This blueprint has no PDF source.")?;
+    let width = bp.correction.as_ref().map_or(bp.width, |c| c.width);
+    let mut next = import_plan(
+        p,
+        index,
+        width,
+        page,
+        source.bytes.as_ref().clone(),
+        source.name.clone(),
+        false,
+    )?;
+    next.origin = bp.origin;
+    next.opacity = bp.opacity;
+    p.levels[index].blueprint = Some(next);
+    Ok(())
+}
+
+fn import_plan(
+    p: &mut Project,
+    index: usize,
+    width: f64,
+    page: u32,
+    source: Vec<u8>,
+    name: String,
+    svg: bool,
+) -> Result<Blueprint> {
     if !(10.0..=1e6).contains(&width) {
         return Err("Use a page width of 10 to 1000000 mm.".into());
     }
     if p.levels.get(index).ok_or("Unknown floor")?.layers[3].locked {
         return Err("Unlock the tracing layer first".into());
     }
-    let mut data = read_bytes(path, ASSET_LIMIT)?;
-    let svg = path
-        .extension()
-        .is_some_and(|s| s.eq_ignore_ascii_case("svg"));
-    let original = if svg || data.starts_with(b"%PDF-") {
-        let raster = convert_page(&data, svg)?;
-        let hash = p.asset(
-            data,
-            asset_name(path),
-            if svg {
-                "image/svg+xml"
-            } else {
+    let pdf = source.starts_with(b"%PDF-");
+    if page == 0 || !pdf && page != 1 {
+        return Err("Choose a valid PDF page.".into());
+    }
+    let mut draft = p.clone();
+    let (data, original, pdf) = if svg || pdf {
+        let (raster, pages) = convert_sheet(&source, !pdf, page)?;
+        let hash = draft.asset(
+            source,
+            name.clone(),
+            if pdf {
                 "application/pdf"
+            } else {
+                "image/svg+xml"
             },
             "Owner",
             "Private",
         )?;
-        data = raster;
-        Some(hash)
+        (raster, Some(hash), pdf.then_some(PdfSheet { page, pages }))
     } else {
-        None
+        (source, None, None)
     };
     decode_image(&data)?;
-    let mime = media(&data);
-    let asset = p.asset(data, asset_name(path), mime, "Owner", "Private")?;
-    p.levels[index].blueprint = Some(Blueprint {
+    let label = if let Some(source) = &pdf {
+        format!("{name} · {}.png", source.page)
+    } else if svg {
+        format!("{name}.png")
+    } else {
+        name
+    };
+    let format = media(&data);
+    let asset = draft.asset(data, label, format, "Owner", "Private")?;
+    p.assets = draft.assets;
+    Ok(Blueprint {
         asset,
         original,
         origin: Point::ZERO,
         width,
         opacity: 0.54,
-    });
-    Ok(())
+        pdf,
+        correction: None,
+    })
 }
+
 pub fn calibrate(image_span: f64, reference_span: f64, reference_mm: f64) -> Result<f64> {
     if ![image_span, reference_span, reference_mm]
         .iter()

@@ -19,12 +19,15 @@ The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR 
 | Check | Exercise | Observed result |
 | --- | --- | --- |
 | Drawing | Start blank, enter two inside room sizes, add a centred door, drag the shared wall, undo, redo, save and reopen | The 900 mm opening stays in its wall. Moving it from X = 4,120 to 4,370 mm changes the clear areas from 12 and 9 m² to 12.75 and 8.25 m². The threshold is excluded. |
+| PDF pages and perspective | Desktop `pages` with the nine-sheet townhouse PDF | Import page 2 and move the file away. Load page 3, drag all four handles, set an 8 m span, undo, redo, reopen at 860 × 550 and restore the original sheet. |
 | Blueprint | Trace a calibrated 1,000 × 500 image, toggle a wall and door in the preview, orbit, accept and reopen | Five continuous walls, two rooms, a 900 mm door and a 1,500 mm window. One undo removes all the new geometry and retains the source image. |
 | 3D geometry | Cast a ray at eye height through the passage, above the lintel and beside the door | The eye-height ray passes the opening. The wall blocks the other two. Walking with a 160 mm radius works in both directions. |
 | Print | Parse the actual PDF path coordinates and page transform at 1:50 | A4 landscape, 297 × 210 mm. Both interior depths measure 60.0000 mm. Widths start at 80 and 60 mm. After the move they measure 85 and 55 mm. Print at actual size. |
 | Offline walkthrough | Open an HTML file directly in each browser, disable networking, orbit, walk through the doorway and continue towards the outside wall | Crosses the shared wall at X = 4.12 m. Stops near X = 7.01 m. Reset returns to the first room. The script checks for console errors, requests leaving the file and horizontal overflow at phone widths. |
 
 Run `scripts/test-blueprints.py target/release/open-home3d` for a separate, synthetic 10 mm/pixel plan. Pillow rotates it with bicubic resampling at every whole degree from 0 to 90. The CLI writes and reopens each project with its tracing layer. All 91 angles recovered five walls, two rooms and both openings. Maximum opening-width error was 6.90 mm and maximum total-area error was 0.010 m². These figures apply to the generated drawing. Check scanned dimensions against real measurements.
+
+The same script projects the page into a trapezoid with a 700 px top and a 1,100 px bottom. Correcting from four corners recovered two rooms measuring 21.058 m² in total (21 expected), a 906.35 mm door (900 expected) and a 1,500.32 mm window (1,500 expected). [Correction tests](../crates/home/tests/rectify.rs) check every output pixel against a coordinate gradient, repeated correction, undo, restoring after asset cleanup, and a two-page PDF reopened without the source file.
 
 To reproduce the first two rows, use the [editing guide](editing.md) or the `measured`, `editing` and `blueprint` cases in the [desktop suite](../scripts/test-desktop.py). The [geometry tests](../crates/home/tests/geometry.rs) also check the room identities and exact dimensions through undo and redo.
 

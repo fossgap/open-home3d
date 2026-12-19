@@ -15,6 +15,8 @@ fn blueprint_to_editable_room() {
         .asset(bytes, "scan".into(), "image/png", "Test", "Owned")
         .unwrap();
     p.levels[0].blueprint = Some(Blueprint {
+        pdf: None,
+        correction: None,
         asset: key,
         original: None,
         origin: Point::ZERO,
@@ -338,6 +340,8 @@ fn transparent_paper_is_not_mistaken_for_black_ink() {
         )
         .unwrap();
     p.levels[0].blueprint = Some(Blueprint {
+        pdf: None,
+        correction: None,
         asset: key,
         original: None,
         origin: Point::ZERO,

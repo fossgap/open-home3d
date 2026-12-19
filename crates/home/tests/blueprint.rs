@@ -23,6 +23,8 @@ fn home(img: RgbaImage) -> Project {
         )
         .unwrap();
     p.levels[0].blueprint = Some(Blueprint {
+        pdf: None,
+        correction: None,
         asset,
         original: None,
         origin: pt(-260., -260.),

@@ -87,6 +87,8 @@ fn remove_unused_keeps_hidden_assets_and_catalogue_entries_and_is_undoable() {
     cabinet.surface.texture = Some(keys[1].clone());
     p.remember(&cabinet).unwrap();
     p.levels[0].blueprint = Some(Blueprint {
+        pdf: None,
+        correction: None,
         asset: keys[2].clone(),
         original: Some(keys[3].clone()),
         origin: Point::ZERO,

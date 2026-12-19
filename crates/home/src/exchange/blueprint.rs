@@ -8,6 +8,8 @@ mod angled;
 mod features;
 mod paper;
 mod recognition;
+mod rectify;
+pub use rectify::*;
 mod repair;
 mod weights;
 pub use recognition::*;

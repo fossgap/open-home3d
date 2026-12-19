@@ -1060,3 +1060,21 @@ Possible dimension or border	Posible cota o borde
 Right hinge	Bisagra derecha
 Double door	Puerta doble
 Only a door can have a swing direction.	Solo las puertas tienen sentido de apertura.
+PDF page	Página PDF
+Load page	Cargar página
+Read PDF pages	Leer páginas PDF
+Change PDF page	Cambiar página PDF
+Correct perspective…	Corregir perspectiva…
+Correct perspective	Corregir perspectiva
+Restore original page	Restaurar página original
+Corner	Esquina
+Rotate right	Girar a la derecha
+Full page	Página completa
+Drag the corners clockwise from the top left. Enter the width and height of that rectangle.	Arrastra las esquinas en sentido horario desde la superior izquierda. Indica el ancho y la altura del rectángulo.
+Existing walls stay in place. You can restore the original page later.	Las paredes existentes no se mueven. Puedes restaurar la página original más tarde.
+Place four separate corners clockwise, starting at top left.	Coloca cuatro esquinas distintas en sentido horario desde la esquina superior izquierda.
+Correcting page…	Corrigiendo página…
+Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Usa longitudes de 10 a 1 000 000 mm y una proporción entre 1:40 y 40:1.
+The selected area is too small to correct.	El área seleccionada es demasiado pequeña para corregirla.
+Unable to read PDF pages.	No se pueden leer las páginas del PDF.
+Unable to read this drawing page.	No se puede leer esta página del plano.

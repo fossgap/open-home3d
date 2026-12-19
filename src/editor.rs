@@ -22,6 +22,7 @@ mod media;
 mod panels;
 mod photo;
 mod plan;
+mod rectify;
 mod style;
 mod tools;
 use exchange::Output;
@@ -150,6 +151,7 @@ pub struct Editor {
     files: Files,
     tools: Tools,
     photo: Option<photo::Photo>,
+    correction: Option<rectify::Correction>,
     undo_key: Option<String>,
     last_edit: Instant,
     autosaved: Option<u64>,
@@ -238,6 +240,7 @@ impl Editor {
             files: Files::default(),
             tools: Tools::default(),
             photo: None,
+            correction: None,
             undo_key: None,
             last_edit: now,
             autosaved: None,
@@ -823,6 +826,7 @@ impl Editor {
         if !choosing_photo {
             self.photo_window(ctx);
         }
+        self.correction_window(ctx);
         self.preferences_window(ctx);
         self.find_window(ctx);
         self.tool_windows(ctx);

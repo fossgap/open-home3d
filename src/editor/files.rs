@@ -80,6 +80,7 @@ pub(super) struct Files {
     depth: f64,
     height: f64,
     auto_height: bool,
+    page: u32,
     license: String,
     credit: String,
 }
@@ -101,6 +102,7 @@ impl Default for Files {
             depth: 600.,
             height: 950.,
             auto_height: true,
+            page: 1,
             license: "Private".into(),
             credit: "Owner".into(),
         }
@@ -121,7 +123,12 @@ impl Files {
                             .range(10.0..=100_000.)
                             .suffix(" mm"),
                     );
-                    if op != FileOp::Blueprint {
+                    if op == FileOp::Blueprint {
+                        if extension(Path::new(self.name.trim())) == "pdf" {
+                            ui.label(tr("PDF page"));
+                            ui.add(egui::DragValue::new(&mut self.page).range(1..=1_000_000));
+                        }
+                    } else {
                         ui.label(tr("Depth"));
                         ui.add(
                             egui::DragValue::new(&mut self.depth)
@@ -242,6 +249,7 @@ impl Editor {
             || self.tools.blocking()
             || self.show_help
             || self.photo.is_some()
+            || self.correction.is_some()
             || self.preferences.is_some()
             || self.finder.is_some()
             || self.insert.is_some()
@@ -272,6 +280,7 @@ impl Editor {
                 self.project().name.replace(['/', '\\'], "-")
             )
         }
+        self.files.page = 1;
         self.files.width = if op == FileOp::Blueprint {
             10000.
         } else {
@@ -416,8 +425,13 @@ impl Editor {
                     return Err("Unlock the blueprint layer first.".into());
                 }
                 let width = self.files.width;
+                let page = if extension(&path) == "pdf" {
+                    self.files.page
+                } else {
+                    1
+                };
                 self.history.change("Load blueprint", |p| {
-                    exchange::set_blueprint(p, idx, &path, width)
+                    exchange::set_blueprint_page(p, idx, &path, width, page)
                 })?;
                 self.side = Side::House;
                 self.sidebar = true;

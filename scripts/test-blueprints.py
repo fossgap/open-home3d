@@ -56,9 +56,43 @@ def test(binary, root, angles):
         assert project.read_bytes() == before
 
 
+def perspective(binary, root):
+    # Project an 856 px square into a trapezoid. A strip t of the way
+    # down the photo is 700+400*t pixels wide. Use Pillow for the fixture.
+    path = root / "trapezoid.png"
+    project = root / "straightened.oh3d"
+    f = 856 / 620
+    coeffs = (f, .2*f, -390*f, 0, 1.1*f, -220*f, 0, .4/620)
+    corners = ",".join(str(n / 1400) for n in (350, 200, 1050, 200, 1250, 1200, 150, 1200))
+    plan().transform((1400, 1400), Image.Transform.PERSPECTIVE, coeffs,
+                     resample=Image.Resampling.BICUBIC, fillcolor=232).save(path)
+    args = [binary, "trace", path, "8560", "--openings", "--project", project]
+    result = json.loads(sp.check_output([*args, "--height", "8560", "--corners", corners], timeout=30))
+    assert len(result) == 5, result
+    with zipfile.ZipFile(project) as archive:
+        level, = json.loads(archive.read("project.json"))["levels"]
+        walls = level["walls"]
+        layer = level["blueprint"]
+        correction = layer["correction"]
+        assert correction["source"] != layer["asset"]
+        assert archive.read("assets/" + correction["source"]) == path.read_bytes()
+    assert len(walls) == 5 and len(level["rooms"]) == 2, walls
+    widths = {o["kind"]: o["width"] for w in walls for o in w["openings"]}
+    area = json.loads(sp.check_output([binary, "check", project], timeout=30))["levels"][0]["area_m2"]
+    print(f"Corrected perspective. Area {area:.3f} m², widths {widths} mm.")
+    assert abs(widths["door"] - 900) < 25 and abs(widths["window"] - 1500) < 25, widths
+    assert abs(area - 21) < .16, area
+    before = project.read_bytes()
+    for flags in [["--corners", corners], ["--height", "5000"], ["--page", "0"], ["--page", "2"],
+                  ["--corners", "0,0,1,1,0,1,1,0", "--height", "6000"]]:
+        assert sp.run([*args, "--force", *flags], capture_output=True, timeout=30).returncode
+        assert project.read_bytes() == before
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         test(args.binary.resolve(), Path(tmp), range(91))
+        perspective(args.binary.resolve(), Path(tmp))

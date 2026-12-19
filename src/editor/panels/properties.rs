@@ -786,6 +786,7 @@ impl Editor {
                         .on_hover_text(tr("Read door and window symbols and leave likely furniture and dimension lines unchecked."));
                 });
                 self.trace_controls(ui);
+                self.paper_controls(ui);
                 if ui.button(tr("Remove blueprint")).clicked() {
                     self.change("Remove blueprint", |p| {
                         p.levels[level].blueprint = None;

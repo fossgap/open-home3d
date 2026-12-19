@@ -292,6 +292,8 @@ pub(super) fn plans(r: &mut Random) -> Vec<Example> {
             .asset(png(&pixels).unwrap(), "sample".into(), "image/png", "", "")
             .unwrap();
         home.levels[0].blueprint = Some(Blueprint {
+            pdf: None,
+            correction: None,
             asset: key,
             original: None,
             origin: Point::ZERO,

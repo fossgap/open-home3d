@@ -1060,3 +1060,21 @@ Possible dimension or border	Cote ou bordure possible
 Right hinge	Charnière à droite
 Double door	Deux battants
 Only a door can have a swing direction.	Seule une porte peut avoir un sens d’ouverture.
+PDF page	Page PDF
+Load page	Charger la page
+Read PDF pages	Lire les pages du PDF
+Change PDF page	Changer de page PDF
+Correct perspective…	Redresser la perspective…
+Correct perspective	Redresser la perspective
+Restore original page	Restaurer la page d’origine
+Corner	Angle
+Rotate right	Tourner à droite
+Full page	Page entière
+Drag the corners clockwise from the top left. Enter the width and height of that rectangle.	Déplacez les angles dans le sens horaire depuis le haut à gauche. Indiquez la largeur et la hauteur du rectangle.
+Existing walls stay in place. You can restore the original page later.	Les murs existants restent en place. Vous pourrez rétablir la page d’origine.
+Place four separate corners clockwise, starting at top left.	Placez quatre angles distincts dans le sens horaire à partir du coin supérieur gauche.
+Correcting page…	Redressement en cours…
+Use spans of 10 to 1000000 mm and an aspect ratio between 1:40 and 40:1.	Utilisez des longueurs de 10 à 1 000 000 mm et un rapport entre 1:40 et 40:1.
+The selected area is too small to correct.	La zone sélectionnée est trop petite pour être redressée.
+Unable to read PDF pages.	Impossible de lire les pages du PDF.
+Unable to read this drawing page.	Impossible de lire cette page du plan.

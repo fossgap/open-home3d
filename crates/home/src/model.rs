@@ -675,11 +675,32 @@ pub struct Note {
     pub text: String,
     pub end: Option<Point>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PdfSheet {
+    pub page: u32,
+    pub pages: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageCorrection {
+    /// Uncorrected raster, independent of the original PDF or SVG, if any.
+    pub source: String,
+    /// Normalised corners starting at top left and moving clockwise.
+    pub corners: [Point; 4],
+    /// Original scale for a lossless reset.
+    pub width: f64,
+    pub aspect: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Blueprint {
     pub asset: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PdfSheet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction: Option<Box<PageCorrection>>,
     pub origin: Point,
     pub width: f64,
     pub opacity: f32,
@@ -1079,6 +1100,17 @@ impl Project {
             if let Some(b) = &l.blueprint
                 && (!self.assets.contains_key(&b.asset)
                     || !asset_ok(&b.original)
+                    || b.pdf.is_some_and(|s| {
+                        s.page == 0
+                            || s.page > s.pages
+                            || b.original
+                                .as_ref()
+                                .and_then(|k| self.assets.get(k))
+                                .is_none_or(|a| a.media != "application/pdf")
+                    })
+                    || b.correction
+                        .as_ref()
+                        .is_some_and(|c| !c.valid() || !self.assets.contains_key(&c.source))
                     || !valid(b.origin)
                     || !(10.0..=1e6).contains(&b.width)
                     || !(0.0..=1.).contains(&b.opacity))

@@ -102,6 +102,8 @@ impl<'a> Contents<'a> {
             }
             p.levels[level].layers[3].hidden = n.attribute("visible") == Some("false");
             p.levels[level].blueprint = Some(Blueprint {
+                pdf: None,
+                correction: None,
                 asset,
                 original: None,
                 origin,

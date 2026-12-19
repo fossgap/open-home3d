@@ -216,6 +216,7 @@ impl Level {
         if let Some(b) = &self.blueprint {
             keys.insert(&b.asset);
             keys.extend(b.original.iter());
+            keys.extend(b.correction.iter().map(|c| &c.source));
         }
         keys
     }

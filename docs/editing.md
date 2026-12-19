@@ -48,14 +48,14 @@ New objects get fresh IDs and independent locks. A copy carries original models,
 
 ## Trace a blueprint
 
-1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. The first page becomes a tracing layer. The width in the file chooser refers to the whole page, including its margins.
+1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. Enter the **PDF page** number if the drawing is part of a set. The importer [reads the sheet count](https://mupdf.readthedocs.io/en/latest/tools/mutool-show.html) before [drawing the chosen sheet](https://mupdf.readthedocs.io/en/latest/tools/mutool-draw.html). Change it later with **Load page** on the Project tab. Each floor has its own tracing layer. The width in the file chooser refers to the whole page, including its margins.
 2. In **Project → Blueprint**, click **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Set opacity to make the drawing easy to see. Change **Threshold** for light ink and **Min. wall** to exclude short marks.
 3. Expand **Scan settings** to adjust how the tracer reads the page. It finds angled walls and removes isolated speckles by default. Clear **Find angled walls** for a strictly horizontal and vertical drawing. Use **Correct paper shadows** if lighting varies across a photographed page. These options leave the saved image, origin and scale intact.
 4. **Estimate wall thickness** uses the width of filled strokes and can combine a pair of thin outlines. Turn it off to use 120 mm walls. For a clean plan with breaks between aligned walls, enable **Find doors and windows**. **Recognise symbols locally** reads rails, swing arcs, hinge positions and paired leaves. An empty gap can suggest a door or wider passage. Check it against the original.
 5. Choose **Preview traced walls**. Hover over each row to highlight its wall. The local model leaves likely furniture outlines and dimension lines unchecked. Click to restore a candidate or exclude a wall. Hover over the wall or opening width to see its match score. The score describes the scanned mark and can be wrong. Drag the plan to pan and scroll to zoom. Drag the 3D view to check the cutouts. Click **…** alongside a wall for its endpoint coordinates, opening sizes and door swing controls. Shared corners move together. The centre is the distance from the wall’s start. **Edit as commands** also opens the proposed geometry in millimetres. **Refresh preview** validates changes to the commands.
 6. **Apply** adds the approved walls and their openings as a single undo step. **Cancel** returns to the drawing. You can hide the tracing layer under **Project**.
 
-Detection follows straight dark strokes on a light or transparent background. It handles a tilted page and mixed directions. Furniture, text and border lines can resemble walls. Check every opening and measured distance. Draw curves with the arc tool. Rectify photos with strong perspective distortion before import.
+Detection follows straight dark strokes on a light or transparent background. It handles a tilted page and mixed directions. Furniture, text and border lines can resemble walls. Check every opening and measured distance. Draw curves with the arc tool. For a photo taken at an angle, use **Correct perspective…** before tracing. Drag handles 1–4 around a rectangle of known size, starting at its top left and moving clockwise. The magnifier shows the exact point beneath the handle. Select a numbered corner to type its X and Y as percentages. Enter the real width and height of this rectangle and choose **Apply corrections**. The rectangle fills the corrected picture. Existing geometry and the upper-left origin stay in place. Correcting again uses the original picture. **Restore original page** also restores its original width. A new PDF sheet starts with the original scale, so check the scale on each floor.
 
 The same tracer can write commands to standard output. Give the width of the **whole page in millimetres**. For a 10 m wide page, the following also validates and saves the traced project with its original blueprint.
 
@@ -64,7 +64,15 @@ open-home3d trace plan.png 10000 --openings --shadows --project plan.oh3d > wall
 open-home3d check plan.oh3d
 ```
 
-Omit `--project` to inspect the JSON alone. Add `--review` to include match scores and unchecked candidates. Use `--strokes-only` to turn off the trained recognizer. The tracer also accepts JPEG, WebP and the first page of a PDF or self-contained SVG. Set `--threshold 100` for darkness and `--min 700` for minimum wall length in millimetres. Use `--orthogonal`, `--keep-noise` and `--fixed-thickness` to restrict directions, preserve isolated pixels or assume 120 mm walls.
+Omit `--project` to inspect the JSON alone. Add `--review` to include match scores and unchecked candidates. Use `--strokes-only` to turn off the trained recognizer. The tracer also accepts JPEG, WebP, PDF and self-contained SVG. Select a PDF sheet with `--page 2`. The default is page 1. Set `--threshold 100` for darkness and `--min 700` for minimum wall length in millimetres. Use `--orthogonal`, `--keep-noise` and `--fixed-thickness` to restrict directions, preserve isolated pixels or assume 120 mm walls.
+
+For a photograph, supply four X,Y pairs as fractions of the original image, in clockwise order. With `--corners`, the width and height describe the rectangle inside the four handles. Here the top edge runs from 25% to 75% of the image width and lies 10% down the page.
+
+```sh
+open-home3d trace photo.jpg 8000 --height 6000 \
+  --corners 0.25,0.10,0.75,0.10,0.90,0.90,0.10,0.90 \
+  --shadows --openings --project corrected.oh3d
+```
 
 ## Furnish, light and visit
 

@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1244,8 +1244,8 @@ def exercise_blueprint(root):
         xdo("click", "--repeat", 14, "--delay", 75, 5)
         time.sleep(.8)
         window.shot("scan-loaded")
-        window.click(19, 554)
-        window.click(92, 625)
+        window.click(19, 518)
+        window.click(92, 589)
         time.sleep(.8)
         initial = window.shot("traced")
         window.click(19, 317)  # Temporarily omit the partition
@@ -1280,6 +1280,89 @@ def exercise_blueprint(root):
     with editor("reopen-traced", path) as window:
         window.shot("traced-reopened")
         assert read(path) == level
+
+
+def exercise_pages(root):
+    """Select PDF pages, crop and straighten one with the mouse, then restore it offline."""
+    rowan = root / "paper-source.oh3d"
+    pdf = root / "source-book.pdf"
+    path = root / "paper.oh3d"
+    sp.run([binary, "example", rowan, "--townhouse"], check=True)
+    sp.run([binary, "export", rowan, pdf, "--all", "--view", "set", "--fit"], check=True)
+    sp.run([binary, "example", path, "--blank"], check=True)
+    with editor("paper", path) as window:
+        window.click(210, 26)
+        window.click(309, 380)
+        window.click(618, 574)
+        xdo("type", "--delay", "18", str(pdf))
+        window.click(688, 630)
+        xdo("key", "ctrl+a", "2")
+        time.sleep(.25)
+        window.click(560, 667)
+        time.sleep(.55)
+        window.move(130, 777)
+        xdo("click", "--repeat", 16, "--delay", 70, 5)
+        time.sleep(.8)
+        window.shot("second-plan")
+        window.key("ctrl+s")
+        second = read(path)["blueprint"]
+        assert second["pdf"] == {"page": 2, "pages": 9}, second
+        pdf.rename(root / "moved-book.pdf")
+        window.click(132, 590)
+        xdo("key", "ctrl+a", "3", "Return")
+        time.sleep(.3)
+        window.click(211, 588)
+        time.sleep(.45)
+        window.shot("third-plan")
+        window.key("ctrl+s")
+        third = read(path)["blueprint"]
+        assert third["pdf"]["page"] == 3 and third["asset"] != second["asset"], third
+        assert third["original"] == second["original"]
+        window.click(104, 627)
+        window.shot("adjust-page")
+        window.drag(454, 228, 134, 64)
+        window.drag(985, 228, -134, 64)
+        window.drag(985, 604, -134, -80)
+        window.drag(454, 604, 134, -80)
+        window.shot("page-handles")
+        window.click(666, 681)
+        xdo("key", "ctrl+a", "8", "0", "0", "0", "Return")
+        time.sleep(.35)
+        window.click(501, 743)
+        time.sleep(1.1)
+        window.shot("straightened-plan")
+        window.key("ctrl+s")
+        fixed = read(path)["blueprint"]
+        assert fixed["width"] == 8000, fixed
+        assert fixed["correction"]["source"] == third["asset"]
+        corners = fixed["correction"]["corners"]
+        for (x, y), (a, b) in zip(corners, [(.25,.17),(.75,.17),(.75,.79),(.25,.79)]):
+            assert abs(x-a) < .02 and abs(y-b) < .02, corners
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path)["blueprint"] == third
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path)["blueprint"] == fixed
+    with editor("reopen-page", path) as window:
+        window.click(170, 127)
+        window.move(130, 777)
+        xdo("click", "--repeat", 16, "--delay", 70, 5)
+        time.sleep(.8)
+        window.shot("corrected-reopen")
+        window.click(105, 591)
+        xdo("windowsize", window.id, 860, 550)
+        time.sleep(.8)
+        assert window.shot("page-compact").size == (860, 550)
+        window.key("Escape")
+        xdo("windowsize", window.id, 1440, 900)
+        time.sleep(.8)
+        window.move(130, 777)
+        xdo("click", "--repeat", 16, "--delay", 70, 5)
+        time.sleep(.8)
+        window.click(110, 627)
+        window.key("ctrl+s")
+        assert read(path)["blueprint"] == third
 
 
 def exercise_locale(root):
