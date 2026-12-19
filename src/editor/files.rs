@@ -14,7 +14,7 @@ pub(super) enum FileOp {
     SaveLibrary,
     Template,
     Blueprint,
-    Texture(Id, Option<WallSide>),
+    Texture(Id, SurfacePart),
     Photo,
     PhotoSource(PhotoView),
     Model,
@@ -438,13 +438,13 @@ impl Editor {
                 self.plan = PlanState::default();
                 self.refresh();
             }
-            FileOp::Texture(id, side) => {
+            FileOp::Texture(id, part) => {
                 self.history.change("Change texture", |p| {
                     p.levels[idx].editable(id)?;
                     let key = exchange::load_texture(p, &path)?;
                     let mut paint = Surface::new([255; 3], Finish::Matte);
                     paint.texture = Some(key);
-                    p.levels[idx].apply_finish(id, side, paint)
+                    p.levels[idx].set_surface_part(id, part, paint)
                 })?;
                 self.refresh()
             }

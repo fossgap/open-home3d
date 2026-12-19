@@ -1090,7 +1090,7 @@ Name the current layout	Aktuelle Variante benennen
 Add current layout	Aktuelle Variante hinzufügen
 Remove layout	Variante entfernen
 Save changes	Speichern
-Include floor and ceiling	Boden und Decke einbeziehen
+Include room finishes	Raumoberflächen einbeziehen
 With finishes	Mit Oberflächen
 Furniture only	Nur Möbel
 Saved {value} layouts. Compare with Ctrl+L.	{value} Varianten gespeichert. Mit Strg+L vergleichen.
@@ -1124,3 +1124,10 @@ item	Möbelstück
 floor	Etage
 Preview	Vorschau
 The project is too large to save. Remove unused files or split the design into smaller homes.	Das Projekt ist zum Speichern zu groß. Entfernen Sie unbenutzte Dateien oder teilen Sie den Entwurf auf.
+Use wall finish	Wandoberfläche übernehmen
+Changing this finish replaces room colours on this side.	Diese Änderung ersetzt die Raumfarben auf dieser Seite.
+Change finish	Oberfläche ändern
+Select a wall first.	Bitte zuerst eine Wand wählen.
+This wall does not bound the room.	Diese Wand begrenzt den Raum nicht.
+Enable a ceiling in this room first.	Zuerst die Decke in diesem Raum aktivieren.
+Select a matching surface first.	Zuerst eine passende Oberfläche wählen.

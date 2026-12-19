@@ -11,10 +11,14 @@ pub struct Cell {
     pub top: [f64; 2],
 }
 pub fn wall_cells(w: &Wall) -> Vec<Cell> {
+    cells(w, std::iter::empty())
+}
+fn cells(w: &Wall, boundaries: impl Iterator<Item = f64>) -> Vec<Cell> {
     let length = w.length();
     let mut cuts: Vec<_> = (0..=w.steps())
         .map(|i| length * i as f64 / w.steps() as f64)
         .collect();
+    cuts.extend(boundaries);
     let holes: Vec<_> = w
         .openings
         .iter()
@@ -107,7 +111,7 @@ fn outward(w: &Wall, l: &Level) -> Role {
         _ => Role::Solid,
     }
 }
-pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
+pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
     let role = outward(w, l);
     let mut body = Part::new(w.id, &w.surface);
     body.role = role;
@@ -121,7 +125,15 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
     let mut trim = Part::new(w.id, &Surface::new(PLASTER, Finish::Matte));
     trim.role = role;
     let half = w.thickness * 0.5;
-    for cell in wall_cells(w) {
+    let mut painted = runs
+        .iter()
+        .filter_map(|run| {
+            let surface = l.room(run.room?)?.wall_finishes.get(&w.id)?;
+            Some((run, side_part(surface)))
+        })
+        .collect::<Vec<_>>();
+    let cuts = painted.iter().flat_map(|(r, _)| [r.from, r.to]);
+    for cell in cells(w, cuts) {
         let (a, b, n) = wall_span(w, &cell);
         let unit = (b - a).normalize_or_zero();
         let [h1, h2] = cell.top;
@@ -143,8 +155,17 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
         }
         let start = (cell.left - a.distance(w.point(cell.left))) as f32 * 0.001;
         let end = (cell.right + b.distance(w.point(cell.right))) as f32 * 0.001;
-        for (face, side) in [([0, 4, 5, 1], &mut left), ([2, 6, 7, 3], &mut right)] {
-            let part = side.as_mut().unwrap_or(&mut body);
+        let mid = (cell.left + cell.right) * 0.5;
+        for (face, side, base) in [
+            ([0, 4, 5, 1], WallSide::Left, &mut left),
+            ([2, 6, 7, 3], WallSide::Right, &mut right),
+        ] {
+            let part = painted
+                .iter_mut()
+                .find(|(r, _)| r.side == side && mid >= r.from && mid < r.to)
+                .map(|(_, p)| p)
+                .or(base.as_mut())
+                .unwrap_or(&mut body);
             let tint = part.surface.color;
             let mut wall = Builder::new(part, Vec3::ZERO, 0.);
             let [v0, v1, v2, v3] = face.map(|i| q[i]);
@@ -186,6 +207,7 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level) {
         [Some(body), Some(trim), left, right]
             .into_iter()
             .flatten()
+            .chain(painted.into_iter().map(|(_, p)| p))
             .filter(|part| !part.vertices.is_empty()),
     );
     for o in &w.openings {

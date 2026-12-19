@@ -10,6 +10,8 @@ pub struct RoomLayout {
     pub name: String,
     pub floor: Surface,
     pub ceiling: Option<Surface>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub walls: BTreeMap<Id, Surface>,
     /// Coordinates at capture. Translate with the room without stretching
     /// purchased furniture on a resize. A whole-room rotation turns it too.
     pub anchor: Point,
@@ -54,6 +56,14 @@ impl RoomLayout {
             name: label(name)?.to_owned(),
             floor: r.surface.clone(),
             ceiling: r.ceiling.clone(),
+            walls: r
+                .boundary
+                .iter()
+                .filter_map(|&id| {
+                    let w = l.wall(id)?;
+                    Some((id, r.wall_finish(w).clone()))
+                })
+                .collect(),
             anchor: r.center(),
             turn: 0.,
             items: Arc::new(items),
@@ -82,6 +92,7 @@ impl RoomLayout {
     pub fn same_contents(&self, other: &Self, r: &Room) -> bool {
         self.floor == other.floor
             && self.ceiling == other.ceiling
+            && self.walls == other.walls
             && self.items.len() == other.items.len()
             && {
                 let mut a = self.placed(r);
@@ -108,6 +119,10 @@ impl Room {
                     && valid(layout.anchor)
                     && (0.0..360.).contains(&layout.turn)
                     && surface(&layout.floor)
+                    && layout
+                        .walls
+                        .iter()
+                        .all(|(id, s)| self.boundary.contains(id) && surface(s))
                     && layout.ceiling.as_ref().is_none_or(surface)
                     && layout.items.len() <= 20_000
                     && layout
@@ -280,6 +295,11 @@ impl Project {
             let target = dst.rooms.iter_mut().find(|r| r.id == id).unwrap();
             target.surface.clone_from(&layout.floor);
             target.ceiling.clone_from(&layout.ceiling);
+            for (&wall, value) in &layout.walls {
+                if current.walls.get(&wall) != Some(value) {
+                    dst.finish_in_room(wall, id, value.clone())?;
+                }
+            }
         }
         draft.validate()?;
         Ok(draft)

@@ -91,6 +91,14 @@ pub enum Command {
         id: Id,
         color: Paint,
     },
+    Finish {
+        id: Id,
+        #[serde(default)]
+        part: SurfacePart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        finish: Option<Finish>,
+        color: Paint,
+    },
     PaintSide {
         id: Id,
         side: WallSide,
@@ -139,6 +147,7 @@ impl Command {
             | Self::Resize { id, .. }
             | Self::Paint { id, .. }
             | Self::PaintSide { id, .. }
+            | Self::Finish { id, .. }
             | Self::Delete { id }
             | Self::SaveLayout { id, .. }
             | Self::RestoreLayout { id, .. }
@@ -359,13 +368,62 @@ impl Command {
                 let surface = l.surface_mut(*id).ok_or("Choose a paintable object")?;
                 surface.color = *color;
                 if let Some(w) = l.walls.iter_mut().find(|w| w.id == *id) {
+                    for face in l
+                        .rooms
+                        .iter_mut()
+                        .filter_map(|r| r.wall_finishes.get_mut(id))
+                    {
+                        face.color = *color;
+                    }
                     for face in w.left.iter_mut().chain(&mut w.right) {
                         face.color = *color;
                     }
                 }
             }
+            Self::Finish {
+                id,
+                part,
+                finish,
+                color,
+            } => {
+                if finish.is_none() {
+                    let tint = match part {
+                        SurfacePart::Main => Some(Self::Paint {
+                            id: *id,
+                            color: *color,
+                        }),
+                        SurfacePart::Left | SurfacePart::Right => Some(Self::PaintSide {
+                            id: *id,
+                            side: if *part == SurfacePart::Left {
+                                WallSide::Left
+                            } else {
+                                WallSide::Right
+                            },
+                            color: *color,
+                        }),
+                        _ => None,
+                    };
+                    if let Some(cmd) = tint {
+                        return cmd.apply(p, level);
+                    }
+                }
+                let l = &mut p.levels[level];
+                let surface = match finish {
+                    Some(finish) => Surface::new(*color, *finish),
+                    None => {
+                        let mut value = l
+                            .surface_part(*id, *part)
+                            .ok_or("Select a matching surface first.")?
+                            .clone();
+                        value.color = *color;
+                        value
+                    }
+                };
+                l.set_surface_part(*id, *part, surface)?;
+            }
             Self::PaintSide { id, side, color } => {
-                let wall = p.levels[level]
+                let l = &mut p.levels[level];
+                let wall = l
                     .walls
                     .iter_mut()
                     .find(|w| w.id == *id)
@@ -373,6 +431,11 @@ impl Command {
                 let mut surface = wall.face(*side).clone();
                 surface.color = *color;
                 wall.set_face(*side, Some(surface));
+                for r in &mut l.rooms {
+                    if r.wall_finishes.contains_key(id) && wall.room_side(r) == *side {
+                        r.wall_finishes.get_mut(id).unwrap().color = *color;
+                    }
+                }
             }
             Self::SaveLayout { id, name } => p.save_layout(level, *id, name)?,
             Self::RestoreLayout { id, name, finishes } => {
@@ -662,6 +725,7 @@ impl History {
             Command::Rotate { .. } => "Rotate",
             Command::Delete { .. } => "Delete",
             Command::Paint { .. } | Command::PaintSide { .. } => "Paint",
+            Command::Finish { .. } => "Change finish",
             Command::SaveLayout { .. } => "Save layout",
             Command::RestoreLayout { .. } => "Apply layout",
             Command::Rename { .. } => "Rename",

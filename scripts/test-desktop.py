@@ -1243,6 +1243,17 @@ def exercise_finishes(root):
         both = partition()
         assert "right" in both and both["right"] != both["left"], both
         assert {k: v for k, v in both.items() if k != "right"} == blue
+        window.click(202, 632)  # Room > Bedroom
+        window.click(213, 671)
+        window.click(142, 742)  # Terracotta on this stretch only
+        window.key("ctrl+s")
+        rooms = {r["name"]: r for r in read(path)["rooms"]}
+        assert rooms["Bedroom"]["wall_finishes"]["8"]["color"] != both["left"]["color"]
+        assert "wall_finishes" not in rooms["Living room"]
+        assert partition() == both
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert all("wall_finishes" not in r for r in read(path)["rooms"])
         verify_project(path, 0)
 
 

@@ -296,7 +296,7 @@ impl Editor {
         ui.separator();
         egui::ScrollArea::vertical().id_salt("saved-layouts").show(ui,|ui|{
             b.summary(self,ui);
-            if ui.add_enabled(editable,egui::Checkbox::new(&mut b.finishes,tr("Include floor and ceiling"))).changed(){
+            if ui.add_enabled(editable,egui::Checkbox::new(&mut b.finishes,tr("Include room finishes"))).changed(){
                 b.preview(self,b.index);
             }
             if !b.room().layouts.is_empty(){

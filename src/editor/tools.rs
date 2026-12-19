@@ -7,7 +7,7 @@ mod plugins;
 mod printing;
 mod timeline;
 pub(super) struct Tools {
-    pub wall_side: Option<WallSide>,
+    pub wall_part: SurfacePart,
     pub capture: bool,
     pub output: render::Settings,
     paper: exchange::Paper,
@@ -33,7 +33,7 @@ impl Default for Tools {
     fn default() -> Self {
         Self {
             capture: false,
-            wall_side: None,
+            wall_part: SurfacePart::Main,
             output: Default::default(),
             paper: Default::default(),
             sheet: None,

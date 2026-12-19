@@ -1090,7 +1090,7 @@ Name the current layout	Nommer la variante actuelle
 Add current layout	Ajouter la variante actuelle
 Remove layout	Retirer la variante
 Save changes	Enregistrer
-Include floor and ceiling	Inclure sol et plafond
+Include room finishes	Inclure les finitions de la pièce
 With finishes	Avec finitions
 Furniture only	Meubles seuls
 Saved {value} layouts. Compare with Ctrl+L.	{value} variantes enregistrées. Comparez-les avec Ctrl+L.
@@ -1124,3 +1124,10 @@ item	meuble
 floor	niveau
 Preview	Aperçu
 The project is too large to save. Remove unused files or split the design into smaller homes.	Le projet est trop volumineux pour être enregistré. Retirez les fichiers inutilisés ou divisez-le en plusieurs projets.
+Use wall finish	Utiliser la finition du mur
+Changing this finish replaces room colours on this side.	Modifier cette finition remplace les couleurs des pièces de ce côté.
+Change finish	Modifier la finition
+Select a wall first.	Sélectionnez un mur.
+This wall does not bound the room.	Ce mur ne délimite pas cette pièce.
+Enable a ceiling in this room first.	Activez le plafond de cette pièce.
+Select a matching surface first.	Sélectionnez une surface compatible.

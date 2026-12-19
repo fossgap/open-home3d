@@ -420,6 +420,7 @@ impl Project {
             };
             r.points = points;
             r.boundary = boundary;
+            r.keep_boundary_finishes();
             rooms.push(r);
         }
         rooms.extend(old.into_iter().flatten().filter(|r| r.boundary.is_empty()));

@@ -25,7 +25,7 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 ## Draw freely or trace a plan
 
 - **Wall** draws connected segments. Click to set successive endpoints and press Esc to finish. Select a wall to edit its endpoints, centreline length, thickness, arc or end heights. Moving a connected endpoint also moves the neighbouring ends.
-- **Inspect → Wall finish** can change both faces or just one. Left and Right are relative to the direction from the wall's start to its end. The plan marks the two sides. Use **Load texture** for a picture and set the real width and height of a single repeating tile. **Use base finish** removes the override for one face.
+- **Inspect → Wall finish** can change both faces or just one. Left and Right are relative to the direction from the wall's start to its end. The plan marks the two sides. Choose **Room** to finish just the stretch inside a particular room. The paint line follows the partition as you move it. **Use wall finish** restores the face underneath. Replacing the whole face also clears individual room finishes on that side. Use **Load texture** for a picture and set the real width and height of a single repeating tile. **Use base finish** removes the override for one face.
 - **Room** also works by clicking opposite corners or dragging a rectangle. These gestures define wall centrelines. The numeric Add room fields specify the finished **inside** size. The four direction buttons refer to the plan on screen.
 - **Floor** draws a custom floor without walls. Click the first point again or press Enter to close a simple polygon. Click within a room to change its name, flooring, ceiling colour and rise.
 - **Door** and **Window** cut an existing wall. The preview snaps to the midpoint within eight screen pixels, capped at 100 mm. Adjust the opening in Inspect. If a change would put it beyond the end of the wall or overlap a second opening, the editor keeps the last valid design.
@@ -84,7 +84,7 @@ open-home3d trace photo.jpg 8000 --height 6000 \
 
 1. Select the room or an item in it. Press **Ctrl+L** or choose **Edit → Room layouts**. Choose a room on this floor from the list.
 2. On **Current**, give your arrangement a name, choose **Add current layout**, then **Save changes**. Each room can hold up to 32 named layouts. Save the home as usual.
-3. Try another arrangement. Reopen the panel and select a thumbnail to see a preview in the plan and 3D views, together with the furniture price difference. Turn off **Include floor and ceiling** to preserve the room finishes. **Current** returns to the original view.
+3. Try another arrangement. Reopen the panel and select a thumbnail to see a preview in the plan and 3D views, together with the furniture price difference. Turn off **Include room finishes** to preserve the current floor, ceiling and inside wall finishes. **Current** returns to the original view.
 4. Choose **Apply layout** to keep the preview. To rename or remove a saved option without replacing your furniture, make the change, choose **Current**, then **Save changes**. **Cancel** discards everything staged in the panel. Undo restores the previous state in one step.
 
 **Assistant → Compare layouts** can keep the starting room and up to five generated options. The choice is applied once. Only the active furniture counts toward the shopping list or appears in the shared tour.

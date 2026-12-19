@@ -5,6 +5,8 @@ pub use casework::*;
 mod construction;
 pub use construction::*;
 mod cutout;
+mod finishes;
+pub use finishes::{SurfacePart, WallRun};
 mod fittings;
 pub use fittings::*;
 pub mod geometry;

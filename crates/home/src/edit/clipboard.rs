@@ -183,6 +183,9 @@ impl Clipboard {
                         }
                         if run.rooms.contains(&r.id) {
                             r.boundary.push(piece.id);
+                            if w.id != piece.id {
+                                r.copy_wall_finishes(w.id, piece.id);
+                            }
                         }
                     }
                     attached.extend(piece.openings.iter().map(|o| o.id));
@@ -198,6 +201,9 @@ impl Clipboard {
                     });
                 }
             }
+        }
+        for room in &mut contents.rooms {
+            room.keep_boundary_finishes();
         }
         if contents
             .rooms

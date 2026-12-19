@@ -149,6 +149,7 @@ impl Project {
                 *w = *mapping.get(w).ok_or("Dangling wall reference")?
             }
             r.boundary.sort_unstable();
+            r.remap_finishes(&mapping);
             for layout in &mut r.layouts {
                 for i in std::sync::Arc::make_mut(&mut layout.items) {
                     i.id = *mapping.entry(i.id).or_insert_with(|| self.id());
@@ -214,8 +215,10 @@ impl Level {
         }
         for r in &self.rooms {
             keys.extend(r.surface.texture.iter());
+            keys.extend(r.wall_finishes.values().flat_map(|s| &s.texture));
             for layout in &r.layouts {
                 keys.extend(layout.floor.texture.iter());
+                keys.extend(layout.walls.values().flat_map(|s| &s.texture));
                 keys.extend(layout.ceiling.iter().flat_map(|s| &s.texture));
                 keys.extend(layout.items.iter().flat_map(Item::asset_keys));
             }
@@ -244,6 +247,7 @@ impl Level {
     }
     pub fn apply_finish(&mut self, id: Id, side: Option<WallSide>, paint: Surface) -> Result<()> {
         self.editable(id)?;
+        self.clear_room_finishes(id, side);
         if let Some(w) = self.walls.iter_mut().find(|w| w.id == id) {
             if let Some(face) = side {
                 w.set_face(face, Some(paint));

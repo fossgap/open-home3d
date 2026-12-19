@@ -570,6 +570,22 @@ impl Editor {
             } else {
                 mid
             };
+            let part = self.tools.wall_part;
+            let selected_room = if let SurfacePart::Room(id) = part {
+                l.room(id)
+            } else {
+                None
+            };
+            let runs = if selected_room.is_some()
+                || l.rooms.iter().any(|r| r.wall_finishes.contains_key(&w.id))
+            {
+                l.wall_runs().remove(&w.id).unwrap_or_default()
+            } else {
+                vec![]
+            };
+            let mid = selected_room
+                .and_then(|r| runs.iter().find(|p| p.room == Some(r.id)))
+                .map_or(mid, |p| (p.from + p.to) * 0.5);
             let position = map.to_px(w.point(mid));
             let right = -(map.to_px(w.point(mid + 1.)) - map.to_px(w.point(mid - 1.)))
                 .rot90()
@@ -579,8 +595,20 @@ impl Editor {
                 (-1., WallSide::Left, "Left"),
             ] {
                 let face = position + right * (sign * (w.thickness as f32 * map.k * 0.5 + 43.));
-                let active = self.tools.wall_side.is_none_or(|value| value == side);
-                let paint = rgb(w.face(side).color);
+                let region = runs
+                    .iter()
+                    .find(|r| r.side == side && mid >= r.from && mid < r.to)
+                    .and_then(|run| l.room(run.room?));
+                let active = match part {
+                    SurfacePart::Left => side == WallSide::Left,
+                    SurfacePart::Right => side == WallSide::Right,
+                    SurfacePart::Room(id) => region.is_some_and(|r| r.id == id),
+                    _ => true,
+                };
+                let paint = rgb(region
+                    .and_then(|r| r.wall_finishes.get(&w.id))
+                    .unwrap_or_else(|| w.face(side))
+                    .color);
                 p.circle(
                     face,
                     6.,

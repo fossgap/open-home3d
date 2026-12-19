@@ -407,6 +407,26 @@ impl Editor {
         } else if let Some(w) = l.wall(id) {
             let mut w = w.clone();
             let before = w.clone();
+            let mut rooms = l
+                .rooms
+                .iter()
+                .filter(|r| r.boundary.contains(&id))
+                .map(|r| {
+                    (
+                        r.id,
+                        r.name.clone(),
+                        w.room_side(r),
+                        r.wall_finishes.get(&id).cloned(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            rooms.sort_by(|a, b| a.1.cmp(&b.1));
+            if let SurfacePart::Room(room) = self.tools.wall_part
+                && !rooms.iter().any(|entry| entry.0 == room)
+            {
+                self.tools.wall_part = SurfacePart::Main;
+            }
+            let mut local_paint = None;
             ui.label(title("Wall"));
             ui.label(sub("Measurements use the centreline."));
             let lock = ui.checkbox(&mut w.locked, tr("Lock wall"));
@@ -429,19 +449,47 @@ impl Editor {
                 ui.separator();
                 ui.label(RichText::new(tr("Wall finish")).font(bold(14.)));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tools.wall_side, None, tr("Both"));
-                    ui.selectable_value(
-                        &mut self.tools.wall_side,
-                        Some(WallSide::Left),
-                        tr("Left"),
-                    );
-                    ui.selectable_value(
-                        &mut self.tools.wall_side,
-                        Some(WallSide::Right),
-                        tr("Right"),
-                    );
+                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Main, tr("Both"));
+                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Left, tr("Left"));
+                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Right, tr("Right"));
+                    if !rooms.is_empty() {
+                        ui.menu_button(tr("Room"), |ui| {
+                            for (room, name, _, _) in &rooms {
+                                if ui
+                                    .selectable_value(
+                                        &mut self.tools.wall_part,
+                                        SurfacePart::Room(*room),
+                                        format!("{name}  #{room}"),
+                                    )
+                                    .clicked()
+                                {
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
                 });
-                if let Some(side) = self.tools.wall_side {
+                let part = self.tools.wall_part;
+                let side = match part {
+                    SurfacePart::Left => Some(WallSide::Left),
+                    SurfacePart::Right => Some(WallSide::Right),
+                    _ => None,
+                };
+                if let SurfacePart::Room(room) = part
+                    && let Some((_, name, side, custom)) =
+                        rooms.iter().find(|entry| entry.0 == room)
+                {
+                    ui.label(sub(format!("{name}  ·  {}", tr(&format!("{side:?}")))));
+                    let current = custom.as_ref().unwrap_or_else(|| w.face(*side));
+                    let mut paint = current.clone();
+                    architectural_finish(ui, &mut paint, imp, &mut self.cache);
+                    if &paint != current {
+                        local_paint = Some((room, paint));
+                    }
+                    if custom.is_some() && ui.button(tr("Use wall finish")).clicked() {
+                        local_paint = Some((room, w.face(*side).clone()));
+                    }
+                } else if let Some(side) = side {
                     ui.label(sub("Looking from start to end."));
                     let mut paint = w.face(side).clone();
                     architectural_finish(ui, &mut paint, imp, &mut self.cache);
@@ -453,7 +501,8 @@ impl Editor {
                         w.set_face(side, None)
                     }
                 } else {
-                    if w.left.is_some() || w.right.is_some() {
+                    if w.left.is_some() || w.right.is_some() || rooms.iter().any(|e| e.3.is_some())
+                    {
                         ui.label(sub("Editing both replaces the separate finishes."));
                     }
                     architectural_finish(ui, &mut w.surface, imp, &mut self.cache);
@@ -462,7 +511,21 @@ impl Editor {
                         w.right = None;
                     }
                 }
+                if !matches!(part, SurfacePart::Room(_))
+                    && rooms
+                        .iter()
+                        .any(|e| e.3.is_some() && side.is_none_or(|s| s == e.2))
+                {
+                    ui.label(sub(
+                        "Changing this finish replaces room colours on this side.",
+                    ));
+                }
             });
+            if let Some((room, paint)) = local_paint {
+                self.modified(ui, "Change finish", move |p| {
+                    p.levels[level].finish_in_room(id, room, paint)
+                })
+            }
             surface = !w.locked;
             if w != before {
                 self.modified(ui, "Change wall", move |p| {
@@ -473,6 +536,15 @@ impl Editor {
                         p.move_wall(level, id, w.b - before.b, Some(true))?
                     }
                     let l = &mut p.levels[level];
+                    if w.surface != before.surface {
+                        l.clear_room_finishes(id, None);
+                    } else {
+                        for side in [WallSide::Left, WallSide::Right] {
+                            if w.override_for(side) != before.override_for(side) {
+                                l.clear_room_finishes(id, Some(side));
+                            }
+                        }
+                    }
                     *l.walls
                         .iter_mut()
                         .find(|x| x.id == id)
@@ -611,7 +683,11 @@ impl Editor {
             }
         }
         if surface {
-            let face = self.floor().wall(id).and(self.tools.wall_side);
+            let face = if self.floor().wall(id).is_some() {
+                self.tools.wall_part
+            } else {
+                SurfacePart::Main
+            };
             self.saved_finishes(ui, id, face);
             if ui.button(tr("Load texture…")).clicked() {
                 self.file(FileOp::Texture(id, face))

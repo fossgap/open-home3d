@@ -1,10 +1,10 @@
 use super::*;
 
 impl Editor {
-    pub(super) fn saved_finishes(&mut self, ui: &mut Ui, id: Id, face: Option<WallSide>) {
+    pub(super) fn saved_finishes(&mut self, ui: &mut Ui, id: Id, part: SurfacePart) {
         let Some(paint) = self
             .floor()
-            .finish_at(id, face)
+            .surface_part(id, part)
             .cloned()
             .or_else(|| self.floor().opening(id).map(|(_, o)| o.default_surface()))
         else {
@@ -108,7 +108,7 @@ impl Editor {
         });
         if let Some(surface) = chosen {
             self.change("Apply saved finish", |p| {
-                p.levels[level].apply_finish(id, face, surface)
+                p.levels[level].set_surface_part(id, part, surface)
             });
         } else if let Some(index) = remove {
             self.change("Remove saved finish", |p| {

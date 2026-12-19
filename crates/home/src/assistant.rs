@@ -26,9 +26,10 @@ fn choose<'a>(l: &'a Level, text: &str, selected: Option<Id>) -> Result<&'a Room
 }
 fn wall_paint(w: &Wall, room: Option<&Room>, color: Paint) -> Command {
     match room {
-        Some(r) => Command::PaintSide {
+        Some(r) => Command::Finish {
             id: w.id,
-            side: w.room_side(r),
+            part: SurfacePart::Room(r.id),
+            finish: None,
             color,
         },
         None => Command::Paint { id: w.id, color },

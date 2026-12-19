@@ -165,6 +165,12 @@ fn command_schema() -> Value {
             json!({"id":id,"side":{"enum":["left","right"]},"color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
         ),
         (
+            "finish",
+            json!({"id":id, "part":{"oneOf":[{"enum":["main","left","right","ceiling"]},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},
+                "finish":{"enum":home_model::Finish::ALL},
+                "color":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}}}),
+        ),
+        (
             "save_layout",
             json!({"id":id,"name":{"type":"string","minLength":1,"maxLength":80}}),
         ),
@@ -178,7 +184,7 @@ fn command_schema() -> Value {
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
-        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip"|"finishes")).collect();
+        let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k| !matches!(k.as_str(), "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish")).collect();
         json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
     }).collect();
     json!({"oneOf":schemas})

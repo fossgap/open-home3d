@@ -204,8 +204,17 @@ impl Scene {
                     structure::guard(&mut scene, stair, item);
                 }
             }
+            let runs = l
+                .rooms
+                .iter()
+                .any(|r| !r.wall_finishes.is_empty())
+                .then(|| l.wall_runs());
             for wall in &l.walls {
-                architecture::wall(&mut scene, wall, l)
+                let spans = runs
+                    .as_ref()
+                    .and_then(|runs| runs.get(&wall.id))
+                    .map_or(&[][..], Vec::as_slice);
+                architecture::wall(&mut scene, wall, l, spans)
             }
         }
         if !l.layers[1].hidden {

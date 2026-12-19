@@ -426,7 +426,7 @@ impl Editor {
     }
     fn select(&mut self, id: Option<Id>, extend: bool) {
         if id != self.selection.first().copied() {
-            self.tools.wall_side = None;
+            self.tools.wall_part = SurfacePart::Main;
         }
         if !extend {
             self.selection.clear()
@@ -549,7 +549,7 @@ impl Editor {
             clip.paste_on(p, index, offset, target)
         }) {
             self.set_tool(Tool::Select);
-            self.tools.wall_side = None;
+            self.tools.wall_part = SurfacePart::Main;
             self.selection = ids;
             self.side = Side::Inspect;
             self.sidebar = true;

@@ -455,6 +455,9 @@ pub struct Room {
     pub points: Vec<Point>,
     /// Empty for manually drawn floor polygons.
     pub boundary: Vec<Id>,
+    /// Room-side paint on just the portion of a wall that bounds this room.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub wall_finishes: BTreeMap<Id, Surface>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layouts: Vec<crate::RoomLayout>,
     pub surface: Surface,
@@ -476,6 +479,7 @@ impl Room {
             name,
             points,
             boundary: vec![],
+            wall_finishes: BTreeMap::new(),
             layouts: vec![],
             surface: Surface::new(OAK, Finish::Oak),
             ceiling: None,
@@ -1094,6 +1098,9 @@ impl Project {
                     || !surface_ok(&r.surface)
                     || r.ceiling.as_ref().is_some_and(|c| !surface_ok(c))
                     || r.boundary.iter().any(|&id| l.wall(id).is_none())
+                    || r.wall_finishes
+                        .iter()
+                        .any(|(id, s)| !r.boundary.contains(id) || !surface_ok(s))
                 {
                     return Err(format!("Invalid room or missing surface in {}", r.name));
                 }

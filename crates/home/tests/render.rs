@@ -285,8 +285,10 @@ fn shared_wall_takes_room_specific_paint_without_filling_the_doorway() {
     let palette = assistant::suggest(&home, 0, "Paint the bedroom walls blue", 0, None).unwrap();
     let split = home.preview(0, &palette).unwrap();
     let wall = split.levels[0].wall(w.id).unwrap();
-    let changed = wall.face(WallSide::Left);
+    let changed = split.levels[0].room(room.id).unwrap().wall_finish(wall);
     assert_ne!(changed.color, w.surface.color);
+    // Taking off the room's paint reveals the original wall finish.
+    assert_eq!(wall.face(WallSide::Left), &w.surface);
     assert_eq!(wall.face(WallSide::Right), &w.surface);
     let scene = Scene::build(&split, 0);
     let panels: Vec<_> = scene.parts.iter().filter(|part| part.id == w.id).collect();
@@ -311,6 +313,13 @@ fn shared_wall_takes_room_specific_paint_without_filling_the_doorway() {
             }],
         )
         .unwrap();
+    assert_eq!(
+        common.levels[0]
+            .surface_part(w.id, SurfacePart::Room(room.id))
+            .unwrap()
+            .color,
+        [33, 66, 99]
+    );
     assert!(
         common.levels[0]
             .wall(w.id)

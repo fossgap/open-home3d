@@ -1090,7 +1090,7 @@ Name the current layout	Nombra la distribución actual
 Add current layout	Añadir distribución actual
 Remove layout	Quitar distribución
 Save changes	Guardar cambios
-Include floor and ceiling	Incluir suelo y techo
+Include room finishes	Incluir acabados del espacio
 With finishes	Con acabados
 Furniture only	Solo muebles
 Saved {value} layouts. Compare with Ctrl+L.	Se guardaron {value} distribuciones. Compáralas con Ctrl+L.
@@ -1124,3 +1124,10 @@ item	mueble
 floor	planta
 Preview	Vista previa
 The project is too large to save. Remove unused files or split the design into smaller homes.	El proyecto es demasiado grande para guardarlo. Quita los archivos sin usar o divídelo en proyectos más pequeños.
+Use wall finish	Usar el acabado de la pared
+Changing this finish replaces room colours on this side.	Al cambiar este acabado se sustituyen los colores de las habitaciones de este lado.
+Change finish	Cambiar acabado
+Select a wall first.	Selecciona primero una pared.
+This wall does not bound the room.	Esta pared no delimita la habitación.
+Enable a ceiling in this room first.	Primero activa el techo de la habitación.
+Select a matching surface first.	Selecciona primero una superficie compatible.

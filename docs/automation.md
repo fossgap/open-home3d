@@ -59,8 +59,9 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `configure` | `id`, `settings` | Replace editable `cabinet`, `stairs`, `roof` or `balcony` settings. Use a matching [construction type](project-format.md#contents-and-views) |
 | `paint` | `id`, `color` | Wall, opening, floor or item, using three integer sRGB channels from 0 to 255 |
 | `paint_side` | `id`, `side`, `color` | Paint only the `left` or `right` face, seen from the start toward the end of the wall |
-| `save_layout` | `id`, `name` | Capture furniture, the floor and ceiling of this room. Use a unique name of 1–80 characters |
-| `restore_layout` | `id`, `name`, optional `finishes` | Restore that room’s saved furniture by ID. Include the saved floor and ceiling with `"finishes":true` |
+| `finish` | `id`, `color`, optional `finish`, `part` | Choose a [built-in material](project-format.md) or omit `finish` to retain the material. `part` accepts `main` (default), `left`, `right`, `ceiling` or `{"room":20}` for a stretch of wall in room 20. Both `id` and `room` must be editable. |
+| `save_layout` | `id`, `name` | Capture furniture, the floor, wall finishes and ceiling of this room. Use a unique name of 1–80 characters |
+| `restore_layout` | `id`, `name`, optional `finishes` | Restore that room’s saved furniture by ID. Include the saved floor, wall finishes and ceiling with `"finishes":true` |
 | `rename` | `id`, `name` | Furniture, room or note text |
 | `note` | `at`, `text`, optional `end` | Place a label, or a dimension if a second point is provided |
 | `delete` | `id` | Delete an editable object. Open a detected room by removing a boundary wall |

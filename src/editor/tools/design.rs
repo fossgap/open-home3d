@@ -548,6 +548,23 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
             label
         }
         Command::Paint { id, color } => format!("{} {}   {}", tr("Paint"), name(*id), paint(color)),
+        Command::Finish {
+            id,
+            part,
+            finish,
+            color,
+        } => {
+            let surface = match part {
+                SurfacePart::Main => name(*id),
+                SurfacePart::Room(room) => format!("{} · {}", name(*id), name(*room)),
+                _ => format!("{} · {}", name(*id), tr(&format!("{part:?}"))),
+            };
+            format!(
+                "{surface}   ·   {}   {}",
+                tr(finish.map_or("Paint", Finish::label)),
+                paint(color)
+            )
+        }
         Command::PaintSide { id, side, color } => format!(
             "{} {} · {}   {}",
             tr("Paint"),

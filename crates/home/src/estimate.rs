@@ -326,13 +326,7 @@ impl Project {
                     pieces,
                 })
             };
-            let mut sides = BTreeMap::new();
             for r in &l.rooms {
-                for id in &r.boundary {
-                    if let Some(w) = l.wall(*id) {
-                        sides.insert((w.id, w.room_side(r) == WallSide::Right), r.id);
-                    }
-                }
                 let mut floor = vec![r.points.clone()];
                 floor.extend(
                     stairs
@@ -359,38 +353,23 @@ impl Project {
                     add(Work::Ceiling, s, Some(r.id), None, top)
                 }
             }
+            let walls = l.wall_runs();
             for w in &l.walls {
-                for side in [WallSide::Left, WallSide::Right] {
-                    let room = sides.get(&(w.id, side == WallSide::Right)).copied();
-                    if !self.pricing.outside && room.is_none() {
+                for &run in &walls[&w.id] {
+                    if !self.pricing.outside && run.room.is_none() {
                         continue;
                     }
-                    let length = w.length();
-                    let sign = if side == WallSide::Left { 1. } else { -1. };
-                    let span = (length + sign * w.arc.to_radians() * w.thickness * 0.5).max(0.);
-                    let factor = span / length.max(0.001);
-                    let mut rings = vec![vec![
-                        Point::ZERO,
-                        pt(span, 0.),
-                        pt(span, w.end_height),
-                        pt(0., w.height),
-                    ]];
-                    rings.extend(w.openings.iter().map(|o| {
-                        let mut outline = o.outline();
-                        if !outline.is_empty() {
-                            for p in &mut outline {
-                                p.x *= factor;
-                            }
-                            return outline;
-                        }
-                        rectangle(
-                            pt(o.offset * factor, o.sill + o.height * 0.5),
-                            pt(o.width * factor, o.height),
-                            0.,
-                        )
-                        .to_vec()
-                    }));
-                    add(Work::Wall, w.face(side), room, Some((w.id, side)), rings)
+                    let face = run
+                        .room
+                        .and_then(|id| l.room(id)?.wall_finishes.get(&w.id))
+                        .unwrap_or_else(|| w.face(run.side));
+                    add(
+                        Work::Wall,
+                        face,
+                        run.room,
+                        Some((w.id, run.side)),
+                        wall_area(w, run),
+                    );
                 }
             }
         }
@@ -405,4 +384,56 @@ impl Project {
         estimate.tax = cents(estimate.subtotal() * self.pricing.tax / 100.);
         estimate
     }
+}
+
+/// Flatten a sloping or curved strip at the radius of the finished face.
+/// A junction may fall in an opening. Only deduct the part inside this strip.
+fn wall_area(w: &Wall, run: WallRun) -> Vec<Vec<Point>> {
+    let sign = if run.side == WallSide::Left { 1. } else { -1. };
+    let factor = (1. + sign * w.arc.to_radians() * w.thickness * 0.5 / w.length()).max(0.);
+    let span = (run.to - run.from) * factor;
+    let mut rings = vec![vec![
+        Point::ZERO,
+        pt(span, 0.),
+        pt(span, w.height_at(run.to)),
+        pt(0., w.height_at(run.from)),
+    ]];
+    for o in &w.openings {
+        let (start, end) = o.range();
+        if start >= run.to || end <= run.from {
+            continue;
+        }
+        let mut outline = o.outline();
+        if outline.is_empty() {
+            outline = rectangle(
+                pt(o.offset, o.sill + o.height * 0.5),
+                pt(o.width, o.height),
+                0.,
+            )
+            .to_vec();
+        }
+        for (limit, lower) in [(run.from, true), (run.to, false)] {
+            if (lower && limit <= start) || (!lower && limit >= end) {
+                continue;
+            }
+            let mut clipped = vec![];
+            for (a, b) in edges(&outline) {
+                let inside = |x: f64| if lower { x >= limit } else { x <= limit };
+                if inside(a.x) {
+                    clipped.push(a)
+                }
+                if inside(a.x) != inside(b.x) {
+                    clipped.push(a.lerp(b, (limit - a.x) / (b.x - a.x)));
+                }
+            }
+            outline = clipped;
+        }
+        if outline.len() >= 3 {
+            for p in &mut outline {
+                p.x = (p.x - run.from) * factor;
+            }
+            rings.push(outline);
+        }
+    }
+    rings
 }
