@@ -614,3 +614,62 @@ fn rectangular_tile_rotates_before_scaling_and_keeps_offsets_through_storage() {
     p.levels[0].rooms[0].surface.mapping.as_mut().unwrap().angle = f32::NAN;
     assert!(p.validate().is_err());
 }
+
+#[test]
+fn independent_hinge_and_slide_positions_are_applied_before_model_fitting() {
+    let source=br#"<home>
+      <pieceOfFurniture name="Closed" model="frame.obj" x="0" y="0" width="100" depth="50" height="100"/>
+      <pieceOfFurniture name="Open" model="frame.obj" x="200" y="0" width="100" depth="50" height="100">
+        <transformation name="sweethome3d_hinge_1" matrix="0 0 -1 1 0 1 0 0 1 0 0 0"/>
+        <transformation name="sweethome3d_rail_2" matrix="1 0 0 0.5 0 1 0 0 0 0 1 0"/>
+      </pieceOfFurniture>
+    </home>"#;
+    let geometry = b"mtllib cabinet.mtl
+v 0 0 0
+v 1 0 0
+v 1 1 1
+v 0.3 0.5 0.2
+v 0.1 0.4 0.1
+v 0.1 0.5 0.2
+g sweethome3d_hinge_1_pivot
+f 1 2 3
+g sweethome3d_window_pane_on_hinge_1_part
+f 4 5 6
+g sweethome3d_opening_on_rail_2_moving
+f 4 5 6";
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("cabinet.sh3d");
+    std::fs::write(
+        &path,
+        archive(&[
+            ("Home.xml", source),
+            ("frame.obj", geometry),
+            ("cabinet.mtl", b"newmtl paint"),
+        ]),
+    )
+    .unwrap();
+    let m = import_sh3d(&path).unwrap();
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    let p = storage::decode(Cursor::new(storage::bytes(&m.project).unwrap())).unwrap();
+    let items = &p.levels[0].items;
+    assert_eq!(items[0].model, items[1].model);
+    let s = scene::Scene::build(&p, 0);
+    for (n, item) in items.iter().enumerate() {
+        let parts = s.parts.iter().filter(|part| part.id == item.id);
+        let x = 2. * n as f32;
+        let part = |glass| parts.clone().find(|m| m.role.is_glass() == glass).unwrap();
+        let static_rail = part(false).vertices[0].position;
+        assert!(static_rail.distance(glam::vec3(x - 0.5, 0., -0.25)) < 1e-5);
+        let slide = part(false).vertices[3].position;
+        let pane = part(true).vertices[0].position;
+        let right = if n == 0 { -0.2 } else { 0.3 };
+        assert!(slide.distance(glam::vec3(x + right, 0.5, -0.15)) < 1e-5);
+        assert!(
+            pane.distance(glam::vec3(
+                x + right,
+                0.5,
+                if n == 0 { -0.15 } else { -0.1 }
+            )) < 1e-5
+        );
+    }
+}

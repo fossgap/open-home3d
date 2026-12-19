@@ -160,6 +160,22 @@ impl Xml {
         }
         self.out.push('>');
         self.textures(item, "texture")?;
+        for part in item.child("modelTransformations").members() {
+            if let Some(name) = part.text("name") {
+                self.open("transformation")?;
+                self.attr("name", name)?;
+                let matrix = part
+                    .child("matrix")
+                    .members()
+                    .take(3)
+                    .flat_map(|row| (0..4).filter_map(move |i| row.at(i)))
+                    .map(|x| x.to_string())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                self.attr("matrix", matrix)?;
+                self.out.push_str("/>");
+            }
+        }
         for m in item.child("modelMaterials").members() {
             self.open("material")?;
             self.fields(m, "name color shininess")?;
@@ -216,6 +232,17 @@ impl Xml {
             self.fields(wall,"xStart yStart xEnd yEnd thickness height heightAtEnd arcExtent leftSideColor rightSideColor leftSideShininess rightSideShininess")?;
             self.out.push('>');
             self.textures(wall, "leftSideTexture rightSideTexture")?;
+            for key in ["leftSideBaseboard", "rightSideBaseboard"] {
+                let board = wall.child(key);
+                if board.present() {
+                    self.open("baseboard")?;
+                    self.attr("attribute", key)?;
+                    self.fields(board, "thickness height color")?;
+                    self.out.push('>');
+                    self.textures(board, "texture")?;
+                    self.close("baseboard");
+                }
+            }
             self.close("wall");
         }
         for room in home.child("rooms").members() {

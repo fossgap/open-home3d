@@ -109,9 +109,10 @@ def summary(p):
     walls = [w for l in levels for w in l["walls"]]
     rooms = [r for l in levels for r in l["rooms"]]
     fixed = [o for w in walls for o in w["openings"]]
+    trim = [b for w in walls for b in w.get("baseboards", {}).values() if b]
     loose = [i for l in levels for i in l["items"]]
     items = [i for _, i, _ in records(p)]
-    return dict(levels=len(levels), walls=len(walls), rooms=len(rooms),
+    return dict(levels=len(levels), walls=len(walls), rooms=len(rooms), baseboards=len(trim),
                 voids=sum(len(r.get("voids", [])) for r in rooms),
                 hidden_floors=sum(bool(r.get("floor_hidden")) for r in rooms),
                 fitted=len(fixed), standalone=sum(bool(i.get("mount")) for i in loose),
@@ -155,6 +156,12 @@ def appearance(node, item, totals):
         return
     surface, style = item["surface"], item.get("model_style", {})
     texture(node, surface)
+    for t in node.findall("transformation"):
+        values = [float(v) for v in t.get("matrix", "").split()]
+        saved = style.get("poses", {}).get(t.get("name"))
+        require(saved and len(values) == 12 and math.dist(values, saved) < 0.0001,
+                "Missing component transform")
+        totals["transforms"] += 1
     if "shininess" in node.attrib:
         require("optics" in surface, "Missing optical response for " + node.get("name"))
         totals["polished"] += 1
@@ -186,11 +193,24 @@ def compare_sources(root, p, strict):
         float(w.get("xEnd")) - float(w.get("xStart")),
         float(w.get("yEnd")) - float(w.get("yStart"))) >= 1 or w.get("arcExtent")]
     require(len(walls) == counts["walls"], "Wall count changed")
+    kept = set(walls)
+    joined = sum(len(w.findall("baseboard")) for w in root.findall("wall") if w not in kept)
+    require(counts["baseboards"] + joined == len(root.findall("wall/baseboard")), "Trim count changed")
+    ordered = sorted((w for level in p["levels"] for w in level["walls"]), key=lambda w: w["id"])
+    for node, wall in zip(walls, ordered):
+        for b in node.findall("baseboard"):
+            side = b.get("attribute").split("Side")[0]
+            board = wall.get("baseboards", {}).get(side)
+            require(board, f"Missing {side} baseboard")
+            for key in ("thickness", "height"):
+                require(abs(float(b.get(key)) * 10 - board[key]) <= MM, f"Trim {key} mismatch")
+            if b.find("texture") is not None:
+                require(board.get("surface", {}).get("texture"), "Missing trim texture")
     require(len(root.findall("room")) <= counts["rooms"], "Missing room")
     expected = sum(n.tag == "doorOrWindow" or n.get("doorOrWindow") == "true" for n in pieces)
     require(expected == counts["fitted"] + counts["standalone"], "Opening count changed")
     measured, error = 0, 0
-    finishes = Counter()
+    finishes = Counter(trim_on_connectors=joined)
     for node, (_, item, at) in zip(pieces, saved):
         name = node.get("name", "Furniture")
         if strict and node.get("model"):
@@ -223,7 +243,7 @@ def compare_legacy(p, q):
         for key in ("texture", "optics", "color"):
             require(item.get("surface", {}).get(key) == second.get("surface", {}).get(key),
                     f"Binary {key} mismatch for {name}")
-        for key in ("hidden", "optics"):
+        for key in ("hidden", "optics", "poses"):
             require(item.get("model_style", {}).get(key) == second.get("model_style", {}).get(key),
                     f"Binary {key} override mismatch for {name}")
         error = max(error, compare_position(name, pos, at))
@@ -266,11 +286,11 @@ def gallery(results):
         total.update(r["totals"])
         finishes.update(r["finishes"])
     for key, count in dict(placements=6064, models=6024, lamps=40, levels=60, walls=1047,
-                           hidden_floors=23, voids=5).items():
+                           hidden_floors=23, voids=5, baseboards=818).items():
         require(total[key] == count, f"Gallery {key} {total[key]} differs from {count}")
     require(total["fitted"] + total["standalone"] == 474, "Missing doors or windows")
     for key, count in dict(images=2048, polished=1751, colours=1384, rotated=413,
-                           invisible=384, default_size=167).items():
+                           invisible=384, default_size=167, transforms=77, trim_on_connectors=3).items():
         require(finishes[key] == count, f"Gallery {key} {finishes[key]} differs from {count}")
     print("20 homes + 3 tutorials", dict(total), dict(finishes))
 

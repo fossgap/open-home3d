@@ -186,6 +186,10 @@ In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling 
 3. Expand each bay to set its shelves, drawers, clothes rail and door style. **Width share** divides the space left after the boards. For example, shares of 2, 1 and 1 give half the space to the first bay. Each heading shows its clear width.
 4. Use **Copy to all bays** for a repeated layout, then customise or reorder individual bays. Restore **Show doors** to check the closed unit. The same geometry appears in renders and exported models.
 
+### Fit trim and wall panelling
+
+Select a wall, scroll below **Wall finish** and expand **Baseboards**. Looking from the start to the end of the wall, enable either side and enter the height and thickness. Choose **Match wall**, or open **Trim finish** to give the profile its own material. **Copy left to right** applies the same profile to both sides. A full-height profile forms a panel around windows and doorways. **Restore standard trim** puts back the 84 × 13 mm pair.
+
 ### Choose a material
 
 Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.
@@ -227,6 +231,8 @@ Open **Project → Costs & shopping list**. Set basic floor, wall and ceiling pr
 - **Furniture** shows each piece and its price. Select a piece in the plan or 3D view and edit **Price** in **Inspect**.
 
 The suggested tile size comes from the finish repeat. Adjust the two dimensions and number of pieces per pack to match the product. **Count cut tiles** counts each tile that covers part of a surface. The default grid starts at each surface’s minimum coordinates. A pattern angle or offset uses the explicit grid origin and rotation, including cuts around holes. The same rate applies regardless of tile direction. Clear the option to pool offcuts by area. The estimate adds waste, then rounds up to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
+
+Baseboards are sold by the linear metre. Each height, thickness and finish has a separate rate, initially zero. Enter the price and labour per metre. Waste applies to purchased length and labour applies to fitted length. A doorway removes its width from a low baseboard. Full-height panels that continue above or below a window use the full run length. **Net m** and **Labour per m EUR** are separate CSV columns. Wall paint still covers the wall behind the trim.
 
 For paint, set square metres per litre, coat count and optionally tin volume. The estimate applies waste to the required paint and charges labour on the original area once. Tax applies to furnishings, material purchases and labour. These estimates use your rates and measurements. Check product coverage, pattern matching, fitting allowances and final prices before ordering.
 

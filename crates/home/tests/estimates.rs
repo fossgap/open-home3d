@@ -92,7 +92,20 @@ fn wall_faces_deduct_actual_openings_and_price_coats_without_multiplying_labour(
         },
     );
     let q = p.estimate();
-    assert_eq!(q.materials.len(), 2);
+    assert_eq!(
+        q.materials
+            .values()
+            .filter(|m| m.work == Work::Wall)
+            .count(),
+        2
+    );
+    assert_eq!(
+        q.materials
+            .values()
+            .filter(|m| m.work == Work::Baseboard)
+            .count(),
+        1
+    );
     close(q.walls, 18.);
     let m = &q.materials[&key];
     close(m.litres.unwrap(), 2.475);
@@ -153,7 +166,7 @@ fn curved_wall_surface_lengths_and_stair_holes_balance() {
     w.arc = 87.;
     let area = w.length() * w.height / 1e6;
     let e = p.estimate();
-    let m = e.materials.values().next().unwrap();
+    let m = e.materials.values().find(|m| m.work == Work::Wall).unwrap();
     assert!(m.uses[0].area > m.uses[1].area);
     close(m.area, 2. * area);
     let mut town = Project::townhouse();
@@ -196,4 +209,92 @@ fn rotating_and_shifting_tiles_counts_the_real_edge_cuts_with_one_purchase_rate(
     p.levels[0].rooms[0].surface.mapping = Some(map);
     assert!(qty(&p) > 4);
     close(p.estimate().floors, 0.54);
+}
+
+#[test]
+fn separate_linear_trim_and_panelling_follow_door_and_window_edges() {
+    let mut p = Project::blank();
+    let wall = p.add_wall(0, Point::ZERO, pt(5000., 0.));
+    let door = Opening::new(p.id(), OpeningKind::Door, 1250.);
+    let mut window = Opening::new(p.id(), OpeningKind::Window, 3500.);
+    window.width = 1000.;
+    window.sill = 600.;
+    window.height = 1200.;
+    let w = &mut p.levels[0].walls[0];
+    w.openings = vec![door, window];
+    w.height = 2500.;
+    w.end_height = 2500.;
+    let oak = Surface::new([148, 93, 76], Finish::Oak);
+    let wood = Surface::new([51, 53, 61], Finish::Walnut);
+    w.baseboards.left = Some(Baseboard {
+        height: 120.,
+        thickness: 16.,
+        surface: Some(oak.clone()),
+    });
+    w.baseboards.right = Some(Baseboard {
+        height: 2200.,
+        thickness: 17.,
+        surface: Some(wood.clone()),
+    });
+    p.validate().unwrap();
+    let e = p.estimate();
+    let board = |paint: &Surface| {
+        e.materials
+            .values()
+            .find(|m| m.work == Work::Baseboard && m.surface == *paint)
+            .unwrap()
+    };
+    let short = board(&oak);
+    let tall = board(&wood);
+    close(short.area, 0.492);
+    close(short.length, 4.1);
+    close(tall.area, 7.91);
+    close(tall.length, 5.);
+    assert_eq!(short.uses[0].wall, Some((wall, WallSide::Left)));
+    close(e.walls, 18.82);
+    let key = short.key();
+    p.pricing.materials.insert(
+        key.clone(),
+        Rate {
+            price: 8.,
+            labour: 3.,
+            waste: 10.,
+            ..short.rate.clone()
+        },
+    );
+    let q = storage::decode(Cursor::new(storage::bytes(&p).unwrap())).unwrap();
+    let exact = q.estimate();
+    let m = &exact.materials[&key];
+    close(m.quantity, 4.51);
+    close(m.cost, 36.08);
+    close(m.labour, 12.30);
+    close(exact.total() - e.total(), 48.38);
+    let csv = exchange::shopping(&q);
+    assert!(csv.contains("Net m,Labour per m EUR"));
+    assert!(csv.contains("4.510000,m,8,"));
+    let scene = scene::Scene::build(&q, 0);
+    for (paint, y, sign) in [(&oak, 50., -1.), (&wood, 800., 1.)] {
+        let part = scene.parts.iter().find(|p| p.surface == *paint).unwrap();
+        let hits = |at, y| {
+            part.intersect(
+                scene::xyz(pt(at, sign * 1000.), y),
+                -glam::Vec3::Z * sign as f32,
+            )
+            .is_some()
+        };
+        assert!(hits(2200., y));
+        assert!(!hits(1160., y));
+        assert_eq!(hits(3500., y), sign < 0.);
+        assert_eq!(hits(3500., 2050.), sign > 0.);
+    }
+    let w = &mut p.levels[0].walls[0];
+    w.openings.clear();
+    w.arc = 75.;
+    let length = w.length();
+    let width = w.thickness;
+    let e = p.estimate();
+    close(
+        e.materials[&key].length,
+        length * 0.001 + 75_f64.to_radians() * width * 0.0005,
+    );
 }

@@ -10,7 +10,7 @@ fn quote(s: &str) -> String {
         };
     format!("\"{neutral}{}\"", s.replace('"', "\"\""))
 }
-const HEADERS: [&str; 28] = [
+const HEADERS: [&str; 30] = [
     "Level",
     "Item",
     "Width mm",
@@ -39,6 +39,8 @@ const HEADERS: [&str; 28] = [
     "Coverage m2 per litre",
     "Litres per tin",
     "Counting",
+    "Net m",
+    "Labour per m EUR",
 ];
 pub fn shopping(p: &Project) -> String {
     let estimate = p.estimate();
@@ -126,6 +128,13 @@ pub fn shopping(p: &Project) -> String {
                 (13, format!("{:.6}", u.area)),
                 (15, u.pieces.map(|v| v.to_string()).unwrap_or_default()),
             ]);
+            if let Some([depth, height]) = m.profile {
+                cells.extend([
+                    (3, depth.to_string()),
+                    (4, height.to_string()),
+                    (28, format!("{:.6}", u.length)),
+                ]);
+            }
             append("Measurement", &cells);
         }
         let mut cells = common.to_vec();
@@ -136,10 +145,20 @@ pub fn shopping(p: &Project) -> String {
             (17, format!("{:.6}", m.quantity)),
             (18, r.unit.label().into()),
             (19, r.price.to_string()),
-            (20, r.labour.to_string()),
+            (
+                if m.profile.is_some() { 29 } else { 20 },
+                r.labour.to_string(),
+            ),
             (21, format!("{:.2}", m.labour)),
             (22, format!("{:.2}", m.cost)),
         ]);
+        if let Some([depth, height]) = m.profile {
+            cells.extend([
+                (3, depth.to_string()),
+                (4, height.to_string()),
+                (28, format!("{:.6}", m.length)),
+            ]);
+        }
         if let Some(pieces) = m.pieces {
             let counting = if m.approximate {
                 "Area fallback"

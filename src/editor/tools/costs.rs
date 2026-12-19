@@ -40,31 +40,54 @@ fn money(x: f64) -> String {
 }
 fn name(m: &Material) -> String {
     let [r, g, b] = m.surface.color;
+    let profile = m
+        .profile
+        .map(|[d, h]| format!(" {d} × {h} mm"))
+        .unwrap_or_default();
     format!(
-        "{} · {}  #{r:02X}{g:02X}{b:02X}",
+        "{}{profile} · {}  #{r:02X}{g:02X}{b:02X}",
         tr(m.work.label()),
         tr(&m.name)
     )
 }
+fn net(m: &Material) -> String {
+    if m.work == Work::Baseboard {
+        format!("{:.2} m", m.length)
+    } else {
+        format!("{:.2} m²", m.area)
+    }
+}
 fn rate_controls(ui: &mut Ui, r: &mut Rate, m: &Material) {
     ui.horizontal_wrapped(|ui| {
         ui.label(tr("Sold by"));
-        egui::ComboBox::from_id_salt("order-unit")
-            .width(91.)
-            .selected_text(tr(r.unit.label()))
-            .show_ui(ui, |ui| {
-                for unit in [
-                    Unit::SquareMetre,
-                    Unit::Tile,
-                    Unit::Pack,
-                    Unit::Litre,
-                    Unit::Tin,
-                ] {
-                    ui.selectable_value(&mut r.unit, unit, tr(unit.label()));
-                }
-            });
+        if m.work == Work::Baseboard {
+            ui.label("m");
+        } else {
+            egui::ComboBox::from_id_salt("order-unit")
+                .width(91.)
+                .selected_text(tr(r.unit.label()))
+                .show_ui(ui, |ui| {
+                    for unit in [
+                        Unit::SquareMetre,
+                        Unit::Tile,
+                        Unit::Pack,
+                        Unit::Litre,
+                        Unit::Tin,
+                    ] {
+                        ui.selectable_value(&mut r.unit, unit, tr(unit.label()));
+                    }
+                });
+        }
         price(ui, "Price", &mut r.price);
-        price(ui, "Labour / m²", &mut r.labour);
+        price(
+            ui,
+            if r.unit == Unit::Metre {
+                "Labour / m"
+            } else {
+                "Labour / m²"
+            },
+            &mut r.labour,
+        );
         percent(ui, "Waste", &mut r.waste);
     });
     if matches!(r.unit, Unit::Tin | Unit::Litre) {
@@ -114,7 +137,11 @@ fn rate_controls(ui: &mut Ui, r: &mut Rate, m: &Material) {
         });
     }
     ui.horizontal_wrapped(|ui| {
-        ui.label(format!("{}  {:.2} m²", tr("Net area"), m.area));
+        if m.work == Work::Baseboard {
+            ui.label(format!("{}  {:.2} m", tr("Net length"), m.length));
+        } else {
+            ui.label(format!("{}  {:.2} m²", tr("Net area"), m.area));
+        }
         if let Some(q) = m.pieces {
             ui.label(format!(" · {q} {}", tr("pieces")));
         }
@@ -122,7 +149,7 @@ fn rate_controls(ui: &mut Ui, r: &mut Rate, m: &Material) {
             ui.label(format!(" · {q:.2} L"));
         }
         let qty = match m.rate.unit {
-            Unit::Litre | Unit::SquareMetre => format!("{:.2}", m.quantity),
+            Unit::Litre | Unit::SquareMetre | Unit::Metre => format!("{:.2}", m.quantity),
             _ => format!("{:.0}", m.quantity),
         };
         ui.label(format!(
@@ -218,7 +245,7 @@ impl Draft {
                             ui.selectable_value(
                                 &mut self.selected,
                                 key.clone(),
-                                format!("{custom}{}   {:.2} m²", name(m), m.area),
+                                format!("{custom}{}   {}", name(m), net(m)),
                             );
                         }
                     });
@@ -265,7 +292,7 @@ impl Draft {
                     ui.push_id(key, |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(name(m)).color(INK).font(bold(14.)));
-                            ui.label(format!("{:.2} m²   ·   {}", m.area, money(m.total())));
+                            ui.label(format!("{}   ·   {}", net(m), money(m.total())));
                             if ui.button(tr("Edit rate")).clicked() {
                                 edit = Some(key.clone());
                             }
@@ -292,9 +319,14 @@ impl Draft {
                             let pieces = u.pieces.map_or_else(String::new, |v| {
                                 format!("   ·   {v} {}", tr("pieces"))
                             });
+                            let units = if m.work == Work::Baseboard {
+                                format!("{:.3} m", u.length)
+                            } else {
+                                format!("{:.3} m²", u.area)
+                            };
                             ui.label(sub(format!(
-                                "{}   /   {room}{wall}   ·   {:.3} m²{pieces}",
-                                p.levels[u.level].name, u.area
+                                "{}   /   {room}{wall}   ·   {units}{pieces}",
+                                p.levels[u.level].name
                             )));
                         }
                         ui.separator();

@@ -213,7 +213,12 @@ impl SceneData {
         pack(self.out, self.spans, self.images)
     }
 }
-pub(super) fn read(mime: &str, bytes: &[u8], decor: Decor) -> Result<Imported> {
+pub(super) fn read(
+    mime: &str,
+    bytes: &[u8],
+    decor: Decor,
+    poses: &pose::Poses,
+) -> Result<Imported> {
     let mut scene = SceneData {
         overrides: decor.paint,
         images: decor.images,
@@ -320,6 +325,7 @@ pub(super) fn read(mime: &str, bytes: &[u8], decor: Decor) -> Result<Imported> {
                 images: scene.images,
                 pixels: scene.pixels,
             },
+            poses,
         );
     }
     let data = storage::member(&mut archive, &file, remaining)?;

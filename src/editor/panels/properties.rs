@@ -1,5 +1,6 @@
 use super::*;
 mod structure;
+mod trim;
 pub(in crate::editor) fn value(
     ui: &mut Ui,
     label: &str,
@@ -558,6 +559,7 @@ impl Editor {
                         w.right = None;
                     }
                 }
+                trim::edit(ui, &mut w, imp, &mut self.cache);
                 if !matches!(part, SurfacePart::Room(_))
                     && rooms
                         .iter()

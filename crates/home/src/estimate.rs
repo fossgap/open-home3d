@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 mod csv;
 mod tiles;
+mod trim;
 pub use csv::shopping;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
@@ -11,6 +12,7 @@ pub use csv::shopping;
 pub enum Unit {
     #[default]
     SquareMetre,
+    Metre,
     Tile,
     Pack,
     Litre,
@@ -20,6 +22,7 @@ impl Unit {
     pub fn label(self) -> &'static str {
         match self {
             Self::SquareMetre => "m²",
+            Self::Metre => "m",
             Self::Tile => "Tile",
             Self::Pack => "Pack",
             Self::Litre => "Litre",
@@ -104,14 +107,17 @@ impl Pricing {
             && (0.0..=100.).contains(&self.waste)
             && (0.0..=100.).contains(&self.tax)
             && self.materials.len() <= 16384
-            && self
-                .materials
-                .iter()
-                .all(|(k, r)| !k.is_empty() && k.len() < 512 && r.valid())
+            && self.materials.iter().all(|(k, r)| {
+                !k.is_empty()
+                    && k.len() < 512
+                    && r.valid()
+                    && (k.starts_with("Baseboard/") == (r.unit == Unit::Metre))
+            })
     }
 }
 #[derive(Debug, Clone, Copy, Eq, PartialEq, PartialOrd, Ord)]
 pub enum Work {
+    Baseboard,
     Floor,
     Wall,
     Ceiling,
@@ -120,6 +126,7 @@ impl Work {
     pub fn label(self) -> &'static str {
         match self {
             Self::Floor => "Floor",
+            Self::Baseboard => "Baseboard",
             Self::Wall => "Wall",
             Self::Ceiling => "Ceiling",
         }
@@ -134,8 +141,17 @@ impl Work {
         )
     }
 }
+fn key(work: Work, s: &Surface, profile: Option<[f64; 2]>) -> String {
+    let name = work.key(s);
+    if let Some([depth, height]) = profile {
+        format!("{name}/{depth}x{height}")
+    } else {
+        name
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Use {
+    pub length: f64,
     pub level: usize,
     pub room: Option<Id>,
     pub wall: Option<(Id, WallSide)>,
@@ -153,6 +169,8 @@ impl Use {
 }
 #[derive(Clone, Debug)]
 pub struct Material {
+    pub profile: Option<[f64; 2]>,
+    pub length: f64,
     pub work: Work,
     pub surface: Surface,
     pub name: String,
@@ -168,7 +186,7 @@ pub struct Material {
 }
 impl Material {
     pub fn key(&self) -> String {
-        self.work.key(&self.surface)
+        key(self.work, &self.surface, self.profile)
     }
     pub fn total(&self) -> f64 {
         cents(self.cost + self.labour)
@@ -178,6 +196,12 @@ impl Material {
     }
     fn price(&mut self) {
         let rate = &self.rate;
+        if rate.unit == Unit::Metre {
+            self.quantity = self.length * (1. + rate.waste / 100.);
+            self.cost = cents(self.quantity * rate.price);
+            self.labour = cents(self.length * rate.labour);
+            return;
+        }
         let area = self.area_with_waste();
         if rate.tile[0] > 0. && !matches!(rate.unit, Unit::Tin | Unit::Litre) {
             let grid = self.uses.iter().map(|u| u.pieces).sum::<Option<u64>>();
@@ -196,6 +220,7 @@ impl Material {
         }
         self.quantity = match rate.unit {
             Unit::SquareMetre => area,
+            Unit::Metre => unreachable!(),
             Unit::Tile => self.pieces.unwrap_or_default() as f64,
             Unit::Pack => self
                 .pieces
@@ -235,8 +260,48 @@ fn cents(n: f64) -> f64 {
 }
 
 impl Project {
+    fn material<'a>(
+        &self,
+        estimate: &'a mut Estimate,
+        work: Work,
+        s: &Surface,
+        profile: Option<[f64; 2]>,
+    ) -> &'a mut Material {
+        let key = key(work, s, profile);
+        estimate.materials.entry(key.clone()).or_insert_with(|| {
+            let name = s
+                .texture
+                .as_ref()
+                .and_then(|k| self.assets.get(k))
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| s.finish.label().to_string());
+            Material {
+                surface: s.clone(),
+                name,
+                profile,
+                length: 0.,
+                rate: self.takeoff_rate(&key, work, s),
+                work,
+                uses: vec![],
+                area: 0.,
+                quantity: 0.,
+                pieces: None,
+                litres: None,
+                approximate: false,
+                cost: 0.,
+                labour: 0.,
+            }
+        })
+    }
     fn takeoff_rate(&self, key: &str, work: Work, s: &Surface) -> Rate {
         self.pricing.materials.get(key).cloned().unwrap_or_else(|| {
+            if work == Work::Baseboard {
+                return Rate {
+                    unit: Unit::Metre,
+                    waste: self.pricing.waste,
+                    ..Default::default()
+                };
+            }
             let [u, v] = s.repeat.unwrap_or([1000.; 2]);
             let tile = s
                 .finish
@@ -247,6 +312,7 @@ impl Project {
                     Work::Floor => self.floor_cost,
                     Work::Wall => self.paint_cost,
                     Work::Ceiling => self.pricing.ceiling,
+                    Work::Baseboard => 0.,
                 },
                 labour: self.pricing.labour,
                 waste: self.pricing.waste,
@@ -285,30 +351,9 @@ impl Project {
                     Work::Floor => estimate.floors += area,
                     Work::Wall => estimate.walls += area,
                     Work::Ceiling => estimate.ceilings += area,
+                    Work::Baseboard => unreachable!(),
                 }
-                let key = work.key(s);
-                let m = estimate.materials.entry(key.clone()).or_insert_with(|| {
-                    let name = s
-                        .texture
-                        .as_ref()
-                        .and_then(|k| self.assets.get(k))
-                        .map(|a| a.name.clone())
-                        .unwrap_or_else(|| s.finish.label().to_string());
-                    Material {
-                        surface: s.clone(),
-                        name,
-                        rate: self.takeoff_rate(&key, work, s),
-                        work,
-                        uses: vec![],
-                        area: 0.,
-                        quantity: 0.,
-                        pieces: None,
-                        litres: None,
-                        approximate: false,
-                        cost: 0.,
-                        labour: 0.,
-                    }
-                });
+                let m = self.material(&mut estimate, work, s, None);
                 m.area += area;
                 let pieces = if m.rate.tile[0] > 0.
                     && m.rate.count_cuts
@@ -319,6 +364,7 @@ impl Project {
                     None
                 };
                 m.uses.push(Use {
+                    length: 0.,
                     level: index,
                     room,
                     wall,
@@ -375,6 +421,9 @@ impl Project {
                     );
                 }
             }
+            for w in &l.walls {
+                self.measure_trim(&mut estimate, index, w, &walls[&w.id], &cuts);
+            }
         }
         for m in estimate.materials.values_mut() {
             m.price();
@@ -392,8 +441,7 @@ impl Project {
 /// Flatten a sloping or curved strip at the radius of the finished face.
 /// A junction may fall in an opening. Only deduct the part inside this strip.
 fn wall_area(w: &Wall, run: WallRun, cuts: &ThroughCuts) -> Vec<Vec<Point>> {
-    let sign = if run.side == WallSide::Left { 1. } else { -1. };
-    let factor = (1. + sign * w.arc.to_radians() * w.thickness * 0.5 / w.length()).max(0.);
+    let factor = w.face_scale(run.side);
     let span = (run.to - run.from) * factor;
     let mut rings = vec![vec![
         Point::ZERO,

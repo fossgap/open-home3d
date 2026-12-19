@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1389,6 +1389,43 @@ def exercise_finishes(root):
         window.key("ctrl+z")
         window.key("ctrl+s")
         assert all("wall_finishes" not in r for r in read(path)["rooms"])
+        verify_project(path, 0)
+
+
+def exercise_trim(root):
+    path = prototype(root, "trim")
+    def boards():
+        return next(w for w in read(path)["walls"] if w["id"] == 8).get("baseboards")
+
+    def scroll(window):
+        window.move(105, 788)
+        xdo("click", "--repeat", "6", "5")
+        time.sleep(.8)
+
+    with editor("trim", path) as window:
+        window.click(581, 445)
+        scroll(window)
+        window.click(85, 698)
+        scroll(window)
+        window.shot("trim-before")
+        window.click(179, 314)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", "850")
+        window.key("Return")
+        window.click(105, 668)
+        window.key("ctrl+s")
+        saved = boards()
+        assert saved["left"] == saved["right"] and saved["left"]["height"] == 850, saved
+        window.shot("trim-panel")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert boards()["left"]["height"] == 850 and boards()["right"]["height"] == 84
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert boards() == saved
+        window.click(108, 704)
+        window.key("ctrl+s")
+        assert boards() is None, boards()
         verify_project(path, 0)
 
 

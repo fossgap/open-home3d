@@ -10,6 +10,7 @@ use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
 
 pub(super) mod legacy;
+mod pose;
 pub(super) mod wavefront;
 const MAX_VERTICES: usize = 750_000;
 
@@ -112,10 +113,10 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
         mut vertices,
         mut texture,
     } = match media {
-        "model/obj" => obj_vertices(bytes, &decor.paint, decor.images)?,
-        wavefront::BUNDLE => wavefront::read(bytes, decor)?,
+        "model/obj" => obj_vertices(bytes, &decor.paint, decor.images, &style.poses)?,
+        wavefront::BUNDLE => wavefront::read(bytes, decor, &style.poses)?,
         legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => {
-            legacy::read(media, bytes, decor)?
+            legacy::read(media, bytes, decor, &style.poses)?
         }
         "model/gltf-binary" | "model/gltf+json" => gltf_vertices(bytes)?,
         _ => return Err("Unsupported mesh".into()),
@@ -225,10 +226,12 @@ fn obj_vertices(
     data: &[u8],
     materials: &BTreeMap<String, wavefront::Material>,
     images: BTreeMap<usize, RgbaImage>,
+    poses: &pose::Poses,
 ) -> Result<Imported> {
     let mut material = wavefront::Material::default();
     let mut pane = false;
     let mut hinge = 0;
+    let mut placement = None;
     let mut spans: Vec<(std::ops::Range<usize>, Option<usize>)> = vec![];
     let text = String::from_utf8_lossy(data);
     let mut points = vec![];
@@ -310,7 +313,11 @@ fn obj_vertices(
             Some("g" | "o") => {
                 pane = false;
                 hinge = 0;
+                placement = None;
                 for g in tokens {
+                    if placement.is_none() {
+                        placement = pose::group(poses, g);
+                    }
                     pane |= g.starts_with("sweethome3d_window_pane");
                     if let Some(suffix) = g
                         .strip_prefix("sweethome3d_opening_on_hinge_")
@@ -350,6 +357,9 @@ fn obj_vertices(
                     if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
                         vertex.uv = Some(uv[obj_index(t, uv.len(), seen_uv)?])
                     }
+                    if let Some(matrix) = placement {
+                        vertex.point = matrix.transform_point3(vertex.point);
+                    }
                     material.shade(&mut vertex);
                     vertex.glass |= pane;
                     vertex.hinge = hinge;
@@ -366,6 +376,9 @@ fn obj_vertices(
                     .filter(|_| face.iter().all(|v| v.uv.is_some()));
                 if spans.last().is_none_or(|(_, entry)| *entry != map) {
                     spans.push((out.len()..out.len(), map));
+                }
+                if placement.is_some_and(|m| m.determinant() < 0.) {
+                    face.reverse();
                 }
                 triangulate(&face, |tri| out.extend(tri))?;
                 if out.len() > MAX_VERTICES {

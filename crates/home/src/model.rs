@@ -2,7 +2,9 @@ use crate::{Joinery, Point, Result, catalog, geometry::*, pt};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 mod appearance;
+mod baseboard;
 pub use appearance::{Optics, TextureMapping};
+pub use baseboard::{Baseboard, Baseboards};
 use std::sync::Arc;
 
 pub const FORMAT: u32 = 2;
@@ -290,6 +292,8 @@ pub struct Wall {
     pub left: Option<Surface>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub right: Option<Surface>,
+    #[serde(default, skip_serializing_if = "Baseboards::standard")]
+    pub baseboards: Box<Baseboards>,
     pub openings: Vec<Opening>,
     pub locked: bool,
 }
@@ -306,6 +310,7 @@ impl Wall {
             surface: Surface::new(PLASTER, Finish::Matte),
             left: None,
             right: None,
+            baseboards: Box::default(),
             openings: vec![],
             locked: false,
         }
@@ -329,6 +334,7 @@ impl Wall {
         std::iter::once(&self.surface)
             .chain(&self.left)
             .chain(&self.right)
+            .chain(self.baseboards.surfaces())
             .chain(self.openings.iter().filter_map(|o| o.finish.as_ref()))
     }
     pub fn room_side(&self, r: &Room) -> WallSide {
@@ -404,6 +410,7 @@ impl Wall {
             || !valid(self.b)
             || !(10.0..=1_000_000.).contains(&self.length())
             || !(5.0..=5000.).contains(&self.thickness)
+            || !self.baseboards.valid()
             || self.arc.abs() > 350.
             || !self.arc.is_finite()
             || self.height.max(self.end_height) < 10.
@@ -549,6 +556,9 @@ pub struct ModelStyle {
     pub materials: BTreeMap<String, Surface>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub hidden: BTreeSet<String>,
+    /// Three rows of an affine matrix applied in OBJ source coordinates.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub poses: BTreeMap<String, [f32; 12]>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub optics: BTreeMap<String, Optics>,
 }
@@ -559,6 +569,7 @@ impl Default for ModelStyle {
             repaint: false,
             materials: BTreeMap::new(),
             hidden: BTreeSet::new(),
+            poses: BTreeMap::new(),
             optics: BTreeMap::new(),
         }
     }
@@ -570,12 +581,18 @@ impl ModelStyle {
             && m.determinant().abs() > 0.0001
             && self.axes.iter().all(|n| n.abs() <= 10.)
             && self.materials.len() <= 128
+            && self.poses.len() <= 128
+            && self
+                .poses
+                .values()
+                .all(|m| m.iter().all(|v| v.abs() <= 1e7))
             && self.hidden.len() <= 128
             && self.optics.len() <= 128
             && self
                 .materials
                 .keys()
                 .chain(&self.hidden)
+                .chain(self.poses.keys())
                 .chain(self.optics.keys())
                 .all(|k| !k.is_empty() && k.len() <= 512)
     }

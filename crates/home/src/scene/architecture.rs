@@ -132,9 +132,12 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
     };
     let mut left = w.left.as_ref().map(side_part);
     let mut right = w.right.as_ref().map(side_part);
-    let mut trim = Part::new(w.id, &Surface::new(PLASTER, Finish::Matte));
-    trim.role = role;
-    let half = w.thickness * 0.5;
+    let sides = [WallSide::Left, WallSide::Right];
+    let mut boards = sides.map(|side| {
+        w.baseboards
+            .side(side)
+            .map(|b| side_part(b.surface.as_ref().unwrap_or_else(|| w.face(side))))
+    });
     let mut painted = runs
         .iter()
         .filter_map(|run| {
@@ -149,8 +152,14 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
         cells(w, cuts)
     };
     for mut cell in parts {
+        for (side, dest) in sides.into_iter().zip(&mut boards) {
+            if let (Some(board), Some(part)) = (w.baseboards.side(side), dest.as_mut()) {
+                for piece in board.sections(cell) {
+                    cladding(part, w, side, board, piece);
+                }
+            }
+        }
         let (a, b, n) = wall_span(w, &mut cell);
-        let unit = (b - a).normalize_or_zero();
         let [h1, h2] = cell.top;
         let q = [
             xyz(a - n, cell.bottom),
@@ -192,11 +201,11 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
             }
             let [t0, t1, t2, t3] = face.map(|i| {
                 vec2(
-                    if matches!(i, 0 | 3 | 4 | 7) {
+                    (if matches!(i, 0 | 3 | 4 | 7) {
                         start
                     } else {
                         end
-                    },
+                    }) * w.face_scale(side) as f32,
                     -q[i].y,
                 )
             });
@@ -207,19 +216,15 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
                 wall.tri_uv([v0, v2, v3], normal, tint, [t0, t2, t3]);
             }
         }
-        if cell.bottom == 0. && cell.end_bottom == 0. && h1.min(h2) > 84. {
-            let mut rail = Builder::new(&mut trim, xyz((a + b) * 0.5, 42.), unit.to_angle() as f32);
-            for side in [-1., 1.] {
-                rail.block(
-                    vec3(0., 0., side * (half as f32 * 0.001 + 0.006)),
-                    vec3(a.distance(b) as f32 * 0.001, 0.084, 0.013),
-                    [217, 214, 203],
-                );
-            }
-        }
+    }
+    let [mut left_trim, mut right_trim] = boards;
+    if let (Some(left), Some(right)) = (&mut left_trim, &mut right_trim)
+        && left.surface == right.surface
+    {
+        left.vertices.append(&mut right.vertices);
     }
     s.parts.extend(
-        [Some(body), Some(trim), left, right]
+        [Some(body), left_trim, right_trim, left, right]
             .into_iter()
             .flatten()
             .chain(painted.into_iter().map(|(_, p)| p))
@@ -300,5 +305,48 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
             }
         }
         scene.parts.push(part);
+    }
+}
+
+/// Build the visible face, caps and reveals from the same clipped cell used
+/// by the linear takeoff. The back is flush against the solid wall.
+fn cladding(part: &mut Part, w: &Wall, side: WallSide, board: &Baseboard, mut c: Cell) {
+    let (a, b, mut n) = wall_span(w, &mut c);
+    if side == WallSide::Left {
+        n = -n;
+    }
+    let thickness = n.normalize_or_zero() * board.thickness;
+    let base = [
+        (a + n, c.bottom),
+        (a + n, c.top[0]),
+        (b + n, c.top[1]),
+        (b + n, c.end_bottom),
+    ];
+    let front = base.map(|(at, y)| xyz(at + thickness, y));
+    let inside = base.map(|(at, y)| xyz(at, y));
+    let u = [
+        c.left - a.distance(w.point(c.left)),
+        c.right + b.distance(w.point(c.right)),
+    ]
+    .map(|x| (x * w.face_scale(side) * 0.001) as f32);
+    let uv = [0, 1, 2, 3].map(|i| vec2(u[i / 2], -front[i].y));
+    let mut builder = Builder::new(part, Vec3::ZERO, 0.);
+    let paint = builder.part.surface.color;
+    for mut face in [[0, 1, 2], [0, 2, 3]] {
+        if side == WallSide::Right {
+            face.swap(1, 2);
+        }
+        let [a, b, c] = face.map(|i| front[i]);
+        if let Some(normal) = (b - a).cross(c - a).try_normalize() {
+            builder.tri_uv([a, b, c], normal, paint, face.map(|i| uv[i]));
+        }
+    }
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        let mut points = [front[j], front[i], inside[i], inside[j]];
+        if side == WallSide::Right {
+            points.reverse();
+        }
+        builder.quad(points, paint);
     }
 }

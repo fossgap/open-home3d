@@ -161,6 +161,7 @@ impl<'a> Contents<'a> {
         Some(surface)
     }
     pub fn wall(&mut self, n: Node, p: &mut Project, w: &mut Wall) {
+        *w.baseboards = Baseboards::none();
         for (face, key) in [(WallSide::Left, "leftSide"), (WallSide::Right, "rightSide")] {
             let mut paint = self.texture(n, &format!("{key}Texture"), p).or_else(|| {
                 color(n, &format!("{key}Color")).map(|c| Surface::new(c, Finish::Matte))
@@ -169,6 +170,29 @@ impl<'a> Contents<'a> {
                 paint.get_or_insert_with(|| w.surface.clone()).optics = Some(optics);
             }
             w.set_face(face, paint);
+            let name = format!("{key}Baseboard");
+            if let Some(b) = n.children().find(|c| {
+                c.has_tag_name("baseboard") && c.attribute("attribute") == Some(name.as_str())
+            }) {
+                let thickness = attr(b, "thickness", 1.).unwrap_or(1.) * 10.;
+                let height = attr(b, "height", 7.).unwrap_or(7.) * 10.;
+                if (0.1..=500.).contains(&thickness) && (0.1..=50000.).contains(&height) {
+                    let surface = self
+                        .texture(b, "texture", p)
+                        .or_else(|| color(b, "color").map(|c| Surface::new(c, Finish::Matte)));
+                    w.baseboards.set(
+                        face,
+                        Some(Baseboard {
+                            thickness,
+                            height,
+                            surface,
+                        }),
+                    );
+                } else {
+                    self.warnings
+                        .push(format!("Wall {} · Invalid baseboard dimensions.", w.id));
+                }
+            }
         }
     }
     pub fn blueprint(&mut self, n: Node, p: &mut Project, level: usize) -> Result<()> {
@@ -356,6 +380,29 @@ impl Contents<'_> {
             repaint: paint.is_some() || texture.is_some(),
             ..Default::default()
         };
+        for node in node.children().filter(|n| n.has_tag_name("transformation")) {
+            let key = node.attribute("name").unwrap_or("");
+            let matrix = node
+                .attribute("matrix")
+                .unwrap_or("")
+                .split_ascii_whitespace()
+                .take(13)
+                .map(str::parse::<f32>)
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .ok()
+                .and_then(|v| <[f32; 12]>::try_from(v).ok());
+            if let Some(m) = matrix
+                && !key.is_empty()
+                && key.len() <= 512
+                && m.iter().all(|v| v.abs() <= 1e7)
+                && style.poses.len() < 128
+            {
+                style.poses.insert(key.to_owned(), m);
+            } else {
+                self.warnings
+                    .push(format!("{} · Invalid component transform.", i.name))
+            }
+        }
         if !style.repaint {
             for mat in node.children().filter(|n| n.has_tag_name("material")) {
                 let Some(name) = mat.attribute("name") else {
