@@ -347,6 +347,33 @@ fn motion(p: &Project, level: &Level, cfg: Settings, t: f32) -> Shot {
         position - start as f32,
     )
 }
+fn landscape(p: &Project) -> Option<String> {
+    // Keep an imported credit in a single bounded tag. Process arguments and
+    // PNG text chunks cannot contain embedded NUL characters.
+    p.landscape_credit()
+        .map(|s| s.chars().filter(|c| !c.is_control()).take(4096).collect())
+}
+fn encode_image(image: &RgbaImage, credit: Option<String>) -> Result<Vec<u8>> {
+    let Some(credit) = credit else {
+        return exchange::png(image);
+    };
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut bytes, image.width(), image.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        encoder
+            .add_itxt_chunk("Environment".into(), credit)
+            .map_err(storage::err)?;
+        let mut writer = encoder.write_header().map_err(storage::err)?;
+        writer
+            .write_image_data(image.as_raw())
+            .map_err(storage::err)?;
+        writer.finish().map_err(storage::err)?;
+    }
+    Ok(bytes)
+}
 fn movie(
     renderer: &mut Renderer<'_>,
     p: &Project,
@@ -362,34 +389,38 @@ fn movie(
         .suffix(".mp4")
         .tempfile_in(dir)
         .map_err(storage::err)?;
-    let mut process = Command::new("ffmpeg")
-        .args([
-            "-nostdin",
-            "-loglevel",
-            "error",
-            "-y",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "rgba",
-            "-s",
-            &format!("{}x{}", cfg.width, cfg.height),
-            "-r",
-            &cfg.fps.to_string(),
-            "-i",
-            "pipe:0",
-            "-an",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "fast",
-            "-crf",
-            "18",
-            "-pix_fmt",
-            "yuv420p",
-            "-movflags",
-            "+faststart",
-        ])
+    let mut encoder = Command::new("ffmpeg");
+    encoder.args([
+        "-nostdin",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgba",
+        "-s",
+        &format!("{}x{}", cfg.width, cfg.height),
+        "-r",
+        &cfg.fps.to_string(),
+        "-i",
+        "pipe:0",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "18",
+        "-pix_fmt",
+        "yuv420p",
+        "-movflags",
+        "+faststart",
+    ]);
+    if let Some(credit) = landscape(p) {
+        encoder.arg("-metadata").arg(format!("comment={credit}"));
+    }
+    let mut process = encoder
         .arg(file.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
@@ -470,7 +501,7 @@ pub fn capture_checked(
     }
     let image = renderer.frame(shot, cfg, progress)?;
     progress.check()?;
-    let data = exchange::png(&image)?;
+    let data = encode_image(&image, if shot.cutaway { None } else { landscape(p) })?;
     progress.check()?;
     storage::write_output(path, &data, replace)
 }

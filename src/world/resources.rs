@@ -12,6 +12,7 @@ struct Frame {
     cutaway: bool,
     shadows: bool,
     sunlight: [f32; 3],
+    horizon: home_model::Horizon,
     stride: [f32; 2],
 }
 
@@ -44,6 +45,7 @@ impl Cache {
             shadows: e.render_shadows(),
             stride: [e.stride, e.stride_weight],
             sunlight: e.project().sun.direction(),
+            horizon: e.project().sun.horizon.clone(),
         };
         let now = Instant::now();
         if self.previous.as_ref() != Some(&frame) {

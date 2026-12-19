@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1004,6 +1004,71 @@ def exercise_depth(root):
     with editor("depth-reopen", file) as window:
         window.shot("depth-reopened")
         assert read(file)["items"] == [piece]
+
+
+def exercise_panorama(root):
+    """Adjust a landscape independently of the compass, then move the source."""
+    def sun():
+        with zipfile.ZipFile(path) as archive:
+            return json.loads(archive.read("project.json"))["sun"]
+
+    path = root / "garden.oh3d"
+    sp.run([binary, "example", path, "--duplex"], check=True)
+    old = sun()
+    source = root / "garden.png"
+    Image.new("RGB", (192, 96), (70, 116, 241)).save(source)
+    raw = source.read_bytes()
+    with editor("panorama", path) as window:
+        window.click(1008, 124)
+        time.sleep(1.)
+        initial = window.shot("panorama-meadow")
+        window.click(1383, 124)
+        window.click(1171, 588)  # quick click on the track
+        window.key("ctrl+s")
+        assert sun()["horizon"]["turn"] > 70
+        window.drag(1112, 588, -16, 0)
+        window.drag(1135, 623, -31, 0)
+        window.click(1218, 588)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "29", "137")
+        window.key("Return")
+        window.shot("panorama-settings")
+        window.click(1230, 517)
+        xdo("type", "--delay", "12", str(source))
+        window.key("Return")
+        time.sleep(.8)
+        window.shot("panorama-custom")
+        window.click(1405, 174)
+        window.key("ctrl+s")
+        adjusted = sun()
+        h = adjusted["horizon"]
+        assert adjusted == {**old, "horizon":h}
+        assert h["turn"] == 137 and h["exposure"] < 0, h
+        key = h["source"]["image"]
+        with zipfile.ZipFile(path) as archive:
+            assert archive.read("assets/"+key) == raw
+        source.rename(root / "away.png")
+        result = window.shot("panorama-loaded")
+        # Sample the sky inside the upper pane. The thin balusters in
+        # front of the side windows can shift as the viewport settles.
+        region = (1101, 165, 1128, 192)
+        diff = ImageChops.difference(initial, result).crop(region)
+        assert sum(ImageStat.Stat(diff).mean) > 45
+        red, _, blue = ImageStat.Stat(result.crop(region)).mean
+        assert blue > red+35, (red, blue)
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert sun()["horizon"] == {**h, "source":"meadow"}
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert sun() == adjusted
+    with editor("panorama-reopen", path) as window:
+        window.click(1008, 124)
+        time.sleep(1.)
+        reopened = window.shot("panorama-reopened")
+        diff = ImageChops.difference(result, reopened).crop(region)
+        assert sum(ImageStat.Stat(diff).mean) < 1
+        sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
 
 
 def exercise_navigation(root):

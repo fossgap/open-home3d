@@ -11,6 +11,8 @@ mod casework;
 mod collection;
 mod contacts;
 pub use contacts::ContactMap;
+mod environment;
+pub use environment::{EnvironmentMap, environment, load_panorama};
 mod frames;
 mod furnishings;
 mod imports;

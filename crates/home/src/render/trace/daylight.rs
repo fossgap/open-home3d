@@ -96,7 +96,12 @@ fn balance(panes: &[Pane], point: Vec3, ray: Vec3, cos: f32, ratio: f32) -> f32 
 
 impl World<'_> {
     pub(super) fn skylight(&self, ray: Vec3) -> Vec3 {
-        scene::sky_tint(self.sun) * vec3(0.88, 0.95, 1.) * (3.4 + ray.y * 1.65)
+        let incoming = self.environment_sample(&self.environment.radiance, ray);
+        scene::sky_tint(self.sun)
+            * vec3(0.88, 0.95, 1.)
+            * (3.4 + ray.y * 1.65)
+            * incoming
+            * (self.sky_gain * (255. / 128.))
     }
     pub(super) fn sky_sample(&self, point: Vec3, n: Vec3, ray: Vec3, ratio: f32) -> Vec3 {
         self.skylight(ray) * balance(&self.panes, point, ray, n.dot(ray), ratio)

@@ -124,15 +124,19 @@ fn linear(encoded:u32)->vec3f {
 fn to_light(c:vec3f)->vec3f {
     return c*(c*(c*0.305306+vec3f(0.682171))+vec3f(0.012523));
 }
+fn environment_sample(start:u32, ext:vec2u, ray:vec3f)->vec3f {
+    let u=atan2(ray.x,-ray.z)/TAU+0.5-cam.eye.w;
+    let v=acos(clamp(ray.y,-1.0,1.0))*2.0/TAU;
+    let pad=0.5/f32(ext.y);
+    return filtered(start,ext,vec2f(u,clamp(v,pad,1.0-pad)));
+}
 fn sky(ray:vec3f)->vec3f {
     if (cam.image.w&2u)!=0u {
         return mix(vec3f(0.017,0.026,0.055),vec3f(0.75,0.808,0.863),cam.sun.w);
     }
-    let u=atan2(ray.x,-ray.z)/TAU+0.5;
-    let v=acos(clamp(ray.y,-1.0,1.0))*2.0/TAU;
-    let index=min(u32(v*1024.0),1023u)*2048u+(u32(u*2048.0)%2048u);
+    let colour=environment_sample(0u,vec2u(2048u,1024u),ray);
     let glow=pow(max(0.0,dot(ray,cam.sun.xyz)),180.0)*1.6*clamp(cam.sun.y*15.0,0.0,1.0);
-    return cam.tint.xyz*(linear(pixels[index])+vec3f(1.0,0.78,0.52)*glow);
+    return cam.tint.xyz*(to_light(colour)*cam.up.w+vec3f(1.0,0.78,0.52)*glow);
 }
 struct Surface {
     normal:vec3f,
@@ -326,7 +330,8 @@ fn cosine_ray(n:vec3f,r2:f32,angle:f32)->vec3f {
     return (tangent*cos(theta)+bitangent*sin(theta))*sqrt(r2)+n*sqrt(max(0.0,1.0-r2));
 }
 fn skylight(d:vec3f)->vec3f {
-    return cam.tint.xyz*vec3f(0.88,0.95,1.0)*(3.4+d.y*1.65);
+    let incoming=environment_sample(2048u*1024u,vec2u(256u,128u),d);
+    return cam.tint.xyz*vec3f(0.88,0.95,1.0)*(3.4+d.y*1.65)*incoming*(cam.up.w*(255.0/128.0));
 }
 fn across(p:Pane)->vec3f {
     return vec3f(-p.normal.z,0.0,p.normal.x);

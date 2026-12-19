@@ -19,6 +19,7 @@ pub(super) enum FileOp {
     Photo,
     PhotoSource(PhotoInput),
     Scheme,
+    Panorama,
     Model,
     Plugin,
     Output(Output),
@@ -37,6 +38,7 @@ impl FileOp {
             Self::Texture(..) => "Import texture",
             Self::Photo => "Model furniture from a photo",
             Self::Scheme => "Choose a colour reference",
+            Self::Panorama => "Choose a 360° panorama",
             Self::PhotoSource(PhotoInput::Colour(PhotoView::Side)) => "Add a side photo",
             Self::PhotoSource(PhotoInput::Colour(_)) => "Add a top photo",
             Self::PhotoSource(PhotoInput::Depth) => "Choose an aligned depth map",
@@ -52,6 +54,7 @@ impl FileOp {
             Self::Open | Self::Template => &["oh3d", "sh3d"],
             Self::LoadLibrary => &["oh3d", "sh3d", "sh3f", "sh3t"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
+            Self::Panorama => &["hdr", "png", "jpg", "jpeg", "webp"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
             Self::Photo | Self::PhotoSource(_) | Self::Scheme | Self::Texture(..) => {
                 &["png", "jpg", "jpeg", "webp"]
@@ -314,6 +317,7 @@ impl Editor {
         }
         let op = match extension(&path).as_str() {
             "json" | "rhai" => FileOp::Plugin,
+            "hdr" => FileOp::Panorama,
             "sh3f" | "sh3t" => FileOp::LoadLibrary,
             "oh3d" | "sh3d" => {
                 self.request(Pending::Open(path));
@@ -471,6 +475,13 @@ impl Editor {
                 self.refresh()
             }
             FileOp::Scheme => self.choose_style_photo(path)?,
+            FileOp::Panorama => {
+                self.history
+                    .change("Load panorama", |p| scene::load_panorama(p, &path))?;
+                self.refresh();
+                self.tools.panorama = self.project().sun.horizon.asset().map(String::from);
+                self.message(tr("Panorama loaded. Use Walk to see the view."));
+            }
             FileOp::PhotoSource(view) => {
                 self.photo
                     .as_mut()

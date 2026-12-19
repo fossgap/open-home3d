@@ -35,10 +35,18 @@ with tempfile.TemporaryDirectory() as work:
     folder = Path(work)
     home = folder / "Alder.oh3d"
     run("example", home)
+    original = home.read_bytes()
+    # Strongly coloured hemispheres catch a swapped axis or a wrong offset
+    # between the display map, diffuse map and subsequent material textures.
+    source = folder / "Demi-tour · 180°.png"
+    world = Image.new("RGB", (192, 96), (255, 195, 91))
+    world.paste((70, 131, 244), (0, 0, 96, 96))
+    world.save(source)
     for name, options, samples, maximum in [
         ("studio", [], "1", 1.0),
         ("entrance", ["--walk"], "8", 5.0),
         ("panorama", ["--panorama"], "4", 5.0),
+        ("local", ["--panorama", "--sky", source, "--sky-angle", "111", "--sky-ev", "-1.2"], "4", 5.0),
     ]:
         result = {"view": name, "samples": int(samples)}
         images = []
@@ -50,12 +58,24 @@ with tempfile.TemporaryDirectory() as work:
             result[f"{device}_seconds"] = round(time.monotonic() - started, 4)
             assert ("Rendered with CPU" if device == "cpu" else adapter["name"]) in proc.stderr, proc.stderr
             with Image.open(image) as f:
-                assert f.size == (384, 192 if name == "panorama" else 216)
+                assert f.size == (384, 192 if "--panorama" in options else 216)
+                if name == "local":
+                    assert source.name in f.info["Environment"]
+                    assert str(folder) not in f.info["Environment"]
+                elif name != "studio":
+                    assert "Sergej Majboroda" in f.info["Environment"]
+                    assert "CC0" in f.info["Environment"]
                 images.append(f.convert("RGB"))
         change = ImageChops.difference(*images)
         result["mean_absolute_error"] = round(sum(ImageStat.Stat(change).mean) / 3, 4)
         assert result["mean_absolute_error"] < maximum, result
         report["tests"].append(result)
+    assert home.read_bytes() == original
+    with Image.open(folder / "panorama-cpu.png") as original_sky:
+        diff = ImageChops.difference(original_sky.convert("RGB"), images[0])
+        assert sum(ImageStat.Stat(diff).mean) > 10
+    for option, value in [("--sky-ev", "nan"), ("--sky-ev", "-3.1"), ("--sky-angle", "181")]:
+        run("render", home, image, "--force", option, value, fail=True)
     # Force a missing adapter. A forced job must fail cleanly and an automatic
     # job must be able to finish the same job with the CPU.
     old = image.read_bytes()
@@ -72,6 +92,9 @@ with tempfile.TemporaryDirectory() as work:
     probe = sp.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                              "stream=codec_name,nb_frames,width,height", "-of", "json", movie],
                             text=True, timeout=10)
+    comment = sp.check_output(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment",
+                               "-of", "json", movie], text=True, timeout=10)
+    assert "Sergej Majboroda" in json.loads(comment)["format"]["tags"]["comment"]
     stream = json.loads(probe)["streams"][0]
     assert (stream["codec_name"], stream["nb_frames"], stream["width"], stream["height"]) == ("h264", "6", 192, 108)
     frames = sp.check_output(["ffmpeg", "-v", "error", "-i", movie, "-f", "rawvideo",

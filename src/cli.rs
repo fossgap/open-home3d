@@ -23,6 +23,7 @@ const HELP:&str="Open Home 3D
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
+                       [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
   open-home3d consult PROJECT \"design question\" [--level N]
   open-home3d interpret PROJECT \"design request\" [--level N]
   open-home3d mcp PROJECT.oh3d
@@ -220,7 +221,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         ),
         "render" => {
             let p = load_home(Path::new(arg(1)?))?;
-            render_file(&p, arg(2)?, &args[3..])?
+            render_file(p, arg(2)?, &args[3..])?
         }
         "mcp" if args.len() == 3 && arg(1)? == "--live" => {
             crate::mcp::serve_live(Path::new(arg(2)?))?
@@ -362,7 +363,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
     Ok(true)
 }
 
-fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
+fn render_file(mut project: Project, name: &str, args: &[String]) -> Result<()> {
     use home_model::render::{Media, Settings};
     let mut cfg = Settings::default();
     let mut idx = 0;
@@ -381,6 +382,27 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
                 viewpoint = Some(number()?.checked_sub(1).ok_or("Views start at 1")? as usize)
             }
             "--panorama" => cfg.media = Media::Panorama,
+            "--sky" => match it.next().map(String::as_str) {
+                Some("hills") => project.sun.horizon.source = Landscape::Hills,
+                Some("meadow") => project.sun.horizon.source = Landscape::Meadow,
+                Some(path) => scene::load_panorama(&mut project, Path::new(path))?,
+                None => return Err("Use --sky with hills, meadow or a 2:1 panorama file.".into()),
+            },
+            "--sky-angle" => {
+                project.sun.horizon.turn = it
+                    .next()
+                    .and_then(|s| s.parse::<i16>().ok())
+                    .filter(|d| (-180..=180).contains(d))
+                    .ok_or("Choose a sky angle from -180 to 180 degrees.")?
+            }
+            "--sky-ev" => {
+                let exposure = it
+                    .next()
+                    .and_then(|s| s.parse::<f32>().ok())
+                    .filter(|v| (-3.0..=3.0).contains(v))
+                    .ok_or("Choose an exposure between -3 and 3 EV.")?;
+                project.sun.horizon.exposure = (exposure * 10.).round() as i8;
+            }
             "--all" => cfg.all_levels = true,
             "--walk" => walk = true,
             "--force" => force = true,
@@ -399,6 +421,7 @@ fn render_file(p: &Project, name: &str, args: &[String]) -> Result<()> {
             _ => return Err(format!("Unknown render option {k}")),
         }
     }
+    let p = &project;
     if walk && viewpoint.is_some() {
         return Err("Choose --walk or --shot for the camera position.".into());
     }

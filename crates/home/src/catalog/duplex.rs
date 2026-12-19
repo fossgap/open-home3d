@@ -9,6 +9,7 @@ impl Project {
     pub fn duplex() -> Self {
         let mut p = Self::blank();
         p.name = "Willow house".into();
+        p.sun.horizon.turn = -90;
         p.add_level("Upstairs", 2800., None).unwrap();
         for level in 0..2 {
             let corners = [pt(0., 0.), pt(7300., 0.), pt(7300., 6500.), pt(0., 6500.)];

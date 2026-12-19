@@ -249,6 +249,7 @@ struct Geometry {
     generation: u64,
     selection: Vec<Id>,
     sun: Vec3,
+    horizon: home_model::Horizon,
     buffer: w::Buffer,
     indices: w::Buffer,
     maps: Vec<w::BindGroup>,
@@ -461,7 +462,11 @@ impl Geometry {
                 far,
             });
         }
-        let sky = scene::scenery();
+        let panorama = scene::environment(e.project());
+        let sky = panorama
+            .as_ref()
+            .map(|m| m.prepared(&e.project().sun.horizon))
+            .unwrap_or_else(|_| std::borrow::Cow::Borrowed(scene::scenery()));
         maps.push(b.map(device, queue, sky.width(), sky.height(), sky.as_raw()));
         let dome = background(&mut data, sun);
         // Most vertices are shared by neighbouring triangles. Keep indices
@@ -495,6 +500,7 @@ impl Geometry {
         Self {
             generation: e.generation,
             selection: e.selection.clone(),
+            horizon: e.project().sun.horizon.clone(),
             sun,
             buffer,
             indices,
@@ -528,10 +534,12 @@ fn extract(
     });
     let sun = Vec3::from_array(e.project().sun.direction());
     let device = device.wgpu_device();
-    let needs = preview
-        .scene
-        .as_ref()
-        .is_none_or(|s| s.generation != e.generation || s.selection != e.selection || s.sun != sun);
+    let needs = preview.scene.as_ref().is_none_or(|s| {
+        s.generation != e.generation
+            || s.selection != e.selection
+            || s.sun != sun
+            || s.horizon != e.project().sun.horizon
+    });
     if needs && (!e.pending_mesh || preview.scene.is_none()) {
         let bindings = preview
             .bindings

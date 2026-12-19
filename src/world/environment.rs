@@ -9,19 +9,23 @@ pub(super) struct Environment {
     material: Option<Handle<StandardMaterial>>,
     sun: Option<Vec3>,
     eye: Option<Vec3>,
+    horizon: Option<home_model::Horizon>,
 }
 
 impl Environment {
     pub fn update(
         &mut self,
         eye: Option<Vec3>,
-        sun: Vec3,
+        project: &home_model::Project,
         commands: &mut Commands,
         meshes: &mut Assets<Mesh>,
         materials: &mut Assets<StandardMaterial>,
         images: &mut Assets<Image>,
     ) {
-        if self.eye == eye && (eye.is_none() || self.sun == Some(sun)) {
+        let horizon = &project.sun.horizon;
+        let sun = Vec3::from_array(project.sun.direction());
+        let unchanged = self.horizon.as_ref() == Some(horizon);
+        if self.eye == eye && (eye.is_none() || self.sun == Some(sun) && unchanged) {
             return;
         }
         let Some(position) = eye else {
@@ -31,31 +35,12 @@ impl Environment {
             self.eye = None;
             return;
         };
+        let transform = Transform::from_translation(position)
+            .with_rotation(Quat::from_rotation_y(-(horizon.turn as f32).to_radians()));
         if let Some(id) = self.entity {
-            commands
-                .entity(id)
-                .insert((Visibility::Visible, Transform::from_translation(position)));
+            commands.entity(id).insert((Visibility::Visible, transform));
         } else {
-            let pixels = scene::scenery();
-            let mut image = Image::new(
-                Extent3d {
-                    width: pixels.width(),
-                    height: pixels.height(),
-                    depth_or_array_layers: 1,
-                },
-                TextureDimension::D2,
-                pixels.as_raw().to_vec(),
-                TextureFormat::Rgba8UnormSrgb,
-                RenderAssetUsages::RENDER_WORLD,
-            );
-            image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
-                address_mode_u: ImageAddressMode::Repeat,
-                mag_filter: ImageFilterMode::Linear,
-                min_filter: ImageFilterMode::Linear,
-                ..default()
-            });
             let material = materials.add(StandardMaterial {
-                base_color_texture: Some(images.add(image)),
                 unlit: true,
                 cull_mode: None,
                 ..default()
@@ -66,17 +51,43 @@ impl Environment {
                         Mesh3d(meshes.add(dome())),
                         MeshMaterial3d(material.clone()),
                         NotShadowCaster,
-                        Transform::from_translation(position),
+                        transform,
                     ))
                     .id(),
             );
             self.material = Some(material);
         }
-        if self.sun != Some(sun)
+        if (self.sun != Some(sun) || !unchanged)
             && let Some(mat) = self.material.as_ref().and_then(|id| materials.get_mut(id))
         {
-            let [r, g, b] = scene::sky_tint(sun).to_array();
-            mat.base_color = Color::linear_rgb(r * 1.25, g * 1.25, b * 1.25);
+            let [r, g, b] = (scene::sky_tint(sun) * horizon.gain() * 1.25).to_array();
+            mat.base_color = Color::linear_rgb(r, g, b);
+            if self.horizon.as_ref().map(|h| &h.source) != Some(&horizon.source) {
+                let panorama = scene::environment(project);
+                let pixels = panorama
+                    .as_ref()
+                    .map(|m| &m.display)
+                    .unwrap_or_else(|_| scene::scenery());
+                let mut image = Image::new(
+                    Extent3d {
+                        width: pixels.width(),
+                        height: pixels.height(),
+                        depth_or_array_layers: 1,
+                    },
+                    TextureDimension::D2,
+                    pixels.as_raw().to_vec(),
+                    TextureFormat::Rgba8UnormSrgb,
+                    RenderAssetUsages::RENDER_WORLD,
+                );
+                image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+                    address_mode_u: ImageAddressMode::Repeat,
+                    mag_filter: ImageFilterMode::Linear,
+                    min_filter: ImageFilterMode::Linear,
+                    ..default()
+                });
+                mat.base_color_texture = Some(images.add(image));
+            }
+            self.horizon = Some(horizon.clone());
         }
         self.eye = eye;
         self.sun = Some(sun);

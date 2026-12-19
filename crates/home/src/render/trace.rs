@@ -114,6 +114,9 @@ pub(super) struct World<'a> {
     day: f32,
     lights: Vec<scene::Light>,
     panes: Vec<daylight::Pane>,
+    environment: std::sync::Arc<scene::EnvironmentMap>,
+    sky_turn: f32,
+    sky_gain: f32,
 }
 struct Material {
     texture: Option<usize>,
@@ -250,6 +253,9 @@ impl<'a> World<'a> {
             day: (sun.y * 5. + 0.08).clamp(0., 1.),
             lights: s.lights.iter().copied().take(24).collect(),
             panes: daylight::Pane::from_scene(s),
+            environment: scene::environment(p)?,
+            sky_turn: p.sun.horizon.turn as f32 / 360.,
+            sky_gain: p.sun.horizon.gain(),
         })
     }
     pub fn view(&self, shot: Shot, quality: bool) -> View<'_> {
@@ -368,7 +374,7 @@ impl View<'_> {
         if self.studio {
             vec3(0.017, 0.026, 0.055).lerp(vec3(0.75, 0.808, 0.863), self.world.day)
         } else {
-            scene::sky_color(ray, self.world.sun)
+            self.world.backdrop(ray)
         }
     }
     fn normal(&self, hit: Hit, dir: Vec3) -> Vec3 {

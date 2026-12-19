@@ -163,12 +163,13 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
     let glb = super::gltf(p, &scene, true)?;
     let meta = json!({
         "name":p.name,"initial":level,"floors":floors,"roles":roles,"flights":flights,
+        "skyCredit":p.landscape_credit(),
         "skyTint":scene::sky_tint(glam::Vec3::from_array(p.sun.direction())),
         "sun":p.sun.direction(),
     });
     let meta = serde_json::to_vec(&meta).map_err(storage::err)?;
     // Base64 is deliberate. No user-controlled text is interpolated into markup or JS.
-    let sky = super::png(scene::scenery())?;
+    let sky = super::png(&scene::environment(p)?.prepared(&p.sun.horizon))?;
     let page = include_str!("../../../../viewer/index.html")
         .replace(
             "@IMMERSIVE@",

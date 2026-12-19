@@ -125,6 +125,18 @@ Drop a laptop, TV, book collection, table lamp, vase or small appliance fully on
 
 Moving an individual piece from one support to another adjusts its height. An elevation you set manually takes precedence. Use a group to carry objects with a table. Placement leaves the dimensions and elevation of each piece editable.
 
+### Set the view through the windows
+
+Choose **Walk** or **Follow** and open the sun button above the 3D view. **Daylight** sets the UTC time, date, location and north angle used by the sun. **View outside** changes the distant landscape. It stays centred on the visitor and adds no walls, floor area or obstacles.
+
+- **Meadow** uses [Sergej Majboroda’s outdoor panorama](../assets/environments/NOTICE.md). **Hills** restores the procedural landscape used in older designs.
+- **Import panorama…** accepts a full 360° × 180° equirectangular image, twice as wide as it is high. Use a JPEG, PNG or WebP between 64 and 8,192 pixels wide, or a Radiance HDR file up to 4,096 pixels wide. The original, up to 48 MiB, travels in the home. Use **My panorama** to switch back after trying a built-in view.
+- **View angle °** turns the backdrop clockwise. **Exposure EV** changes its brightness and the indirect sky contribution. One stop doubles the light. The sun and compass keep their positions. A photographed shadow is part of the background and cannot move with the sun.
+
+A shared HTML tour carries a 2,048 × 1,024 display copy and the credit shown under About. A still or video that uses a panorama includes the credit in its file metadata. Review private surroundings, names, credit and permission to share before sending an export.
+
+To try a different background for one render, add `--sky hills`, `--sky meadow` or `--sky terrace.hdr`. Options `--sky-angle -90` and `--sky-ev -0.5` control orientation and exposure. Use an interior camera with `--walk` or `--shot` to see the result. These options leave the saved project unchanged.
+
 ### Model furniture from photographs
 
 1. Photograph the front straight on against a contrasting background. Keep the whole piece in frame. In **Library**, open the import menu, choose the photo option and give the real width. The height estimate uses the visible outline after removing the background.

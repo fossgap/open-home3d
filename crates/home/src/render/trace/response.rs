@@ -1,6 +1,21 @@
 //! Shared colour-map filtering and surface response with ray.wgsl.
 use super::*;
 
+impl World<'_> {
+    pub(super) fn environment_sample(&self, image: &RgbaImage, ray: Vec3) -> Vec3 {
+        let u = ray.x.atan2(-ray.z) / std::f32::consts::TAU + 0.5 - self.sky_turn;
+        let v = ray.y.clamp(-1., 1.).acos() / std::f32::consts::PI;
+        let pad = 0.5 / image.height() as f32;
+        let uv = Vec2::new(u, v.clamp(pad, 1. - pad));
+        Footprint::new(image, uv).filter(image)
+    }
+    pub(super) fn backdrop(&self, ray: Vec3) -> Vec3 {
+        let glow = ray.dot(self.sun).max(0.).powi(180) * 1.6 * (self.sun.y * 15.).clamp(0., 1.);
+        let sky = linear(self.environment_sample(&self.environment.display, ray));
+        scene::sky_tint(self.sun) * (sky * self.sky_gain + vec3(1., 0.78, 0.52) * glow)
+    }
+}
+
 struct Footprint {
     x: [u32; 2],
     y: [u32; 2],

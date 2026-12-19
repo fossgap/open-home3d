@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 mod appearance;
 mod baseboard;
+mod horizon;
 pub use appearance::{Optics, TextureMapping};
 pub use baseboard::{Baseboard, Baseboards};
+pub use horizon::{Horizon, Landscape};
 use std::sync::Arc;
 
 pub const FORMAT: u32 = 2;
@@ -899,6 +901,8 @@ pub struct Sun {
     pub day: u16,
     pub hour: f64,
     pub north: f64,
+    #[serde(default, skip_serializing_if = "Horizon::legacy")]
+    pub horizon: Horizon,
     #[serde(default = "legacy_year")]
     pub year: u16,
 }
@@ -914,6 +918,10 @@ impl Default for Sun {
             hour: 14.5,
             north: 0.,
             year: 2026,
+            horizon: Horizon {
+                source: Landscape::Meadow,
+                ..Default::default()
+            },
         }
     }
 }
@@ -1073,6 +1081,7 @@ impl Project {
             || !(-180.0..=180.).contains(&s.longitude)
             || !(0.0..=24.).contains(&s.hour)
             || !s.north.is_finite()
+            || !s.horizon.valid(self)
             || !(0.0..=1e9).contains(&self.floor_cost)
             || !(0.0..=1e9).contains(&self.paint_cost)
             || !self.pricing.valid()

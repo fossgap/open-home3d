@@ -176,6 +176,7 @@ impl Project {
     /// remove a source only when no live part of the project needs its bytes.
     pub fn used_assets(&self) -> BTreeSet<&str> {
         let mut used = BTreeSet::new();
+        used.extend(self.sun.horizon.asset());
         used.extend(
             self.swatches
                 .iter()

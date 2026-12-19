@@ -117,7 +117,8 @@ impl Gpu {
             .iter()
             .map(|t| t.as_raw().len())
             .sum::<usize>()
-            + 2048 * 1024 * 4;
+            + world.environment.display.as_raw().len()
+            + world.environment.radiance.as_raw().len();
         let probe_bytes = if cfg.samples >= 4 {
             cfg.width.div_ceil(6) as usize * cfg.height.div_ceil(6) as usize * 96
         } else {
@@ -235,7 +236,8 @@ impl Gpu {
         let mut maps = Vec::new();
         let textures = {
             let mut rgba = Vec::with_capacity(tex_bytes);
-            rgba.extend_from_slice(scene::scenery().as_raw());
+            rgba.extend_from_slice(world.environment.display.as_raw());
+            rgba.extend_from_slice(world.environment.radiance.as_raw());
             for map in &world.textures {
                 maps.push([(rgba.len() / 4) as u32, map.width(), map.height()]);
                 rgba.extend_from_slice(map.as_raw());
@@ -387,10 +389,10 @@ impl Gpu {
         let up = right.cross(forward);
         let f = (pose.fov / 2.).tan();
         let mut cam = [[0u32; 4]; CAMERA_WORDS];
-        cam[0] = vec_bits(pose.eye, 0);
+        cam[0] = vec_bits(pose.eye, world.sky_turn.to_bits());
         cam[1] = vec_bits(forward, forward.x.atan2(-forward.z).to_bits());
         cam[2] = vec_bits(right * (f * cfg.aspect()), 0);
-        cam[3] = vec_bits(up * f, 0);
+        cam[3] = vec_bits(up * f, world.sky_gain.to_bits());
         cam[4] = vec_bits(world.sun, world.day.to_bits());
         cam[5] = vec_bits(
             scene::sky_tint(world.sun),

@@ -593,7 +593,7 @@ async function start(){
   for(const floor of tour.floors)floorMenu.add(new Option(floor.level,String(floor.index)));
   floorMenu.hidden=floors.size<2;
   byId('stairsHint').hidden=!tour.flights.length;
-  byId('credits').textContent=(model.asset.copyright||'').split(' / ').join('\n');
+  byId('credits').textContent=[model.asset.copyright,tour.skyCredit].filter(Boolean).join(' / ').split(' / ').join('\n');
   nav=(await WebAssembly.instantiate(wasm)).instance.exports;
   activate(meta);
   const gl=view.getContext('webgl2',{alpha:false,antialias:true});

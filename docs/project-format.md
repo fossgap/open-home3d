@@ -28,6 +28,7 @@ Use the [command interface](automation.md) to create another revision. It update
 | `assets` | Object mapping lowercase SHA-256 digests of the original bytes to `name`, `source`, `media`, `license` and `credit` |
 | `custom` | Up to 5,000 reusable furniture definitions with unique library keys |
 | `sun` | Latitude, longitude in degrees east, Gregorian year, one-based day of year, decimal hour UTC and north angle in degrees |
+| `sun.horizon` | Optional outdoor view. `source` is `"hills"`, `"meadow"` or `{"image":"<asset digest>"}`. Integer `turn` runs from −180 to 180 degrees clockwise. Integer `exposure` runs from −30 to 30 tenths of a stop. Omission selects the original hills at zero offset. |
 | `paint_cost`, `floor_cost` | Default prices per installed square metre in euros |
 | `pricing` | Optional ceiling rate, labour per m², waste and tax percentages, `outside` flag and `materials` map of overrides. Defaults keep both wall faces and existing rates with no extra costs. |
 

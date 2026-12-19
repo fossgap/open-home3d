@@ -235,6 +235,9 @@ pub fn decode<R: Read + Seek>(input: R) -> Result<Project> {
         asset.bytes = Arc::new(data);
     }
     p.validate()?;
+    if p.sun.horizon.asset().is_some() {
+        scene::environment(&p)?;
+    }
     Ok(p)
 }
 pub fn load(path: &Path) -> Result<Project> {

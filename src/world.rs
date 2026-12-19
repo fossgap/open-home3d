@@ -370,7 +370,7 @@ fn draw(
     let dir = Vec3::from_array(e.project().sun.direction());
     cache.environment.update(
         (e.view != View::Orbit).then_some(pose.eye),
-        dir,
+        e.project(),
         &mut commands,
         &mut meshes,
         &mut surfaces,
