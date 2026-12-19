@@ -15,7 +15,9 @@ mod accessibility;
 mod benchmark;
 mod files;
 mod find;
+mod insert;
 mod locale;
+mod measure;
 mod media;
 mod panels;
 mod photo;
@@ -159,6 +161,7 @@ pub struct Editor {
     settings: locale::Settings,
     preferences: Option<locale::Settings>,
     finder: Option<find::Finder>,
+    insert: Option<insert::Insert>,
 }
 impl Editor {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
@@ -246,6 +249,7 @@ impl Editor {
             settings: locale::Settings::load(),
             preferences: None,
             finder: None,
+            insert: None,
         }
     }
     pub fn project(&self) -> &Project {
@@ -628,6 +632,7 @@ impl Editor {
                     'g' => self.group(!shift),
                     'p' => self.tools.print = true,
                     'f' => self.find_object(),
+                    'k' => self.begin_insert(),
                     _ => (),
                 }
             }
@@ -725,7 +730,7 @@ impl Editor {
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 // The proposal is read only, but the views remain navigable.
-                if !self.tools.reviewing() {
+                if !self.previewing() {
                     self.protect_workspace(ui);
                 }
                 let bounds = ui.max_rect();
@@ -778,7 +783,7 @@ impl Editor {
                 self.refresh()
             }
         }
-        if self.modal() && !self.tools.reviewing() {
+        if self.modal() && !self.previewing() {
             ctx.layer_painter(egui::LayerId::background()).rect_filled(
                 ctx.content_rect(),
                 0,

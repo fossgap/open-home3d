@@ -263,7 +263,7 @@ impl Editor {
             self.check_clearance(id)
         }
     }
-    fn check_clearance(&mut self, id: Id) {
+    pub(super) fn check_clearance(&mut self, id: Id) {
         if let Some(i) = self.floor().item(id) {
             let warnings = clearance(self.floor(), self.level, i, &self.stairs);
             if let Some(reason) = warnings.first() {
@@ -632,7 +632,7 @@ impl Editor {
                 ui.label(title("Floor plan"));
                 ui.separator();
             }
-            if self.tools.reviewing() {
+            if self.previewing() {
                 ui.add(egui::Label::new(&self.floor().name).truncate());
             } else {
                 let mut level = self.level;
@@ -699,7 +699,7 @@ impl Editor {
         }
         let map = self.plan.map(r);
         let response = panel.allocate_rect(r, Sense::click_and_drag());
-        if self.tools.reviewing() {
+        if self.previewing() {
             if response.dragged() {
                 self.plan.pan += response.drag_delta();
             }
@@ -799,7 +799,7 @@ impl Editor {
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), 44.));
         let mut panel = area(ui, "model panel", rect);
         let mut top = area(&mut panel, "model title", header.shrink2(vec2(10., 6.)));
-        let review = self.tools.reviewing();
+        let review = self.previewing();
         top.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
             if header.width() > 436. || review {

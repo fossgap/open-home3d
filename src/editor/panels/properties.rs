@@ -28,6 +28,8 @@ fn measured(
                     vec2(107., 27.),
                     egui::DragValue::new(&mut shown)
                         .speed(if imperial { 0.25 } else { 5. })
+                        .custom_parser(|s| measure::length(s, imperial).map(|mm| mm / factor))
+                        .update_while_editing(false)
                         .range(*range.start() / factor..=*range.end() / factor)
                         .max_decimals(if imperial { 2 } else { 1 })
                         .suffix(if imperial { " in" } else { " mm" }),

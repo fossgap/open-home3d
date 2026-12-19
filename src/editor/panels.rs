@@ -105,6 +105,10 @@ impl Editor {
                                 ui.close();
                                 self.find_object()
                             }
+                            if ui.button(tr("Insert by measurement…    Ctrl+K")).clicked() {
+                                ui.close();
+                                self.begin_insert()
+                            }
                             if ui.button(tr("Preferences…")).clicked() {
                                 ui.close();
                                 self.preferences = Some(self.settings)
@@ -281,7 +285,7 @@ impl Editor {
                         tr(if count == 1 { "room" } else { "rooms" })
                     )));
                     ui.separator();
-                    let (message, c) = if self.tools.reviewing() {
+                    let (message, c) = if self.previewing() {
                         (
                             "Preview   ·   Drag either view to inspect   ·   Esc to cancel",
                             BLUE,
@@ -349,7 +353,7 @@ impl Editor {
             });
     }
     pub(super) fn sidebar(&mut self, ctx: &egui::Context) {
-        let width = if self.tools.reviewing() {
+        let width = if self.previewing() {
             310.
         } else if ctx.content_rect().width() > 1200. {
             258.
@@ -365,6 +369,10 @@ impl Editor {
                     .inner_margin(Margin::symmetric(12, 9)),
             )
             .show(ctx, |ui| {
+                if self.insert.is_some() {
+                    self.insert_panel(ui);
+                    return;
+                }
                 if self.tools.reviewing() {
                     self.review_panel(ui);
                     return;
@@ -451,7 +459,9 @@ impl Editor {
                 bottom: 7,
             })
             .desired_width(f32::INFINITY);
-        let r = ui.add(input).rect;
+        let search = ui.add(input);
+        accessibility::field(&search, "Search furniture", false);
+        let r = search.rect;
         icon(
             ui.painter(),
             Rect::from_center_size(r.left_center() + vec2(16., 0.), Vec2::splat(17.)),

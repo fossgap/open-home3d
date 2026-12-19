@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -136,6 +136,90 @@ def prototype(root, name):
     sp.run([binary, "example", file, "--prototype"], check=True)
     verify_project(file, 0)
     return file
+
+
+def exercise_insert(root):
+    """Complete a measured floor through keyboard events without clicking."""
+    path = root / "keyboard.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+
+    def replace(text):
+        xdo("key", "--delay", "65", "ctrl+a")
+        xdo("type", "--delay", "55", text)
+        time.sleep(.25)
+
+    with editor("insert", path) as window:
+        key = window.key
+        key("ctrl+k")
+        replace("4.5 m")
+        key("Tab")
+        replace("320 cm")
+        window.shot("insert-room")
+        assert not read(path)["walls"]
+        key("Return")
+        key("ctrl+s")
+        floor = read(path)
+        assert len(floor["walls"]) == 4 and len(floor["rooms"]) == 1, floor
+        room, = floor["rooms"]
+        assert max(p[0] for p in room["points"]) == 4560, room
+        assert max(p[1] for p in room["points"]) == 3260, room
+
+        key("ctrl+k")
+        replace("Stool")
+        key("Tab")
+        replace("1200")
+        key("Tab")
+        replace("60 in")
+        key("Tab")
+        replace("90")
+        window.shot("insert-stool")
+        key("Return")
+        key("ctrl+s")
+        furnished = read(path)
+        item, = furnished["items"]
+        assert item["kind"] == "stool" and item["angle"] == 90, item
+        assert item["pos"] == [1200,1524], item
+        key("ctrl+z")
+        key("ctrl+s")
+        assert read(path) == floor
+        key("ctrl+y")
+        key("ctrl+s")
+        assert read(path) == furnished
+
+        key("ctrl+k")
+        key("alt+4")
+        replace(str(floor["walls"][0]["id"]))
+        key("Tab")
+        replace("50")
+        key("Return")
+        window.shot("insert-invalid")
+        key("Escape")
+        key("ctrl+s")
+        assert read(path) == furnished
+
+        key("ctrl+k")
+        key("alt+4")
+        key("Return")
+        key("ctrl+s")
+        door, = read(path)["walls"][0]["openings"]
+        assert door["kind"] == "door" and door["width"] == 900
+        key("F7")
+        replace("5 ft")
+        key("Return")
+        key("ctrl+s")
+        door, = read(path)["walls"][0]["openings"]
+        assert door["offset"] == 1524, door
+        key("ctrl+k")
+        key("alt+6")
+        replace("Entrance")
+        key("Return")
+        key("ctrl+k")
+        key("alt+7")
+        key("Return")
+        key("ctrl+s")
+        notes = read(path)["notes"]
+        assert len(notes)==2 and notes[0]["text"] == "Entrance" and notes[1]["end"] == [4000,0], notes
+        sp.run([binary, "check", path], check=True)
 
 
 def exercise_measured(root):

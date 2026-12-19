@@ -854,3 +854,22 @@ Group furniture	Grouper les meubles
 Nudge by 10 mm / 100 mm	Déplacer de 10 mm / 100 mm
 Rotate 15° clockwise / counterclockwise	Tourner de 15° vers la droite ou la gauche
 Cancel tool / fit both views	Annuler l’outil / recadrer les vues
+Insert by measurement	Insertion par mesures
+Insert by measurement…    Ctrl+K	Insertion par mesures…    Ctrl+K
+Search the library. Use Up and Down to choose a match.	Recherchez un meuble. Choisissez avec les flèches haut et bas.
+Start on a wall centreline. Negative dimensions extend left or up.	Partez de l’axe d’un mur. Les valeurs négatives vont vers la gauche ou le haut.
+Enter both centreline endpoints.	Entrez les deux extrémités de l’axe.
+Measure to the centre from the start of the wall.	Mesurez du début du mur au centre de l’ouverture.
+Place the text at X and Y.	Placez le texte en X et Y.
+Enter both ends of the dimension line.	Entrez les deux extrémités de la cote.
+List corners in order. The last corner connects to the first.	Saisissez les sommets dans l’ordre. Le dernier rejoint le premier.
+Wall ID	N° du mur
+Enter a length within 1 km.	Entrez une longueur de 1 km maximum.
+Enter an angle from −360° to 360°.	Entrez un angle de −360° à 360°.
+Enter the wall ID.	Entrez le numéro du mur.
+Enter the label text.	Entrez le texte de l’étiquette.
+Choose two different endpoints.	Choisissez deux extrémités différentes.
+Add corner	Ajouter un sommet
+Remove last	Retirer le dernier
+Insert	Insérer
+Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1 à 8 change d’outil. Entrée insère. Échap annule.

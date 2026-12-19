@@ -176,6 +176,7 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | --- | --- |
 | New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
 | Undo and redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
+| Insert an object by measurement | Ctrl+K, Alt+1 through Alt+8 to switch tools |
 | Find an object by name, type, measurement or #ID | Ctrl+F, then Up or Down and Enter |
 | Select the next or previous visible object on this floor | F6 or Shift+F6 |
 | Focus the first Inspect field, then move between fields | F7, then Tab or Shift+Tab |
@@ -190,5 +191,9 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Pan the plan | Space+drag, right drag or middle drag |
 | Cancel a tool or clear selection | Esc |
 | Print preview and help | Ctrl+P, F1 |
+
+Open **Edit → Insert by measurement** or press Ctrl+K. A blank floor starts with a room. A selected wall starts with a door. Otherwise, type a furniture name and choose a match with Up and Down. Switch tools with Alt and a number from 1 to 8. Tab moves through the fields. Both views show the proposed change. Enter accepts one edit and Esc cancels it.
+
+Distances default to millimetres or inches to match the project. You can also type units into distance fields in **Inspect**. For example, `4.5 m`, `450 cm` and `4500` in a metric plan give the same width. `3' 6 1/4"` and `3′ 6¼″` are equivalent. X increases to the right, Y increases down the plan. A room uses a centreline starting point and clear inside dimensions. For a door or window, enter its wall ID and the distance from the start of the wall to the centre of the opening. The initial offset uses the largest available gap.
 
 The furniture clipboard persists across project switches within one running editor. It carries the required model and texture data. Under **Edit → Preferences**, choose English or French, adjust the scale and increase contrast. Some diagnostic text and the local language assistant use English.
