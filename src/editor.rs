@@ -664,6 +664,7 @@ impl Editor {
                     'f' => self.find_object(),
                     'k' => self.begin_insert(),
                     'l' => self.open_layouts(),
+                    'h' => self.open_timeline(),
                     _ => (),
                 }
             }

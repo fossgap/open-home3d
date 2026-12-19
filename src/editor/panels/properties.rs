@@ -804,7 +804,7 @@ impl Editor {
             self.tools.budget = true
         }
         if ui.button(tr("Design history")).clicked() {
-            self.tools.versions = true
+            self.open_timeline()
         }
         if ui
             .add_enabled(

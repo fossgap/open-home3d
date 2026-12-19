@@ -1111,3 +1111,15 @@ A room can hold up to 32 layouts.	Cada habitación permite hasta 32 distribucion
 The room has changed shape. Some saved pieces no longer fit.	La forma de la habitación ha cambiado. Algunos muebles ya no caben.
 A saved piece or group is now in another room.	Un mueble o grupo guardado está ahora en otra habitación.
 Unlock the changed piece or group before restoring this layout.	Desbloquea el mueble o grupo modificado antes de restaurar esta distribución.
+Project history…    Ctrl+H	Historial del proyecto…    Ctrl+H
+Restore	Restaurar
+Restore version	Restaurar versión
+floors	plantas
+Preview an edit or saved copy. Restore adds one undo step.	Previsualiza un cambio o una copia guardada. Puedes deshacer la restauración.
+Earlier saves appear here when you replace a saved home.	Las versiones anteriores aparecen cuando reemplazas un archivo guardado.
+Checking saved copy…	Comprobando copia guardada…
+The saved copy could not be opened.	No se pudo abrir la copia guardada.
+Restored. Save to update the file, or undo to return.	Versión restaurada. Guarda para actualizar el archivo o deshaz el cambio para volver.
+item	mueble
+floor	planta
+Preview	Vista previa

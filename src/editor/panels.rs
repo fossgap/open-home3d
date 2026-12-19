@@ -38,7 +38,7 @@ impl Editor {
                                 ("Furniture from photo…", 7),
                                 ("3D furniture from file…", 8),
                                 ("Print preview…    Ctrl+P", 9),
-                                ("Project history…", 10),
+                                ("Project history…    Ctrl+H", 10),
                                 ("Import report…", 13),
                                 ("Quit", 11),
                             ] {
@@ -63,7 +63,7 @@ impl Editor {
                                         7 => self.file(FileOp::Photo),
                                         8 => self.file(FileOp::Model),
                                         9 => self.tools.print = true,
-                                        10 => self.tools.versions = true,
+                                        10 => self.open_timeline(),
                                         13 => self.show_import_report(),
                                         _ => self.request_close(),
                                     }
@@ -389,6 +389,9 @@ impl Editor {
             .show(ctx, |ui| {
                 if self.insert.is_some() {
                     self.insert_panel(ui);
+                    return;
+                }
+                if self.show_timeline(ui) {
                     return;
                 }
                 if self.tools.reviewing() {

@@ -5,6 +5,7 @@ mod assets;
 mod design;
 mod plugins;
 mod printing;
+mod timeline;
 pub(super) struct Tools {
     pub wall_side: Option<WallSide>,
     pub capture: bool,
@@ -20,7 +21,7 @@ pub(super) struct Tools {
     pub export: bool,
     pub budget: bool,
     prices: Option<costs::Draft>,
-    pub versions: bool,
+    versions: Option<timeline::Timeline>,
     pub reference: f64,
     pub trace: exchange::TraceOptions,
     pub selected_page: Option<(u64, u32)>,
@@ -45,7 +46,7 @@ impl Default for Tools {
             export: false,
             budget: false,
             prices: None,
-            versions: false,
+            versions: None,
             reference: 1000.,
             trace: Default::default(),
             selected_page: None,
@@ -57,7 +58,7 @@ impl Default for Tools {
 }
 impl Tools {
     pub fn reviewing(&self) -> bool {
-        self.design.review
+        self.design.review || self.versions.is_some()
     }
     pub fn live(&self) -> bool {
         self.design.live.is_some()
@@ -70,7 +71,6 @@ impl Tools {
             || self.export
             || self.print
             || self.budget
-            || self.versions
             || self.reviewing()
             || self.assets.is_some()
             || self.plugin.is_some()
@@ -118,61 +118,6 @@ impl Editor {
                 }
                 self.last_edit = Instant::now()
             }
-        }
-        if self.tools.versions {
-            let mut open = true;
-            egui::Window::new(tr("Design history"))
-                .open(&mut open)
-                .show(ctx, |ui| {
-                    let mut entries: Vec<_> = self
-                        .history
-                        .revisions()
-                        .map(|(v, s)| (v, s.to_owned()))
-                        .collect();
-                    entries.reverse();
-                    ui.label(title("This session"));
-                    egui::ScrollArea::vertical()
-                        .max_height(320.)
-                        .show(ui, |ui| {
-                            for (id, name) in entries {
-                                if ui
-                                    .add_enabled(
-                                        id != self.history.revision(),
-                                        egui::Button::new(format!("{id}   {}", tr(&name))),
-                                    )
-                                    .clicked()
-                                {
-                                    let r = self.history.restore(id);
-                                    self.edited(r);
-                                    self.tools.versions = false;
-                                }
-                            }
-                            if let Some(file) = &self.path {
-                                ui.separator();
-                                ui.label(title("Earlier saves"));
-                                for (i, f) in storage::versions(file).iter().enumerate() {
-                                    if ui
-                                        .button(format!(
-                                            "Restore save {}   ·   {}",
-                                            i + 1,
-                                            exchange::asset_name(f)
-                                                .chars()
-                                                .take(10)
-                                                .collect::<String>()
-                                        ))
-                                        .clicked()
-                                    {
-                                        let r = storage::load(f).and_then(|p| {
-                                            self.history.commit("Restore saved copy", p)
-                                        });
-                                        self.edited(r);
-                                        self.tools.versions = false
-                                    }
-                                }
-                            }
-                        });
-                });
-            self.tools.versions &= open;
         }
         if self.tools.budget {
             self.costs(ctx)

@@ -6,6 +6,12 @@ To move an existing project from Sweet Home 3D, open the `.sh3d` archive and che
 
 In a file dialog, browse folders or enter a file name or full path. The file list shows matching types and updates while you browse. Use **Ctrl+A** in the name field to replace the suggested name. You can enter a folder path and press Enter to browse it. To save in a different folder, choose an existing one. The editor asks before replacing an existing file.
 
+## Preview and restore earlier work
+
+Choose **File → Project history** or press **Ctrl+H**. **This session** lists the edits leading to the current revision, newest first. **Earlier saves** shows archive times in UTC for previous file versions. An archive is created when a different version replaces the saved home.
+
+Select an entry to preview the whole project. Change floors in the sidebar and drag the plan or model to examine it. **Current** goes back to your present design. **Cancel** or Esc closes the preview without a change. **Restore** brings the selected project into the editor as one undoable edit. Save as usual to update the file. **Save as** keeps both versions separately.
+
 ## Draw two rooms with a shared door
 
 1. Choose **File → New blank home**. Choose **Room**. In **Inspect**, set Width to 4000 mm and Depth to 3000 mm. Leave the starting corner at (0, 0), with Right and Down selected. Click **Add room**. The clear floor area is 12 m².

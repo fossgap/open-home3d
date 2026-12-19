@@ -566,11 +566,20 @@ impl History {
             .rev()
     }
     pub fn restore(&mut self, revision: u64) -> Result<()> {
+        self.commit("Restore version", self.snapshot(revision)?)
+    }
+    pub fn revision_count(&self) -> usize {
+        self.past.len() + 1
+    }
+    pub fn snapshot(&self, revision: u64) -> Result<Project> {
+        if self.head.version == revision {
+            return Ok(self.head.project.clone());
+        }
         let mut target = self.head.clone();
         for step in self.past.iter().rev() {
             step.clone().exchange(&mut target);
             if target.version == revision {
-                return self.commit("Restore version", target.project);
+                return Ok(target.project);
             }
         }
         Err("Unknown revision".into())

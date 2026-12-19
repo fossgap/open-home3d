@@ -1111,3 +1111,15 @@ A room can hold up to 32 layouts.	Une pièce peut contenir jusqu’à 32 variant
 The room has changed shape. Some saved pieces no longer fit.	La forme de la pièce a changé. Certains meubles ne tiennent plus.
 A saved piece or group is now in another room.	Un meuble ou un groupe de la variante se trouve maintenant dans une autre pièce.
 Unlock the changed piece or group before restoring this layout.	Déverrouillez le meuble ou le groupe modifié avant de rétablir cette variante.
+Project history…    Ctrl+H	Historique du projet…    Ctrl+H
+Restore	Restaurer
+Restore version	Rétablir la version
+floors	niveaux
+Preview an edit or saved copy. Restore adds one undo step.	Examinez une modification ou une copie enregistrée. Vous pouvez annuler une restauration.
+Earlier saves appear here when you replace a saved home.	Les versions antérieures apparaissent après le premier remplacement du fichier.
+Checking saved copy…	Vérification de la copie…
+The saved copy could not be opened.	Impossible d’ouvrir la copie enregistrée.
+Restored. Save to update the file, or undo to return.	Version restaurée. Enregistrez pour mettre à jour le fichier ou annulez pour revenir.
+item	meuble
+floor	niveau
+Preview	Aperçu

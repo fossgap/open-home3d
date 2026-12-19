@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -504,6 +504,67 @@ def exercise_editing(root):
         window.key("ctrl+s")
         assert len(read(path)["items"]) == 1
         verify_project(path, 250)
+
+
+def exercise_history(root):
+    """Preview an older revision without writing. Restore, undo, reopen and inspect a saved copy."""
+    path = prototype(root, "history")
+    initial = read(path)
+    with editor("history", path) as window:
+        window.drag(64, 305, 366, 207)
+        window.key("ctrl+s")
+        one = read(path)
+        assert len(one["items"]) == 1
+        window.key("ctrl+d")
+        window.key("ctrl+s")
+        two = read(path)
+        assert len(two["items"]) == 2
+        window.key("ctrl+h")
+        saved = window.shot("current-history")
+        window.click(125, 399)
+        older = window.shot("prior-edit")
+        assert read(path) == two
+        delta = ImageChops.difference(saved, older)
+        assert sum(ImageStat.Stat(delta.crop((355, 310, 750, 655))).mean) > .5
+        window.click(52, 194)
+        assert read(path) == two
+        window.key("ctrl+s")
+        assert read(path) == one
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == two
+    with editor("past-saves", path) as window:
+        for cancel in (True, False):
+            window.key("ctrl+h")
+            window.click(164, 327)
+            window.shot("past-saves")
+            window.click(131, 435)
+            time.sleep(.6)
+            window.shot("prior-save")
+            assert read(path) == two
+            if cancel:
+                window.key("Escape")
+                window.key("ctrl+s")
+                assert read(path) == two
+            else:
+                window.click(42, 193)
+                assert read(path) == two
+                window.key("ctrl+s")
+                assert read(path) == initial
+                window.key("ctrl+z")
+                window.key("ctrl+s")
+                assert read(path) == two
+        bad = Path(str(path) + ".history") / "truncated.oh3d"
+        bad.write_bytes(path.read_bytes()[:45])
+        window.key("ctrl+h")
+        window.click(163, 327)
+        window.click(125, 363)
+        time.sleep(.45)
+        window.shot("corrupt-save")
+        window.click(38, 193)
+        window.key("Escape")
+        window.key("ctrl+s")
+        assert read(path) == two
 
 
 def exercise_example():
