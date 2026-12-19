@@ -860,7 +860,10 @@ impl Editor {
                     } else {
                         self.view = mode;
                         let flights = self.project().stairways();
-                        if !can_walk(self.floor(), self.walker, 160.)
+                        if !self
+                            .scene
+                            .through_cuts()
+                            .can_walk(self.floor(), self.walker, 160.)
                             || (from_orbit
                                 && flights
                                     .iter()
@@ -948,9 +951,13 @@ impl Editor {
                     motion = dir * dt as f64 * if i.modifiers.shift { 3700. } else { 1850. };
                 });
                 let next = if self.show_building() {
-                    let (level, next, feet) =
-                        self.project()
-                            .walk_levels(&self.stairs, self.level, self.walker, motion);
+                    let (level, next, feet) = self.project().walk_levels_in(
+                        &self.stairs,
+                        self.level,
+                        self.walker,
+                        motion,
+                        self.scene.through_cuts(),
+                    );
                     self.feet = feet;
                     if self.level != level {
                         self.selection.clear();
@@ -960,7 +967,9 @@ impl Editor {
                     }
                     next
                 } else {
-                    walk(self.floor(), self.walker, motion)
+                    self.scene
+                        .through_cuts()
+                        .walk(self.floor(), self.walker, motion)
                 };
                 let distance = next.distance(self.walker) as f32;
                 self.walker = next;

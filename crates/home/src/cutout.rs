@@ -1,7 +1,9 @@
 //! The wall, both architectural projections and material takeoff share
 //! a measured polygon. Its X axis runs along the wall and Y is height.
+mod through;
 use crate::*;
 use kurbo::{BezPath, PathEl};
+pub use through::ThroughCuts;
 
 const MAX_POINTS: usize = 256;
 

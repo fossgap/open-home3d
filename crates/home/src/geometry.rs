@@ -1,5 +1,7 @@
 //! Planar faces are traced on centrelines, then inset to the finished faces.
-use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Stairway, Wall, pt};
+use crate::{
+    Id, Item, Level, OpeningKind, Point, Project, Result, Room, Stairway, ThroughCuts, Wall, pt,
+};
 use std::collections::{BTreeMap, HashSet};
 mod measured;
 mod rings;
@@ -572,11 +574,17 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             warnings.push(format!("Overlaps {}", other.name))
         }
     }
+    let empty = ThroughCuts::default();
+    let projected = item.mount.is_some().then(|| l.through_cuts());
     for w in &l.walls {
         if item.elevation >= w.height.max(w.height_at(w.length())) - 0.01 {
             continue;
         }
-        if item.touches_wall(w) {
+        if item.touches_wall(w, projected.as_ref().unwrap_or(&empty))
+            && !projected
+                .as_ref()
+                .is_some_and(|cuts| cuts.cuts_for(item.id).any(|id| id == w.id))
+        {
             warnings.push(format!("Touches wall {}", w.id));
         }
         for o in &w.openings {
@@ -608,24 +616,33 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
     warnings
 }
 pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
-    !l.over_void(p, radius)
-        && (l.layers[0].hidden
-            || !l.walls.iter().any(|w| {
-                w.may_reach(p, radius) && w.visitor_pads().any(|pad| pad.blocks(p, radius))
-            }))
-        && (l.layers[1].hidden || !l.items.iter().any(|i| i.blocks_visitor(p, radius)))
+    l.through_cuts().can_walk(l, p, radius)
 }
-pub fn walk(l: &Level, mut p: Point, delta: Point) -> Point {
-    let steps = (delta.length() / 60.).ceil().clamp(1., 200.) as usize;
-    let d = delta / steps as f64;
-    for _ in 0..steps {
-        for part in [pt(d.x, 0.), pt(0., d.y)] {
-            if can_walk(l, p + part, 160.) {
-                p += part
+pub fn walk(l: &Level, p: Point, delta: Point) -> Point {
+    l.through_cuts().walk(l, p, delta)
+}
+impl ThroughCuts {
+    pub fn can_walk(&self, l: &Level, p: Point, radius: f64) -> bool {
+        !l.over_void(p, radius)
+            && (l.layers[0].hidden
+                || !l.walls.iter().any(|w| {
+                    w.may_reach(p, radius) && w.visitor_pads(self).any(|pad| pad.blocks(p, radius))
+                }))
+            && (l.layers[1].hidden || !l.items.iter().any(|i| i.blocks_visitor(p, radius)))
+            && !self.spanning(l.id).any(|pad| pad.blocks(p, radius))
+    }
+    pub fn walk(&self, l: &Level, mut p: Point, delta: Point) -> Point {
+        let steps = (delta.length() / 60.).ceil().clamp(1., 200.) as usize;
+        let d = delta / steps as f64;
+        for _ in 0..steps {
+            for part in [pt(d.x, 0.), pt(0., d.y)] {
+                if self.can_walk(l, p + part, 160.) {
+                    p += part
+                }
             }
         }
+        p
     }
-    p
 }
 pub fn walk_start(l: &Level) -> Point {
     for r in l.rooms.iter().filter(|r| !r.floor_hidden) {

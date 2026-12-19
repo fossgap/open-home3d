@@ -19,8 +19,8 @@ mod primitives;
 mod roofs;
 mod scenery;
 mod structure;
-pub use architecture::wall_cells;
 pub(crate) use architecture::wall_span;
+pub use architecture::{Cell, wall_cells};
 pub(crate) use furnishings::preview_with_depth;
 pub use furnishings::{distant_furniture, furniture_mesh, photo_preview_mesh};
 pub use materials::{finish_preview, image_for, pattern};
@@ -145,6 +145,7 @@ impl Light {
 #[derive(Default, Debug)]
 pub struct Scene {
     models: imports::Imports,
+    cuts: ThroughCuts,
     pub parts: Vec<Part>,
     pub lights: Vec<Light>,
     pub warnings: Vec<String>,
@@ -165,7 +166,15 @@ impl Scene {
         links: &[Stairway],
     ) -> Self {
         let l = &p.levels[level];
-        let mut scene = Self::default();
+        let mut scene = Self {
+            cuts: p.through_cuts(l),
+            ..Default::default()
+        };
+        if scene.cuts.limited {
+            scene
+                .warnings
+                .push("Too many intersecting frames to cut every wall.".into());
+        }
         let mut reusable: HashMap<Id, (Item, Vec<Part>)> = HashMap::new();
         let mut architecture = false;
         let mut cached = vec![];
@@ -176,6 +185,7 @@ impl Scene {
             scene.models = old.models;
             architecture = !l.layers[0].hidden
                 && !before.layers[0].hidden
+                && scene.cuts == old.cuts
                 && l.walls == before.walls
                 && l.rooms == before.rooms;
             let mut placed: HashMap<_, _> = before.items.into_iter().map(|i| (i.id, i)).collect();
@@ -278,6 +288,7 @@ impl Scene {
         let links = p.stairways();
         for index in 0..p.levels.len() {
             let s = Self::storey(p, index, &links, base_mm);
+            scene.cuts.append(s.cuts);
             scene.parts.extend(s.parts);
             scene.lights.extend(s.lights);
             scene.warnings.extend(s.warnings);
@@ -296,6 +307,9 @@ impl Scene {
             light.position.y += dy
         }
         s
+    }
+    pub fn through_cuts(&self) -> &ThroughCuts {
+        &self.cuts
     }
     pub fn triangles(&self) -> usize {
         self.parts.iter().map(Part::triangle_count).sum()

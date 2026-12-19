@@ -1259,3 +1259,5 @@ Select a room or floor first.	Selecciona una habitación o un suelo.
 Keep the cutout inside the floor and clear of other openings.	El hueco debe quedar dentro del suelo, sin tocar otros huecos.
 Keep the cutout clear of the stairway.	Deja espacio entre el hueco y la escalera.
 Crosses a floor cutout	Se superpone a un hueco del suelo
+Too many intersecting frames to cut every wall.	Hay demasiados marcos superpuestos para abrir huecos en todas las paredes.
+The frame crosses a wall end.	El marco sobresale del extremo de la pared.

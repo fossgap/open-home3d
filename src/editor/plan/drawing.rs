@@ -402,6 +402,9 @@ impl Editor {
                 wall_line(p, map, w, selected(w.id))
             }
             for w in &l.walls {
+                for o in self.scene.through_cuts().plan_openings(w.id) {
+                    opening(p, map, w, &o, selected(o.id))
+                }
                 for o in &w.openings {
                     opening(p, map, w, o, selected(o.id))
                 }

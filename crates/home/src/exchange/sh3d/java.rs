@@ -89,7 +89,7 @@ impl Xml {
             if tx.present() {
                 self.open("texture")?;
                 self.attr("attribute", k)?;
-                self.fields(tx, "name width height scale angle")?;
+                self.fields(tx, "name width height scale angle xOffset yOffset")?;
                 self.asset(tx, "image")?;
                 self.out.push_str("/>");
             }
@@ -133,7 +133,14 @@ impl Xml {
         };
         self.open(tag)?;
         self.level(item)?;
-        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape")?;
+        self.fields(item,"name x y width depth height elevation angle pitch roll power color price movable modelMirrored visible creator wallThickness wallDistance cutOutShape boundToWall shininess")?;
+        // Newer versions store the dimensions following pitch and roll.
+        // Old streams may leave these optional values unset or zero.
+        for key in ["widthInPlan", "depthInPlan", "heightInPlan"] {
+            if let Some(value) = item.number(key).filter(|v| *v > 0. && v.is_finite()) {
+                self.attr(key, value)?;
+            }
+        }
         self.asset(item, "model")?;
         let matrix = item
             .child("modelRotation")
@@ -206,7 +213,7 @@ impl Xml {
         for wall in home.child("walls").members() {
             self.open("wall")?;
             self.level(wall)?;
-            self.fields(wall,"xStart yStart xEnd yEnd thickness height heightAtEnd arcExtent leftSideColor rightSideColor")?;
+            self.fields(wall,"xStart yStart xEnd yEnd thickness height heightAtEnd arcExtent leftSideColor rightSideColor leftSideShininess rightSideShininess")?;
             self.out.push('>');
             self.textures(wall, "leftSideTexture rightSideTexture")?;
             self.close("wall");
@@ -216,7 +223,7 @@ impl Xml {
             self.level(room)?;
             self.fields(
                 room,
-                "name floorVisible floorColor ceilingVisible ceilingColor",
+                "name floorVisible floorColor floorShininess ceilingVisible ceilingColor ceilingShininess",
             )?;
             self.out.push('>');
             self.textures(room, "floorTexture ceilingTexture")?;

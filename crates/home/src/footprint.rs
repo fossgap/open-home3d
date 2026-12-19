@@ -4,7 +4,7 @@ use crate::*;
 mod contact;
 const CLEAR: f64 = 0.01;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Pad {
     pub center: Point,
     pub axis: Point,
@@ -262,7 +262,7 @@ impl Item {
     }
     pub(crate) fn blocks_visitor(&self, p: Point, radius: f64) -> bool {
         let reach = (self.width + self.depth) * 0.5 + radius;
-        self.pos.distance_squared(p) <= reach * reach
+        (self.mount.is_some() || self.pos.distance_squared(p) <= reach * reach)
             && self.visitor_pads().any(|pad| pad.blocks(p, radius))
     }
 }
@@ -328,19 +328,47 @@ impl Item {
             })
     }
 
-    pub(crate) fn touches_wall(&self, w: &Wall) -> bool {
+    pub(crate) fn touches_wall(&self, w: &Wall, cuts: &ThroughCuts) -> bool {
         if self.elevation >= w.height.max(w.end_height) - CLEAR
             || w.project(self.pos).1 > self.width.hypot(self.depth) * 0.5 + w.thickness
         {
             return false;
         }
-        w.solid_pads(self.elevation, self.elevation + self.height)
+        w.solid_pads(self.elevation, self.elevation + self.height, cuts.cells(w))
             .any(|pad| self.pads().any(|p| p.intersects(pad)))
     }
 
+    pub(crate) fn frame_pads(&self, sill: f64) -> Vec<Pad> {
+        let Some(mount) = self.mount.as_ref() else {
+            return vec![];
+        };
+        let direction = Point::from_angle(self.angle.to_radians());
+        let delta = direction * (self.width * 0.5);
+        let mut wall = Wall::new(0, self.pos - delta, self.pos + delta);
+        wall.thickness = self.depth * mount.thickness;
+        let Ok(mut o) = Opening::from_piece(self, self.width * 0.5, false) else {
+            return vec![];
+        };
+        o.sill = sill;
+        if o.original().is_some() {
+            o.alignment = Some(FrameAlignment {
+                along: 0.,
+                normal: 0.,
+                yaw: 0.,
+            });
+        }
+        o.barriers(&wall)
+            .into_iter()
+            .map(|[a, b]| Pad::beam(a, b, 38.))
+            .collect()
+    }
     pub(crate) fn visitor_pads(&self) -> impl Iterator<Item = Pad> + '_ {
+        let panels = self
+            .mount
+            .is_some()
+            .then(|| self.frame_pads(self.elevation));
         let low_balcony = self.kind == "balcony" && self.elevation <= 35.;
-        let pieces = (!low_balcony && !self.walkable()).then(|| self.pads());
+        let pieces = (panels.is_none() && !low_balcony && !self.walkable()).then(|| self.pads());
         let rails = low_balcony.then(|| {
             let angle = self.angle.to_radians();
             self.balcony_edges().map(move |[a, b]| {
@@ -355,6 +383,7 @@ impl Item {
             .into_iter()
             .flatten()
             .chain(rails.into_iter().flatten())
+            .chain(panels.into_iter().flatten())
     }
 }
 
@@ -370,32 +399,35 @@ impl Pad {
 }
 
 impl Wall {
-    fn solid_pads(&self, bottom: f64, top: f64) -> impl Iterator<Item = Pad> + '_ {
-        scene::wall_cells(self)
-            .into_iter()
-            .filter_map(move |mut cell| {
-                let (a, b, _) = scene::wall_span(self, &mut cell);
-                // Clip each solid strip at the object's bottom and top. This also
-                // covers sloping walls and non-rectangular sills or lintels.
-                let (mut lo, mut hi) = (0_f64, 1_f64);
-                for (a, b) in [
-                    (cell.top[0] - bottom, cell.top[1] - bottom),
-                    (top - cell.bottom, top - cell.end_bottom),
-                ] {
-                    if a.max(b) <= CLEAR {
-                        return None;
-                    }
-                    if a.min(b) <= CLEAR {
-                        let t = (CLEAR - a) / (b - a);
-                        if a < b {
-                            lo = lo.max(t)
-                        } else {
-                            hi = hi.min(t)
-                        }
+    fn solid_pads(
+        &self,
+        bottom: f64,
+        top: f64,
+        cells: Vec<scene::Cell>,
+    ) -> impl Iterator<Item = Pad> + '_ {
+        cells.into_iter().filter_map(move |mut cell| {
+            let (a, b, _) = scene::wall_span(self, &mut cell);
+            // Clip each solid strip at the object's bottom and top. This also
+            // covers sloping walls and non-rectangular sills or lintels.
+            let (mut lo, mut hi) = (0_f64, 1_f64);
+            for (a, b) in [
+                (cell.top[0] - bottom, cell.top[1] - bottom),
+                (top - cell.bottom, top - cell.end_bottom),
+            ] {
+                if a.max(b) <= CLEAR {
+                    return None;
+                }
+                if a.min(b) <= CLEAR {
+                    let t = (CLEAR - a) / (b - a);
+                    if a < b {
+                        lo = lo.max(t)
+                    } else {
+                        hi = hi.min(t)
                     }
                 }
-                (lo < hi).then(|| Pad::beam(a.lerp(b, lo), a.lerp(b, hi), self.thickness))
-            })
+            }
+            (lo < hi).then(|| Pad::beam(a.lerp(b, lo), a.lerp(b, hi), self.thickness))
+        })
     }
 
     pub(crate) fn may_reach(&self, p: Point, radius: f64) -> bool {
@@ -407,13 +439,16 @@ impl Wall {
                 .any(|o| o.original().is_some() || d < self.thickness + o.width + radius + 60.)
     }
 
-    pub(crate) fn visitor_pads(&self) -> impl Iterator<Item = Pad> + '_ {
+    pub(crate) fn visitor_pads<'a>(
+        &'a self,
+        cuts: &ThroughCuts,
+    ) -> impl Iterator<Item = Pad> + use<'a> {
         let panels = self
             .openings
             .iter()
             .flat_map(|o| o.barriers(self))
             .map(|[a, b]| Pad::beam(a, b, 38.));
-        panels.chain(self.solid_pads(35., 1800.))
+        panels.chain(self.solid_pads(35., 1800., cuts.cells(self)))
     }
 }
 
@@ -435,17 +470,20 @@ impl Level {
         })
     }
 
-    pub(crate) fn visitor_pads(&self) -> impl Iterator<Item = Pad> + '_ {
+    pub(crate) fn visitor_pads<'a>(
+        &'a self,
+        cuts: &'a ThroughCuts,
+    ) -> impl Iterator<Item = Pad> + 'a {
         let walls = self
             .walls
             .iter()
             .filter(|_| !self.layers[0].hidden)
-            .flat_map(Wall::visitor_pads);
+            .flat_map(move |w| w.visitor_pads(cuts));
         let items = self
             .items
             .iter()
             .filter(|_| !self.layers[1].hidden)
             .flat_map(Item::visitor_pads);
-        walls.chain(items)
+        walls.chain(items).chain(cuts.spanning(self.id))
     }
 }

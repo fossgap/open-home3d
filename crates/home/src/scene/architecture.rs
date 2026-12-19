@@ -143,7 +143,12 @@ pub(super) fn wall(s: &mut Scene, w: &Wall, l: &Level, runs: &[WallRun]) {
         })
         .collect::<Vec<_>>();
     let cuts = painted.iter().flat_map(|(r, _)| [r.from, r.to]);
-    for mut cell in cells(w, cuts) {
+    let parts = if s.cuts.affected(w.id) {
+        s.cuts.split(w, cuts)
+    } else {
+        cells(w, cuts)
+    };
+    for mut cell in parts {
         let (a, b, n) = wall_span(w, &mut cell);
         let unit = (b - a).normalize_or_zero();
         let [h1, h2] = cell.top;

@@ -231,6 +231,8 @@ pub struct Opening {
     pub finish: Option<Surface>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<Box<Item>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<crate::FrameAlignment>,
 }
 impl Opening {
     pub fn new(id: Id, kind: OpeningKind, offset: f64) -> Self {
@@ -250,6 +252,7 @@ impl Opening {
             joinery: Joinery::default(),
             finish: None,
             source: None,
+            alignment: None,
         }
     }
     pub fn range(&self) -> (f64, f64) {
@@ -412,6 +415,8 @@ impl Wall {
             let (l, r) = o.range();
             if !o.joinery.valid(o.kind)
                 || (o.joinery.original && o.original().is_none())
+                || o.alignment
+                    .is_some_and(|a| o.source.is_none() || !a.valid())
                 || o.source.as_ref().is_some_and(|s| {
                     s.mount.is_none()
                         || s.id != 0

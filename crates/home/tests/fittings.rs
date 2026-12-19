@@ -227,3 +227,166 @@ fn catalog_placement_respects_the_architecture_layer_and_rejects_an_overlap() {
     p.levels[0].walls[0].locked = true;
     assert!(p.preview(0, &[place(1000.)]).is_err());
 }
+
+fn measured_home(walls: &str, items: &str) -> Migration {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("facade.sh3d");
+    std::fs::write(
+        &path,
+        package("Home.xml", &format!("<home>{walls}{items}</home>"), MODEL),
+    )
+    .unwrap();
+    import_sh3d(&path).unwrap()
+}
+fn solid_area(cells: &[Cell]) -> f64 {
+    cells
+        .iter()
+        .map(|c| (c.right - c.left) * (c.top[0] + c.top[1] - c.bottom - c.end_bottom) / 2e6)
+        .sum()
+}
+
+#[test]
+fn the_source_center_depth_and_direction_survive_a_thick_wall_and_edit() {
+    let m = measured_home(
+        r#"<wall xStart="0" yStart="0" xEnd="500" yEnd="0" height="280" thickness="45"/>"#,
+        r#"<doorOrWindow name="Door" x="202.5" y="12.2" width="95" height="218" depth="17.5" angle="3.15" wallThickness="0.5" wallDistance="0.25" model="model.obj"/>"#,
+    );
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    let mut p = m.project;
+    let w = &p.levels[0].walls[0];
+    let o = &w.openings[0];
+    let original = o.fitted_piece(w).unwrap();
+    assert!(original.pos.distance(pt(2025., 122.)) < 1e-6);
+    assert!((original.depth - 175.).abs() < 1e-6);
+    assert!((original.angle.to_radians() + std::f64::consts::PI - 3.15).abs() < 1e-7);
+    let wall = w.id;
+    p.move_wall(0, wall, pt(0., 250.), None).unwrap();
+    let p = storage::decode(Cursor::new(storage::bytes(&p).unwrap())).unwrap();
+    let w = &p.levels[0].walls[0];
+    assert!(
+        w.openings[0]
+            .fitted_piece(w)
+            .unwrap()
+            .pos
+            .distance(pt(2025., 372.))
+            < 1e-6
+    );
+}
+
+#[test]
+fn spanning_fittings_cut_several_storeys_and_touching_walls_without_moving_or_charging_twice() {
+    let m = measured_home(
+        r#"<level id="a" elevation="0"/><level id="b" elevation="250"/>
+        <wall level="a" xStart="0" yStart="0" xEnd="200" yEnd="0" height="250" thickness="12"/>
+        <wall level="a" xStart="200" yStart="0" xEnd="500" yEnd="0" height="250" thickness="12"/>
+        <wall level="b" xStart="500" yStart="0" xEnd="0" yEnd="0" height="250" thickness="12"/>"#,
+        r#"<doorOrWindow name="Shop window" level="a" x="200" y="0" width="200" height="350" elevation="40" depth="12" model="model.obj" price="900"/>"#,
+    );
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    let p = m.project;
+    let item = &p.levels[0].items[0];
+    assert_eq!(item.pos, pt(2000., 0.));
+    let lower = &p.levels[0];
+    let upper = &p.levels[1];
+    let a = p.through_cuts(lower);
+    let b = p.through_cuts(upper);
+    assert_eq!(a.cuts_for(item.id).count(), 2);
+    assert_eq!(b.cuts_for(item.id).count(), 1);
+    let scene = Scene::all_levels(&p);
+    assert_eq!(scene.through_cuts().cuts_for(item.id).count(), 3);
+    assert_eq!(
+        b.plan_openings(upper.walls[0].id).next().unwrap().range(),
+        (2000., 4000.)
+    );
+    assert!((solid_area(&a.cells(&lower.walls[0])) - 2.9).abs() < 1e-7);
+    assert!((solid_area(&a.cells(&lower.walls[1])) - 5.4).abs() < 1e-7);
+    assert!((solid_area(&b.cells(&upper.walls[0])) - 9.7).abs() < 1e-7);
+    // Outside charges include the two sides of each 5 m run.
+    assert!((p.estimate().walls - 36.).abs() < 1e-8);
+    assert_eq!(p.estimate().furniture, 900.);
+    let ray = glam::Vec3::Z;
+    for (level, y) in [(0, 1700.), (1, 1100.)] {
+        let scene = Scene::build(&p, level);
+        let wall_hit = |x| {
+            scene.parts.iter().any(|part| {
+                part.id != item.id && part.intersect(xyz(pt(x, -1000.), y), ray).is_some()
+            })
+        };
+        assert!(!wall_hit(1800.));
+        assert!(wall_hit(3200.));
+    }
+    let q = p
+        .preview(
+            0,
+            &[Command::Move {
+                id: item.id,
+                delta: pt(0., 1700.),
+            }],
+        )
+        .unwrap();
+    assert!((q.estimate().walls - 50.).abs() < 1e-8);
+    let s = Scene::update(&q, 1, Some((upper.clone(), Scene::build(&p, 1))));
+    assert!(
+        s.parts
+            .iter()
+            .any(|part| part.intersect(xyz(pt(1800., -1000.), 1100.), ray).is_some())
+    );
+}
+
+#[test]
+fn sloped_wall_and_overlapping_panes_deduct_the_union_once() {
+    let m = measured_home(
+        r#"<wall xStart="0" yStart="0" xEnd="500" yEnd="0" height="0" heightAtEnd="500" thickness="12"/>"#,
+        r#"<doorOrWindow name="Window" x="160" y="0" width="200" height="200" elevation="100" depth="12" model="model.obj"/>
+           <doorOrWindow name="Window" x="240" y="0" width="200" height="200" elevation="100" depth="12" model="model.obj"/>"#,
+    );
+    let p = m.project;
+    let l = &p.levels[0];
+    assert_eq!(l.items.len(), 2);
+    // y=x. The removed union is a 2x2 right triangle plus 0.4x2.
+    let area = 12.5 - 2. - 0.8;
+    assert!((solid_area(&l.through_cuts().cells(&l.walls[0])) - area).abs() < 1e-6);
+    assert!((p.estimate().walls - 2. * area).abs() < 1e-6);
+}
+
+#[test]
+fn passage_over_a_joint_and_high_glazing_share_plan_and_walking_geometry() {
+    let m = measured_home(
+        r#"<level id="a" elevation="0"/><level id="b" elevation="250"/>
+        <wall level="a" xStart="0" yStart="0" xEnd="200" yEnd="0" height="250" thickness="12"/>
+        <wall level="a" xStart="200" yStart="0" xEnd="500" yEnd="0" height="250" thickness="12"/>
+        <wall level="b" xStart="500" yStart="0" xEnd="0" yEnd="0" height="250" thickness="12"/>"#,
+        r#"<doorOrWindow name="Passage" level="a" x="200" y="0" width="160" height="450" depth="12"/>"#,
+    );
+    let mut p = m.project;
+    let start = pt(2000., -600.);
+    let delta = pt(0., 1200.);
+    let lower = &p.levels[0];
+    assert!(can_walk(lower, pt(2000., 0.), 160.));
+    assert_eq!(walk(lower, start, delta), start + delta);
+    assert!(!can_walk(lower, pt(1320., 0.), 160.));
+    assert!(can_walk(lower, pt(1400., 0.), 160.));
+    for level in 0..=1 {
+        assert!(
+            p.walk_levels(&[], level, start, delta)
+                .1
+                .distance(start + delta)
+                < 1e-8
+        );
+    }
+    let scene = Scene::all_levels(&p);
+    let cuts = scene.through_cuts();
+    for (w, range) in lower.walls.iter().zip([(1200., 2000.), (0., 800.)]) {
+        let o = cuts.plan_openings(w.id).next().unwrap();
+        assert_eq!(o.range(), range);
+        assert_eq!(o.kind, OpeningKind::Passage);
+    }
+    p.levels[0].items[0].mount.as_mut().unwrap().kind = OpeningKind::Window;
+    for level in 0..=1 {
+        assert!(p.walk_levels(&[], level, start, delta).1.y < -160.);
+    }
+    p.levels[0].layers[1].hidden = true;
+    for l in &p.levels {
+        assert!(!p.through_cuts(l).affected(l.walls[0].id));
+    }
+}

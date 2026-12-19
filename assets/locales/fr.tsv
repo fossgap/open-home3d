@@ -1259,3 +1259,5 @@ Select a room or floor first.	Sélectionnez une pièce ou un sol.
 Keep the cutout inside the floor and clear of other openings.	Gardez la trémie à l’intérieur du sol, sans toucher les autres ouvertures.
 Keep the cutout clear of the stairway.	Éloignez la trémie de l’escalier.
 Crosses a floor cutout	Chevauche une trémie
+Too many intersecting frames to cut every wall.	Trop de cadres se croisent pour percer tous les murs.
+The frame crosses a wall end.	Le cadre dépasse une extrémité du mur.

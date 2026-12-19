@@ -124,8 +124,9 @@ impl Projection {
             if !l.layers[0].hidden
                 && let Some(cut) = basis.cut
             {
+                let cuts = p.through_cuts(l);
                 for w in &l.walls {
-                    for mut cell in scene::wall_cells(w) {
+                    for mut cell in cuts.cells(w) {
                         let (a, b, n) = scene::wall_span(w, &mut cell);
                         let mut hits = Vec::new();
                         for (v, u) in edges(&[a - n, b - n, b + n, a + n]) {

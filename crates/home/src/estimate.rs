@@ -355,6 +355,7 @@ impl Project {
                     add(Work::Ceiling, s, Some(r.id), None, top)
                 }
             }
+            let cuts = self.through_cuts(l);
             let walls = l.wall_runs();
             for w in &l.walls {
                 for &run in &walls[&w.id] {
@@ -370,7 +371,7 @@ impl Project {
                         face,
                         run.room,
                         Some((w.id, run.side)),
-                        wall_area(w, run),
+                        wall_area(w, run, &cuts),
                     );
                 }
             }
@@ -390,7 +391,7 @@ impl Project {
 
 /// Flatten a sloping or curved strip at the radius of the finished face.
 /// A junction may fall in an opening. Only deduct the part inside this strip.
-fn wall_area(w: &Wall, run: WallRun) -> Vec<Vec<Point>> {
+fn wall_area(w: &Wall, run: WallRun, cuts: &ThroughCuts) -> Vec<Vec<Point>> {
     let sign = if run.side == WallSide::Left { 1. } else { -1. };
     let factor = (1. + sign * w.arc.to_radians() * w.thickness * 0.5 / w.length()).max(0.);
     let span = (run.to - run.from) * factor;
@@ -400,6 +401,16 @@ fn wall_area(w: &Wall, run: WallRun) -> Vec<Vec<Point>> {
         pt(span, w.height_at(run.to)),
         pt(0., w.height_at(run.from)),
     ]];
+    for c in cuts.removed(w, run.from, run.to) {
+        let a = (c.left - run.from) * factor;
+        let b = (c.right - run.from) * factor;
+        rings.push(vec![
+            pt(a, c.bottom),
+            pt(b, c.end_bottom),
+            pt(b, c.top[1]),
+            pt(a, c.top[0]),
+        ]);
+    }
     for o in &w.openings {
         let (start, end) = o.range();
         if start >= run.to || end <= run.from {

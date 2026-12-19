@@ -98,6 +98,28 @@ impl WallMount {
     }
 }
 
+/// Source placement in the local frame of a cut. Some frames are wider
+/// than their recess or deliberately offset from the wall centreline.
+/// Distances are in millimetres and yaw is in clockwise degrees.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameAlignment {
+    pub along: f64,
+    pub normal: f64,
+    pub yaw: f64,
+}
+impl FrameAlignment {
+    pub(crate) fn valid(self) -> bool {
+        self.along.abs() <= 100_000. && self.normal.abs() <= 200_000. && self.yaw.abs() <= 5.
+    }
+}
+pub(crate) struct Placement {
+    pub center: Point,
+    pub axis: Point,
+    pub depth: f64,
+    pub width: f64,
+}
+
 impl Opening {
     pub fn from_piece(piece: &Item, offset: f64, reverse: bool) -> Result<Self> {
         let mount = piece
@@ -130,19 +152,40 @@ impl Opening {
         self.mount()
             .filter(|m| self.joinery.original && self.kind == m.kind)
     }
-    pub fn fitted_piece(&self, wall: &Wall) -> Option<Item> {
-        let m = self.original()?;
+    pub(crate) fn placement(&self, wall: &Wall) -> Option<Placement> {
+        let mount = self.original()?;
         let (l, r) = self.range();
         let a = wall.point(l);
         let b = wall.point(r);
-        let normal = (b - a).normalize_or_zero().perp();
-        let depth = wall.thickness / m.thickness;
+        let mut axis = (b - a).normalize_or_zero();
+        let reverse = if self.flip { -1. } else { 1. };
+        let (center, depth) = if let Some(source) = self.alignment {
+            let center =
+                (a + b) * 0.5 + axis * source.along + axis.perp() * source.normal * reverse;
+            axis = rotate(axis, source.yaw.to_radians());
+            (center, self.source.as_ref()?.depth)
+        } else {
+            let depth = wall.thickness / mount.thickness;
+            (
+                (a + b) * 0.5 + axis.perp() * mount.shift(depth) * reverse,
+                depth,
+            )
+        };
+        Some(Placement {
+            center,
+            axis,
+            width: a.distance(b),
+            depth,
+        })
+    }
+    pub fn fitted_piece(&self, wall: &Wall) -> Option<Item> {
+        let frame = self.placement(wall)?;
         let mut item = (**self.source.as_ref()?).clone();
         item.id = self.id;
-        item.pos = (a + b) * 0.5 + normal * m.shift(depth) * if self.flip { -1. } else { 1. };
-        item.angle = (b - a).to_angle().to_degrees();
-        item.width = a.distance(b);
-        item.depth = depth;
+        item.pos = frame.center;
+        item.angle = frame.axis.to_angle().to_degrees();
+        item.width = frame.width;
+        item.depth = frame.depth;
         item.height = self.height;
         item.elevation = self.sill;
         item.price = self.joinery.price;
@@ -190,7 +233,11 @@ impl Level {
             let tangent = (w.point(s + 1.) - w.point(s - 1.)).normalize_or_zero();
             let bad_angle = direction.perp_dot(tangent).abs();
             let score = if world { d + bad_angle * 500. } else { d };
-            if score > limit {
+            if score > limit
+                || (world
+                    && (bad_angle > 0.08
+                        || d > (w.thickness + piece.depth * mount.thickness) * 0.5 + JOIN))
+            {
                 continue;
             }
             let reverse = if world {
@@ -214,7 +261,27 @@ impl Level {
                 continue;
             }
             let at = s.clamp(piece.width * 0.5, w.length() - piece.width * 0.5);
-            let opening = Opening::from_piece(piece, at, reverse)?;
+            if world && (at - s).abs() > JOIN {
+                failure = "The frame crosses a wall end.".into();
+                continue;
+            }
+            let mut opening = Opening::from_piece(piece, at, reverse)?;
+            if world && opening.original().is_some() && w.arc.abs() < 1e-6 {
+                // Preserve both exact position and source depth. Mounting a
+                // frame must never silently resize it to a nearby partition.
+                let axis = (w.b - w.a).normalize_or_zero();
+                let sign = if reverse { -1. } else { 1. };
+                let delta = piece.pos - w.point(at);
+                let alignment = FrameAlignment {
+                    along: delta.dot(axis),
+                    normal: delta.dot(axis.perp()) * sign,
+                    yaw: axis.angle_to(direction * sign).to_degrees(),
+                };
+                if !alignment.valid() {
+                    continue;
+                }
+                opening.alignment = Some(alignment);
+            }
             let mut wall = w.clone();
             wall.openings.push(opening.clone());
             match wall.validate() {

@@ -1259,3 +1259,5 @@ Select a room or floor first.	Wählen Sie einen Raum oder Boden aus.
 Keep the cutout inside the floor and clear of other openings.	Die Öffnung muss im Boden liegen und darf andere Öffnungen nicht berühren.
 Keep the cutout clear of the stairway.	Die Öffnung darf die Treppe nicht berühren.
 Crosses a floor cutout	Ragt in eine Bodenöffnung
+Too many intersecting frames to cut every wall.	Zu viele überlappende Rahmen für Öffnungen in allen Wänden.
+The frame crosses a wall end.	Der Rahmen ragt über ein Wandende hinaus.

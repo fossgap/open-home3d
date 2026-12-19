@@ -17,11 +17,11 @@ fn barrier(pos: Point, angle: f64, width: f64, depth: f64) -> [f32; 6] {
     ]
     .map(|v| v as f32)
 }
-fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
+fn obstacles(l: &Level, cuts: &ThroughCuts) -> Result<Vec<[f32; 6]>> {
     // A negative width marks the ellipse variant of the six-float
     // obstacle record in navigation.wasm. Use the same solids as Walk.
     let mut boxes = l
-        .visitor_pads()
+        .visitor_pads(cuts)
         .take(65537)
         .map(|p| {
             barrier(
@@ -104,7 +104,7 @@ fn floor_data(
     Ok(json!({
         "contact":contact,
         "index":index,"level":l.name,"area":l.area(),"bounds":[a*0.001,b*0.001],
-        "start":start*0.001,"heading":heading,"boxes":obstacles(&l)?,"rooms":rooms,
+        "start":start*0.001,"heading":heading,"boxes":obstacles(&l,scene.through_cuts())?,"rooms":rooms,
         "y": y, "top": top, "shots": l.shots,
         "lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
         "lightColors":scene.lights.iter().take(8).map(|l|l.radiance()).collect::<Vec<_>>(),

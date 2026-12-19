@@ -257,9 +257,23 @@ impl Project {
     pub fn walk_levels(
         &self,
         links: &[Stairway],
+        level: usize,
+        pos: Point,
+        delta: Point,
+    ) -> (usize, Point, f64) {
+        let mut cuts = ThroughCuts::default();
+        for l in &self.levels {
+            cuts.append(self.through_cuts(l));
+        }
+        self.walk_levels_in(links, level, pos, delta, &cuts)
+    }
+    pub fn walk_levels_in(
+        &self,
+        links: &[Stairway],
         mut level: usize,
         mut pos: Point,
         delta: Point,
+        cuts: &ThroughCuts,
     ) -> (usize, Point, f64) {
         let steps = (delta.length() / 45.).ceil().clamp(1., 300.) as usize;
         let step = delta / steps as f64;
@@ -282,7 +296,7 @@ impl Project {
                     }
                     break;
                 }
-                if clear && can_walk(&self.levels[dest], to, 160.) {
+                if clear && cuts.can_walk(&self.levels[dest], to, 160.) {
                     pos = to;
                     level = dest
                 }

@@ -43,8 +43,10 @@ impl ContactMap {
             ),
             budget: 2_000_000,
         };
+        let cuts = l.through_cuts();
         for w in &l.walls {
-            for cell in wall_cells(w)
+            for cell in cuts
+                .cells(w)
                 .into_iter()
                 .filter(|c| c.bottom.min(c.end_bottom) < 60.)
             {

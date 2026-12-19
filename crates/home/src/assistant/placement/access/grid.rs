@@ -89,7 +89,7 @@ impl Grid {
         for (a, b) in level.voids().flat_map(edges) {
             self.exclude(Pad::beam(a, b, 0.), &mut free);
         }
-        for pad in level.visitor_pads() {
+        for pad in level.visitor_pads(&level.through_cuts()) {
             self.exclude(pad, &mut free);
         }
         for f in flights {

@@ -233,23 +233,26 @@ impl Opening {
         let b = wall.point(right);
         let axis = (b - a).normalize_or_zero();
         let normal = axis.perp();
-        if let Some(m) = self.original() {
-            let depth = wall.thickness / m.thickness;
+        if let Some(m) = self.original()
+            && let Some(place) = self.placement(wall)
+        {
+            let axis = place.axis;
+            let normal = axis.perp();
+            let depth = place.depth;
             let horizontal = if self.joinery.right ^ m.mirrored {
                 -axis
             } else {
                 axis
             };
             let vertical = if self.flip { -normal } else { normal };
-            let width = a.distance(b);
-            let center = (a + b) * 0.5;
+            let width = place.width;
+            let center = place.center;
             return m
                 .sashes
                 .iter()
                 .map(|s| {
-                    let hinge = center
-                        + horizontal * (s.x - 0.5) * width
-                        + vertical * (s.y - m.distance - 0.5 * m.thickness) * depth;
+                    let hinge =
+                        center + horizontal * (s.x - 0.5) * width + vertical * (s.y - 0.5) * depth;
                     let arm =
                         (horizontal * s.start.cos() - vertical * s.start.sin()) * (s.width * width);
                     let angle = (s.start - s.end) * horizontal.perp_dot(vertical);

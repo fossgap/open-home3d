@@ -294,8 +294,10 @@ impl Drawing {
                 } else {
                     Vec::new()
                 };
+                let cuts = p.through_cuts(l);
                 for w in &l.walls {
-                    for o in &w.openings {
+                    let projected: Vec<_> = cuts.plan_openings(w.id).collect();
+                    for o in projected.iter().chain(&w.openings) {
                         let a = w.point(o.range().0);
                         let b = w.point(o.range().1);
                         let t = (b - a).normalize_or_zero().perp() * w.thickness * 0.55;

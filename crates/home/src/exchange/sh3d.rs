@@ -160,6 +160,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
     building::walls(root, level, &mut p, &mut contents, &mut warnings)?;
     building::rooms(root, level, &mut p, &mut contents, &mut warnings)?;
     let mut groups = HashMap::new();
+    let mut unmatched = vec![];
     for n in root.descendants().filter(Node::is_element) {
         let t = n.tag_name().name();
         let index = level(n);
@@ -259,12 +260,31 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
                         .push(opening);
                     continue;
                 }
-                Err(reason) => warnings.push(format!(
-                    "{name} did not fit a wall and was kept as furniture. {reason}"
-                )),
+                Err(reason) if n.attribute("boundToWall") != Some("false") => {
+                    unmatched.push((i.id, name, reason))
+                }
+                Err(_) => (),
             }
         }
         p.levels[index].items.push(i)
+    }
+    // An opening across a joint or storeys is kept at its original
+    // coordinates. Only warn for intended attachments with no resulting cut.
+    if !unmatched.is_empty() {
+        let mut attached = HashSet::new();
+        for l in &p.levels {
+            let cuts = p.through_cuts(l);
+            for w in &l.walls {
+                attached.extend(cuts.plan_openings(w.id).map(|o| o.id));
+            }
+        }
+        for (id, name, reason) in unmatched {
+            if !attached.contains(&id) {
+                warnings.push(format!(
+                    "{name} did not fit a wall and was kept as furniture. {reason}"
+                ));
+            }
+        }
     }
     warnings.extend(contents.warnings);
     p.validate()?;
