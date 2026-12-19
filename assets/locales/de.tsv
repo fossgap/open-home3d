@@ -1167,3 +1167,8 @@ Choose a finish first.	Zuerst eine Oberfläche wählen.
 Choose Scandinavian, industrial, minimalist, Japandi, coastal, mid-century or Art Deco.	Skandinavisch, Industriell, Minimalistisch, Japandi, Maritim, Mid-century oder Art déco wählen.
 Choose one style for each proposal.	Je Vorschlag einen Stil wählen.
 Select the room or give its full name.	Raum auswählen oder vollständigen Namen angeben.
+Invalid recovery folder.	Ungültiger Wiederherstellungsordner.
+Invalid recovery file.	Ungültige Wiederherstellungsdatei.
+Autosave is already running.	Automatisches Speichern läuft bereits.
+The autosave worker stopped.	Automatisches Speichern wurde unterbrochen.
+The project is read-only. Use Save as to keep your changes.	Das Projekt ist schreibgeschützt. Änderungen mit „Speichern unter“ sichern.

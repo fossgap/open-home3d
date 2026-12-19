@@ -6,6 +6,8 @@ To move an existing project from Sweet Home 3D, open the `.sh3d` archive and che
 
 In a file dialog, browse folders or enter a file name or full path. The file list shows matching types and updates while you browse. Use **Ctrl+A** in the name field to replace the suggested name. You can enter a folder path and press Enter to browse it. To save in a different folder, choose an existing one. The editor asks before replacing an existing file.
 
+When a project folder is read-only or out of space, the editor tries to keep a [local recovery copy](project-format.md) instead. Use **Ctrl+Shift+S** and type a writable destination. File dialogs focus the name field so you can type the full path and press Enter.
+
 ## Preview and restore earlier work
 
 Choose **File → Project history** or press **Ctrl+H**. **This session** lists the edits leading to the current revision, newest first. **Earlier saves** shows archive times in UTC for previous file versions. An archive is created when a different version replaces the saved home.

@@ -586,6 +586,11 @@ impl Editor {
         }
     }
     fn proceed(&mut self, action: Pending) {
+        // Undoing back to the saved revision and closing the window can beat
+        // the next timer tick. Do not leave a discarded checkpoint behind.
+        if !self.history.dirty() {
+            self.clear_checkpoint();
+        }
         match action {
             Pending::Quit => self.exit = true,
             Pending::New(create) => self.replace(create(), None),

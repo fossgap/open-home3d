@@ -239,6 +239,10 @@ pub fn decode<R: Read + Seek>(input: R) -> Result<Project> {
 }
 pub fn load(path: &Path) -> Result<Project> {
     let f = File::open(path).map_err(|e| format!("Could not open {}. {e}", path.display()))?;
+    load_open(&f)
+}
+
+fn load_open(f: &File) -> Result<Project> {
     let meta = f.metadata().map_err(err)?;
     if !meta.is_file() || meta.len() > PROJECT_LIMIT as u64 + 1024 * 1024 {
         return Err("Expected a project file of at most 257 MiB".into());
@@ -346,11 +350,37 @@ pub fn save_versioned(path: &Path, p: &Project) -> Result<()> {
     save_checked(path, p, None)
 }
 
+const CHANGED: &str =
+    "The saved file changed in another window. Use Save as to keep your changes in a new file.";
+
+/// Check the path still points to the exact archive we locked. Other programs
+/// can replace a document without observing its advisory lock. Check again
+/// after staging and verification, immediately before the final rename.
+fn unchanged(path: &Path, original: &fs::Metadata) -> Result<()> {
+    let current = fs::symlink_metadata(path).map_err(|_| CHANGED)?;
+    if !current.is_file()
+        || original.len() != current.len()
+        || original.modified().ok() != current.modified().ok()
+    {
+        return Err(CHANGED.into());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if original.dev() != current.dev()
+            || original.ino() != current.ino()
+            || original.ctime() != current.ctime()
+            || original.ctime_nsec() != current.ctime_nsec()
+        {
+            return Err(CHANGED.into());
+        }
+    }
+    Ok(())
+}
+
 /// `expected` is the last saved revision seen by an editing window. A different
 /// writer must never be silently discarded by a later Ctrl+S from that window.
 pub fn save_checked(path: &Path, p: &Project, expected: Option<&str>) -> Result<()> {
-    const CHANGED: &str =
-        "The saved file changed in another window. Use Save as to keep your changes in a new file.";
     if path.is_symlink() {
         return Err("Choose a regular file for saving, or open the link target directly.".into());
     }
@@ -369,9 +399,15 @@ pub fn save_checked(path: &Path, p: &Project, expected: Option<&str>) -> Result<
     source
         .try_lock()
         .map_err(|e| format!("Cannot lock the project for saving. {e}"))?;
-    let old = load(path)?;
+    let original = source.metadata().map_err(err)?;
+    unchanged(path, &original)?;
+    let old = load_open(&source)?;
+    unchanged(path, &original)?;
     if &old == p {
         return Ok(());
+    }
+    if original.permissions().readonly() {
+        return Err("The project is read-only. Use Save as to keep your changes.".into());
     }
     let revision = fingerprint(&old)?;
     if expected.is_some_and(|s| s != revision) {
@@ -401,6 +437,7 @@ pub fn save_checked(path: &Path, p: &Project, expected: Option<&str>) -> Result<
         publish_mode(
             &file,
             |dest| {
+                source.rewind().map_err(err)?;
                 std::io::copy(&mut source, dest).map_err(err)?;
                 Ok(())
             },
@@ -408,7 +445,14 @@ pub fn save_checked(path: &Path, p: &Project, expected: Option<&str>) -> Result<
             false,
         )?;
     }
-    save(path, p)
+    publish(
+        path,
+        |f| encode(p, f),
+        |temp| {
+            check_saved(temp, p)?;
+            unchanged(path, &original)
+        },
+    )
 }
 pub fn versions(path: &Path) -> Vec<PathBuf> {
     let history = sidecar(path, ".history");
@@ -433,6 +477,52 @@ pub fn newer(journal: &Path, saved: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn changed_during_save_never_replaces_the_other_writers_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("A.oh3d");
+        let p = Project::prototype();
+        save(&path, &p).unwrap();
+        let original = fs::metadata(&path).unwrap();
+        let q = Project::example();
+        let other = Project::duplex();
+        let outcome = publish(
+            &path,
+            |f| encode(&q, f),
+            |candidate| {
+                check_saved(candidate, &q)?;
+                save(&path, &other)?;
+                unchanged(&path, &original)
+            },
+        );
+        assert_eq!(outcome.unwrap_err(), CHANGED);
+        assert_eq!(load(&path).unwrap(), other);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        let same_bytes = fs::metadata(&path).unwrap();
+        atomic_write(&path, &fs::read(&path).unwrap()).unwrap();
+        #[cfg(unix)]
+        assert!(unchanged(&path, &same_bytes).is_err());
+    }
+
+    #[test]
+    fn read_only_document_is_not_replaced_in_a_writable_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Shared.oh3d");
+        let p = Project::example();
+        save(&path, &p).unwrap();
+        let mut mode = fs::metadata(&path).unwrap().permissions();
+        mode.set_readonly(true);
+        fs::set_permissions(&path, mode).unwrap();
+        assert!(
+            save_versioned(&path, &Project::duplex())
+                .unwrap_err()
+                .contains("read-only")
+        );
+        assert!(versions(&path).is_empty());
+        save_versioned(&path, &p).unwrap();
+        assert_eq!(load(&path).unwrap(), p);
+    }
+
     #[test]
     fn full_disk_leaves_previous_file() {
         let dir = tempfile::tempdir().unwrap();

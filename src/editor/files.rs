@@ -2,7 +2,7 @@ use super::*;
 mod browser;
 mod recovery;
 mod report;
-use recovery::Journal;
+use recovery::{Journal, Recovery};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::Path;
@@ -76,7 +76,8 @@ pub(super) struct Files {
     error: String,
     overwrite: bool,
     recovery: Option<PathBuf>,
-    journal: Option<Journal>,
+    journal: Option<Recovery>,
+    last_checkpoint: Instant,
     saved_revision: Option<String>,
     width: f64,
     depth: f64,
@@ -99,6 +100,7 @@ impl Default for Files {
             overwrite: false,
             recovery: None,
             journal: None,
+            last_checkpoint: Instant::now(),
             saved_revision: None,
             width: 1200.,
             depth: 600.,
@@ -200,16 +202,18 @@ impl Editor {
                         self.files.recovery = Some(journal.path.clone());
                     }
                 }
-                self.files.journal = Some(journal);
+                self.files.journal = Some(Recovery::new(journal));
             }
             Err(e) => self.fail(locale::with_value("Autosave unavailable. {value}", tr(&e))),
         }
     }
-    fn clear_checkpoint(&mut self) {
-        if self.autosaved.take().is_some()
-            && let Some(journal) = &self.files.journal
+    pub(super) fn clear_checkpoint(&mut self) {
+        let current = self.autosaved.take();
+        if let Some(journal) = &mut self.files.journal
+            && (current.is_some() || !journal.idle())
             && let Err(e) = journal.remove()
         {
+            self.autosaved = current;
             self.fail(locale::with_value(
                 "Could not clear recovery file. {value}",
                 tr(&e),
@@ -217,27 +221,36 @@ impl Editor {
         }
     }
     pub(super) fn poll(&mut self) {
+        if let Some(result) = self.files.journal.as_mut().and_then(Recovery::poll) {
+            match result {
+                Ok(rev) => self.autosaved = Some(rev),
+                Err(e) => self.fail(locale::with_value("Autosave failed. {value}", tr(&e))),
+            }
+        }
         if self.last_poll.elapsed() < Duration::from_secs(2) {
             return;
         }
         self.last_poll = Instant::now();
-        if !self.history.dirty() {
+        let idle = self.files.journal.as_ref().is_none_or(Recovery::idle);
+        if idle && !self.history.dirty() {
             self.clear_checkpoint();
         }
-        if self.history.dirty()
+        if idle
+            && self.history.dirty()
             && self.files.recovery.is_none()
             && self.autosaved != Some(self.history.revision())
-            && self.last_edit.elapsed() > Duration::from_secs(2)
+            && (self.last_edit.elapsed() > Duration::from_secs(2)
+                || self.files.last_checkpoint.elapsed() > Duration::from_secs(30))
         {
+            self.files.last_checkpoint = Instant::now();
             let result = self
                 .files
                 .journal
-                .as_ref()
+                .as_mut()
                 .ok_or_else(|| "Check the state folder permissions.".to_string())
-                .and_then(|j| storage::save(&j.path, self.history.project()));
-            match result {
-                Ok(()) => self.autosaved = Some(self.history.revision()),
-                Err(e) => self.fail(locale::with_value("Autosave failed. {value}", tr(&e))),
+                .and_then(|j| j.start(self.history.revision(), self.history.project()));
+            if let Err(e) = result {
+                self.fail(locale::with_value("Autosave failed. {value}", tr(&e)))
             }
         }
         self.poll_proposal()
@@ -265,7 +278,7 @@ impl Editor {
     pub(super) fn file(&mut self, op: FileOp) {
         self.files.op = Some(op);
         self.files.directory = None;
-        self.files.refocus = false;
+        self.files.refocus = true;
         self.files.changed();
         if let Some(path) = &self.path {
             self.files.dir = storage::parent(path).to_owned()
@@ -297,7 +310,8 @@ impl Editor {
             return;
         }
         let op = match extension(&path).as_str() {
-            "json" => FileOp::Plugin,
+            "json" | "rhai" => FileOp::Plugin,
+            "sh3f" | "sh3t" => FileOp::LoadLibrary,
             "oh3d" | "sh3d" => {
                 self.request(Pending::Open(path));
                 return;
@@ -515,13 +529,22 @@ impl Editor {
             .show(ctx, |ui| {
                 ui.set_width(510.);
                 confirm = f.browse(ui, op);
-                let text = ui.add(
-                    egui::TextEdit::singleline(&mut f.name)
-                        .desired_width(f32::INFINITY)
-                        .hint_text(tr("File name or absolute path")),
-                );
-                if std::mem::take(&mut f.refocus) {
-                    text.request_focus();
+                let mut field = egui::TextEdit::singleline(&mut f.name)
+                    .desired_width(f32::INFINITY)
+                    .hint_text(tr("File name or absolute path"))
+                    .show(ui);
+                let text = &field.response;
+                // The window's first sizing pass may be invisible or disabled.
+                // Keep the focus request until the field accepts input.
+                let focus = f.refocus && text.enabled() && ui.is_rect_visible(text.rect);
+                accessibility::field(text, "File name or absolute path", focus);
+                if focus {
+                    f.refocus = false;
+                    field
+                        .state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::select_all(&field.galley)));
+                    field.state.store(ui.ctx(), text.id);
                 }
                 if text.changed() {
                     f.changed()
@@ -608,7 +631,7 @@ impl Editor {
                             }
                         }
                         if ui.button(tr("Discard autosave")).clicked() {
-                            if let Some(j) = &self.files.journal
+                            if let Some(j) = &mut self.files.journal
                                 && let Err(e) = j.remove()
                             {
                                 self.fail(e);
@@ -666,7 +689,7 @@ impl Editor {
                 ui.label(tr("Pan with the middle button or Space and drag. Scroll to zoom. In 3D drag to orbit. Walk and Follow use WASD, arrow keys and drag to look around."));
                 ui.separator();
                 egui::Grid::new("shortcuts").show(ui,|ui|{
-                    for (keys,action) in [("Ctrl + K","Insert by measurement"),("Ctrl + L","Room layouts"),("Ctrl + H","Design history"),("Ctrl + F","Find by name, type or #ID"),("F6 / Shift + F6","Next / previous object"),("F7","Edit selected object"),("V   W   M   T","Select, wall, measure, label"),("Shift / Alt","Lock angles or extend selection / bypass snap"),("Ctrl + Z / Y","Undo / redo"),("Ctrl + S / O / P","Save / open / print preview"),("Ctrl + C / V / D","Copy / paste / duplicate"),("Ctrl + G","Group furniture"),("Arrows / Shift","Nudge by 10 mm / 100 mm"),("R / Shift + R","Rotate 15° clockwise / counterclockwise"),("Esc / F","Cancel tool / fit both views")]{
+                    for (keys,action) in [("Ctrl + K","Insert by measurement"),("Ctrl + L","Room layouts"),("Ctrl + Shift + L","Style room"),("Ctrl + H","Design history"),("Ctrl + F","Find by name, type or #ID"),("F6 / Shift + F6","Next / previous object"),("F7","Edit selected object"),("V   W   M   T","Select, wall, measure, label"),("Shift / Alt","Lock angles or extend selection / bypass snap"),("Ctrl + Z / Y","Undo / redo"),("Ctrl + S / O / P","Save / open / print preview"),("Ctrl + C / V / D","Copy / paste / duplicate"),("Ctrl + G","Group furniture"),("Arrows / Shift","Nudge by 10 mm / 100 mm"),("R / Shift + R","Rotate 15° clockwise / counterclockwise"),("Esc / F","Cancel tool / fit both views")]{
                         ui.strong(keys);ui.label(tr(action));ui.end_row();
                     }
                 });

@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -729,6 +729,43 @@ def exercise_recovery(root):
         window.shot("recovered")
         verify_project(file, 250)
         assert not journal.exists()
+
+
+def exercise_readonly(root):
+    """Recover a home on read-only media, then Save as using only keys."""
+    locked = root / "shared-drive"
+    locked.mkdir()
+    path = prototype(locked, "shared")
+    state = root / "state/open-home3d/recovery"
+    dest = root / "My changed plan.oh3d"
+    before = path.read_bytes()
+    path.chmod(0o444)
+    locked.chmod(0o555)
+    try:
+        with editor("readonly", path) as window:
+            window.drag(581, 442, 16, 0)
+            for _ in range(60):
+                if list(state.glob("*.oh3d")):
+                    break
+                time.sleep(.2)
+            checkpoint, = state.glob("*.oh3d")
+            verify_project(checkpoint, 250)
+            window.key("ctrl+s")
+            window.shot("readonly-warning")
+            assert path.read_bytes() == before and checkpoint.is_file()
+        with editor("readonly-recover", path) as window:
+            window.click(648, 469)
+            window.key("ctrl+shift+s")
+            xdo("type", "--delay", "28", str(dest))
+            window.key("Return")
+            window.shot("readonly-saved")
+            verify_project(dest, 250)
+            assert path.read_bytes() == before
+            assert not checkpoint.exists()
+            assert list(locked.iterdir()) == [path]
+    finally:
+        locked.chmod(0o755)
+        path.chmod(0o644)
 
 
 def exercise_concurrent(root):
