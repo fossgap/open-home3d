@@ -12,25 +12,47 @@ pub(super) struct Coach {
     advice: String,
 }
 
+enum Reply {
+    Design(Box<assistant::Suggestion>),
+    Model(Answer),
+}
+
 struct Task {
+    direct: bool,
     revision: u64,
     level: usize,
     selection: Option<Id>,
     request: String,
     stop: Arc<AtomicBool>,
-    worker: Option<JoinHandle<Result<Answer>>>,
+    worker: Option<JoinHandle<Result<Reply>>>,
+}
+impl Task {
+    fn matches(&self, revision: u64, level: usize, selection: Option<Id>, request: &str) -> bool {
+        revision == self.revision
+            && level == self.level
+            && selection == self.selection
+            && request == self.request
+    }
 }
 impl Drop for Task {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(worker) = self.worker.take() {
+        // Reap the model subprocess. A pure search uses a private snapshot
+        // and exits at the next cancellation check without blocking input.
+        if !self.direct
+            && let Some(worker) = self.worker.take()
+        {
             let _ = worker.join();
         }
     }
 }
 
 impl Editor {
-    fn ask_local(&mut self, model: LocalModel, advice: bool) {
+    pub(super) fn suggest(&mut self) {
+        self.start_request(None)
+    }
+    fn start_request(&mut self, model: Option<(LocalModel, bool)>) {
+        let direct = model.is_none();
         let project = self.history.project().clone();
         let selection = self.selection.first().copied();
         let level = self.level;
@@ -43,11 +65,18 @@ impl Editor {
         panel.problem.clear();
         panel.coach.advice.clear();
         match std::thread::Builder::new()
-            .name("local-advice".into())
-            .spawn(move || model.infer(&project, level, &query, selection, advice, &cancel))
-        {
+            .name("design-assistant".into())
+            .spawn(move || match model {
+                Some((model, advice)) => model
+                    .infer(&project, level, &query, selection, advice, &cancel)
+                    .map(Reply::Model),
+                None => assistant::prepare(&project, level, &query, 0, selection, &cancel)
+                    .map(Box::new)
+                    .map(Reply::Design),
+            }) {
             Ok(worker) => {
                 panel.coach.task = Some(Task {
+                    direct,
                     revision,
                     level,
                     selection,
@@ -63,6 +92,18 @@ impl Editor {
     pub(super) fn model_controls(&mut self, ui: &mut Ui) {
         let panel = &mut self.tools.design;
         if let Some(task) = &panel.coach.task {
+            // A stale task must not crowd out a new request or replace its preview.
+            if !task.matches(
+                self.history.revision(),
+                self.level,
+                self.selection.first().copied(),
+                &panel.request,
+            ) {
+                panel.coach.task = None;
+                panel.problem =
+                    "The request or the home changed. Preview the changes again.".into();
+                return;
+            }
             if task.worker.as_ref().is_some_and(|job| !job.is_finished()) {
                 let mut cancel = false;
                 ui.horizontal(|ui| {
@@ -83,20 +124,16 @@ impl Editor {
                 .unwrap()
                 .join()
                 .unwrap_or_else(|_| Err("The local model stopped.".into()));
-            if self.history.revision() != task.revision
-                || task.level != self.level
-                || task.selection != self.selection.first().copied()
-                || task.request != panel.request
-            {
-                panel.problem = "The request or the home changed. Run the model again.".into();
-                return;
-            }
             match reply {
-                Ok(Answer::Changes(edits)) => {
+                Ok(Reply::Design(ready)) => {
+                    self.receive_request(*ready, task.selection);
+                    return;
+                }
+                Ok(Reply::Model(Answer::Changes(edits))) => {
                     self.show_proposal(Ok(edits), Source::Suggestion);
                     return;
                 }
-                Ok(Answer::Advice(text)) => panel.coach.advice = text,
+                Ok(Reply::Model(Answer::Advice(text))) => panel.coach.advice = text,
                 Err(e) => panel.problem = e,
             }
         }
@@ -132,7 +169,34 @@ impl Editor {
             }
         }
         if let Some(advice) = launch {
-            self.ask_local(model, advice);
+            self.start_request(Some((model, advice)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn revised_requests_are_invalidated_and_workers_are_stopped() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let task = Task {
+            direct: true,
+            revision: 3,
+            level: 2,
+            selection: Some(12),
+            request: "Paint it blue".into(),
+            stop: stop.clone(),
+            worker: None,
+        };
+        assert!(task.matches(3, 2, Some(12), "Paint it blue"));
+        assert!(!task.matches(4, 2, Some(12), "Paint it blue"));
+        assert!(!task.matches(3, 0, Some(12), "Paint it blue"));
+        assert!(!task.matches(3, 2, Some(13), "Paint it blue"));
+        assert!(!task.matches(3, 2, None, "Paint it blue"));
+        assert!(!task.matches(3, 2, Some(12), "Paint it red"));
+        drop(task);
+        assert!(stop.load(Ordering::Relaxed));
     }
 }

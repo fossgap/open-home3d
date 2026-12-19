@@ -131,7 +131,7 @@ impl LocalModel {
         if advice {
             return Ok(Answer::Advice(reply));
         }
-        interpret(p, idx, &reply, selection).map(Answer::Changes)
+        interpret(p, idx, &reply, selection, cancel).map(Answer::Changes)
     }
     fn complete(&self, prompt: &str, advice: bool, cancel: &AtomicBool) -> Result<String> {
         let mut input = tempfile::NamedTempFile::new().map_err(storage::err)?;
@@ -206,7 +206,13 @@ impl LocalModel {
         Ok(answer.to_owned())
     }
 }
-fn interpret(p: &Project, idx: usize, reply: &str, selection: Option<Id>) -> Result<Vec<Command>> {
+fn interpret(
+    p: &Project,
+    idx: usize,
+    reply: &str,
+    selection: Option<Id>,
+    cancel: &AtomicBool,
+) -> Result<Vec<Command>> {
     let tasks: Vec<String> = serde_json::from_str(reply)
         .map_err(|_| "No valid plan. Try a more specific design request.")?;
     if tasks.is_empty() || tasks.len() > 12 {
@@ -218,13 +224,14 @@ fn interpret(p: &Project, idx: usize, reply: &str, selection: Option<Id>) -> Res
         if phrase.trim_start().starts_with('[') || phrase.len() > 512 {
             return Err("The local model must return short instructions.".into());
         }
-        let step = suggest(&draft, idx, &phrase, 0, selection)?;
+        let ready = prepare(&draft, idx, &phrase, 0, selection, cancel)?;
+        let step = ready.commands;
         if step.iter().any(|op| matches!(op, Command::Delete { .. }))
             || step.len() + commands.len() > 512
         {
             return Err("Model responses may not delete objects or exceed 512 edits.".into());
         }
-        draft = draft.preview(idx, &step)?;
+        draft = ready.draft;
         commands.extend(step);
     }
     check_placement(p, &draft, idx)?;
@@ -262,6 +269,7 @@ mod tests {
         let context = LocalModel::context(&p, 0, None).unwrap();
         assert!(!context.contains("Upstairs"));
         let p = Project::example();
+        let stop = AtomicBool::new(false);
         for response in [
             r#"["Delete the sofa"]"#,
             r#"["[{\"op\":\"delete\",\"id\":1}]"]"#,
@@ -269,16 +277,25 @@ mod tests {
             "[]",
             "invalid",
         ] {
-            assert!(interpret(&p, 0, response, None).is_err(), "{response}");
+            assert!(
+                interpret(&p, 0, response, None, &stop).is_err(),
+                "{response}"
+            );
         }
         let edits = interpret(
             &p,
             0,
             r#"["Add a plant to the bedroom","Paint the sofa blue"]"#,
             None,
+            &stop,
         )
         .unwrap();
         assert_eq!(edits.len(), 2);
         assert!(p.preview(0, &edits).is_ok());
+        stop.store(true, Ordering::Relaxed);
+        assert_eq!(
+            interpret(&p, 0, r#"["Furnish the living room"]"#, None, &stop).unwrap_err(),
+            "Stopped."
+        );
     }
 }

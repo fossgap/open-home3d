@@ -277,10 +277,16 @@ fn execute(p: &Project, inbox: &dyn Inbox, name: &str, args: Value) -> Result<Va
             if !(1..=5).contains(&variant) || q.request.len() > 4096 {
                 return Err("Use variation 1 to 5 and a short request.".into());
             }
-            let edits = assistant::suggest(p, idx, &q.request, variant - 1, None)?;
-            let result = p.preview(idx, &edits)?;
+            let ready = assistant::prepare(
+                p,
+                idx,
+                &q.request,
+                variant - 1,
+                None,
+                &std::sync::atomic::AtomicBool::new(false),
+            )?;
             Ok(
-                json!({"revision":revision,"level":q.level,"commands":edits,"warnings":assistant::warnings(p,&result,idx)}),
+                json!({"revision":revision,"level":q.level,"commands":ready.commands,"warnings":ready.warnings}),
             )
         }
         "preview_edits" | "propose_edits" => {

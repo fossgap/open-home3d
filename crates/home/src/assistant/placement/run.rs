@@ -21,6 +21,7 @@ pub(in crate::assistant) fn kitchen(
     room: &Room,
     wall: Point,
     variant: usize,
+    stop: &AtomicBool,
 ) -> Result<Vec<Command>> {
     let l = &p.levels[idx];
     let mut appliances: Vec<_> = l
@@ -101,6 +102,9 @@ pub(in crate::assistant) fn kitchen(
         unused * 0.5,
     );
     for shift in shifts {
+        if stop.load(Ordering::Relaxed) {
+            return Err("Stopped.".into());
+        }
         let mut cursor = shift - line * 0.5;
         let mut run = appliances.clone();
         let mut fixed = base.clone();
@@ -141,6 +145,9 @@ pub(in crate::assistant) fn kitchen(
     }
     candidates.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
     for (_, _, run, mut displaced) in candidates {
+        if stop.load(Ordering::Relaxed) {
+            return Err("Stopped.".into());
+        }
         let mut trial = base.clone();
         trial
             .items

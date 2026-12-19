@@ -229,3 +229,41 @@ fn furnishing_a_set_leaves_extra_copies_in_place() {
         assert!(moved <= 6);
     }
 }
+
+#[test]
+fn direct_and_json_previews_honour_cancellation_and_replay_exactly() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let p = Project::prototype();
+    let stop = AtomicBool::new(true);
+    let query = "Furnish the living room";
+    assert!(matches!(prepare(&p, 0, query, 0, None, &stop), Err(e) if e == "Stopped."));
+    stop.store(false, Ordering::Relaxed);
+    let ready = prepare(&p, 0, query, 0, None, &stop).unwrap();
+    assert_eq!(p.preview(0, &ready.commands).unwrap(), ready.draft);
+    assert!(ready.warnings.is_empty());
+    let json = serde_json::to_string(&ready.commands).unwrap();
+    let replayed = prepare(&p, 0, &json, 0, None, &stop).unwrap();
+    assert_eq!(replayed.draft, ready.draft);
+    let id = ready.draft.levels[0].items[0].id;
+    let colliding = serde_json::to_string(&[Command::Move {
+        id,
+        delta: pt(50000., 0.),
+    }])
+    .unwrap();
+    let atypical = prepare(&ready.draft, 0, &colliding, 0, None, &stop).unwrap();
+    assert!(
+        atypical
+            .warnings
+            .iter()
+            .any(|text| text.contains("Outside the floor plan"))
+    );
+    let prompt = format!("Move #{id} 50 m east");
+    assert!(
+        suggest(&ready.draft, 0, &prompt, 0, None)
+            .unwrap_err()
+            .contains("Outside the floor plan")
+    );
+    stop.store(true, Ordering::Relaxed);
+    assert!(matches!(prepare(&p, 0, &json, 0, None, &stop), Err(e) if e == "Stopped."));
+    assert_eq!(p, Project::prototype());
+}

@@ -1199,3 +1199,10 @@ Draw a room or choose a floor outline first.	Dessinez une pièce ou sélectionne
 Select one of the {value} matching furnishings first.	Sélectionnez d’abord l’un des {value} meubles correspondants.
 No clear space for {item} in {room}. Try a smaller piece or another room.	Pas assez de place pour « {item} » dans « {room} ». Essayez un meuble plus petit ou une autre pièce.
 No clear placement. {issue}. Try another location or a smaller piece.	{issue}. Essayez un autre emplacement ou un meuble plus petit.
+The request or the home changed. Preview the changes again.	La demande ou le projet a changé. Relancez l’aperçu.
+No change for this layout. Choose a different variation or more space.	Cette disposition ne change rien. Essayez une autre variante ou un espace plus grand.
+Unlock and ungroup the kitchen pieces before moving them.	Déverrouillez et dissociez les éléments de la cuisine avant de les déplacer.
+No clear kitchen run on that wall. Keep the doors and work area free or try another wall.	Pas assez de place pour la cuisine sur ce mur. Dégagez les portes et le plan de travail ou essayez un autre mur.
+Waiting for all layouts. Uncheck Keep layouts to apply this one now.	Recherche en cours. Décochez la conservation des variantes pour appliquer celle-ci dès maintenant.
+Choose an option or refresh the preview.	Sélectionnez une variante ou actualisez l’aperçu.
+Outside the floor plan	En dehors du plan

@@ -507,11 +507,23 @@ impl Level {
 }
 impl Project {
     pub fn preview(&self, level: usize, commands: &[Command]) -> Result<Self> {
+        self.preview_while(level, commands, || true)
+    }
+
+    pub(crate) fn preview_while(
+        &self,
+        level: usize,
+        commands: &[Command],
+        active: impl Fn() -> bool,
+    ) -> Result<Self> {
         if commands.is_empty() || commands.len() > 512 {
             return Err("A proposal must contain 1 to 512 edits".into());
         }
         let mut draft = self.clone();
         for (index, command) in commands.iter().enumerate() {
+            if !active() {
+                return Err("Stopped.".into());
+            }
             command
                 .apply(&mut draft, level)
                 .map_err(|e| format!("Edit {} failed. {e}", index + 1))?;

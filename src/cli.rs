@@ -273,8 +273,16 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;
             let o = Options::parse(&args[3..])?;
-            let edits = if command == "suggest" {
-                assistant::suggest(&p, o.level, text, o.variant, None)?
+            let (edits, warnings) = if command == "suggest" {
+                let ready = assistant::prepare(
+                    &p,
+                    o.level,
+                    text,
+                    o.variant,
+                    None,
+                    &std::sync::atomic::AtomicBool::new(false),
+                )?;
+                (ready.commands, ready.warnings)
             } else {
                 let model = assistant::LocalModel::resolve()?;
                 match model.infer(
@@ -285,15 +293,17 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     command == "consult",
                     &std::sync::atomic::AtomicBool::new(false),
                 )? {
-                    assistant::Answer::Changes(edits) => edits,
+                    assistant::Answer::Changes(edits) => {
+                        let draft = p.preview(o.level, &edits)?;
+                        (edits, assistant::warnings(&p, &draft, o.level))
+                    }
                     assistant::Answer::Advice(text) => {
                         println!("{text}");
                         return Ok(true);
                     }
                 }
             };
-            let result = p.preview(o.level, &edits)?;
-            for w in assistant::warnings(&p, &result, o.level) {
+            for w in warnings {
                 eprintln!("{w}")
             }
             println!(

@@ -213,17 +213,24 @@ pub(in crate::assistant) fn set_up(
     room: &Room,
     variant: usize,
     request: &str,
+    stop: &AtomicBool,
 ) -> Result<Vec<Command>> {
     let (mut level, mut pending) = inventory(p, idx, room, request)?;
     let stairs = p.stair_links(false);
     let mut result = Vec::new();
     while !pending.is_empty() {
+        if stop.load(Ordering::Relaxed) {
+            return Err("Stopped.".into());
+        }
         let mut item = pending.remove(0);
         let patterns = patterns::related(&item, &pending, variant);
         let mut cluster = None;
         if !patterns.is_empty() {
             let search = Search::new(&level, room, variant, idx, &stairs);
             for pattern in patterns {
+                if stop.load(Ordering::Relaxed) {
+                    return Err("Stopped.".into());
+                }
                 cluster = if role(&item.kind) == "table" {
                     search.center(&pattern)
                 } else {

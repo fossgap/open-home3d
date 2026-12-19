@@ -1,6 +1,7 @@
 //! Offline intent inference and constrained layout search. Nothing is submitted
 //! on a network. All results pass through the same review path as agent tools.
 use crate::*;
+use std::sync::atomic::{AtomicBool, Ordering};
 mod inference;
 mod language;
 pub use inference::{Answer, LocalModel};
@@ -44,6 +45,7 @@ fn phrase(
     text: &str,
     variant: usize,
     selected: Option<Id>,
+    stop: &AtomicBool,
 ) -> Result<Vec<Command>> {
     let l = &p.levels[idx];
     let words: Vec<_> = text.split_whitespace().collect();
@@ -121,7 +123,7 @@ fn phrase(
             return Ok(commands);
         }
         Intent::Design => {
-            return placement::set_up(p, idx, choose(l, text, selected)?, variant, text);
+            return placement::set_up(p, idx, choose(l, text, selected)?, variant, text, stop);
         }
         Intent::Style => return style(l, text, selected),
         Intent::Paint => {
@@ -172,7 +174,7 @@ fn phrase(
         Intent::Move => {
             let dir = against.ok_or("Specify east, west, north or south.")?;
             if has("kitchen") && kind.is_none() {
-                return placement::kitchen(p, idx, choose(l, text, selected)?, dir, variant);
+                return placement::kitchen(p, idx, choose(l, text, selected)?, dir, variant, stop);
             }
             let id = target(p, l, text, selected)?;
             if has("against") {
@@ -220,6 +222,29 @@ pub fn suggest(
     variant: usize,
     selected: Option<Id>,
 ) -> Result<Vec<Command>> {
+    Ok(prepare(p, level, prompt, variant, selected, &AtomicBool::new(false))?.commands)
+}
+
+/// Result of validating a complete proposal against a private snapshot.
+/// Reusing the preview avoids replaying the commands on the display thread.
+pub struct Suggestion {
+    pub commands: Vec<Command>,
+    pub draft: Project,
+    pub warnings: Vec<String>,
+}
+
+pub fn prepare(
+    p: &Project,
+    level: usize,
+    prompt: &str,
+    variant: usize,
+    selected: Option<Id>,
+    stop: &AtomicBool,
+) -> Result<Suggestion> {
+    let active = || !stop.load(Ordering::Relaxed);
+    if !active() {
+        return Err("Stopped.".into());
+    }
     if level >= p.levels.len() {
         return Err("Unknown level".into());
     }
@@ -228,8 +253,13 @@ pub fn suggest(
     }
     if prompt.trim_start().starts_with('[') {
         let commands: Vec<Command> = serde_json::from_str(prompt).map_err(storage::err)?;
-        p.preview(level, &commands)?;
-        return Ok(commands);
+        let draft = p.preview_while(level, &commands, active)?;
+        let warnings = warnings(p, &draft, level);
+        return Ok(Suggestion {
+            commands,
+            draft,
+            warnings,
+        });
     }
     if language::local::negated(prompt) {
         return Err(
@@ -251,15 +281,22 @@ pub fn suggest(
         }
     }
     for clause in clauses {
-        let next = phrase(&draft, level, &clause, variant, selected)?;
+        if !active() {
+            return Err("Stopped.".into());
+        }
+        let next = phrase(&draft, level, &clause, variant, selected, stop)?;
         if result.len() + next.len() > 512 {
             return Err("Propose up to 512 edits at a time.".into());
         }
-        draft = draft.preview(level, &next)?;
+        draft = draft.preview_while(level, &next, active)?;
         result.extend(next)
     }
     check_placement(p, &draft, level)?;
-    Ok(result)
+    Ok(Suggestion {
+        commands: result,
+        draft,
+        warnings: Vec::new(),
+    })
 }
 /// AI suggestions must leave room for every changed piece. Manual commands
 /// remain available for intentional combinations such as overlapping desks.
@@ -289,10 +326,22 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
             })
         })
         .collect::<Vec<_>>();
+    let previous = &before.levels[level];
+    let walls_unchanged = !changed.is_empty() && previous.walls == l.walls;
     let mut list = changed
         .iter()
         .flat_map(|i| {
-            clearance(l, level, i, &links)
+            let mut issues = clearance(l, level, i, &links);
+            // Collision tests see the destination only. An edit can jump
+            // clear over an exterior wall, or out of a floor with no walls.
+            if walls_unchanged
+                && let Some(old) = previous.item(i.id)
+                && previous.rooms.iter().any(|r| inside(old.pos, &r.points))
+                && !l.rooms.iter().any(|r| inside(i.pos, &r.points))
+            {
+                issues.push("Outside the floor plan".into());
+            }
+            issues
                 .into_iter()
                 .map(|issue| format!("{} · {issue}", i.name))
         })

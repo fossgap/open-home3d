@@ -267,6 +267,13 @@ fn describe(language: Language, message: &str) -> String {
             .replace("{number}", number)
             .replace("{wall}", id);
     }
+    if let Some((item, issue)) = message.rsplit_once(" · ") {
+        return format!(
+            "{} · {}",
+            language.translate(item),
+            describe(language, issue)
+        );
+    }
     language.translate(message).to_owned()
 }
 

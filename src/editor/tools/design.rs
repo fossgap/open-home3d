@@ -66,32 +66,37 @@ impl Editor {
             }
         }
     }
-    fn show_proposal(&mut self, result: Result<Vec<Command>>, source: Source) {
+    fn show_ready(&mut self, ready: assistant::Suggestion, source: Source) {
         self.tools.design.coach = Default::default();
+        if !self.tools.reviewing() {
+            self.set_tool(Tool::Select);
+        }
+        self.sidebar = true;
+        let panel = &mut self.tools.design;
+        if !panel.review {
+            panel.previous_fit = Some(std::mem::take(&mut self.plan));
+        }
+        panel.review = true;
+        panel.source = source;
+        panel.proposal = serde_json::to_string_pretty(&ready.commands).unwrap();
+        panel.commands = ready.commands;
+        panel.problem.clear();
+        panel.warnings = ready.warnings;
+        self.draft = Some(ready.draft);
+        self.refresh()
+    }
+    fn show_proposal(&mut self, result: Result<Vec<Command>>, source: Source) {
+        let home = self.history.project();
         match result.and_then(|commands| {
-            Ok((
-                self.history.project().preview(self.level, &commands)?,
+            let draft = home.preview(self.level, &commands)?;
+            let warnings = assistant::warnings(home, &draft, self.level);
+            Ok(assistant::Suggestion {
+                draft,
                 commands,
-            ))
+                warnings,
+            })
         }) {
-            Ok((preview, commands)) => {
-                if !self.tools.reviewing() {
-                    self.set_tool(Tool::Select);
-                }
-                self.sidebar = true;
-                let panel = &mut self.tools.design;
-                if !panel.review {
-                    panel.previous_fit = Some(std::mem::take(&mut self.plan))
-                }
-                panel.review = true;
-                panel.source = source;
-                panel.proposal = serde_json::to_string_pretty(&commands).unwrap();
-                panel.commands = commands;
-                panel.problem.clear();
-                panel.warnings = assistant::warnings(self.history.project(), &preview, self.level);
-                self.draft = Some(preview);
-                self.refresh()
-            }
+            Ok(ready) => self.show_ready(ready, source),
             Err(e) => {
                 self.tools.design.problem = e.clone();
                 self.fail(e)
@@ -101,26 +106,16 @@ impl Editor {
     pub(in crate::editor) fn propose(&mut self, result: Result<Vec<Command>>) {
         self.show_proposal(result, Source::Plugin)
     }
-    fn suggest(&mut self) {
-        let target = self.selection.first().copied();
-        let command = assistant::suggest(
+    fn receive_request(&mut self, ready: assistant::Suggestion, target: Option<Id>) {
+        self.tools.design.comparison = comparison::Comparison::start(
             self.history.project(),
+            &ready.draft,
             self.level,
             &self.tools.design.request,
-            0,
+            &ready.commands,
             target,
         );
-        self.show_proposal(command, Source::Suggestion);
-        if let Some(after) = &self.draft {
-            self.tools.design.comparison = comparison::Comparison::start(
-                self.history.project(),
-                after,
-                self.level,
-                &self.tools.design.request,
-                &self.tools.design.commands,
-                target,
-            );
-        }
+        self.show_ready(ready, Source::Suggestion);
     }
     fn dismiss_agent(&mut self) -> Result<()> {
         let proposal = self
@@ -177,7 +172,7 @@ impl Editor {
             && let Some(compare) = &self.tools.design.comparison
             && let Some(draft) = &mut self.draft
         {
-            match compare.preserve(self.history.project(), self.level, draft) {
+            match compare.preserve(self.level, draft) {
                 Ok(n) => saved = n,
                 Err(message) => {
                     self.tools.design.problem = message;
@@ -432,9 +427,20 @@ impl Editor {
             ui.colored_label(RED, tr("Refresh to check your corrections."));
         }
         ui.horizontal(|ui| {
+            let wait = self
+                .tools
+                .design
+                .comparison
+                .as_ref()
+                .is_some_and(|c| c.waiting_to_save());
             let apply = ui
-                .add_enabled_ui(self.draft.is_some(), |ui| primary(ui, "Apply"))
+                .add_enabled_ui(self.draft.is_some() && !wait, |ui| primary(ui, "Apply"))
                 .inner
+                .on_disabled_hover_text(if wait {
+                    tr("Waiting for all layouts. Uncheck Keep layouts to apply this one now.")
+                } else {
+                    tr("Choose an option or refresh the preview.")
+                })
                 .clicked();
             if apply {
                 self.end_preview(true)
