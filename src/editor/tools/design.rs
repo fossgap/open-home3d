@@ -2,6 +2,7 @@ use super::*;
 mod coach;
 mod comparison;
 mod saved;
+mod scheme;
 mod trace;
 use home_model::assistant::{self, Proposal};
 #[derive(Default)]
@@ -15,6 +16,7 @@ pub(super) struct Panel {
     source: Source,
     comparison: Option<comparison::Comparison>,
     saved: Option<saved::Browser>,
+    scheme: Option<scheme::Designer>,
     proposal: String,
     commands: Vec<Command>,
     problem: String,
@@ -344,12 +346,19 @@ impl Editor {
         if self.tools.design.live.is_none() {
             self.connection_panel(ui);
         }
+        if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
+            self.open_style();
+        }
         ui.separator();
         ui.label(sub(
             "Select a piece before using “it”. Each accepted proposal is a single undo step.",
         ));
     }
     pub(in crate::editor) fn review_panel(&mut self, ui: &mut Ui) {
+        if self.tools.design.scheme.is_some() {
+            ui.add_enabled_ui(!self.style_file_open(), |ui| self.style_panel(ui));
+            return;
+        }
         if self.tools.design.saved.is_some() {
             self.saved_layouts(ui);
             return;

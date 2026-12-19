@@ -1,7 +1,7 @@
 use super::*;
 use egui::{Align, Frame, Layout as Flow, Margin, ScrollArea};
 mod properties;
-pub(super) use properties::value;
+pub(super) use properties::{sample, value};
 mod swatches;
 
 impl Editor {
@@ -114,6 +114,10 @@ impl Editor {
                             if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
                                 ui.close();
                                 self.open_layouts();
+                            }
+                            if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
+                                ui.close();
+                                self.open_style();
                             }
                             if ui.button(tr("Preferences…")).clicked() {
                                 ui.close();

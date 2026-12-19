@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1255,6 +1255,58 @@ def exercise_finishes(root):
         window.key("ctrl+s")
         assert all("wall_finishes" not in r for r in read(path)["rooms"])
         verify_project(path, 0)
+
+
+def exercise_styles(root):
+    """Sample a palette, compare options, store two layouts and travel in history."""
+    path = root / "styles.oh3d"
+    photo = Path(__file__).resolve().parents[1] / "docs/images/willow.png"
+    reference = root / "style-reference.oh3d"
+    sp.run([binary, "example", path], check=True)
+    sp.run([binary, "style", path, "--room", "20", "--style", "industrial",
+            "--photo", photo, "--project", reference], check=True)
+    original = read(path)
+    with editor("styles", path) as window:
+        window.key("ctrl+shift+l")
+        window.click(236, 153)
+        window.click(102, 263)  # Bedroom only
+        window.click(236, 278)
+        window.click(151, 352)  # Industrial
+        window.click(98, 313)
+        window.key("Escape")  # Closing the image picker leaves the preview up
+        window.click(98, 313)
+        window.click(615, 591)
+        xdo("type", "--delay", "19", str(photo))
+        window.key("Return")
+        time.sleep(1.0)
+        window.click(17, 745)  # Keep both layouts
+        window.click(43, 189)  # Compare original
+        window.click(35, 229)  # Disabled while viewing original
+        assert read(path) == original
+        window.click(118, 189)
+        window.shot("style-compare")
+        window.click(35, 229)
+        window.key("ctrl+s")
+        saved = read(path)
+        edited = read(path)
+        bed = next(r for r in edited["rooms"] if r["id"] == 20)
+        layouts = bed.pop("layouts")
+        assert [x["name"] for x in layouts] == ["Original", "Industrial"]
+        assert layouts[0]["walls"] != layouts[1]["walls"]
+        assert edited == read(reference)
+        with zipfile.ZipFile(path) as archive:
+            assert not any(name.startswith("assets/") for name in archive.namelist())
+            assert b"willow.png" not in archive.read("project.json")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == original
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path) == saved
+        window.key("ctrl+shift+l")
+        window.key("Escape")
+        window.key("ctrl+s")
+        assert read(path) == saved
 
 
 def exercise_layouts(root):

@@ -26,6 +26,19 @@ Try “Move the kitchen against the north wall and add an island” in Alder. Th
 
 When suggesting furniture, the placement search checks footprints, door swings, stair openings, landing space and working space in front of seating and appliances. In rooms with doors or a connecting flight it samples a 125 mm grid to check routes between those entrances and access to seats. The route check skips regions above 6,400 cells or 1.2 million cell/object pairs to bound work. Irregular outlines, narrow passages and furniture clearances still need inspection. The checks are layout aids and provide no certification of accessibility or building-code compliance.
 
+## Material and colour suggestions
+
+“Apply industrial style to the bedroom” picks real wall, floor and furniture materials. To get a reviewable JSON file from the same [style presets](editing.md#style-a-room-from-a-preset-or-photo), use `style`. The built-in names are `scandinavian` (default), `industrial`, `minimalist`, `japandi`, `coastal`, `mid-century` and `art-deco`. A room number is its persistent ID. An omitted room means the current storey. The CLI counts levels from one.
+
+```sh
+open-home3d example Alder.oh3d
+open-home3d style Alder.oh3d --room 20 --style industrial > changes.json
+open-home3d apply Alder.oh3d changes.json Bedroom.oh3d
+open-home3d style Alder.oh3d --level 1 --photo reference.jpg --colours-only --project Palette.oh3d
+```
+
+The photo supplies a palette. No image bytes or path are added to the command list or the project. `--project` writes a new project directly and also supports homes exceeding the 512-command review limit. It does not replace an existing file unless given `--force`.
+
 ## Local language model
 
 The built-in commands work without a model download. For free-form requests in other languages or design advice, use [llama.cpp](https://github.com/ggml-org/llama.cpp) with a local ChatML instruction model. Install a build with `llama-completion` on your PATH. With Python 3.11 or later and curl, run `python3 scripts/setup-assistant.py` once. It installs the [Apache 2.0 Qwen2.5 1.5B Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) at `$XDG_DATA_HOME/open-home3d/assistant/model.gguf`, defaulting to `~/.local/share`. The pinned Q4_K_M file is 1.12 GB. The installer checks its size and SHA-256. Use `--source /path/to/the/model.gguf` to reuse that file offline. Alternatively set `OH3D_MODEL` and `OH3D_LLM` to absolute paths for an existing compatible model and trusted runner. A sandboxed installation needs access to both.

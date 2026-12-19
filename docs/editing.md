@@ -91,6 +91,17 @@ open-home3d trace photo.jpg 8000 --height 6000 \
 
 Membership follows each piece’s centre. Stairs, roofs, balconies and structural columns stay fixed. Grouped furniture must be in one room, and a layout cannot reclaim an item moved into another room. Moving or rotating a whole room carries its saved layouts. A resized room uses the new centre and keeps actual furniture dimensions. Check clearance warnings before applying.
 
+## Style a room from a preset or photo
+
+Select a room or a piece inside it. Press **Ctrl+Shift+L** or choose **Edit → Style room**. You can also start with **Entire floor**. Switch between **Current** and **Preview** while looking around the room in 3D.
+
+1. Choose Scandinavian, industrial, minimalist, Japandi, coastal, mid-century or Art Deco. Each preset pairs colours with materials for walls, flooring, ceilings, woodwork, upholstery, accents and metalwork.
+2. To borrow colours, choose **Colours from photo** and open a PNG, JPEG or WebP. The editor samples up to seven colours locally, ignoring transparent pixels. It uses lighter tints on ceilings and walls. The photo stays outside the home and its exports. Changing the preset keeps these colours until **Reset**.
+3. Clear any row you want to leave alone. Use a colour button or material list to adjust the preview. **Colours only** preserves existing finishes and pattern sizes. Locked or hidden objects, imported models and custom textures are protected.
+4. Choose **Apply style** for one undoable edit. With a single room selected, **Keep both layouts** also saves the original and the styled room for comparison with **Ctrl+L**. To adjust commands before applying, leave that option off and choose **Review individual edits**.
+
+Room scope uses the centre of each furnishing. The inner face of a continuous wall changes only where it bounds that room. The other room and exterior retain their finishes. A material that changes the estimate uses the rates in the project's cost panel.
+
 ## Furnish, light and visit
 
 The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
@@ -225,6 +236,8 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | --- | --- |
 | New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
 | Undo and redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
+| Browse project history | Ctrl+H |
+| Compare room layouts or style a room | Ctrl+L or Ctrl+Shift+L |
 | Insert an object by measurement | Ctrl+K, Alt+1 through Alt+8 to switch tools |
 | Find an object by name, type, measurement or #ID | Ctrl+F, then Up or Down and Enter |
 | Select the next or previous visible object on this floor | F6 or Shift+F6 |

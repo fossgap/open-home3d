@@ -6,6 +6,9 @@ mod language;
 pub use inference::{Answer, LocalModel};
 mod placement;
 mod proposals;
+mod scheme;
+use scheme::style;
+pub use scheme::*;
 mod storage_design;
 use language::{Intent, direction, intent, normalize, numbers, paint, product, room, target};
 pub use proposals::*;
@@ -34,67 +37,6 @@ fn wall_paint(w: &Wall, room: Option<&Room>, color: Paint) -> Command {
         },
         None => Command::Paint { id: w.id, color },
     }
-}
-fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<Command>> {
-    let (floor, wall, wood, fabric, accent) = if text.contains("industrial") {
-        (
-            [156, 149, 141],
-            [203, 198, 193],
-            [105, 76, 53],
-            [88, 104, 111],
-            [185, 101, 57],
-        )
-    } else if text.contains("scandinavian") {
-        (
-            [219, 191, 156],
-            [245, 242, 235],
-            [195, 157, 116],
-            [135, 165, 162],
-            [193, 119, 76],
-        )
-    } else if text.contains("minimalist") {
-        (
-            [223, 216, 198],
-            [246, 244, 237],
-            [180, 165, 143],
-            [184, 187, 178],
-            [66, 79, 79],
-        )
-    } else {
-        return Err("Choose Scandinavian, industrial or minimalist style.".into());
-    };
-    let mut result = vec![];
-    let chosen = room(l, text, selected);
-    for r in &l.rooms {
-        if chosen.is_none_or(|x| r.id == x.id) && l.editable(r.id).is_ok() {
-            result.push(Command::Paint {
-                id: r.id,
-                color: floor,
-            })
-        }
-    }
-    for w in &l.walls {
-        if chosen.is_none_or(|x| x.boundary.contains(&w.id)) && l.editable(w.id).is_ok() {
-            result.push(wall_paint(w, chosen, wall))
-        }
-    }
-    for i in &l.items {
-        if chosen.is_some_and(|x| !inside(i.pos, &x.points))
-            || l.editable(i.id).is_err()
-            || i.surface.texture.is_some()
-        {
-            continue;
-        }
-        let color = match i.kind.as_str() {
-            "chair" | "art" | "rug" => accent,
-            "bed" | "sofa" | "single" | "office" | "dining" => fabric,
-            "counter" | "island" | "wardrobe" | "sink" => wood,
-            _ if i.surface.finish.timber() => wood,
-            _ => continue,
-        };
-        result.push(Command::Paint { id: i.id, color })
-    }
-    Ok(result)
 }
 fn phrase(
     p: &Project,

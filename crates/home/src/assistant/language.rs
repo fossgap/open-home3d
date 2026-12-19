@@ -55,6 +55,10 @@ const TRAIN: &[(Intent, &str)] = &[
     (Style, "change style to Scandinavian"),
     (Style, "use minimalist colours"),
     (Style, "restyle the room"),
+    (Style, "apply Japandi style"),
+    (Style, "apply coastal style"),
+    (Style, "apply mid-century style"),
+    (Style, "apply art deco style"),
     (Delete, "remove the chair"),
     (Delete, "delete the selection"),
     (Delete, "delete the table"),
@@ -99,6 +103,10 @@ fn evidence(word: &str) -> bool {
             | "industrial"
             | "scandinavian"
             | "minimalist"
+            | "japandi"
+            | "coastal"
+            | "mid-century"
+            | "deco"
             | "remove"
             | "delete"
     )

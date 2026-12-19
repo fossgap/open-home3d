@@ -1131,3 +1131,39 @@ Select a wall first.	Bitte zuerst eine Wand wählen.
 This wall does not bound the room.	Diese Wand begrenzt den Raum nicht.
 Enable a ceiling in this room first.	Zuerst die Decke in diesem Raum aktivieren.
 Select a matching surface first.	Zuerst eine passende Oberfläche wählen.
+Style room	Raumgestaltung
+Style room…    Ctrl+Shift+L	Raumgestaltung…    Strg+Umschalt+L
+Scandinavian	Skandinavisch
+Industrial	Industriell
+Minimalist	Minimalistisch
+Japandi	Japandi
+Coastal	Maritim
+Mid-century	Mid-century
+Art Deco	Art déco
+Ceiling	Decke
+Woodwork	Holz
+Upholstery	Polster
+Accents	Akzente
+Metalwork	Metall
+Choose a colour reference	Farbvorlage wählen
+Colours from photo…	Farben aus Foto…
+Reset	Zurücksetzen
+Only colours are used. The photo stays outside the project.	Nur die Farben werden verwendet. Das Foto bleibt außerhalb des Projekts.
+Colours only	Nur Farben
+Keep both layouts	Beide Varianten behalten
+Save the current room and this style for comparison with Ctrl+L.	Aktuellen Raum und diesen Stil zum Vergleich mit Strg+L speichern.
+Protected surfaces left unchanged   {value}	Geschützte Oberflächen unverändert   {value}
+Review individual edits	Änderungen einzeln prüfen
+Entire floor	Ganze Etage
+Original	Original
+{value} edits	{value} Änderungen
+Apply style	Stil anwenden
+No matching finishes to change.	Keine passenden Oberflächen zum Ändern.
+Choose a photo with visible colours.	Ein Foto mit sichtbaren Farben wählen.
+Could not read the photo.	Foto konnte nicht gelesen werden.
+Preview the changes first.	Zuerst die Vorschau ansehen.
+Open the style panel first.	Zuerst die Raumgestaltung öffnen.
+Choose a finish first.	Zuerst eine Oberfläche wählen.
+Choose Scandinavian, industrial, minimalist, Japandi, coastal, mid-century or Art Deco.	Skandinavisch, Industriell, Minimalistisch, Japandi, Maritim, Mid-century oder Art déco wählen.
+Choose one style for each proposal.	Je Vorschlag einen Stil wählen.
+Select the room or give its full name.	Raum auswählen oder vollständigen Namen angeben.

@@ -15,6 +15,7 @@ pub(super) struct Coach {
 struct Task {
     revision: u64,
     level: usize,
+    selection: Option<Id>,
     request: String,
     stop: Arc<AtomicBool>,
     worker: Option<JoinHandle<Result<Answer>>>,
@@ -49,6 +50,7 @@ impl Editor {
                 panel.coach.task = Some(Task {
                     revision,
                     level,
+                    selection,
                     request,
                     stop,
                     worker: Some(worker),
@@ -83,6 +85,7 @@ impl Editor {
                 .unwrap_or_else(|_| Err("The local model stopped.".into()));
             if self.history.revision() != task.revision
                 || task.level != self.level
+                || task.selection != self.selection.first().copied()
                 || task.request != panel.request
             {
                 panel.problem = "The request or the home changed. Run the model again.".into();

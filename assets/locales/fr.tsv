@@ -1131,3 +1131,39 @@ Select a wall first.	Sélectionnez un mur.
 This wall does not bound the room.	Ce mur ne délimite pas cette pièce.
 Enable a ceiling in this room first.	Activez le plafond de cette pièce.
 Select a matching surface first.	Sélectionnez une surface compatible.
+Style room	Style de la pièce
+Style room…    Ctrl+Shift+L	Style de pièce…    Ctrl+Maj+L
+Scandinavian	Scandinave
+Industrial	Industriel
+Minimalist	Minimaliste
+Japandi	Japandi
+Coastal	Bord de mer
+Mid-century	Années 50
+Art Deco	Art déco
+Ceiling	Plafond
+Woodwork	Boiseries
+Upholstery	Tissus
+Accents	Touches
+Metalwork	Métaux
+Choose a colour reference	Choisir une image de référence
+Colours from photo…	Couleurs d’une photo…
+Reset	Réinitialiser
+Only colours are used. The photo stays outside the project.	Seules les couleurs sont utilisées. La photo ne fait pas partie du projet.
+Colours only	Couleurs uniquement
+Keep both layouts	Garder les deux variantes
+Save the current room and this style for comparison with Ctrl+L.	Conservez la pièce actuelle et ce style pour les comparer avec Ctrl+L.
+Protected surfaces left unchanged   {value}	Surfaces protégées intactes   {value}
+Review individual edits	Vérifier chaque modification
+Entire floor	Tout le niveau
+Original	Origine
+{value} edits	{value} modifications
+Apply style	Appliquer le style
+No matching finishes to change.	Aucune finition à modifier.
+Choose a photo with visible colours.	Choisissez une photo avec des couleurs visibles.
+Could not read the photo.	Impossible de lire la photo.
+Preview the changes first.	Affichez d’abord l’aperçu.
+Open the style panel first.	Ouvrez d’abord le panneau de style.
+Choose a finish first.	Choisissez d’abord une finition.
+Choose Scandinavian, industrial, minimalist, Japandi, coastal, mid-century or Art Deco.	Choisissez le style scandinave, industriel, minimaliste, Japandi, bord de mer, années 50 ou Art déco.
+Choose one style for each proposal.	Choisissez un style par proposition.
+Select the room or give its full name.	Sélectionnez la pièce ou indiquez son nom complet.

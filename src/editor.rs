@@ -663,6 +663,7 @@ impl Editor {
                     'p' => self.tools.print = true,
                     'f' => self.find_object(),
                     'k' => self.begin_insert(),
+                    'l' if shift => self.open_style(),
                     'l' => self.open_layouts(),
                     'h' => self.open_timeline(),
                     _ => (),
@@ -763,7 +764,7 @@ impl Editor {
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 // The proposal is read only, but the views remain navigable.
-                if !self.previewing() {
+                if !self.previewing() || self.style_file_open() {
                     self.protect_workspace(ui);
                 }
                 let bounds = ui.max_rect();

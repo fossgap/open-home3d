@@ -1,4 +1,5 @@
 mod capture;
+mod style;
 use crate::load_home;
 use home_model::{
     exchange::{Output, Paper, SheetView},
@@ -24,6 +25,8 @@ const HELP:&str="Open Home 3D
   open-home3d mcp PROJECT.oh3d
   open-home3d mcp --live SOCKET
   open-home3d plugin PROJECT PLUGIN.json|SCRIPT.rhai [--level N] [--selected ID] [key=value ...]
+  open-home3d style PROJECT [--style NAME] [--room ID] [--level N] [--photo IMAGE] [--colours-only]
+                        [--project OUT.oh3d] [--force]
   open-home3d suggest PROJECT \"request\" [--level N] [--variant 1..5]
   open-home3d apply PROJECT COMMANDS.json OUT.oh3d [--level N]
 
@@ -265,6 +268,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 serde_json::to_string_pretty(&edits).map_err(storage::err)?
             )
         }
+        "style" => style::run(&load_home(Path::new(arg(1)?))?, &args[2..])?,
         "suggest" | "consult" | "interpret" => {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;

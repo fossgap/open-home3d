@@ -1131,3 +1131,39 @@ Select a wall first.	Selecciona primero una pared.
 This wall does not bound the room.	Esta pared no delimita la habitación.
 Enable a ceiling in this room first.	Primero activa el techo de la habitación.
 Select a matching surface first.	Selecciona primero una superficie compatible.
+Style room	Estilo de habitación
+Style room…    Ctrl+Shift+L	Estilo…    Ctrl+Mayús+L
+Scandinavian	Escandinavo
+Industrial	Industrial
+Minimalist	Minimalista
+Japandi	Japandi
+Coastal	Costero
+Mid-century	Años 50
+Art Deco	Art déco
+Ceiling	Techo
+Woodwork	Madera
+Upholstery	Tapicería
+Accents	Detalles
+Metalwork	Metales
+Choose a colour reference	Elegir una referencia de color
+Colours from photo…	Colores de una foto…
+Reset	Restablecer
+Only colours are used. The photo stays outside the project.	Solo se usan los colores. La foto queda fuera del proyecto.
+Colours only	Solo colores
+Keep both layouts	Conservar ambos diseños
+Save the current room and this style for comparison with Ctrl+L.	Guarda la habitación actual y este estilo para compararlos con Ctrl+L.
+Protected surfaces left unchanged   {value}	Superficies protegidas sin cambios   {value}
+Review individual edits	Revisar cada cambio
+Entire floor	Toda la planta
+Original	Original
+{value} edits	{value} cambios
+Apply style	Aplicar estilo
+No matching finishes to change.	No hay acabados que cambiar.
+Choose a photo with visible colours.	Elige una foto con colores visibles.
+Could not read the photo.	No se ha podido leer la foto.
+Preview the changes first.	Primero revisa la vista previa.
+Open the style panel first.	Primero abre el panel de estilo.
+Choose a finish first.	Primero elige un acabado.
+Choose Scandinavian, industrial, minimalist, Japandi, coastal, mid-century or Art Deco.	Elige un estilo escandinavo, industrial, minimalista, Japandi, costero, años 50 o Art déco.
+Choose one style for each proposal.	Elige un estilo para cada propuesta.
+Select the room or give its full name.	Selecciona la habitación o escribe su nombre completo.

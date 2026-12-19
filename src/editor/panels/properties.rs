@@ -67,7 +67,13 @@ fn number(
     });
 }
 type Samples = HashMap<String, egui::TextureHandle>;
-fn sample(ui: &mut Ui, cache: &mut Samples, rect: Rect, finish: Finish, color: Paint) {
+pub(in crate::editor) fn sample(
+    ui: &mut Ui,
+    cache: &mut Samples,
+    rect: Rect,
+    finish: Finish,
+    color: Paint,
+) {
     ui.painter().rect_filled(rect, 3, rgb(color));
     if finish.textured() && ui.is_rect_visible(rect) {
         let handle = cache
@@ -599,6 +605,10 @@ impl Editor {
             }
             if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
                 self.open_layouts();
+                return;
+            }
+            if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
+                self.open_style();
                 return;
             }
             if r != old {

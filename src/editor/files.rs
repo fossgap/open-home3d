@@ -17,6 +17,7 @@ pub(super) enum FileOp {
     Texture(Id, SurfacePart),
     Photo,
     PhotoSource(PhotoView),
+    Scheme,
     Model,
     Plugin,
     Output(Output),
@@ -34,6 +35,7 @@ impl FileOp {
             Self::Blueprint => "Import blueprint",
             Self::Texture(..) => "Import texture",
             Self::Photo => "Model furniture from a photo",
+            Self::Scheme => "Choose a colour reference",
             Self::PhotoSource(PhotoView::Side) => "Add a side photo",
             Self::PhotoSource(_) => "Add a top photo",
             Self::Model => "Import a 3D model",
@@ -48,7 +50,7 @@ impl FileOp {
             Self::LoadLibrary => &["oh3d", "sh3d", "sh3f", "sh3t"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
-            Self::Photo | Self::PhotoSource(_) | Self::Texture(..) => {
+            Self::Photo | Self::PhotoSource(_) | Self::Scheme | Self::Texture(..) => {
                 &["png", "jpg", "jpeg", "webp"]
             }
             Self::Model => &["obj", "zip", "glb", "gltf", "dae", "3ds", "kmz"],
@@ -254,6 +256,9 @@ impl Editor {
             || self.finder.is_some()
             || self.insert.is_some()
     }
+    pub(super) fn style_file_open(&self) -> bool {
+        self.files.op == Some(FileOp::Scheme)
+    }
     pub(super) fn photo_source_dialog(&self) -> bool {
         matches!(self.files.op, Some(FileOp::PhotoSource(_)))
     }
@@ -448,6 +453,7 @@ impl Editor {
                 })?;
                 self.refresh()
             }
+            FileOp::Scheme => self.choose_style_photo(path)?,
             FileOp::PhotoSource(view) => {
                 self.photo
                     .as_mut()
