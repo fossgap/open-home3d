@@ -101,7 +101,7 @@ impl Cache {
             i.model,
             (&i.photo_mask, &i.photo_views),
             i.construction,
-            (&i.model_style, part.role.is_glass())
+            (&i.model_style, part.role.is_glass(), part.surface.optics)
         );
         let handle = self
             .models
@@ -150,7 +150,10 @@ impl Cache {
             .texture
             .clone()
             .unwrap_or_else(|| format!("{:?}", surface.finish));
-        let key = format!("{}:{:?}:{}", texture, surface.finish, glass);
+        let key = format!(
+            "{}:{:?}:{:?}:{}",
+            texture, surface.finish, surface.optics, glass
+        );
         if let Some(handles) = self.finishes.get(&key) {
             return handles.clone();
         }
@@ -190,8 +193,8 @@ impl Cache {
                 },
                 double_sided: true,
                 cull_mode: None,
-                metallic: surface.finish.metallic(),
-                perceptual_roughness: surface.finish.roughness(),
+                metallic: surface.metallic(),
+                perceptual_roughness: surface.roughness(),
                 emissive: if selected {
                     LinearRgba::new(0.01, 0.11, 0.33, 1.)
                 } else {

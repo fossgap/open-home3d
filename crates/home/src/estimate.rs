@@ -314,7 +314,7 @@ impl Project {
                     && m.rate.count_cuts
                     && !matches!(m.rate.unit, Unit::Litre | Unit::Tin)
                 {
-                    tiles::count(&rings, m.rate.tile, &mut budget)
+                    tiles::count_mapped(rings, m.rate.tile, &mut budget, s, work)
                 } else {
                     None
                 };
@@ -355,7 +355,7 @@ impl Project {
                     add(Work::Ceiling, s, Some(r.id), None, top)
                 }
             }
-            let cuts = self.through_cuts(l);
+            let cuts = self.construction_cuts(l);
             let walls = l.wall_runs();
             for w in &l.walls {
                 for &run in &walls[&w.id] {
@@ -447,6 +447,11 @@ fn wall_area(w: &Wall, run: WallRun, cuts: &ThroughCuts) -> Vec<Vec<Point>> {
             }
             rings.push(outline);
         }
+    }
+    // True distance along this wall face. Unmapped grids start at each
+    // run's minimum, while explicit offsets use the wall's fixed origin.
+    for p in rings.iter_mut().flatten() {
+        p.x += run.from * factor;
     }
     rings
 }

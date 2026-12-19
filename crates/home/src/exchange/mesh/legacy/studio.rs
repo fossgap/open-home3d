@@ -76,12 +76,18 @@ fn material(data: Bytes) -> Result<(String, Material, Option<String>)> {
                     }
                 }
             }
-            0xa050 => {
+            0xa040 | 0xa050 => {
                 for (tag, mut amount) in field.chunks()? {
-                    match tag {
-                        0x0030 => mat.glass = amount.word()? > 0,
-                        0x0031 => mat.glass = amount.float()? > 0.01,
-                        _ => {}
+                    let v = match tag {
+                        0x0030 => amount.word()? as f32 * 0.01,
+                        0x0031 => amount.float()?,
+                        _ => continue,
+                    };
+                    if id == 0xa040 {
+                        mat.optics = Some(Optics::polish(v))
+                    } else {
+                        mat.glass = v > 0.01;
+                        mat.hidden = v >= 1.;
                     }
                 }
             }
@@ -134,7 +140,7 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
             _ => {}
         }
     }
-    materials.extend(scene.overrides.clone());
+    Material::merge(&mut materials, &scene.overrides);
     for mesh in meshes {
         let mut points = vec![];
         let mut coords = vec![];
@@ -191,6 +197,8 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
                     color: [255; 3],
                     glass: false,
                     hinge: 0,
+                    hidden: false,
+                    optics: None,
                     uv: coords.get(i).copied(),
                 })
             };

@@ -1261,3 +1261,10 @@ Keep the cutout clear of the stairway.	Éloignez la trémie de l’escalier.
 Crosses a floor cutout	Chevauche une trémie
 Too many intersecting frames to cut every wall.	Trop de cadres se croisent pour percer tous les murs.
 The frame crosses a wall end.	Le cadre dépasse une extrémité du mur.
+Surface settings	Réglages de surface
+Roughness	Rugosité
+Metallic	Métal
+Pattern angle	Orientation
+Offset X	Décalage X
+Offset Y	Décalage Y
+Reset surface settings	Réinitialiser la surface

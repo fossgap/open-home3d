@@ -190,6 +190,10 @@ In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling 
 
 Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.
 
+In **Inspect → Surface settings**, increase **Roughness** to broaden reflections or decrease it to sharpen highlights. Increase **Metallic** for a metal surface. A setting on an entire imported piece overrides the responses of its individual parts. **Reset surface settings** restores the original response and pattern alignment.
+
+For patterned surfaces set **Pattern angle** and **Offset X** or **Offset Y**. An offset of 50% shifts the image by half of one repeat. A 90° turn swaps which direction a rectangular tile runs. For a texture authored directly on a model, the mesh retains its own coordinates.
+
 ## Configure stairs, roofs and balconies
 
 Choose **Structure** in the catalogue or open **File → Three-storey house** for Rowan townhouse. Select an object in either view. Its settings are in **Inspect**. Ctrl+F also finds objects across floors.
@@ -222,7 +226,7 @@ Open **Project → Costs & shopping list**. Set basic floor, wall and ceiling pr
 - **Measurements** shows the net area by room and wall face. Floor and ceiling quantities deduct the corresponding stair openings. The textured side of a curved wall uses its own arc length. Openings reduce both faces. An enabled sloped ceiling uses its slanted area.
 - **Furniture** shows each piece and its price. Select a piece in the plan or 3D view and edit **Price** in **Inspect**.
 
-The suggested tile size comes from the finish repeat. Adjust the two dimensions and number of pieces per pack to match the product. **Count cut tiles** counts each tile that covers part of a surface. It starts a straight grid at each surface’s minimum coordinates. Clear the option to pool offcuts by area. The estimate adds waste, then rounds up to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
+The suggested tile size comes from the finish repeat. Adjust the two dimensions and number of pieces per pack to match the product. **Count cut tiles** counts each tile that covers part of a surface. The default grid starts at each surface’s minimum coordinates. A pattern angle or offset uses the explicit grid origin and rotation, including cuts around holes. The same rate applies regardless of tile direction. Clear the option to pool offcuts by area. The estimate adds waste, then rounds up to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
 
 For paint, set square metres per litre, coat count and optionally tin volume. The estimate applies waste to the required paint and charges labour on the original area once. Tax applies to furnishings, material purchases and labour. These estimates use your rates and measurements. Check product coverage, pattern matching, fitting allowances and final prices before ordering.
 

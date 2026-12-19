@@ -113,6 +113,8 @@ fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
                             s.finish = entry;
                             s.texture = None;
                             s.repeat = None;
+                            s.mapping = None;
+                            s.optics = None;
                             ui.close();
                         }
                     });
@@ -145,8 +147,44 @@ fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
         });
     }
 }
+fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) {
+    ui.collapsing(tr("Surface settings"), |ui| {
+        let mut roughness = (s.roughness() as f64 * 100.).round();
+        let mut metal = (s.metallic() as f64 * 100.).round();
+        let before = (roughness, metal);
+        number(ui, "Roughness", &mut roughness, 0.0..=100., " %");
+        number(ui, "Metallic", &mut metal, 0.0..=100., " %");
+        if (roughness, metal) != before {
+            s.optics = Some(Optics::new(roughness as f32 * 0.01, metal as f32 * 0.01));
+        }
+        if allow_mapping && (s.texture.is_some() || s.finish.textured()) {
+            let previous = s.mapping.unwrap_or_default();
+            let mut rotation = previous.angle as f64;
+            let [mut x, mut y] = previous.offset.map(|d| d as f64 * 100.);
+            let before = (rotation, x, y);
+            number(ui, "Pattern angle", &mut rotation, -360.0..=360., "°");
+            number(ui, "Offset X", &mut x, -1000.0..=1000., " %");
+            number(ui, "Offset Y", &mut y, -1000.0..=1000., " %");
+            if (rotation, x, y) != before {
+                let map = TextureMapping {
+                    angle: rotation as f32,
+                    offset: [x as f32 * 0.01, y as f32 * 0.01],
+                    ..previous
+                };
+                s.mapping = (map != TextureMapping::default()).then_some(map);
+            }
+        }
+        if (s.optics.is_some() || s.mapping.is_some())
+            && ui.button(tr("Reset surface settings")).clicked()
+        {
+            s.optics = None;
+            s.mapping = None;
+        }
+    });
+}
 fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool, cache: &mut Samples) {
     finish(ui, surface, cache);
+    material_controls(ui, surface, true);
     if surface.texture.is_some() || surface.finish.textured() {
         let mut dimensions = |ui: &mut Ui| {
             let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
@@ -162,6 +200,7 @@ fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool, cache: &m
             if ui.button(tr("Remove texture")).clicked() {
                 surface.texture = None;
                 surface.repeat = None;
+                surface.mapping = None;
             }
         } else {
             ui.collapsing(tr("Pattern size"), |ui| dimensions(ui));
@@ -350,6 +389,8 @@ impl Editor {
                     });
                 } else {
                     finish(ui, &mut item.surface, &mut self.cache);
+                    let mapped = item.model.is_none() || item.surface.repeat.is_some();
+                    material_controls(ui, &mut item.surface, mapped);
                 }
             });
             surface = !item.locked && !item.kind.starts_with("photo-");

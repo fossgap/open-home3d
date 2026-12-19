@@ -4,8 +4,39 @@
 use super::*;
 
 pub(super) fn count(rings: &[Vec<Point>], tile: [f64; 2], budget: &mut usize) -> Option<u64> {
-    let (lo, hi) = bounds(rings.first()?.iter().copied())?;
+    grid(rings, tile, budget, false)
+}
+
+/// In pattern space each grid cell is again an axis-aligned rectangle.
+/// A user-specified origin carries through the polygon, voids and wall cuts.
+pub(super) fn count_mapped(
+    mut rings: Vec<Vec<Point>>,
+    tile: [f64; 2],
+    budget: &mut usize,
+    s: &Surface,
+    work: Work,
+) -> Option<u64> {
+    let Some(map) = s.mapping else {
+        return count(&rings, tile, budget);
+    };
+    let repeat = Point::from(s.repeat.unwrap_or([1000.; 2]).map(f64::from));
+    let offset = Point::from(map.offset.map(f64::from)) * repeat;
+    let axis = Point::from_angle(-(map.angle as f64).to_radians());
+    for p in rings.iter_mut().flatten() {
+        if work == Work::Wall {
+            p.y = -p.y
+        }
+        *p = axis.rotate(*p - offset);
+    }
+    grid(&rings, tile, budget, true)
+}
+
+fn grid(rings: &[Vec<Point>], tile: [f64; 2], budget: &mut usize, aligned: bool) -> Option<u64> {
+    let (mut lo, hi) = bounds(rings.first()?.iter().copied())?;
     let size = Point::from(tile);
+    if aligned {
+        lo = (lo / size).floor() * size;
+    }
     let rows = ceil((hi.y - lo.y) / size.y);
     let count = rings.iter().map(Vec::len).sum::<usize>();
     let cost = (rows as usize).saturating_add(count).saturating_mul(count);

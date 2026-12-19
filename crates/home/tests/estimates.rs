@@ -167,3 +167,33 @@ fn curved_wall_surface_lengths_and_stair_holes_balance() {
     close(town.estimate().floors, area);
     close(town.estimate().ceilings, area);
 }
+
+#[test]
+fn rotating_and_shifting_tiles_counts_the_real_edge_cuts_with_one_purchase_rate() {
+    let mut p = Project::blank();
+    let mut r = Room::new(
+        p.id(),
+        "Bath".into(),
+        rectangle(pt(450., 300.), pt(900., 600.), 0.).to_vec(),
+    );
+    r.surface = Surface::new([185, 186, 172], Finish::Tile);
+    r.surface.repeat = Some([900., 600.]);
+    let key = Work::Floor.key(&r.surface);
+    p.levels[0].rooms.push(r);
+    let qty = |p: &Project| p.estimate().materials[&key].pieces.unwrap();
+    assert_eq!(qty(&p), 4);
+    let mut map = TextureMapping {
+        angle: 90.,
+        ..Default::default()
+    };
+    p.levels[0].rooms[0].surface.mapping = Some(map);
+    assert_eq!(qty(&p), 6);
+    map.angle = 0.;
+    map.offset = [0.25, 0.25];
+    p.levels[0].rooms[0].surface.mapping = Some(map);
+    assert_eq!(qty(&p), 9);
+    map.angle = 45.;
+    p.levels[0].rooms[0].surface.mapping = Some(map);
+    assert!(qty(&p) > 4);
+    close(p.estimate().floors, 0.54);
+}

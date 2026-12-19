@@ -130,20 +130,10 @@ fn cluster(data: Vec<ModelVertex>, budget: usize) -> Vec<ModelVertex> {
 
 /// Thumbnails use one merged mesh. Full scenes keep the translucent triangles
 /// apart from the opaque material, with the same object identity and UV atlas.
-pub(super) fn append<'a>(
-    solid: &mut Builder<'a>,
-    mut pane: Option<&mut Builder<'a>>,
-    data: &[ModelVertex],
-    size: Vec3,
-) {
+pub(super) fn append<'a>(b: &mut Builder<'a>, data: &[ModelVertex], size: Vec3) {
     let mirrored = size.x * size.z < 0.;
     let order = if mirrored { [0, 2, 1] } else { [0, 1, 2] };
     for tri in data.chunks_exact(3) {
-        let b = if tri[0].glass {
-            pane.as_deref_mut().unwrap_or(solid)
-        } else {
-            &mut *solid
-        };
         let paint = b.part.surface.color;
         let first = b.part.vertices.len();
         let [a, c, d] = order.map(|n| tri[n].point * size);
@@ -152,7 +142,9 @@ pub(super) fn append<'a>(
             let src = &tri[index];
             dst.color =
                 std::array::from_fn(|ch| ((src.color[ch] as u16 * paint[ch] as u16) / 255) as u8);
-            if let Some(uv) = src.uv {
+            if let Some(uv) = src.uv
+                && b.part.surface.repeat.is_none()
+            {
                 dst.uv = uv
             }
         }
@@ -180,27 +172,54 @@ pub(super) fn smooth(part: &mut Part) {
 }
 
 pub(super) fn parts(i: &Item, data: &[ModelVertex], role: Role, signs: Vec3) -> Vec<Part> {
-    let mut solid = Part::new(i.id, &i.surface);
-    solid.role = role;
-    let mut pane = Part::new(i.id, &i.surface);
-    pane.role = Role::Glass(role.exterior());
-    pane.surface.finish = Finish::Gloss;
-    let panes = data.chunks_exact(3).filter(|tri| tri[0].glass).count() * 3;
-    solid.vertices.reserve(data.len() - panes);
-    pane.vertices.reserve(panes);
     let center = xyz(i.pos, i.elevation);
     let yaw = i.angle.to_radians() as f32;
-    append(
-        &mut Builder::new(&mut solid, center, yaw),
-        Some(&mut Builder::new(&mut pane, center, yaw)),
-        data,
-        vec3(i.width as f32, i.height as f32, i.depth as f32) * 0.001 * signs,
-    );
-    if i.smooth_photo() {
-        smooth(&mut solid);
+    let size = vec3(i.width as f32, i.height as f32, i.depth as f32) * 0.001 * signs;
+    // Keep distinct optical responses without a separate mesh per material
+    // name. Bound the number of GPU resources for pathological input.
+    let mut keys = std::collections::BTreeMap::<_, Part>::new();
+    let mut cursor = 0;
+    while cursor < data.len() {
+        let v = data[cursor];
+        let mut end = cursor + 3;
+        while end < data.len() && data[end].glass == v.glass && data[end].optics == v.optics {
+            end += 3;
+        }
+        let response = i.surface.optics.or(v.optics);
+        let mut key = (v.glass, response);
+        // Keep 64 exact responses, then group further values by broad ranges.
+        if keys.len() >= 64 && !keys.contains_key(&key) {
+            key.1 = key.1.map(|o| Optics {
+                roughness: (o.roughness / 64) * 64 + 32,
+                metallic: (o.metallic / 64) * 85,
+            });
+        }
+        let part = keys.entry(key).or_insert_with(|| {
+            let mut part = Part::new(i.id, &i.surface);
+            part.role = if v.glass {
+                part.surface.finish = Finish::Gloss;
+                Role::Glass(role.exterior())
+            } else {
+                role
+            };
+            part.surface.optics = key.1;
+            part
+        });
+        append(
+            &mut Builder::new(part, center, yaw),
+            &data[cursor..end],
+            size,
+        );
+        cursor = end;
     }
-    [solid, pane]
-        .into_iter()
+    let mut parts: Vec<_> = keys
+        .into_values()
         .filter(|p| !p.vertices.is_empty())
-        .collect()
+        .collect();
+    if i.smooth_photo() {
+        for p in &mut parts {
+            smooth(p);
+        }
+    }
+    parts
 }

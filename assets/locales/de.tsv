@@ -1261,3 +1261,10 @@ Keep the cutout clear of the stairway.	Die Öffnung darf die Treppe nicht berüh
 Crosses a floor cutout	Ragt in eine Bodenöffnung
 Too many intersecting frames to cut every wall.	Zu viele überlappende Rahmen für Öffnungen in allen Wänden.
 The frame crosses a wall end.	Der Rahmen ragt über ein Wandende hinaus.
+Surface settings	Oberfläche einstellen
+Roughness	Rauheit
+Metallic	Metallanteil
+Pattern angle	Musterwinkel
+Offset X	Versatz X
+Offset Y	Versatz Y
+Reset surface settings	Oberfläche zurücksetzen

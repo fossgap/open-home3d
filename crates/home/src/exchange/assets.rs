@@ -283,10 +283,8 @@ pub fn import_photo(
     item.depth = depth;
     item.height = height.unwrap_or(width * image.height() as f64 / image.width() as f64);
     item.surface = Surface {
-        color: [255; 3],
-        finish: Finish::Matte,
         texture: Some(key),
-        repeat: None,
+        ..Surface::new([255; 3], Finish::Matte)
     };
     if !item.valid() {
         return Err("Check the measured furniture dimensions".into());

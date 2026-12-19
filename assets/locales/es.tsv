@@ -1261,3 +1261,10 @@ Keep the cutout clear of the stairway.	Deja espacio entre el hueco y la escalera
 Crosses a floor cutout	Se superpone a un hueco del suelo
 Too many intersecting frames to cut every wall.	Hay demasiados marcos superpuestos para abrir huecos en todas las paredes.
 The frame crosses a wall end.	El marco sobresale del extremo de la pared.
+Surface settings	Ajustes de superficie
+Roughness	Rugosidad
+Metallic	Metálico
+Pattern angle	Ángulo
+Offset X	Desfase X
+Offset Y	Desfase Y
+Reset surface settings	Restablecer superficie

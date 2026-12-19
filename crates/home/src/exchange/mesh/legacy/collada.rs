@@ -171,6 +171,8 @@ fn geometry(mesh: Node, total: &mut usize) -> Result<Vec<Batch>> {
                 color,
                 glass: false,
                 hinge: 0,
+                hidden: false,
+                optics: None,
             })
         };
         let counts = primitive
@@ -285,6 +287,17 @@ fn materials(scene: &mut SceneData, doc: &Document) -> Result<BTreeMap<String, M
                 channel * factor
             };
             mat.glass = opacity < 0.99;
+            mat.hidden = opacity <= 0.;
+        }
+        if let Some(v) = fx
+            .descendants()
+            .find(|c| c.has_tag_name("shininess"))
+            .and_then(|n| n.children().find(|c| c.has_tag_name("float")))
+            .and_then(|n| n.text())
+            .and_then(|v| v.trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+        {
+            mat.optics = Some(Optics::phong(v));
         }
         if let Some(diffuse) = fx.descendants().find(|c| c.has_tag_name("diffuse")) {
             if let Some(rgb) = diffuse.children().find(|c| c.has_tag_name("color")) {
@@ -326,12 +339,11 @@ fn materials(scene: &mut SceneData, doc: &Document) -> Result<BTreeMap<String, M
             let paint = material
                 .attribute("name")
                 .and_then(|n| scene.overrides.get(n))
-                .copied()
-                .unwrap_or(mat);
+                .map_or(mat, |edit| edit.styled(mat));
             library.insert(id.to_owned(), paint);
         }
     }
-    library.extend(scene.overrides.clone());
+    Material::merge(&mut library, &scene.overrides);
     Ok(library)
 }
 fn local_matrix(n: Node) -> Result<Mat4> {

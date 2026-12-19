@@ -47,8 +47,9 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
             value
         };
         let glass = part.role.is_glass();
-        let metal = surface.finish.metallic() > 0.;
-        let gloss = metal || glass || surface.finish.roughness() < 0.34;
+        let optics = surface.optics();
+        let metal = optics.metallic() > 0.;
+        let gloss = metal || glass || optics.roughness() < 0.34;
         writeln!(output, "o object_{}_{}", part.id, index).map_err(err)?;
         let mut known = HashMap::new();
         for tri in part.vertices.chunks_exact(3) {
@@ -56,10 +57,10 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
             // all paints on multi-coloured pieces. Retain true gradients via RGB.
             let uniform = tri.iter().all(|v| v.color == tri[0].color);
             let mut paint = if uniform { tri[0].color } else { [255; 3] };
-            if palette.len() >= 4000 && !palette.contains_key(&(map, paint, metal, gloss, glass)) {
+            if palette.len() >= 4000 && !palette.contains_key(&(map, paint, optics, glass)) {
                 paint = [255; 3];
             }
-            let key = (map, paint, metal, gloss, glass);
+            let key = (map, paint, optics, glass);
             let id = if let Some(id) = palette.get(&key) {
                 *id
             } else {
@@ -81,9 +82,11 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
                 writeln!(
                     mtl,
                     "Ns {}\nPr {}\nPm {}",
-                    if gloss { 160 } else { 8 },
-                    if gloss { 0.22 } else { 0.72 },
-                    if metal { 0.6 } else { 0. }
+                    ((2. / optics.roughness().max(0.01).powi(4)) - 2.)
+                        .clamp(0., 1000.)
+                        .round(),
+                    optics.roughness(),
+                    optics.metallic()
                 )
                 .map_err(err)?;
                 if glass {

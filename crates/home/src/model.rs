@@ -1,6 +1,8 @@
 use crate::{Joinery, Point, Result, catalog, geometry::*, pt};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+mod appearance;
+pub use appearance::{Optics, TextureMapping};
 use std::sync::Arc;
 
 pub const FORMAT: u32 = 2;
@@ -188,6 +190,10 @@ pub struct Surface {
     /// Physical width and height in mm of one texture tile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<[f32; 2]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mapping: Option<TextureMapping>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optics: Option<Optics>,
 }
 impl Surface {
     pub fn new(color: Paint, finish: Finish) -> Self {
@@ -196,6 +202,8 @@ impl Surface {
             finish,
             texture: None,
             repeat: None,
+            mapping: None,
+            optics: None,
         }
     }
 }
@@ -539,6 +547,10 @@ pub struct ModelStyle {
     pub repaint: bool,
     #[serde(default)]
     pub materials: BTreeMap<String, Surface>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub hidden: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub optics: BTreeMap<String, Optics>,
 }
 impl Default for ModelStyle {
     fn default() -> Self {
@@ -546,6 +558,8 @@ impl Default for ModelStyle {
             axes: glam::Mat3::IDENTITY.to_cols_array(),
             repaint: false,
             materials: BTreeMap::new(),
+            hidden: BTreeSet::new(),
+            optics: BTreeMap::new(),
         }
     }
 }
@@ -556,9 +570,13 @@ impl ModelStyle {
             && m.determinant().abs() > 0.0001
             && self.axes.iter().all(|n| n.abs() <= 10.)
             && self.materials.len() <= 128
+            && self.hidden.len() <= 128
+            && self.optics.len() <= 128
             && self
                 .materials
                 .keys()
+                .chain(&self.hidden)
+                .chain(self.optics.keys())
                 .all(|k| !k.is_empty() && k.len() <= 512)
     }
 }
@@ -1053,6 +1071,7 @@ impl Project {
             |id: &Option<String>| id.as_ref().is_none_or(|key| self.assets.contains_key(key));
         let surface_ok = |s: &Surface| {
             asset_ok(&s.texture)
+                && s.mapping.is_none_or(TextureMapping::valid)
                 && s.repeat
                     .is_none_or(|size| size.iter().all(|v| (1.0..=100_000.).contains(v)))
         };

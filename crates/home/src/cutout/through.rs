@@ -21,19 +21,22 @@ struct Section {
 
 impl Project {
     pub fn through_cuts(&self, level: &Level) -> ThroughCuts {
+        ThroughCuts::build(level, self.levels.iter().filter(|l| !l.layers[1].hidden))
+    }
+    pub(crate) fn construction_cuts(&self, level: &Level) -> ThroughCuts {
         ThroughCuts::build(level, self.levels.iter())
     }
 }
 impl Level {
     pub fn through_cuts(&self) -> ThroughCuts {
-        ThroughCuts::build(self, std::iter::once(self))
+        ThroughCuts::build(self, std::iter::once(self).filter(|l| !l.layers[1].hidden))
     }
 }
 impl ThroughCuts {
     fn build<'a>(destination: &Level, levels: impl Iterator<Item = &'a Level>) -> Self {
         let mut cuts = Self::default();
         let mut budget = 8_000_000usize;
-        for l in levels.filter(|l| !l.layers[1].hidden) {
+        for l in levels {
             for i in l.items.iter().filter(|i| i.mount.is_some()) {
                 let mount = i.mount.as_ref().unwrap();
                 let direction = Point::from_angle(i.angle.to_radians());

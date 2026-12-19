@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "clipboard", "architecture", "fittings", "finishes", "surfaces", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -1390,6 +1390,43 @@ def exercise_finishes(root):
         window.key("ctrl+s")
         assert all("wall_finishes" not in r for r in read(path)["rooms"])
         verify_project(path, 0)
+
+
+def exercise_surfaces(root):
+    path = prototype(root, "surface")
+    def floor():
+        return next(r for r in read(path)["rooms"] if r["name"] == "Living room")["surface"]
+
+    default = floor()
+    with editor("surface", path) as window:
+        window.click(442, 440)
+        window.click(71, 443)
+        before = window.shot("surface-default")
+        for y, value in [(479, 18), (516, 45), (552, 90), (590, 25)]:
+            window.click(186, y)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "45", str(value))
+            window.key("Return")
+        changed = window.shot("surface-custom")
+        window.key("ctrl+s")
+        saved = floor()
+        assert saved == {**default, "optics":{"roughness":46, "metallic":115},
+                         "mapping":{"angle":90, "offset":[.25, 0], "scale":1}}, saved
+        diff = ImageChops.difference(changed, before).crop((850, 150, 1438, 866))
+        assert sum(ImageStat.Stat(diff).mean) > .3, "The material must also change in 3D"
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert floor()["mapping"]["offset"] == [0, 0]
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert floor() == saved
+    with editor("surface-reopen", path) as window:
+        window.click(442, 440)
+        window.click(71, 443)
+        window.shot("surface-reopened")
+        window.click(112, 665)
+        window.key("ctrl+s")
+        assert floor() == default, floor()
 
 
 def exercise_styles(root):

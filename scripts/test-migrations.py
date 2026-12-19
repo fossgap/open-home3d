@@ -130,6 +130,52 @@ def compare_position(name, a, b):
     return max(size, distance)
 
 
+def appearance(node, item, totals):
+    def texture(material, saved):
+        source = material.find("texture")
+        if source is None:
+            return
+        require(saved.get("texture"), "Missing image for " + material.get("name", "material"))
+        mapping = saved.get("mapping", {})
+        scale = float(source.get("scale", 1))
+        dimensions = [float(source.get(axis, "100")) for axis in ("width", "height")]
+        if min(dimensions) <= 0:
+            dimensions = [100, 100]
+            totals["default_size"] += 1
+        expected = [10 * scale * d for d in dimensions]
+        require(math.dist(saved.get("repeat", [0, 0]), expected) <= MM, "Wrong tile dimensions")
+        angle = math.radians(mapping.get("angle", 0))
+        require(abs(math.remainder(angle - float(source.get("angle", 0)), 2 * math.pi)) <= 1e-5,
+                "Incorrect texture rotation")
+        offset = [float(source.get("xOffset", 0)), -float(source.get("yOffset", 0))]
+        require(math.dist(mapping.get("offset", [0, 0]), offset) <= 1e-5, "Incorrect texture offset")
+        totals["images"] += 1
+        totals["rotated"] += int(bool(angle))
+    if not item.get("model"):
+        return
+    surface, style = item["surface"], item.get("model_style", {})
+    texture(node, surface)
+    if "shininess" in node.attrib:
+        require("optics" in surface, "Missing optical response for " + node.get("name"))
+        totals["polished"] += 1
+    for m in node.findall("material"):
+        name = m.get("name")
+        paint = style.get("materials", {}).get(name, {})
+        colour = m.get("color", "").lstrip("#")
+        if len(colour) == 8 and colour.startswith("00"):
+            require(name in style.get("hidden", []), "Hidden material became visible")
+            totals["invisible"] += 1
+            continue
+        if colour:
+            require(paint.get("color") == list(bytes.fromhex(colour[-6:])), "Incorrect named paint")
+            totals["colours"] += 1
+        if "shininess" in m.attrib:
+            require("optics" in paint or name in style.get("optics", {}),
+                    "Missing finish for " + name)
+            totals["polished"] += 1
+        texture(m, paint)
+
+
 def compare_sources(root, p, strict):
     pieces = [n for n in root.iter() if n.tag in PIECES]
     saved = records(p)
@@ -144,6 +190,7 @@ def compare_sources(root, p, strict):
     expected = sum(n.tag == "doorOrWindow" or n.get("doorOrWindow") == "true" for n in pieces)
     require(expected == counts["fitted"] + counts["standalone"], "Opening count changed")
     measured, error = 0, 0
+    finishes = Counter()
     for node, (_, item, at) in zip(pieces, saved):
         name = node.get("name", "Furniture")
         if strict and node.get("model"):
@@ -158,8 +205,10 @@ def compare_sources(root, p, strict):
         expected.extend([max(0, 10 * float(node.get("elevation", "0"))),
                          float(node.get("angle", "0"))])
         error = max(error, compare_position(name, expected, at))
+        appearance(node, item, finishes)
         measured += 1
-    return {"version": root.get("version"), "measured": measured, "max_error_mm": error}
+    return {"version": root.get("version"), "measured": measured, "max_error_mm": error,
+            "finishes": dict(finishes)}
 
 
 def compare_legacy(p, q):
@@ -171,8 +220,12 @@ def compare_legacy(p, q):
         require(floor == other, f"Floor changed for {name}")
         for key in ("model", "name"):
             require(item.get(key) == second.get(key), f"Binary {key} mismatch for {name}")
-        require(item.get("surface", {}).get("texture") == second.get("surface", {}).get("texture"),
-                f"Binary image mismatch for {name}")
+        for key in ("texture", "optics", "color"):
+            require(item.get("surface", {}).get(key) == second.get("surface", {}).get(key),
+                    f"Binary {key} mismatch for {name}")
+        for key in ("hidden", "optics"):
+            require(item.get("model_style", {}).get(key) == second.get("model_style", {}).get(key),
+                    f"Binary {key} override mismatch for {name}")
         error = max(error, compare_position(name, pos, at))
     return error
 
@@ -207,15 +260,19 @@ def gallery(results):
             tutorials.append(r["name"])
     require(set(homes) == set(range(1, 21)), "Expected the twenty Sweet Home 3D examples")
     require(len(set(tutorials)) == 3, "Expected the three binary slope tutorials")
-    total = Counter()
+    total, finishes = Counter(), Counter()
     for r in homes.values():
         require("legacy_error_mm" in r, f"Missing legacy record in {r['name']}")
         total.update(r["totals"])
+        finishes.update(r["finishes"])
     for key, count in dict(placements=6064, models=6024, lamps=40, levels=60, walls=1047,
                            hidden_floors=23, voids=5).items():
         require(total[key] == count, f"Gallery {key} {total[key]} differs from {count}")
     require(total["fitted"] + total["standalone"] == 474, "Missing doors or windows")
-    print("20 homes + 3 tutorials", dict(total))
+    for key, count in dict(images=2048, polished=1751, colours=1384, rotated=413,
+                           invisible=384, default_size=167).items():
+        require(finishes[key] == count, f"Gallery {key} {finishes[key]} differs from {count}")
+    print("20 homes + 3 tutorials", dict(total), dict(finishes))
 
 
 def main():

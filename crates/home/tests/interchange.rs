@@ -503,3 +503,114 @@ fn mixed_forward_and_relative_indices_are_resolved_at_the_right_line() {
         assert!(imported("fixture.obj", changed.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn invisible_sides_keep_bounds_and_a_gloss_only_edit_preserves_the_base_paint() {
+    let source=br#"<home>
+      <pieceOfFurniture name="Cabinet" model="frame.obj" x="0" y="0" width="100" depth="5" height="100">
+        <material name="sides" color="00000000"/>
+        <material name="paint" shininess="0.8"/>
+        <material name="cloth" color="FF0055EE" shininess="0"/>
+      </pieceOfFurniture>
+    </home>"#;
+    let geometry = b"mtllib cabinet.mtl
+v 0 0 0
+v 2 0 0
+v 2 1 0
+v 1 1 0
+v 1 0 0
+usemtl sides
+f 1 5 4
+usemtl paint
+f 5 2 4
+usemtl cloth
+f 4 2 3";
+    let library = b"newmtl paint\nKd 1 0 0\nNs 5\nnewmtl cloth\nKd 0 1 0\nNs 5";
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("cabinet.sh3d");
+    std::fs::write(
+        &path,
+        archive(&[
+            ("Home.xml", source),
+            ("frame.obj", geometry),
+            ("cabinet.mtl", library),
+        ]),
+    )
+    .unwrap();
+    let m = import_sh3d(&path).unwrap();
+    assert!(m.warnings.is_empty(), "{:?}", m.warnings);
+    let p = storage::decode(Cursor::new(storage::bytes(&m.project).unwrap())).unwrap();
+    let target = p.levels[0].items[0].id;
+    let s = scene::Scene::build(&p, 0);
+    assert_eq!(s.parts.len(), 2);
+    assert_eq!(s.triangles(), 2);
+    let mut finishes = vec![];
+    for part in &s.parts {
+        assert_eq!(part.id, target);
+        assert!(
+            part.bounds().0.x >= -1e-5,
+            "Hidden geometry must still define the reference width"
+        );
+        let colour = part.vertices[0].color;
+        if colour == [255, 0, 0] {
+            assert!(part.surface.roughness() < 0.25);
+        } else {
+            assert_eq!(colour, [0, 85, 238]);
+            assert!(part.surface.roughness() > 0.8);
+        }
+        finishes.push(part.surface.optics.unwrap());
+    }
+    finishes.sort();
+    for (name, data) in [
+        ("cabinet.zip", obj_bundle(&p, &s).unwrap()),
+        ("cabinet.glb", gltf(&p, &s, true).unwrap()),
+    ] {
+        let (_, v) = imported(name, &data).unwrap();
+        let mut readback: Vec<_> = v.chunks_exact(3).map(|t| t[0].optics.unwrap()).collect();
+        readback.sort();
+        assert_eq!(finishes, readback, "{name}");
+    }
+}
+
+#[test]
+fn rectangular_tile_rotates_before_scaling_and_keeps_offsets_through_storage() {
+    use glam::vec2;
+    let xml=br#"<home><room name="Study" floorShininess="0.75">
+      <texture attribute="floorTexture" image="tile.png" width="40" height="80" scale="0.5" angle="1.57079632679" xOffset="0.5" yOffset="-0.25"/>
+      <point x="0" y="0"/><point x="200" y="0"/><point x="200" y="400"/><point x="0" y="400"/>
+    </room></home>"#;
+    let image = png(&RgbaImage::from_pixel(4, 4, Rgba([80, 20, 10, 255]))).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("tile.sh3d");
+    std::fs::write(&path, archive(&[("Home.xml", xml), ("tile.png", &image)])).unwrap();
+    let mut p = import_sh3d(&path).unwrap().project;
+    let s = &p.levels[0].rooms[0].surface;
+    assert_eq!(s.repeat, Some([200., 400.]));
+    assert!(s.roughness() < 0.25);
+    assert!(s.texture_coords(vec2(0.1, 0.1)).length() < 1e-5);
+    assert!(s.texture_coords(vec2(0.5, 0.3)).distance(vec2(1., -1.)) < 1e-5);
+    let saved = storage::decode(Cursor::new(storage::bytes(&p).unwrap())).unwrap();
+    let scene = scene::Scene::build(&saved, 0);
+    let floor = scene.parts.iter().find(|p| p.surface == *s).unwrap();
+    let triangles = floor
+        .vertices
+        .iter()
+        .filter(|v| v.normal.y > 0.99)
+        .collect::<Vec<_>>();
+    assert_eq!(triangles.len(), 6);
+    for v in triangles {
+        assert!(v.uv.distance(s.texture_coords(vec2(v.position.x, v.position.z))) < 1e-5);
+    }
+    let legacy = std::str::from_utf8(xml)
+        .unwrap()
+        .replace(r#"width="40" height="80""#, r#"width="-1" height="-1""#);
+    std::fs::write(
+        &path,
+        archive(&[("Home.xml", legacy.as_bytes()), ("tile.png", &image)]),
+    )
+    .unwrap();
+    let unset = import_sh3d(&path).unwrap().project;
+    assert_eq!(unset.levels[0].rooms[0].surface.repeat, Some([500., 500.]));
+    p.levels[0].rooms[0].surface.mapping.as_mut().unwrap().angle = f32::NAN;
+    assert!(p.validate().is_err());
+}

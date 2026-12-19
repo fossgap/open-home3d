@@ -385,7 +385,9 @@ fn passage_over_a_joint_and_high_glazing_share_plan_and_walking_geometry() {
     for level in 0..=1 {
         assert!(p.walk_levels(&[], level, start, delta).1.y < -160.);
     }
+    let area = p.estimate().walls;
     p.levels[0].layers[1].hidden = true;
+    assert_eq!(p.estimate().walls, area);
     for l in &p.levels {
         assert!(!p.through_cuts(l).affected(l.walls[0].id));
     }

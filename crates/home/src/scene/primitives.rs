@@ -18,17 +18,12 @@ impl<'a> Builder<'a> {
     }
     pub fn tri_uv(&mut self, pts: [Vec3; 3], n: Vec3, c: Paint, uv: [Vec2; 3]) {
         let n = self.rotation * n;
-        let scale = self
-            .part
-            .surface
-            .repeat
-            .map_or(Vec2::ONE, |[w, h]| vec2(1000. / w, 1000. / h));
         for (v, t) in pts.into_iter().zip(uv) {
             self.part.vertices.push(Vertex {
                 position: self.center + self.rotation * v,
                 normal: n,
                 color: c,
-                uv: t * scale,
+                uv: self.part.surface.texture_coords(t),
             })
         }
     }

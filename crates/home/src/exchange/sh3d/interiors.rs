@@ -47,6 +47,16 @@ pub(super) fn wire_light(mime: &str, data: &[u8]) -> bool {
             .any(|line| line.trim_ascii_start().starts_with(b"f "))
 }
 
+pub(super) fn polish(n: Node, key: &str) -> Option<Optics> {
+    let value = n.attribute(key)?.parse::<f32>().ok()?;
+    // Architectural fields are primitive floats. Zero is also the omitted default.
+    if value.is_finite() && (key == "shininess" || value > 0.) {
+        Some(Optics::polish(value))
+    } else {
+        None
+    }
+}
+
 struct MaterialInfo {
     closed: bool,
     rest: Option<u8>,
@@ -126,17 +136,38 @@ impl<'a> Contents<'a> {
         let (key, _) = self.image(node, p)?;
         let mut surface = Surface::new([255; 3], Finish::Matte);
         surface.texture = Some(key);
-        let scale = attr(node, "scale", 1.).unwrap_or(1.);
-        surface.repeat = Some(["width", "height"].map(|s| {
-            (attr(node, s, 100.).unwrap_or(100.) * scale * 10.).clamp(1., 100_000.) as f32
-        }));
+        let scale = attr(node, "scale", 1.).unwrap_or(1.).clamp(0.001, 1000.);
+        let mapping = TextureMapping {
+            angle: attr(node, "angle", 0.)
+                .unwrap_or(0.)
+                .to_degrees()
+                .rem_euclid(360.) as f32,
+            offset: [
+                attr(node, "xOffset", 0.).unwrap_or(0.) as f32,
+                -attr(node, "yOffset", 0.).unwrap_or(0.) as f32,
+            ],
+            scale: scale as f32,
+        };
+        if mapping != TextureMapping::default() && mapping.valid() {
+            surface.mapping = Some(mapping);
+        }
+        let mut size = ["width", "height"].map(|s| attr(node, s, 100.).unwrap_or(100.));
+        // A missing physical size is written as -1 on imported maps.
+        // The source then maps one repeat per metre, before user scaling.
+        if size.iter().any(|d| *d <= 0.) {
+            size = [100.; 2];
+        }
+        surface.repeat = Some(size.map(|d| (d * scale * 10.).clamp(1., 100_000.) as f32));
         Some(surface)
     }
     pub fn wall(&mut self, n: Node, p: &mut Project, w: &mut Wall) {
         for (face, key) in [(WallSide::Left, "leftSide"), (WallSide::Right, "rightSide")] {
-            let paint = self.texture(n, &format!("{key}Texture"), p).or_else(|| {
+            let mut paint = self.texture(n, &format!("{key}Texture"), p).or_else(|| {
                 color(n, &format!("{key}Color")).map(|c| Surface::new(c, Finish::Matte))
             });
+            if let Some(optics) = polish(n, &format!("{key}Shininess")) {
+                paint.get_or_insert_with(|| w.surface.clone()).optics = Some(optics);
+            }
             w.set_face(face, paint);
         }
     }
@@ -281,6 +312,8 @@ impl Contents<'_> {
         if let Some(tx) = &texture {
             i.surface = tx.clone();
         }
+        let response = polish(node, "shininess");
+        i.surface.optics = response;
         let Some(model) = node.attribute("model") else {
             return Ok(());
         };
@@ -325,12 +358,25 @@ impl Contents<'_> {
         };
         if !style.repaint {
             for mat in node.children().filter(|n| n.has_tag_name("material")) {
-                if let Some(name) = mat.attribute("name")
-                    && let Some(s) = self
-                        .texture(mat, "texture", p)
-                        .or_else(|| color(mat, "color").map(|c| Surface::new(c, Finish::Matte)))
+                let Some(name) = mat.attribute("name") else {
+                    continue;
+                };
+                if mat.attribute("color").is_some_and(|s| {
+                    let s = s.trim_start_matches('#');
+                    s.len() == 8 && s.starts_with("00")
+                }) {
+                    style.hidden.insert(name.to_owned());
+                    continue;
+                }
+                let optics = polish(mat, "shininess");
+                if let Some(mut s) = self
+                    .texture(mat, "texture", p)
+                    .or_else(|| color(mat, "color").map(|c| Surface::new(c, Finish::Matte)))
                 {
+                    s.optics = optics;
                     style.materials.insert(name.to_owned(), s);
+                } else if let Some(optics) = optics {
+                    style.optics.insert(name.to_owned(), optics);
                 }
             }
         }
@@ -338,6 +384,8 @@ impl Contents<'_> {
             self.warnings
                 .push(format!("Skipped invalid material settings for {}.", i.name));
             style.materials.clear();
+            style.hidden.clear();
+            style.optics.clear();
         }
         if style != ModelStyle::default() {
             i.model_style = Some(Box::new(style));
@@ -390,6 +438,7 @@ impl Contents<'_> {
                     Finish::Matte,
                 );
                 i.surface.texture = info.texture.clone();
+                i.surface.optics = response;
             }
         } else {
             i.model = None;

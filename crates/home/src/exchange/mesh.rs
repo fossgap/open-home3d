@@ -20,6 +20,8 @@ pub struct ModelVertex {
     pub uv: Option<Vec2>,
     /// A translucent pane is drawn separately from the solid frame.
     pub glass: bool,
+    pub optics: Option<Optics>,
+    pub(crate) hidden: bool,
     /// One-based leaf index in a model that declares moving components.
     pub hinge: u8,
 }
@@ -80,8 +82,22 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
                 color: m.color,
                 image,
                 glass: wavefront::Material::named(name).glass,
+                optics: m.optics,
+                mapping: m.mapping,
+                ..Default::default()
             },
         );
+    }
+    for name in style.hidden.iter().chain(style.optics.keys()) {
+        let mat = decor
+            .paint
+            .entry(name.clone())
+            .or_insert_with(|| wavefront::Material {
+                inherit: true,
+                ..wavefront::Material::named(name)
+            });
+        mat.hidden = style.hidden.contains(name);
+        mat.optics = style.optics.get(name).copied().or(mat.optics);
     }
     read_styled(&a.media, &a.bytes, decor, style)
 }
@@ -108,6 +124,7 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
         texture = None;
         for v in &mut vertices {
             v.color = [255; 3];
+            v.optics = None;
         }
     }
     let axes = glam::Mat3::from_cols_array(&style.axes);
@@ -146,6 +163,9 @@ fn read_styled(media: &str, bytes: &[u8], decor: Decor, style: &ModelStyle) -> R
     }) {
         return Err("Model has no non-degenerate triangles".into());
     }
+    // Invisible parts still define the author's reference box. Remove them
+    // after normalisation so a hidden frame cannot stretch an inset panel.
+    vertices.retain(|v| !v.hidden);
     Ok(Imported { vertices, texture })
 }
 
@@ -253,6 +273,8 @@ fn obj_vertices(
                     point,
                     color,
                     hinge: 0,
+                    hidden: false,
+                    optics: None,
                     glass: false,
                     uv: None,
                 });
@@ -328,10 +350,8 @@ fn obj_vertices(
                     if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
                         vertex.uv = Some(uv[obj_index(t, uv.len(), seen_uv)?])
                     }
-                    vertex.color = std::array::from_fn(|i| {
-                        (vertex.color[i] as u16 * material.color[i] as u16 / 255) as u8
-                    });
-                    vertex.glass = material.glass || pane;
+                    material.shade(&mut vertex);
+                    vertex.glass |= pane;
                     vertex.hinge = hinge;
                     face.push(vertex);
                     if face.len() > 8192 {
@@ -552,6 +572,8 @@ fn gltf_vertices(data: &[u8]) -> Result<Imported> {
                         color: color.to_array().map(srgb),
                         uv,
                         glass,
+                        hidden: glass && alpha <= 0.,
+                        optics: Some(Optics::new(pbr.roughness_factor(), pbr.metallic_factor())),
                         hinge: 0,
                     }
                 })

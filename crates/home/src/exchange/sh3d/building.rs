@@ -108,7 +108,7 @@ pub(super) fn rooms<'a, 'input>(
         let floor = contents
             .texture(node, "floorTexture", p)
             .or_else(|| color(node, "floorColor").map(|c| Surface::new(c, Finish::Matte)));
-        let ceiling = if node.attribute("ceilingVisible") == Some("false") {
+        let mut ceiling = if node.attribute("ceilingVisible") == Some("false") {
             None
         } else {
             Some(
@@ -122,6 +122,9 @@ pub(super) fn rooms<'a, 'input>(
                     }),
             )
         };
+        if let Some(s) = &mut ceiling {
+            s.optics = interiors::polish(node, "ceilingShininess");
+        }
         for region in regions {
             let mut r = Room::new(0, name.into(), region.outer);
             r.voids = region.holes;
@@ -158,6 +161,7 @@ pub(super) fn rooms<'a, 'input>(
             if let Some(ref s) = floor {
                 r.surface = s.clone();
             }
+            r.surface.optics = interiors::polish(node, "floorShininess");
             r.ceiling = ceiling.clone();
             if let Some((i, _)) = found {
                 p.levels[index].rooms[i] = r;

@@ -59,7 +59,7 @@ pub(super) fn build(
         match loaded {
             Ok(data) => {
                 b.part.vertices.reserve(data.len());
-                imports::append(&mut b, None, data, vec3(w, h, d));
+                imports::append(&mut b, data, vec3(w, h, d));
                 if i.smooth_photo() {
                     imports::smooth(&mut part);
                 }

@@ -12,6 +12,10 @@ pub(super) struct Material {
     pub color: Paint,
     pub image: Option<usize>,
     pub glass: bool,
+    pub hidden: bool,
+    pub optics: Option<Optics>,
+    pub mapping: Option<TextureMapping>,
+    pub inherit: bool,
 }
 impl Default for Material {
     fn default() -> Self {
@@ -19,10 +23,47 @@ impl Default for Material {
             color: [255; 3],
             image: None,
             glass: false,
+            hidden: false,
+            optics: None,
+            mapping: None,
+            inherit: false,
         }
     }
 }
 impl Material {
+    pub fn styled(self, base: Self) -> Self {
+        if self.inherit {
+            Self {
+                optics: self.optics.or(base.optics),
+                hidden: self.hidden || base.hidden,
+                ..base
+            }
+        } else {
+            Self {
+                optics: self.optics.or(base.optics),
+                glass: self.glass || base.glass,
+                ..self
+            }
+        }
+    }
+    pub fn merge(library: &mut BTreeMap<String, Self>, paints: &BTreeMap<String, Self>) {
+        for (name, paint) in paints {
+            let base = library
+                .get(name)
+                .copied()
+                .unwrap_or_else(|| Self::named(name));
+            library.insert(name.clone(), paint.styled(base));
+        }
+    }
+    pub fn shade(self, v: &mut ModelVertex) {
+        v.optics = self.optics;
+        v.glass = self.glass;
+        v.hidden = self.hidden;
+        if let (Some(uv), Some(map)) = (v.uv, self.mapping) {
+            v.uv = Some(map.authored(uv));
+        }
+        v.color = std::array::from_fn(|i| (v.color[i] as u16 * self.color[i] as u16 / 255) as u8);
+    }
     pub fn named(name: &str) -> Self {
         let short = name.split('.').next().unwrap_or(name);
         let color = match short.to_ascii_lowercase().as_str() {
@@ -50,8 +91,8 @@ impl Material {
         );
         Self {
             color,
-            image: None,
             glass,
+            ..Default::default()
         }
     }
 }
@@ -207,11 +248,28 @@ pub(super) fn read(bytes: &[u8], decor: Decor) -> Result<Imported> {
                         mat.color = [*r, *g, *b].map(srgb);
                     }
                 }
+                "Ns" | "Pr" | "Pm" => {
+                    if let Ok(v) = value.parse::<f32>()
+                        && v.is_finite()
+                    {
+                        let optics = mat.optics.unwrap_or(Optics::new(0.68, 0.));
+                        mat.optics = Some(match field {
+                            "Pr" => Optics::new(v, optics.metallic()),
+                            "Pm" => Optics::new(optics.roughness(), v),
+                            _ => Optics {
+                                metallic: optics.metallic,
+                                ..Optics::phong(v)
+                            },
+                        });
+                    }
+                }
                 "d" | "Tr" => {
                     if let Ok(t) = value.trim_start_matches("-halo ").trim().parse::<f32>()
                         && (0.0..=1.).contains(&t)
                     {
-                        mat.glass = if field == "d" { t < 0.99 } else { t > 0.01 };
+                        let alpha = if field == "d" { t } else { 1. - t };
+                        mat.glass = alpha < 0.99;
+                        mat.hidden = alpha <= 0.;
                     }
                 }
                 "map_Kd" => {
@@ -245,6 +303,6 @@ pub(super) fn read(bytes: &[u8], decor: Decor) -> Result<Imported> {
             }
         }
     }
-    materials.extend(decor.paint);
+    Material::merge(&mut materials, &decor.paint);
     obj_vertices(&obj, &materials, images)
 }

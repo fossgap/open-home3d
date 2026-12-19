@@ -195,9 +195,9 @@ impl<'a> World<'a> {
                 reflect: if mirrors.contains(&part.id) {
                     0.92
                 } else {
-                    surface.finish.reflection()
+                    surface.reflection()
                 },
-                roughness: surface.finish.roughness(),
+                roughness: surface.roughness(),
                 emit: lamps.contains(&part.id),
             });
             for (i, t) in part.vertices.chunks_exact(3).enumerate() {
