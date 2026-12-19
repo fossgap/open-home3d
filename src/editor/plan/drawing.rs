@@ -20,7 +20,7 @@ pub(in crate::editor) fn icon_texture(
         i.model_style,
         i.lamp,
         i.construction,
-        i.photo_mask
+        (&i.photo_mask, &i.photo_views)
     );
     cache
         .entry(key.clone())

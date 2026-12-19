@@ -1,279 +1,235 @@
 use super::*;
 use egui::{ColorImage, TextureHandle, TextureOptions};
-use exchange::{photo_scale, photo_strips, strip_bounds};
+use exchange::{photo_scale, photo_strips};
+use std::thread::JoinHandle;
+mod canvas;
+mod tools;
 
 #[derive(PartialEq, Clone, Copy)]
 enum Mode {
     Background,
     Outline,
+    Retouch,
     Measure,
+}
+struct Sample {
+    image: Option<ColorImage>,
+    strips: Vec<[f32; 4]>,
+    model: Result<render::PhotoPreview>,
+}
+struct Work {
+    item: Item,
+    view: PhotoView,
+    worker: JoinHandle<Result<Sample>>,
 }
 
 pub(super) struct Photo {
     working: Project,
     item: Item,
+    added: Vec<String>,
     mode: Mode,
+    view: PhotoView,
+    radius: u16,
+    keep: bool,
+    stroke: bool,
     landmarks: Vec<[u16; 2]>,
     length: f64,
     image: Option<TextureHandle>,
     preview: Option<TextureHandle>,
+    model: Option<render::PhotoPreview>,
+    rotation: Vec2,
     strips: Vec<[f32; 4]>,
     previous: Option<Item>,
+    job: Option<Work>,
     error: String,
 }
 
 impl Photo {
     pub fn new(working: Project, mut item: Item) -> Self {
-        let mode = if item.photo_mask.get_or_insert_default().outline.is_empty() {
-            Mode::Background
-        } else {
-            Mode::Outline
-        };
-        Self {
+        item.photo_mask.get_or_insert_default();
+        let mut photo = Self {
             working,
             item,
-            mode,
+            added: vec![],
+            mode: Mode::Background,
+            view: PhotoView::Front,
+            radius: 425,
+            keep: false,
+            stroke: false,
             landmarks: vec![],
             length: 1000.,
             image: None,
             preview: None,
-            previous: None,
+            model: None,
+            rotation: vec2(0.56, 0.44),
             strips: vec![],
+            previous: None,
+            job: None,
             error: String::new(),
-        }
+        };
+        photo.select(PhotoView::Front);
+        photo
     }
-    fn update(&mut self, ctx: &egui::Context) -> Result<()> {
-        if self.previous.as_ref() == Some(&self.item) {
-            return Ok(());
-        }
-        let image =
-            scene::image_for(&self.working, &self.item.surface).ok_or("Missing source image")?;
-        if self.image.is_none() {
-            let src = ColorImage::from_rgba_unmultiplied(
-                [image.width() as usize, image.height() as usize],
-                image.as_raw(),
-            );
-            self.image = Some(ctx.load_texture("Front photograph", src, TextureOptions::LINEAR));
-        }
-        let mask = self.item.photo_mask.as_ref().unwrap();
-        self.previous = Some(self.item.clone());
-        self.preview = None;
+    fn select(&mut self, view: PhotoView) {
+        self.stroke = false;
+        self.view = view;
+        self.mode = if self.item.mask(view).is_some_and(|m| !m.outline.is_empty()) {
+            Mode::Outline
+        } else {
+            Mode::Background
+        };
+        self.image = None;
+        self.previous = None;
+        self.strips.clear();
+        self.landmarks.clear();
         self.error.clear();
-        if !mask.valid() {
-            self.strips.clear();
-            self.error = "Trace at least three points without crossing the outline.".into();
-            return Ok(());
-        }
-        self.strips = photo_strips(&image, mask);
-        if self.strips.is_empty() {
-            self.error = "No silhouette found. Lower the tolerance or trace the outline.".into();
-            return Ok(());
-        }
-        let mut item = self.item.clone();
-        item.pos = Point::ZERO;
-        item.angle = 0.;
-        item.elevation = 0.;
-        let mesh = scene::furniture_mesh(&item, &self.working).0;
-        let preview = render::thumbnail_textured(&mesh, 390, 220, false, Some(&image));
-        self.preview = Some(ctx.load_texture(
-            "Photo preview",
-            ColorImage::from_rgba_unmultiplied([390, 220], preview.as_raw()),
-            TextureOptions::LINEAR,
-        ));
+    }
+    pub(super) fn add_source(
+        &mut self,
+        view: PhotoView,
+        path: &std::path::Path,
+        credit: &str,
+        license: &str,
+    ) -> Result<()> {
+        let bytes = exchange::image_bytes(path)?;
+        exchange::decode_image(&bytes)?;
+        let mime = exchange::media(&bytes);
+        let key = self
+            .working
+            .asset(bytes, exchange::asset_name(path), mime, credit, license)?;
+        self.item.set_photo_view(view, Some(key.clone()))?;
+        self.added.push(key);
+        self.select(view);
         Ok(())
     }
-    fn canvas(&mut self, ui: &mut Ui, height: f32) {
-        let Some(image) = &self.image else { return };
-        let (panel, r) = ui.allocate_exact_size(vec2(490., height), Sense::click());
-        let p = ui.painter();
-        p.rect_filled(panel, 5, PAPER);
-        let size = image.size_vec2();
-        let factor = ((panel.size() - Vec2::splat(18.)) / size).min_elem();
-        let rect = Rect::from_center_size(panel.center(), size * factor);
-        p.image(image.id(), rect, UV, WHITE);
-        let display = |[x, y]: [u16; 2]| rect.min + vec2(x as f32, y as f32) * rect.size() / 10000.;
-        let mask = self.item.photo_mask.as_mut().unwrap();
-        if let Some(pos) = r.interact_pointer_pos()
-            && r.clicked()
-            && rect.contains(pos)
-        {
-            let t = (pos - rect.min) / rect.size() * 10000.;
-            let point = [t.x.round() as u16, t.y.round() as u16];
-            match self.mode {
-                Mode::Background => {
-                    mask.background = Some(point);
-                    mask.outline.clear()
-                }
-                Mode::Outline => {
-                    if mask.outline.len() < 256
-                        && mask
-                            .outline
-                            .first()
-                            .is_none_or(|v| pos.distance(display(*v)) > 4.)
-                    {
-                        mask.outline.push(point)
-                    }
-                }
-                Mode::Measure => {
-                    if self.landmarks.len() == 2 {
-                        self.landmarks.clear()
-                    }
-                    self.landmarks.push(point)
-                }
-            }
-        }
-        if r.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair)
-        }
-        if self.mode != Mode::Measure {
-            for &[u, v, t, q] in &self.strips {
-                let a = rect.min + rect.size() * vec2(u, t);
-                let b = rect.min + rect.size() * vec2(v, q);
-                p.rect_filled(
-                    Rect::from_min_max(a, b),
-                    0,
-                    Color::from_rgba_unmultiplied(23, 110, 220, 53),
-                );
-                for y in [a.y, b.y] {
-                    p.line_segment([pos2(a.x, y), pos2(b.x, y)], Stroke::new(1.0_f32, BLUE));
-                }
-            }
-        }
-        let points = match self.mode {
-            Mode::Measure => self.landmarks.clone(),
-            Mode::Outline => mask.outline.clone(),
-            Mode::Background => mask.background.into_iter().collect(),
+    fn sample(p: &Project, item: &Item, view: PhotoView, source: bool) -> Result<Sample> {
+        let image = exchange::photo_image(p, item, view)?;
+        let src = source.then(|| {
+            ColorImage::from_rgba_unmultiplied(
+                [image.width() as usize, image.height() as usize],
+                image.as_raw(),
+            )
+        });
+        let mask = item.mask(view).ok_or("Missing source image")?;
+        let strips = if mask.valid() {
+            photo_strips(&image, mask)
+        } else {
+            vec![]
         };
-        let path: Vec<_> = points.into_iter().map(display).collect();
-        if path.len() > 1 {
-            if path.len() > 2 {
-                p.add(egui::Shape::closed_line(
-                    path.clone(),
-                    Stroke::new(1.7_f32, BLUE),
-                ));
-            } else {
-                p.line_segment([path[0], path[1]], Stroke::new(2.0_f32, BLUE));
-            }
-        }
-        for pos in path {
-            p.circle(pos, 4., WHITE, Stroke::new(1.6_f32, BLUE));
-        }
+        let model = if !mask.valid() {
+            Err("Trace at least three points without crossing the outline.".into())
+        } else if strips.is_empty() {
+            Err("No silhouette found. Lower the tolerance or trace the outline.".into())
+        } else {
+            render::PhotoPreview::new(p, item)
+        };
+        Ok(Sample {
+            image: src,
+            strips,
+            model,
+        })
     }
-    fn contents(&mut self, ui: &mut Ui) -> bool {
-        let mut scale = false;
-        ui.set_width(734.);
-        ui.horizontal(|ui| {
-            for (mode, label) in [
-                (Mode::Background, "Background"),
-                (Mode::Outline, "Trace outline"),
-                (Mode::Measure, "Measure"),
-            ] {
-                ui.selectable_value(&mut self.mode, mode, tr(label));
+    fn update(&mut self, ctx: &egui::Context) -> Result<()> {
+        if let Some(task) = self.job.take() {
+            if !task.worker.is_finished() {
+                self.job = Some(task);
+                ctx.request_repaint_after(Duration::from_millis(32));
+                return Ok(());
             }
-            let mask = self.item.photo_mask.as_mut().unwrap();
-            match self.mode {
-                Mode::Background => {
-                    ui.add(egui::Slider::new(&mut mask.tolerance, 0..=550).text(tr("Tolerance")));
-                    if ui.button(tr("Reset mask")).clicked() {
-                        *mask = PhotoMask::default()
-                    }
+            if self.item == task.item && self.view == task.view {
+                self.previous = Some(task.item);
+                let result = task.worker.join().map_err(|_| "Photo preview stopped.")??;
+                self.strips = result.strips;
+                if let Some(src) = result.image {
+                    self.image = Some(ctx.load_texture("Photo", src, TextureOptions::LINEAR));
                 }
-                Mode::Outline => {
-                    if ui.button(tr("Undo point")).clicked() {
-                        mask.outline.pop();
+                self.preview = None;
+                self.error.clear();
+                self.model = match result.model {
+                    Ok(model) => Some(model),
+                    Err(message) => {
+                        self.error = message;
+                        None
                     }
-                    if ui.button(tr("Clear")).clicked() {
-                        mask.outline.clear()
-                    }
-                }
-                Mode::Measure => {
-                    ui.add(
-                        egui::DragValue::new(&mut self.length)
-                            .speed(5.)
-                            .range(1.0..=100000.)
-                            .suffix(" mm"),
-                    );
-                    scale = ui
-                        .add_enabled(
-                            self.landmarks.len() == 2 && !self.strips.is_empty(),
-                            egui::Button::new(tr("Set scale")),
-                        )
-                        .clicked();
-                }
+                };
             }
-        });
-        ui.label(sub(match self.mode{
-            Mode::Background=>"Click the background to sample its colour. The blue tint marks the shape that will be kept.",
-            Mode::Outline=>"Pick points along the outside edge. The outline closes automatically and replaces the automatic mask.",
-            Mode::Measure=>"Pick two points on the front face. Enter their real distance and set the scale. Measure the depth separately."
-        }));
-        let height = (ui.ctx().content_rect().height() - 255.).clamp(285., 405.);
-        ui.horizontal_top(|ui| {
-            self.canvas(ui, height);
-            ui.vertical(|ui| {
-                ui.set_width(222.);
-                let (preview, _) = ui.allocate_exact_size(vec2(222., 124.), Sense::hover());
-                ui.painter().rect_filled(preview, 5, PAPER);
-                if let Some(texture) = &self.preview {
-                    ui.painter().image(texture.id(), preview, UV, WHITE);
-                }
-                ui.add(egui::TextEdit::singleline(&mut self.item.name).desired_width(222.));
-                for (title, v) in [
-                    ("Width", &mut self.item.width),
-                    ("Height", &mut self.item.height),
-                    ("Depth", &mut self.item.depth),
-                ] {
-                    ui.horizontal(|ui| {
-                        ui.label(tr(title));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.add_sized(
-                                vec2(121., 27.),
-                                egui::DragValue::new(v)
-                                    .speed(3.)
-                                    .range(1.0..=100000.)
-                                    .suffix(" mm"),
-                            );
-                        });
-                    });
-                }
+        }
+        if self.previous.as_ref() != Some(&self.item) {
+            let item = self.item.clone();
+            let p = self.working.clone();
+            let view = self.view;
+            let source = self.image.is_none();
+            let worker = std::thread::Builder::new()
+                .name("photo-model".into())
+                .spawn(move || Self::sample(&p, &item, view, source))
+                .map_err(storage::err)?;
+            self.job = Some(Work {
+                item: self.item.clone(),
+                view,
+                worker,
             });
-        });
-        scale
+            ctx.request_repaint_after(Duration::from_millis(32));
+        }
+        Ok(())
     }
     fn calibrate(&mut self) {
-        if let Some(bounds) = strip_bounds(&self.strips)
-            && let Some(image) = &self.image
+        if let Some(image) = &self.image
+            && let Ok(source) = exchange::photo_image(&self.working, &self.item, self.view)
+            && let Some(bounds) =
+                exchange::photo_bounds(&source, self.item.mask(self.view).unwrap())
             && let Ok(points) = self.landmarks.as_slice().try_into()
         {
             match photo_scale(image.size().map(|n| n as u32), bounds, points, self.length) {
-                Ok([width, height]) => {
-                    self.item.width = width.round();
-                    self.item.height = height.round();
+                Ok([u, v]) => {
+                    let i = &mut self.item;
+                    match self.view {
+                        PhotoView::Front => {
+                            i.width = u.round();
+                            i.height = v.round();
+                        }
+                        PhotoView::Side => {
+                            i.depth = u.round();
+                            i.height = v.round();
+                        }
+                        PhotoView::Top => {
+                            i.width = u.round();
+                            i.depth = v.round();
+                        }
+                    }
                     self.error.clear()
                 }
                 Err(e) => self.error = e,
             }
         }
     }
-    fn commit(mut self, e: &mut Editor) -> Result<()> {
-        let mut key = None;
-        let level = e.level;
-        if self.item.id == 0 {
-            key = Some(self.item.library_key().to_string());
-            *self
-                .working
-                .custom
-                .last_mut()
-                .ok_or("Missing catalogue piece")? = self.item;
+    fn commit(&self, e: &mut Editor) -> Result<()> {
+        let mut p = self.working.clone();
+        let mut item = self.item.clone();
+        exchange::bake_photos(&mut p, &mut item)?;
+        let key = if item.id == 0 {
+            let key = item.library_key().to_string();
+            *p.custom
+                .iter_mut()
+                .find(|i| i.library_key() == key)
+                .ok_or("Missing catalogue piece")? = item;
+            Some(key)
         } else {
-            let target = self.working.levels[level]
+            *p.levels[e.level]
                 .items
                 .iter_mut()
                 .find(|i| i.id == self.item.id)
-                .ok_or("Select furniture first")?;
-            *target = self.item;
+                .ok_or("Select furniture first")? = item;
+            None
+        };
+        // Do not save an abandoned photograph from this dialog, even if a
+        // different file was selected and accepted afterwards.
+        for k in &self.added {
+            if !e.history.project().assets.contains_key(k) && !p.used_assets().contains(k.as_str())
+            {
+                p.assets.remove(k);
+            }
         }
-        e.history.commit("Model from photo", self.working)?;
+        e.history.commit("Model from photo", p)?;
         e.refresh();
         if let Some(kind) = key {
             e.side = Side::Catalog;
@@ -291,28 +247,40 @@ impl Editor {
             return;
         };
         if let Err(message) = f.update(ctx) {
-            self.fail(message);
-            return;
+            f.previous = Some(f.item.clone());
+            f.error = message;
+            f.preview = None;
+            f.model = None;
         }
-        let mut cancel = false;
-        let mut accept = false;
-        dialog(ctx,"Furniture from a front photo",640.).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false).show(ctx,|ui|{
-            if f.contents(ui){f.calibrate()}
-            if !f.error.is_empty(){ui.colored_label(RED,&f.error);}
-            else{ui.label(sub("This creates a straight extrusion. The project and textured exports can include the full source image."));}
-            ui.horizontal(|ui|{
+        let (mut cancel, mut accept, mut choose) = (false, false, None);
+        dialog(ctx,"Furniture from photos",730.).anchor(Align2::CENTER_CENTER,[0.,0.])
+            .collapsible(false).resizable(false).show(ctx,|ui|{
+            choose=f.contents(ui);
+            if !f.error.is_empty(){ui.colored_label(RED,tr(&f.error));}
+            else if f.item.photo_views.is_some(){
+                ui.label(sub("The shape follows the overlap of the outlines. The project keeps all original photos."));
+            }else{
+                ui.label(sub("One photo produces a shape of uniform depth. The project and textured exports can include the full source image."));
+            }
+            ui.horizontal_wrapped(|ui|{
                 cancel=ui.button(tr("Cancel")).clicked()||ctx.input(|i|i.key_pressed(Key::Escape));
-                ui.add_enabled_ui(f.preview.is_some()&&f.previous.as_ref()==Some(&f.item),|ui|{
+                ui.add_enabled_ui(f.model.is_some() && f.job.is_none() && f.previous.as_ref()==Some(&f.item), |ui|{
                     accept=primary(ui,if f.item.id==0{"Add to library and place"}else{"Apply corrections"}).clicked()
                 });
             });
         });
+        if cancel {
+            return;
+        }
         if accept {
-            if let Err(message) = f.commit(self) {
-                self.fail(message)
+            match f.commit(self) {
+                Ok(()) => return,
+                Err(message) => f.error = message,
             }
-        } else if !cancel {
-            self.photo = Some(f)
+        }
+        self.photo = Some(f);
+        if let Some(view) = choose {
+            self.file(FileOp::PhotoSource(view))
         }
     }
 }

@@ -27,7 +27,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "multiview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -451,13 +451,13 @@ def exercise_photo(root):
         xdo("type", "--delay", "20", str(image))
         window.key("Return")
         window.shot("photo-mask")
-        window.click(592, 222)
+        window.click(610, 225)
         window.shot("photo-measure")
-        window.click(402, 375)
-        window.click(794, 375)
-        window.click(757, 221)
+        window.click(361, 395)
+        window.click(845, 395)
+        window.click(785, 225)
         window.shot("photo-scaled")
-        window.click(506, 718)
+        window.click(470, 765)
         window.click(459, 507)
         window.shot("photo-placed")
         window.key("ctrl+s")
@@ -466,6 +466,59 @@ def exercise_photo(root):
         assert 960 < table["width"] < 1040 and 475 < table["height"] < 525, table
         assert table["depth"] == 600
         sp.run([binary, "check", file], stdout=sp.DEVNULL, check=True)
+
+
+def exercise_multiview(root):
+    import runpy
+    runpy.run_path(str(Path(__file__).with_name("test-photos.py")))["pictures"](root)
+    file = prototype(root, "multiview")
+
+    def source(name, x, y):
+        window.click(x, y)
+        xdo("type", "--delay", "19", str(root/(name+".png")))
+        window.key("Return")
+        time.sleep(.45)
+
+    with editor("multiview", file) as window:
+        window.click(207, 179)
+        window.click(248, 204)
+        source("front", 645, 527)
+        first = window.shot("multiview-panel")
+        window.click(422, 176)
+        source("side", 619, 574)
+        window.click(989, 621)
+        four = window.shot("multiview-legs")
+        view = (918,275,1120,404)
+        assert sum(ImageStat.Stat(ImageChops.difference(first, four).crop(view)).mean) > 20
+        window.click(479, 175)
+        source("top", 619, 574)
+        top = window.shot("multiview-top")
+        window.drag(1020, 344, 64, 45)
+        rotated = window.shot("multiview-orbit")
+        assert sum(ImageStat.Stat(ImageChops.difference(top, rotated).crop(view)).mean) > 15
+        window.click(533, 223)
+        window.drag(595, 428, 68, 0)
+        window.shot("multiview-brushed")
+        window.click(470, 765)
+        time.sleep(.8)
+        window.click(460, 507)
+        window.key("ctrl+s")
+        window.shot("multiview-placed")
+        table, = read(file)["items"]
+        assert table["kind"].startswith("photo-")
+        assert (table["width"], table["height"], table["depth"]) == (1200, 600, 540), table
+        assert table["photo_views"]["side"]["image"]
+        stroke, = table["photo_views"]["top"]["mask"]["corrections"]
+        assert not stroke["keep"] and len(stroke["points"]) >= 2
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert not read(file)["items"]
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(file)["items"] == [table]
+    with editor("multiview-reopen", file) as window:
+        window.shot("multiview-saved")
+        assert read(file)["items"] == [table]
 
 
 def exercise_navigation(root):

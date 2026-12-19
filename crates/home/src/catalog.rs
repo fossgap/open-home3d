@@ -298,6 +298,7 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
             id,
             preset: None,
             photo_mask: None,
+            photo_views: None,
             lamp: None,
             kind: key.into(),
             name: p.name.into(),

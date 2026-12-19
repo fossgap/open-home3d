@@ -99,7 +99,7 @@ impl Cache {
             i.sections,
             i.surface,
             i.model,
-            i.photo_mask,
+            (&i.photo_mask, &i.photo_views),
             i.construction,
             i.model_style
         );

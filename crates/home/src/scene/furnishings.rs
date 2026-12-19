@@ -6,12 +6,17 @@ const BRASS: Paint = [179, 138, 76];
 
 /// All built-ins are drawn about a bottom-centre pivot and are independently resizable.
 pub fn furniture_mesh(i: &Item, p: &Project) -> (Part, Option<String>) {
-    let model = i
-        .model
-        .as_ref()
-        .map(|_| imports::load(p, i, imports::MAX_DETAIL));
+    let model = (i.model.is_some() || i.photo_views.is_some())
+        .then(|| imports::load(p, i, imports::MAX_DETAIL));
     build(i, p, model.as_ref(), false)
 }
+/// Build the in-progress piece with a small colour map. Keep temporary
+/// textures out of the user's asset list and undo history.
+pub fn photo_preview_mesh(i: &Item, p: &Project) -> Result<(Part, image::RgbaImage)> {
+    let (vertices, texture) = crate::exchange::photo_preview(p, i)?;
+    Ok((build(i, p, Some(&Ok(vertices)), false).0, texture))
+}
+
 /// Reduced-detail shape for a distant built-in. Keep the same dimensions,
 /// pivot and individual components, eliminating small bevels and extra sides.
 pub fn distant_furniture(i: &Item, p: &Project) -> Option<Part> {
@@ -71,7 +76,8 @@ pub(super) fn build(
         }
     }
     let at = |x: f32, y: f32, z: f32| vec3(w * x, h * y, d * z);
-    if i.kind.starts_with("photo-")
+    if i.photo_views.is_none()
+        && i.kind.starts_with("photo-")
         && let Some(image) = image_for(p, &i.surface)
     {
         let mut strips =

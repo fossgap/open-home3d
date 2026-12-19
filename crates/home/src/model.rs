@@ -454,43 +454,8 @@ impl Room {
         }
     }
 }
-/// Front photograph edits use ten-thousandths of source width and height.
-/// The original pixels and licence record stay intact in the archive.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PhotoMask {
-    pub tolerance: u16,
-    pub background: Option<[u16; 2]>,
-    pub outline: Vec<[u16; 2]>,
-}
-impl Default for PhotoMask {
-    fn default() -> Self {
-        Self {
-            tolerance: 105,
-            background: None,
-            outline: vec![],
-        }
-    }
-}
-impl PhotoMask {
-    pub fn valid(&self) -> bool {
-        self.tolerance <= 765
-            && self.outline.len() <= 256
-            && self
-                .outline
-                .iter()
-                .chain(&self.background)
-                .flatten()
-                .all(|v| *v <= 10000)
-            && (self.outline.is_empty()
-                || simple_polygon(
-                    &self
-                        .outline
-                        .iter()
-                        .map(|v| pt(v[0] as f64, v[1] as f64))
-                        .collect::<Vec<_>>(),
-                ))
-    }
-}
+mod photographs;
+pub use photographs::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LampSettings {
     pub color: Paint,
@@ -566,6 +531,8 @@ pub struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo_mask: Option<PhotoMask>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_views: Option<Box<PhotoViews>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lamp: Option<LampSettings>,
 }
 fn default_sections() -> u8 {
@@ -573,14 +540,21 @@ fn default_sections() -> u8 {
 }
 impl Item {
     pub fn asset_keys(&self) -> impl Iterator<Item = &String> {
-        self.model.iter().chain(self.surface.texture.iter()).chain(
-            self.model_style
-                .iter()
-                .flat_map(|m| m.materials.values())
-                .filter_map(|s| s.texture.as_ref()),
-        )
+        self.model
+            .iter()
+            .chain(self.surface.texture.iter())
+            .chain(self.photo_views.iter().flat_map(|v| v.sources()))
+            .chain(
+                self.model_style
+                    .iter()
+                    .flat_map(|m| m.materials.values())
+                    .filter_map(|s| s.texture.as_ref()),
+            )
     }
     pub(crate) fn model_key(&self) -> Option<String> {
+        if let Some(views) = &self.photo_views {
+            return Some(format!("photos:{views:?}:{:?}", self.photo_mask));
+        }
         let model = self.model.as_ref()?;
         Some(if let Some(style) = &self.model_style {
             format!("{model}:{style:?}")
@@ -653,6 +627,10 @@ impl Item {
                 .model_style
                 .as_ref()
                 .is_none_or(|s| self.model.is_some() && s.valid())
+            && self
+                .photo_views
+                .as_ref()
+                .is_none_or(|v| self.photo_mask.is_some() && self.model.is_none() && v.valid())
             && self.photo_mask.as_ref().is_none_or(|m| {
                 m.valid() && self.kind.starts_with("photo-") && self.surface.texture.is_some()
             })
@@ -1087,7 +1065,7 @@ impl Project {
             .chain(&self.custom)
         {
             if !i.valid()
-                || !asset_ok(&i.model)
+                || !i.asset_keys().all(|k| self.assets.contains_key(k))
                 || !surface_ok(&i.surface)
                 || i.model_style
                     .as_ref()

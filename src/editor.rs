@@ -766,8 +766,11 @@ impl Editor {
                 Color::from_rgba_unmultiplied(14, 32, 55, 47),
             );
         }
+        let choosing_photo = self.photo_source_dialog();
         self.dialogs(ctx);
-        self.photo_window(ctx);
+        if !choosing_photo {
+            self.photo_window(ctx);
+        }
         self.preferences_window(ctx);
         self.find_window(ctx);
         self.tool_windows(ctx);

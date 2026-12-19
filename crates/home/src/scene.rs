@@ -20,7 +20,7 @@ mod scenery;
 mod structure;
 pub use architecture::wall_cells;
 pub(crate) use architecture::wall_span;
-pub use furnishings::{distant_furniture, furniture_mesh};
+pub use furnishings::{distant_furniture, furniture_mesh, photo_preview_mesh};
 pub use materials::{finish_preview, image_for, pattern};
 use primitives::*;
 pub use scenery::{scenery, sky_color, sky_tint};

@@ -12,6 +12,8 @@ const HELP:&str="Open Home 3D
   open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
   open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
                        [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness]
+  open-home3d photo FRONT OUT.oh3d --width MM [--height MM] [--depth MM] [--side FILE]
+                       [--top FILE] [--reverse-side] [--reverse-top] [--tolerance N] [--masks JSON]
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
@@ -295,6 +297,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             )
         }
         "trace" => capture::trace(Path::new(arg(1)?), arg(2)?, &args[3..])?,
+        "photo" => capture::photo(Path::new(arg(1)?), arg(2)?, &args[3..])?,
         "check" => {
             let p = load_home(Path::new(arg(1)?))?;
             p.validate()?;

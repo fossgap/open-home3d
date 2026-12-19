@@ -793,3 +793,44 @@ Correct paper shadows	Compenser les ombres sur la page
 Adjust endpoints and openings	Régler les extrémités et les ouvertures
 Corners move together.	Les extrémités communes se déplacent ensemble.
 Use … on a wall for endpoints and exact opening sizes.	Choisissez … sur un mur pour ajuster ses extrémités et ses ouvertures.
+Use a page width of 10 to 1000000 mm.	Choisissez une largeur de page de 10 à 1 000 000 mm.
+Furniture from photos	Meuble à partir de photos
+Add a side photo	Ajouter une photo de profil
+Add a top photo	Ajouter une photo de dessus
+Add side photo…	Ajouter le profil…
+Add top photo…	Ajouter le dessus…
+Side	Profil
+Top	Dessus
+Brush	Pinceau
+Keep	Conserver
+Erase	Effacer
+Undo stroke	Annuler le trait
+Size	Taille
+Reverse depth	Inverser la profondeur
+Use for a left-side view or a top view facing the other way.	Pour une vue de gauche ou une vue de dessus dans le sens opposé.
+Replace…	Remplacer…
+Remove view	Retirer la vue
+Pick two points on this face. Enter their real distance and set the scale.	Indiquez deux points sur cette face, puis leur distance réelle pour régler l’échelle.
+Paint over the photo to remove the background or restore missing details.	Peignez sur la photo pour effacer le fond ou restituer les détails manquants.
+Drag the preview to rotate.	Glissez sur l’aperçu pour tourner.
+Drag to inspect the shape from every side.	Glissez pour examiner la forme sous tous les angles.
+A side photo adds depth information.	Une vue de profil précise la profondeur.
+The front edge should be on the left.	Le devant doit être à gauche.
+The front edge should be at the bottom.	Le devant doit être en bas.
+Depth from height	Profondeur selon la hauteur
+Depth from width	Profondeur selon la largeur
+The shape follows the overlap of the outlines. The project keeps all original photos.	La forme correspond à l’intersection des silhouettes. Le projet garde toutes les photos originales.
+One photo produces a shape of uniform depth. The project and textured exports can include the full source image.	Une seule photo donne une profondeur uniforme. Le projet et les exports texturés peuvent inclure la photo entière.
+Photo preview stopped.	L’aperçu photo s’est arrêté.
+The brush limit is reached. Undo a stroke or simplify the outline.	Nombre maximal de traits atteint. Annulez un trait ou simplifiez le contour.
+Check the outline and brush corrections.	Vérifiez le contour et les retouches au pinceau.
+No front silhouette found.	Aucune silhouette de face détectée.
+No side silhouette found.	Aucune silhouette de profil détectée.
+No top silhouette found.	Aucune silhouette de dessus détectée.
+The silhouettes do not overlap. Correct the outlines or reverse the side or top photo.	Les silhouettes ne se croisent pas. Corrigez leurs contours ou inversez la vue de profil ou de dessus.
+The outline is too thin to texture.	Le contour est trop fin pour appliquer la texture.
+Check the measured furniture dimensions and outlines.	Vérifiez les dimensions du meuble et les contours.
+Choose a front photo first.	Choisissez d’abord une photo de face.
+The front edge should be on the right.	Le devant doit être à droite.
+The front edge should be at the top.	Le devant doit être en haut.
+Estimate height from outline	Estimer la hauteur selon le contour

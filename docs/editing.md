@@ -58,7 +58,28 @@ Drop a laptop, TV, book collection, table lamp, vase or small appliance fully on
 
 Moving an individual piece from one support to another adjusts its height. An elevation you set manually takes precedence. Use a group to carry objects with a table. Placement leaves the dimensions and elevation of each piece editable.
 
-Import a front photograph with a clear background or transparent outline. Correct the outline, mark a known horizontal distance, set the scale and supply a depth. The result is a textured extrusion. One view cannot establish the back shape or hidden details. For a detailed model import GLB, self-contained glTF, OBJ, 3DS or DAE. ZIP a single model together with its MTL libraries and diffuse image files, keeping the relative paths intact. A KMZ can contain one KML model with a local DAE file, orientation, scale and resource aliases. Standalone files never read neighbouring files. Use a dedicated archive because its original bytes are embedded. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
+### Model furniture from photographs
+
+1. Photograph the front straight on against a contrasting background. Keep the whole piece in frame. In **Library**, open the import menu, choose the photo option and give the real width. The height estimate uses the visible outline after removing the background.
+2. In **Furniture from photos**, click the background or adjust **Tolerance**. The blue tint marks the part kept. **Trace outline** replaces this automatic selection with a polygon. **Brush → Erase** cuts out unwanted regions and **Keep** restores missing material. Use **Undo stroke** to take back a correction.
+3. For a known distance, use **Measure**, click two points on one face, enter the distance in millimetres and click **Set scale**. Use **Width**, **Height** and **Depth** for exact measurements. With one photo, enter the depth yourself. The front shape has uniform depth.
+4. Choose **Add side photo…** for features such as individual legs, armrests or a sloping back. Use the right side with the front edge on the left. Choose **Add top photo…** for a shaped footprint with the front edge at the bottom. **Reverse depth** switches to the opposite orientation. Each view has its own background, outline and brush. **Depth from height** and **Depth from width** use the dimension shared with the front.
+5. Drag the preview to inspect the shape. It keeps the volume common to all the silhouettes. A gap must be visible in at least one view to remove it. Surfaces on the far side reuse colours from the matching visible face. Perspective distortion and occluded recesses limit accuracy. Check the dimensions before choosing **Add to library and place**. Use **Inspect → Refine photo and scale…** to make further changes on a placed copy.
+
+![Editing the top outline of a table using three views. The preview shows the slot being brushed out and the hole in the tabletop.](images/photo-modelling.png)
+
+Original photographs travel in the project and any library containing the item. A single-photo texture can include the whole image. Multiple views use a combined map derived from the outlines. Review the textures and credits before sharing.
+
+```sh
+open-home3d photo front.jpg table.oh3d --width 1600 --side right.jpg --top above.jpg
+open-home3d export table.oh3d table.glb
+```
+
+The CLI measures in millimetres. Use `--height` and `--depth` to supply known dimensions. Without `--depth` it uses the side view first and the top view second. Use `--reverse-side` or `--reverse-top` to invert that view’s depth axis. `--tolerance` sets the background difference threshold from 0 to 765. `--masks file.json` takes an object with optional `front`, `side` and `top` [corrections](project-format.md), one per photo provided. It writes one piece to the library and places a copy at the origin.
+
+### Import and export models
+
+For a detailed model import GLB, self-contained glTF, OBJ, 3DS or DAE. ZIP a single model together with its MTL libraries and diffuse image files, keeping the relative paths intact. A KMZ can contain one KML model with a local DAE file, orientation, scale and resource aliases. Standalone files never read neighbouring files. Use a dedicated archive because its original bytes are embedded. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
 
 Choose **Export → OBJ + MTL · ZIP** to send a Wavefront model with named materials and PNG maps. Extract the whole ZIP before opening `scene.obj` in a modelling program. The command-line `export` accepts `.zip` for the same result. A plain `.obj` uses vertex colours and has no companion files.
 

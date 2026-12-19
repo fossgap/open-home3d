@@ -50,3 +50,98 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
     );
     Ok(())
 }
+
+pub(super) fn photo(front: &Path, destination: &str, args: &[String]) -> Result<()> {
+    let (mut width, mut depth, mut height) = (None, None, None);
+    let mut extra = [None, None];
+    let mut reversed = [false; 2];
+    let mut masks = std::collections::BTreeMap::<String, PhotoMask>::new();
+    let mut tolerance = None;
+    let mut force = false;
+    let mut flags = args.iter();
+    while let Some(k) = flags.next() {
+        let mut next = || flags.next().ok_or_else(|| format!("{k} needs a value"));
+        match k.as_str() {
+            "--width" | "--height" | "--depth" => {
+                let value = next()?
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|x| (1.0..=100_000.).contains(x))
+                    .ok_or("Use dimensions from 1 to 100000 mm.")?;
+                match k.as_str() {
+                    "--width" => width = Some(value),
+                    "--height" => height = Some(value),
+                    _ => depth = Some(value),
+                }
+            }
+            "--side" => extra[0] = Some(next()?),
+            "--top" => extra[1] = Some(next()?),
+            "--reverse-side" => reversed[0] = true,
+            "--reverse-top" => reversed[1] = true,
+            "--tolerance" => {
+                tolerance = Some(
+                    next()?
+                        .parse::<u16>()
+                        .ok()
+                        .filter(|t| *t <= 765)
+                        .ok_or("Use a tolerance from 0 to 765.")?,
+                )
+            }
+            "--masks" => {
+                masks =
+                    serde_json::from_slice(&storage::read_bytes(Path::new(next()?), 512 * 1024)?)
+                        .map_err(storage::err)?
+            }
+            "--force" => force = true,
+            _ => return Err(format!("Unknown photo option: {k}")),
+        }
+    }
+    let out = output(destination, force, true)?;
+    let width = width.ok_or("Specify --width in millimetres.")?;
+    let mut p = Project::blank();
+    let kind = exchange::import_photo(&mut p, front, width, depth.unwrap_or(600.), height)?;
+    let mut item = p.custom.pop().ok_or("Missing catalogue piece")?;
+    let mut mask = |name: &str| {
+        masks.remove(name).unwrap_or_else(|| {
+            let mut m = PhotoMask::default();
+            if let Some(t) = tolerance {
+                m.tolerance = t
+            }
+            m
+        })
+    };
+    item.photo_mask = Some(mask("front"));
+    let ratio = exchange::photo_ratio(&p, &item, PhotoView::Front)?;
+    if height.is_none() {
+        item.height = (width / ratio).round();
+    }
+    for (n, (view, name)) in [(PhotoView::Side, "side"), (PhotoView::Top, "top")]
+        .into_iter()
+        .enumerate()
+    {
+        if let Some(file) = extra[n] {
+            let key = exchange::load_texture(&mut p, Path::new(file))?;
+            item.set_photo_view(view, Some(key))?;
+            let src = item.photo_views.as_mut().unwrap().source_mut(view).unwrap();
+            src.mask = mask(name);
+            src.reversed = reversed[n];
+            if depth.is_none() {
+                depth = Some(exchange::depth_from_photo(&p, &item, view)?.round());
+            }
+        } else if reversed[n] {
+            return Err(format!("Provide --{name} before reversing that view."));
+        }
+    }
+    if !masks.is_empty() {
+        return Err("Supply masks only for the front, side and top photographs provided.".into());
+    }
+    item.depth = depth.ok_or("A front photo needs --depth, --side or --top.")?;
+    exchange::bake_photos(&mut p, &mut item)?;
+    p.name = item.name.clone();
+    let measurements = serde_json::json!({"width":item.width,"height":item.height,"depth":item.depth,"views":1+extra.iter().flatten().count()});
+    p.custom.push(item);
+    p.add_item(0, &kind, Point::ZERO)?;
+    storage::create_project(out, &p, force)?;
+    println!("{measurements}");
+    Ok(())
+}

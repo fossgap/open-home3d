@@ -16,6 +16,7 @@ pub(super) enum FileOp {
     Blueprint,
     Texture(Id, Option<WallSide>),
     Photo,
+    PhotoSource(PhotoView),
     Model,
     Plugin,
     Output(Output),
@@ -33,6 +34,8 @@ impl FileOp {
             Self::Blueprint => "Import blueprint",
             Self::Texture(..) => "Import texture",
             Self::Photo => "Model furniture from a photo",
+            Self::PhotoSource(PhotoView::Side) => "Add a side photo",
+            Self::PhotoSource(_) => "Add a top photo",
             Self::Model => "Import a 3D model",
             Self::Output(_) => "Export design",
             Self::Capture(_) => "Render to file",
@@ -45,7 +48,9 @@ impl FileOp {
             Self::LoadLibrary => &["oh3d", "sh3d", "sh3f", "sh3t"],
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
-            Self::Photo | Self::Texture(..) => &["png", "jpg", "jpeg", "webp"],
+            Self::Photo | Self::PhotoSource(_) | Self::Texture(..) => {
+                &["png", "jpg", "jpeg", "webp"]
+            }
             Self::Model => &["obj", "zip", "glb", "gltf", "dae", "3ds", "kmz"],
             Self::Output(o) => o.ext(),
             Self::Capture(render::Media::Movie) => &["mp4"],
@@ -103,38 +108,40 @@ impl Default for Files {
 }
 impl Files {
     fn import_controls(&mut self, ui: &mut Ui, op: FileOp) {
-        if matches!(op, FileOp::Photo | FileOp::Model | FileOp::Blueprint) {
-            ui.horizontal(|ui| {
-                ui.label(tr("Width"));
-                ui.add(
-                    egui::DragValue::new(&mut self.width)
-                        .speed(10.)
-                        .range(10.0..=100_000.)
-                        .suffix(" mm"),
-                );
-                if op != FileOp::Blueprint {
-                    ui.label(tr("Depth"));
+        if matches!(
+            op,
+            FileOp::Photo | FileOp::PhotoSource(_) | FileOp::Model | FileOp::Blueprint
+        ) {
+            if !matches!(op, FileOp::PhotoSource(_)) {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Width"));
                     ui.add(
-                        egui::DragValue::new(&mut self.depth)
+                        egui::DragValue::new(&mut self.width)
                             .speed(10.)
-                            .range(1.0..=100_000.)
+                            .range(10.0..=100_000.)
                             .suffix(" mm"),
                     );
-                    ui.label(tr("Height"));
-                    ui.add_enabled(
-                        op == FileOp::Model || !self.auto_height,
-                        egui::DragValue::new(&mut self.height)
-                            .speed(10.)
-                            .range(1.0..=100_000.)
-                            .suffix(" mm"),
-                    );
-                }
-            });
+                    if op != FileOp::Blueprint {
+                        ui.label(tr("Depth"));
+                        ui.add(
+                            egui::DragValue::new(&mut self.depth)
+                                .speed(10.)
+                                .range(1.0..=100_000.)
+                                .suffix(" mm"),
+                        );
+                        ui.label(tr("Height"));
+                        ui.add_enabled(
+                            op == FileOp::Model || !self.auto_height,
+                            egui::DragValue::new(&mut self.height)
+                                .speed(10.)
+                                .range(1.0..=100_000.)
+                                .suffix(" mm"),
+                        );
+                    }
+                });
+            }
             if op == FileOp::Photo {
-                ui.checkbox(
-                    &mut self.auto_height,
-                    tr("Estimate height from image proportions"),
-                );
+                ui.checkbox(&mut self.auto_height, tr("Estimate height from outline"));
                 ui.label(sub("Choose a front view. Next you can correct the outline and set the scale from two points."));
             }
             if op != FileOp::Blueprint {
@@ -234,6 +241,9 @@ impl Editor {
             || self.photo.is_some()
             || self.preferences.is_some()
             || self.finder.is_some()
+    }
+    pub(super) fn photo_source_dialog(&self) -> bool {
+        matches!(self.files.op, Some(FileOp::PhotoSource(_)))
     }
     pub(super) fn file(&mut self, op: FileOp) {
         self.files.op = Some(op);
@@ -414,6 +424,12 @@ impl Editor {
                 })?;
                 self.refresh()
             }
+            FileOp::PhotoSource(view) => {
+                self.photo
+                    .as_mut()
+                    .ok_or("Choose a front photo first.")?
+                    .add_source(view, &path, &self.files.credit, &self.files.license)?;
+            }
             FileOp::Photo | FileOp::Model => {
                 let (w, h, d) = (self.files.width, self.files.height, self.files.depth);
                 let auto = self.files.auto_height;
@@ -425,7 +441,14 @@ impl Editor {
                 } else {
                     exchange::import_mesh(&mut p, &path, [w, d, h])?
                 };
-                let item = p.custom.last().ok_or("Missing catalogue piece")?.clone();
+                let mut item = p.custom.last().ok_or("Missing catalogue piece")?.clone();
+                if op == FileOp::Photo
+                    && auto
+                    && let Ok(ratio) = exchange::photo_ratio(&p, &item, PhotoView::Front)
+                    && (1.0..=100_000.).contains(&(w / ratio))
+                {
+                    item.height = (w / ratio).round();
+                }
                 for hash in item.asset_keys() {
                     if let Some(asset) = p.assets.get_mut(hash) {
                         asset.credit.clone_from(&credit);

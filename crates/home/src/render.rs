@@ -13,13 +13,50 @@ pub fn thumbnail_textured(
     plan: bool,
     texture: Option<&RgbaImage>,
 ) -> RgbaImage {
+    let view = (!plan).then(|| Vec3::new(0.61, 0.61, 1.).normalize());
+    raster(part, w, h, texture, view)
+}
+
+/// The photo editor orbits around an immutable preview. Moving the camera
+/// requires only rasterisation, never image decoding or mesh reconstruction.
+pub struct PhotoPreview(Part, RgbaImage);
+impl PhotoPreview {
+    pub fn new(p: &crate::Project, source: &crate::Item) -> crate::Result<Self> {
+        let mut i = source.clone();
+        i.pos = crate::Point::ZERO;
+        i.angle = 0.;
+        i.elevation = 0.;
+        if i.photo_views.is_some() {
+            let (part, atlas) = photo_preview_mesh(&i, p)?;
+            Ok(Self(part, atlas))
+        } else {
+            let image = image_for(p, &i.surface).ok_or("Missing source image")?;
+            Ok(Self(furniture_mesh(&i, p).0, image))
+        }
+    }
+    pub fn picture(&self, yaw: f32, pitch: f32) -> RgbaImage {
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.clamp(-1.54, 1.54).sin_cos();
+        raster(
+            &self.0,
+            440,
+            292,
+            Some(&self.1),
+            Some(Vec3::new(sy * cp, sp, cy * cp)),
+        )
+    }
+}
+fn raster(
+    part: &Part,
+    w: u32,
+    h: u32,
+    texture: Option<&RgbaImage>,
+    view: Option<Vec3>,
+) -> RgbaImage {
     let mut image = RgbaImage::new(w, h);
     let mut depth = vec![-f32::INFINITY; (w * h) as usize];
-    let view = if plan {
-        Vec3::Y
-    } else {
-        Vec3::new(0.61, 0.61, 1.).normalize()
-    };
+    let plan = view.is_none();
+    let view = view.unwrap_or(Vec3::Y);
     let light = Vec3::new(-0.3, 1., 0.35).normalize();
     let right = if plan {
         Vec3::X

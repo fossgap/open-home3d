@@ -26,7 +26,7 @@ impl Imports {
             .levels
             .iter()
             .flat_map(|l| &l.items)
-            .filter(|i| i.model.is_some())
+            .filter(|i| i.model.is_some() || i.photo_views.is_some())
             .count();
         let detail = (1_500_000 / count.max(1)).clamp(72, MAX_DETAIL);
         let changed = detail != self.detail;
@@ -48,7 +48,11 @@ impl Imports {
 }
 
 pub(super) fn load(p: &Project, item: &Item, budget: usize) -> Result<Vec<ModelVertex>> {
-    let vertices = item_geometry(p, item)?.vertices;
+    let vertices = if item.photo_views.is_some() {
+        crate::exchange::photo_vertices(p, item)?
+    } else {
+        item_geometry(p, item)?.vertices
+    };
     Ok(cluster(vertices, budget))
 }
 
