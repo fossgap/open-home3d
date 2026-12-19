@@ -19,6 +19,7 @@ pub(super) struct Panel {
     warnings: Vec<String>,
     previous_fit: Option<PlanState>,
     trace: Option<trace::Review>,
+    tracing: Option<trace::Task>,
 }
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Source {

@@ -1,7 +1,16 @@
 use super::*;
+use crate::editor::panels::value;
+
+pub(super) struct Task {
+    revision: u64,
+    level: usize,
+    options: exchange::TraceOptions,
+    worker: std::thread::JoinHandle<Result<Vec<Command>>>,
+}
 
 /// Preserve every candidate so an unchecked wall or cut can be restored.
 struct Candidate {
+    details: bool,
     enabled: bool,
     a: Point,
     b: Point,
@@ -36,6 +45,13 @@ impl Candidate {
             );
             changed |= ui.checkbox(&mut self.enabled, label).changed();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .selectable_label(self.details, "…")
+                    .on_hover_text(tr("Adjust endpoints and openings"))
+                    .clicked()
+                {
+                    self.details = !self.details;
+                }
                 let scale = if imperial { 25.4 } else { 1. };
                 let mut value = self.thickness / scale;
                 if ui
@@ -55,6 +71,20 @@ impl Candidate {
                 }
             });
         });
+        if self.details {
+            ui.add_enabled_ui(self.enabled, |ui| {
+                ui.label(sub("Corners move together."));
+                for (key, v) in [
+                    ("Start X", &mut self.a.x),
+                    ("Start Y", &mut self.a.y),
+                    ("End X", &mut self.b.x),
+                    ("End Y", &mut self.b.y),
+                ] {
+                    changed |= value(ui, key, v, -1e6..=1e6, imperial);
+                }
+            });
+        }
+        let length = self.a.distance(self.b).max(10.);
         for (i, (on, cut)) in self.openings.iter_mut().enumerate() {
             ui.add_enabled_ui(self.enabled, |ui| {
                 ui.horizontal(|ui| {
@@ -75,6 +105,12 @@ impl Candidate {
                             });
                     });
                 });
+                if self.details {
+                    ui.add_enabled_ui(*on, |ui| {
+                        changed |= value(ui, "Centre", &mut cut.offset, 0.0..=length, imperial);
+                        changed |= value(ui, "Width", &mut cut.width, 10.0..=length, imperial);
+                    });
+                }
             });
         }
         changed
@@ -84,7 +120,53 @@ impl Editor {
     pub(in crate::editor) fn trace_highlight(&self) -> Option<(Point, Point, usize)> {
         self.tools.design.trace.as_ref()?.highlight
     }
-    pub(in crate::editor) fn propose_trace(&mut self, result: Result<Vec<Command>>) {
+    pub(in crate::editor) fn trace_controls(&mut self, ui: &mut Ui) {
+        let options = self.tools.trace;
+        let level = self.level;
+        let revision = self.history.revision();
+        if let Some(task) = self.tools.design.tracing.take() {
+            if task.revision != revision || task.level != level || task.options != options {
+                self.message(tr("Plan or settings changed. Preview the scan again."));
+                return;
+            }
+            if task.worker.is_finished() {
+                let found = task
+                    .worker
+                    .join()
+                    .unwrap_or_else(|_| Err(tr("The scan stopped.").to_owned()));
+                self.propose_trace(found);
+            } else {
+                let mut cancel = false;
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(tr("Reading walls…"));
+                    cancel = ui.button(tr("Cancel")).clicked();
+                });
+                if !cancel {
+                    self.tools.design.tracing = Some(task);
+                    ui.ctx().request_repaint_after(Duration::from_millis(60));
+                }
+            }
+        } else if ui.button(tr("Preview traced walls")).clicked() {
+            let p = self.history.project().clone();
+            match std::thread::Builder::new()
+                .name("trace-plan".into())
+                .spawn(move || exchange::trace_plan(&p, level, options))
+            {
+                Ok(worker) => {
+                    self.tools.design.tracing = Some(Task {
+                        revision,
+                        level,
+                        options,
+                        worker,
+                    });
+                    ui.ctx().request_repaint();
+                }
+                Err(e) => self.fail(e.to_string()),
+            }
+        }
+    }
+    fn propose_trace(&mut self, result: Result<Vec<Command>>) {
         let candidates = match result {
             Ok(cmds) => {
                 cmds.into_iter()
@@ -103,6 +185,7 @@ impl Editor {
                                 w.arc == 0. && w.project(a).1 < JOIN && w.project(b).1 < JOIN
                             });
                         Some(Candidate {
+                            details: false,
                             a,
                             b,
                             enabled: !covered,
@@ -174,17 +257,36 @@ impl Editor {
                 if !panel.problem.is_empty() {
                     ui.colored_label(RED, &panel.problem);
                 }
+                let mut moved = vec![];
                 for (i, w) in review.candidates.iter_mut().enumerate() {
+                    let before = [w.a, w.b];
                     let row = ui.push_id(i, |ui| w.row(ui, i + 1, imperial));
+                    moved.extend(
+                        before
+                            .into_iter()
+                            .zip([w.a, w.b])
+                            .filter(|(old, new)| old != new),
+                    );
                     changed |= row.inner;
                     if row.response.contains_pointer() {
                         review.highlight = Some((w.a, w.b, i + 1));
                     }
                     ui.separator();
                 }
+                if !moved.is_empty() {
+                    for w in &mut review.candidates {
+                        for v in [&mut w.a, &mut w.b] {
+                            if let Some((_, new)) =
+                                moved.iter().find(|(old, _)| old.distance(*v) < JOIN)
+                            {
+                                *v = *new;
+                            }
+                        }
+                    }
+                }
                 advanced = ui.button(tr("Edit as commands")).clicked();
                 ui.label(sub(
-                    "Switch to JSON to adjust endpoints and exact opening sizes.",
+                    "Use … on a wall for endpoints and exact opening sizes.",
                 ));
             });
         if changed {

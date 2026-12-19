@@ -902,7 +902,7 @@ def exercise_blueprint(root):
         xdo("click", "--repeat", 14, "--delay", 75, 5)
         time.sleep(.8)
         window.shot("scan-loaded")
-        window.click(19, 590)
+        window.click(19, 554)
         window.click(92, 625)
         time.sleep(.8)
         initial = window.shot("traced")
@@ -917,6 +917,10 @@ def exercise_blueprint(root):
         closed = window.shot("traced-closed")
         assert sum(ImageStat.Stat(ImageChops.difference(initial, closed).crop(region)).mean) > 1
         window.click(35, 352)
+        window.click(284, 317)
+        details = window.shot("traced-measurements")
+        assert sum(ImageStat.Stat(ImageChops.difference(initial, details).crop((10, 342, 293, 664))).mean) > 4
+        window.click(284, 317)
         window.drag(1020, 382, 120, 45)
         rotated = window.shot("traced-rotated")
         assert sum(ImageStat.Stat(ImageChops.difference(initial, rotated).crop((880,220,1400,800))).mean) > 10

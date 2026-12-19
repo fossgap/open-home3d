@@ -32,11 +32,21 @@ The model stores millimetres. Use **Metric** in the status bar to switch to feet
 
 1. Choose **File → Blueprint from image, SVG or PDF**. For a PDF or a self-contained vector SVG, install MuPDF's `mutool` first. The first page becomes a tracing layer. The width in the file chooser refers to the whole page, including its margins.
 2. In **Project → Blueprint**, click **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Set opacity to make the drawing easy to see. Change **Threshold** for light ink and **Min. wall** to exclude short marks.
-3. **Estimate wall thickness** uses the width of filled strokes and can combine a pair of thin outlines. Turn it off to use 120 mm walls. For a clean plan with breaks between aligned walls, enable **Find doors and windows**. A thin rail across the break suggests a window. An empty gap suggests a door or wider passage. Inference is optional because an empty space may have no connection at all.
-4. Choose **Preview traced walls**. Hover over each row to highlight its wall, uncheck spurious walls or openings, and adjust thickness or opening type. Drag the plan to pan and scroll to zoom. Drag the 3D view to check the cutouts. For precise changes, **Edit as commands** opens the proposed geometry in millimetres. **Refresh preview** validates these changes.
-5. **Apply** adds the approved walls and their openings as a single undo step. **Cancel** returns to the drawing. You can hide the tracing layer under **Project**.
+3. Expand **Scan settings** to adjust how the tracer reads the page. It finds angled walls and removes isolated speckles by default. Clear **Find angled walls** for a strictly horizontal and vertical drawing. Use **Correct paper shadows** if lighting varies across a photographed page. These options leave the saved image, origin and scale intact.
+4. **Estimate wall thickness** uses the width of filled strokes and can combine a pair of thin outlines. Turn it off to use 120 mm walls. For a clean plan with breaks between aligned walls, enable **Find doors and windows**. A thin rail across the break suggests a window. An empty gap suggests a door or wider passage. Inference is optional because an empty space may have no connection at all.
+5. Choose **Preview traced walls**. Hover over each row to highlight its wall, uncheck spurious walls or openings, and adjust thickness or opening type. Drag the plan to pan and scroll to zoom. Drag the 3D view to check the cutouts. Click **…** alongside a wall for its endpoint coordinates and the centres and widths of its openings. Shared corners move together. The centre is the distance from the wall’s start. **Edit as commands** also opens the proposed geometry in millimetres. **Refresh preview** validates changes to the commands.
+6. **Apply** adds the approved walls and their openings as a single undo step. **Cancel** returns to the drawing. You can hide the tracing layer under **Project**.
 
-Detection targets horizontal and vertical ink on a light or transparent background. An architectural drawing can include furniture, text and border lines that resemble walls. Check every opening and measured distance. Trace arcs, complex junctions and noisy scans manually.
+Detection follows straight dark strokes on a light or transparent background. It handles a tilted page and mixed directions. Furniture, text and border lines can resemble walls. Check every opening and measured distance. Draw curves with the arc tool. Rectify photos with strong perspective distortion before import.
+
+The same tracer can write commands to standard output. Give the width of the **whole page in millimetres**. For a 10 m wide page, the following also validates and saves the traced project with its original blueprint.
+
+```sh
+open-home3d trace plan.png 10000 --openings --shadows --project plan.oh3d > walls.json
+open-home3d check plan.oh3d
+```
+
+Omit `--project` to inspect the JSON alone. The tracer also accepts JPEG, WebP and the first page of a PDF or self-contained SVG. Set `--threshold 100` for darkness and `--min 700` for minimum wall length in millimetres. Use `--orthogonal`, `--keep-noise` and `--fixed-thickness` to restrict directions, preserve isolated pixels or assume 120 mm walls.
 
 ## Furnish, light and visit
 

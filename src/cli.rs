@@ -1,3 +1,4 @@
+mod capture;
 use crate::load_home;
 use home_model::{
     exchange::{Output, Paper, SheetView},
@@ -9,6 +10,8 @@ const HELP:&str="Open Home 3D
   open-home3d --benchmark COUNT [FRAMES]
   open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --townhouse | --stress COUNT]
   open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
+  open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
+                       [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness]
   open-home3d check PROJECT
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
@@ -291,6 +294,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 serde_json::to_string_pretty(&edits).map_err(storage::err)?
             )
         }
+        "trace" => capture::trace(Path::new(arg(1)?), arg(2)?, &args[3..])?,
         "check" => {
             let p = load_home(Path::new(arg(1)?))?;
             p.validate()?;

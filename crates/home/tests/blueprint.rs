@@ -167,4 +167,143 @@ fn drawing_does_not_bridge_corner_gaps_and_legacy_commands_still_work() {
     assert!(q.preview(0, &[invalid]).is_err());
     assert!(q.levels[0].walls.is_empty());
     assert!(trace_blueprint(&q, 1, 100, 400.).is_err());
+    let mut before = q.clone();
+    let path = std::path::Path::new("missing.png");
+    assert!(set_blueprint(&mut before, 1, path, 6000.).is_err());
+    assert!(set_blueprint(&mut before, 0, path, f64::NAN).is_err());
+    assert_eq!(before, q);
+}
+
+/// Paint a centreline plan at a known physical scale, independently of
+/// tracing, image resampling and the project's own wall mesh.
+fn tilted(angle: f64, openings: bool, shadow: bool) -> Project {
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let mut img = paper();
+    let mut seed = 83891u32;
+    for (x, y, p) in img.enumerate_pixels_mut() {
+        let q = pt(x as f64 + 0.5 - 400., y as f64 + 0.5 - 200.);
+        let u = (q.x * cos + q.y * sin).abs();
+        let v = -q.x * sin + q.y * cos;
+        let mut dark = u <= 156. && v.abs() <= 86. && (u >= 144. || v.abs() >= 74.);
+        if openings && u < 45. && (74. ..=86.).contains(&v.abs()) {
+            dark = (v + 80.).abs() < 1.
+        }
+        let mut lum = if dark { 20 } else { 240 };
+        if shadow {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            if seed.is_multiple_of(333) {
+                lum = 255 - lum
+            }
+            lum = (lum as f64 * (0.25 + 0.75 * y as f64 / 400.)) as u8;
+        }
+        *p = Rgba([lum, lum, lum, 255]);
+    }
+    home(img)
+}
+
+#[test]
+fn tilted_scans_stay_registered_with_the_page_at_any_angle() {
+    for degrees in [2., -3., 12., -29., 45., -45., 60., -70., 89.] {
+        let p = tilted(degrees, false, false);
+        let commands =
+            trace_plan(&p, 0, TraceOptions::default()).unwrap_or_else(|e| panic!("{degrees}: {e}"));
+        let q = p
+            .preview(0, &commands)
+            .unwrap_or_else(|e| panic!("{degrees}: {e}, {commands:?}"));
+        let level = &q.levels[0];
+        assert_eq!(
+            (level.walls.len(), level.rooms.len()),
+            (4, 1),
+            "{degrees}: {commands:?}"
+        );
+        for w in &level.walls {
+            assert!((w.thickness - 120.).abs() <= 3., "{degrees}: {commands:?}");
+            let radius = w.a.distance(pt(3740., 1740.));
+            assert!((radius - 1700.).abs() < 15., "{degrees}: {commands:?}");
+        }
+        assert!(
+            (level.area() - 2.88 * 1.48).abs() < 0.04,
+            "{degrees}: {} {commands:?}",
+            level.area()
+        );
+    }
+}
+
+#[test]
+fn extract_a_door_and_a_window_under_shadows_and_speckle() {
+    for angle in [17., -23., 45., -45., 72., 2.5] {
+        let p = tilted(angle, true, true);
+        let options = TraceOptions {
+            openings: true,
+            shadows: true,
+            ..Default::default()
+        };
+        let commands = trace_plan(&p, 0, options).unwrap_or_else(|e| panic!("{angle}: {e}"));
+        let q = p
+            .preview(0, &commands)
+            .unwrap_or_else(|e| panic!("{angle}: {e} {commands:?}"));
+        let l = &q.levels[0];
+        assert_eq!(
+            (l.walls.len(), l.rooms.len()),
+            (4, 1),
+            "{angle}: {commands:?}"
+        );
+        let cuts: Vec<_> = l.walls.iter().flat_map(|w| &w.openings).collect();
+        assert_eq!(cuts.len(), 2, "{angle}: {commands:?}");
+        for kind in [OpeningKind::Door, OpeningKind::Window] {
+            assert!(
+                cuts.iter().any(|o| o.kind == kind
+                    && (o.width - 900.).abs() <= 20.
+                    && (o.offset - 1500.).abs() <= 15.),
+                "{angle}: {commands:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn connect_a_chamfer_to_the_straight_sides_of_the_same_floor() {
+    let mut image = paper();
+    for (x, y, p) in image.enumerate_pixels_mut() {
+        let q = pt(x as f64 + 0.5, y as f64 + 0.5) - pt(26., 26.);
+        let corner = pt(600., 0.);
+        let cut = pt(720., 120.);
+        if (q.x >= -6.
+            && q.y >= -6.
+            && q.x <= 726.
+            && q.y <= 318.
+            && (q.x <= 6.
+                || q.y >= 306.
+                || (q.y <= 6. && q.x <= corner.x)
+                || (q.x >= 714. && q.y >= cut.y)))
+            || q.distance(corner.lerp(
+                cut,
+                ((q - corner).dot(cut - corner) / (cut - corner).length_squared()).clamp(0., 1.),
+            )) <= 6.
+        {
+            *p = Rgba([20, 20, 20, 255])
+        }
+    }
+    let p = home(image);
+    let commands = trace_plan(&p, 0, TraceOptions::default()).unwrap();
+    let floor = &p.preview(0, &commands).unwrap().levels[0];
+    assert_eq!(
+        (floor.walls.len(), floor.rooms.len()),
+        (5, 1),
+        "{commands:?}"
+    );
+    let walls = trace_plan(
+        &p,
+        0,
+        TraceOptions {
+            angles: false,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        walls
+            .iter()
+            .all(|w| matches!(w,Command::AddWall{a,b,..} if a.x==b.x || a.y==b.y))
+    );
 }

@@ -105,7 +105,10 @@ pub fn load_texture(p: &mut Project, path: &Path) -> Result<String> {
     p.asset(data, asset_name(path), mime, "Owner", "Private")
 }
 pub fn set_blueprint(p: &mut Project, index: usize, path: &Path, width: f64) -> Result<()> {
-    if p.levels[index].layers[3].locked {
+    if !(10.0..=1e6).contains(&width) {
+        return Err("Use a page width of 10 to 1000000 mm.".into());
+    }
+    if p.levels.get(index).ok_or("Unknown floor")?.layers[3].locked {
         return Err("Unlock the tracing layer first".into());
     }
     let mut data = read_bytes(path, ASSET_LIMIT)?;

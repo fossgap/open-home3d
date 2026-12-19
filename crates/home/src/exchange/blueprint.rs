@@ -1,16 +1,24 @@
-//! Recover orthogonal ink runs in calibrated plan coordinates. Every result
+//! Recover walls and openings in calibrated plan coordinates. Every result
 //! is an editable proposal. Inferred gaps are opt-in because a blank span can
 //! be a doorway, a missing part of the drawing, or two unrelated walls.
 use super::decode_image;
 use crate::*;
 use image::{DynamicImage, GrayImage};
+mod angled;
+mod paper;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TraceOptions {
     pub threshold: u8,
     pub min_mm: f64,
     pub thickness: bool,
     pub openings: bool,
+    /// Fit oblique centre lines in the calibrated page coordinates.
+    pub angles: bool,
+    /// Remove isolated ink and fill holes in solid walls.
+    pub clean: bool,
+    /// Compensate for uneven illumination on photographed paper.
+    pub shadows: bool,
 }
 
 impl Default for TraceOptions {
@@ -20,6 +28,9 @@ impl Default for TraceOptions {
             min_mm: 700.,
             thickness: true,
             openings: false,
+            angles: true,
+            clean: true,
+            shadows: false,
         }
     }
 }
@@ -137,11 +148,15 @@ impl Scan {
                 if b - a < pixels {
                     continue;
                 }
-                if let Some(s) = strokes
-                    .iter_mut()
-                    .rev()
-                    .take(256)
-                    .find(|s| s[3] + 1 == j && s[0].abs_diff(a) <= 4 && s[1].abs_diff(b) <= 4)
+                let tail = if self.options.angles {
+                    ((350. / self.scale) as u32).min((b - a) / 4).max(4)
+                } else {
+                    4
+                };
+                if let Some(s) =
+                    strokes.iter_mut().rev().take(256).find(|s| {
+                        s[3] + 1 == j && s[0].abs_diff(a) <= tail && s[1].abs_diff(b) <= tail
+                    })
                 {
                     s[3] = j;
                 } else {
@@ -325,7 +340,8 @@ pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Ve
             *value = ((*value as u16 * alpha + 255 * (255 - alpha)) / 255) as u8
         }
     }
-    let gray = DynamicImage::ImageRgba8(image).to_luma8();
+    let mut gray = DynamicImage::ImageRgba8(image).to_luma8();
+    paper::prepare(&mut gray, options);
     let scale = b.width / gray.width() as f64;
     let scan = Scan {
         gray,
@@ -342,12 +358,7 @@ pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Ve
         // A line plan may contain no filled walls.
         lines = scan.collect(1)?;
     }
-    let commands: Vec<_> = scan
-        .link(lines)
-        .into_iter()
-        .filter(|r| r.end - r.start > 100.)
-        .map(|line| line.command(b.origin, options.thickness))
-        .collect();
+    let commands = scan.walls(lines, b.origin)?;
     if commands.len() > 256 {
         return Err(TOO_MANY.into());
     }

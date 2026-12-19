@@ -782,3 +782,14 @@ Measurements	Métrés
 Apply rates	Appliquer les tarifs
 Apply and export CSV	Appliquer et exporter en CSV
 Set rates	Définir les tarifs
+Plan or settings changed. Preview the scan again.	Le plan ou les réglages ont changé. Relancez l’aperçu.
+The scan stopped.	L’analyse s’est arrêtée.
+Reading walls…	Détection des murs…
+Scan settings	Réglages de détection
+Find angled walls	Détecter les murs en biais
+Keep the rotation of the original page.	Conserver l’orientation du plan d’origine.
+Clean up speckles	Effacer les points parasites
+Correct paper shadows	Compenser les ombres sur la page
+Adjust endpoints and openings	Régler les extrémités et les ouvertures
+Corners move together.	Les extrémités communes se déplacent ensemble.
+Use … on a wall for endpoints and exact opening sizes.	Choisissez … sur un mur pour ajuster ses extrémités et ses ouvertures.

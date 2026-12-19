@@ -1,6 +1,6 @@
 use super::*;
 mod structure;
-fn value(
+pub(in crate::editor) fn value(
     ui: &mut Ui,
     label: &str,
     v: &mut f64,
@@ -737,10 +737,13 @@ impl Editor {
                 ui.checkbox(&mut self.tools.trace.thickness, tr("Estimate wall thickness"));
                 ui.checkbox(&mut self.tools.trace.openings, tr("Find doors and windows"))
                     .on_hover_text(tr("Look for gaps between aligned wall strokes. Check the opening types in the preview."));
-                if ui.button(tr("Preview traced walls")).clicked() {
-                    let r = exchange::trace_plan(self.project(), level, self.tools.trace);
-                    self.propose_trace(r)
-                }
+                ui.collapsing(tr("Scan settings"),|ui| {
+                    ui.checkbox(&mut self.tools.trace.angles,tr("Find angled walls"))
+                        .on_hover_text(tr("Keep the rotation of the original page."));
+                    ui.checkbox(&mut self.tools.trace.clean,tr("Clean up speckles"));
+                    ui.checkbox(&mut self.tools.trace.shadows,tr("Correct paper shadows"));
+                });
+                self.trace_controls(ui);
                 if ui.button(tr("Remove blueprint")).clicked() {
                     self.change("Remove blueprint", |p| {
                         p.levels[level].blueprint = None;

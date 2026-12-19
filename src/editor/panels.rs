@@ -1,6 +1,7 @@
 use super::*;
 use egui::{Align, Frame, Layout as Flow, Margin, ScrollArea};
 mod properties;
+pub(super) use properties::value;
 mod swatches;
 
 impl Editor {
