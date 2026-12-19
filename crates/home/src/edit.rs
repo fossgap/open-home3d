@@ -2,7 +2,9 @@ use crate::*;
 use serde::{Deserialize, Serialize};
 mod clipboard;
 pub use clipboard::Clipboard;
+mod history;
 mod selection;
+use history::Step;
 
 /// Motion recovered from a plan symbol, or provided by a design command.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -507,11 +509,11 @@ struct Entry {
     label: String,
     version: u64,
 }
-/// Snapshots share large asset data through Arc. Invalid drafts never reach either stack.
+/// Reversible changes share asset data through Arc. Invalid drafts never reach either stack.
 pub struct History {
     head: Entry,
-    past: Vec<Entry>,
-    future: Vec<Entry>,
+    past: Vec<Step>,
+    future: Vec<Step>,
     saved: Option<u64>,
     sequence: u64,
 }
@@ -556,43 +558,56 @@ impl History {
     pub fn revisions(&self) -> impl Iterator<Item = (u64, &str)> {
         self.past
             .iter()
-            .chain(std::iter::once(&self.head))
             .map(|e| (e.version, e.label.as_str()))
+            .chain(std::iter::once((
+                self.head.version,
+                self.head.label.as_str(),
+            )))
             .rev()
     }
     pub fn restore(&mut self, revision: u64) -> Result<()> {
-        let entry = self
-            .past
-            .iter()
-            .find(|e| e.version == revision)
-            .ok_or("Unknown revision")?;
-        self.commit("Restore version", entry.project.clone())
+        let mut target = self.head.clone();
+        for step in self.past.iter().rev() {
+            step.clone().exchange(&mut target);
+            if target.version == revision {
+                return self.commit("Restore version", target.project);
+            }
+        }
+        Err("Unknown revision".into())
     }
     pub fn commit(&mut self, label: &str, draft: Project) -> Result<()> {
         draft.validate()?;
+        self.record(label, draft);
+        Ok(())
+    }
+    fn record(&mut self, label: &str, draft: Project) {
         if draft == self.head.project {
-            return Ok(());
+            return;
         }
         self.sequence += 1;
-        self.past.push(std::mem::replace(
+        let previous = std::mem::replace(
             &mut self.head,
             Entry {
                 project: draft,
                 label: label.into(),
                 version: self.sequence,
             },
-        ));
+        );
+        self.past.push(Step::between(previous, &self.head.project));
         self.future.clear();
-        Ok(())
     }
     pub fn amend(&mut self, label: &str, draft: Project) -> Result<()> {
         if self.head.label != label || self.saved == Some(self.head.version) || self.can_redo() {
             return self.commit(label, draft);
         }
         draft.validate()?;
-        self.sequence += 1;
-        self.head.project = draft;
-        self.head.version = self.sequence;
+        if draft == self.head.project {
+            return Ok(());
+        }
+        if let Some(mut before) = self.past.pop() {
+            before.exchange(&mut self.head);
+        }
+        self.record(label, draft);
         Ok(())
     }
     pub fn change<T>(
@@ -627,16 +642,18 @@ impl History {
         self.change(name, |p| command.apply(p, level))
     }
     pub fn undo(&mut self) -> bool {
-        if let Some(e) = self.past.pop() {
-            self.future.push(std::mem::replace(&mut self.head, e));
+        if let Some(mut e) = self.past.pop() {
+            e.exchange(&mut self.head);
+            self.future.push(e);
             true
         } else {
             false
         }
     }
     pub fn redo(&mut self) -> bool {
-        if let Some(e) = self.future.pop() {
-            self.past.push(std::mem::replace(&mut self.head, e));
+        if let Some(mut e) = self.future.pop() {
+            e.exchange(&mut self.head);
+            self.past.push(e);
             true
         } else {
             false

@@ -69,6 +69,19 @@ The [furnished scan test](../scripts/test-recognition.py) takes four rendered pl
 
 The [Alder image](images/alder.png) in the README is a native 1440 × 900 capture from the desktop navigation case, with the pointer away from the work area. The [Willow interior](images/willow.png) is the supplied two-storey home rendered with `--shot 1 --width 1440 --samples 32`. The app generated both scenes with the local catalogue. No reference application interface or furniture artwork is embedded.
 
+## Long editing sessions
+
+The [history workload](../crates/home/examples/history.rs) moves a single item in a 1,000-piece project per independent edit. It then undoes all changes and redoes them, checking full project equality at both ends. Run `cargo run --release -p home-model --example history -- 1000 1000`. The second number is the edit count. These measurements cover the model alone on the Linux CPU described below. The editor, GPU and file I/O are excluded.
+
+| Edits | Time to edit | Resident memory added | Peak process RSS | Undo all | Redo all |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 with project snapshots at `aaca8fe` | 186 ms | 379.39 MiB | 383.73 MiB | <1 ms | <1 ms |
+| 1,000 | 107 ms | 1.17 MiB | 4.98 MiB | 0.05 ms | 0.03 ms |
+| 10,000 | 1.09 s | 7.41 MiB | 11.88 MiB | 0.77 ms | 0.41 ms |
+| 100,000 | 10.75 s | 69.90 MiB | 79.45 MiB | 6.87 ms | 5.11 ms |
+
+The [history tests](../crates/home/tests/history.rs) compare mixed edits to independent snapshots and revision fingerprints. They cover grouped slider edits, switching branches, restoring a version, prices, embedded images, and insertions, deletions and reordering in both directions. Replacing entire levels or importing a large asset costs more memory than moving one piece.
+
 ## Cold panorama startup
 
 The [startup check](../scripts/test-cold-render.py) launches a new process for each upstairs panorama. It bounds each run and compares the encoded pixels across Rayon thread counts. A previous run stalled when a worker initialized the sky texture through the pool that was waiting for it. The [sky builder](../crates/home/src/scene/scenery.rs) now uses scoped threads independent of the ray tracer. A 128-process run with 32 launches each at 8, 4, 2 and 1 Rayon threads produced identical PNGs.
