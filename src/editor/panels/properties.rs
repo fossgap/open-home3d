@@ -51,22 +51,50 @@ fn number(
         });
     });
 }
-fn finish(ui: &mut Ui, s: &mut Surface) {
+type Samples = HashMap<String, egui::TextureHandle>;
+fn sample(ui: &mut Ui, cache: &mut Samples, rect: Rect, finish: Finish, color: Paint) {
+    ui.painter().rect_filled(rect, 3, rgb(color));
+    if finish.textured() && ui.is_rect_visible(rect) {
+        let handle = cache
+            .entry(format!("preview-{finish:?}"))
+            .or_insert_with_key(|name| {
+                let pixels = scene::finish_preview(finish);
+                ui.ctx().load_texture(
+                    name.clone(),
+                    egui::ColorImage::from_rgba_unmultiplied([64, 64], pixels.as_raw()),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+        ui.painter().image(handle.id(), rect, UV, rgb(color));
+    }
+}
+fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
     ui.separator();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("Material"));
         egui::ComboBox::from_id_salt("finish")
-            .width(97.)
-            .selected_text(tr(&format!("{:?}", s.finish)).to_string())
+            .width(112.)
+            .selected_text(tr(s.finish.label()))
             .show_ui(ui, |ui| {
+                ui.set_min_width(162.);
                 for entry in Finish::ALL {
-                    if ui
-                        .selectable_value(&mut s.finish, entry, tr(&format!("{entry:?}")))
-                        .clicked()
-                    {
-                        s.texture = None;
-                        s.repeat = None;
-                    }
+                    ui.horizontal(|ui| {
+                        let (r, response) = ui.allocate_exact_size(vec2(38., 25.), Sense::hover());
+                        sample(ui, cache, r, entry, s.color);
+                        if ui
+                            .selectable_label(
+                                s.finish == entry && s.texture.is_none(),
+                                tr(entry.label()),
+                            )
+                            .clicked()
+                            || response.hovered() && ui.input(|i| i.pointer.primary_clicked())
+                        {
+                            s.finish = entry;
+                            s.texture = None;
+                            s.repeat = None;
+                            ui.close();
+                        }
+                    });
                 }
             });
         ui.color_edit_button_srgb(&mut s.color);
@@ -81,26 +109,41 @@ fn finish(ui: &mut Ui, s: &mut Surface) {
                 if response.hovered() || s.color == *c {
                     outline(ui.painter(), r.expand(1.5), 5, Stroke::new(1.8_f32, BLUE))
                 }
-                if response.on_hover_text(*name).clicked() {
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::SelectableLabel,
+                        ui.is_enabled(),
+                        s.color == *c,
+                        tr(name),
+                    )
+                });
+                if response.on_hover_text(tr(name)).clicked() {
                     s.color = *c
                 }
             }
         });
     }
 }
-fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool) {
-    finish(ui, surface);
-    if surface.texture.is_some() {
-        let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
-        let (mut width, mut height) = (w as f64, h as f64);
-        let x = value(ui, "Tile width", &mut width, 1.0..=100_000., imp);
-        let y = value(ui, "Tile height", &mut height, 1.0..=100_000., imp);
-        if x || y {
-            surface.repeat = Some([width as f32, height as f32]);
-        }
-        if ui.button(tr("Remove texture")).clicked() {
-            surface.texture = None;
-            surface.repeat = None;
+fn architectural_finish(ui: &mut Ui, surface: &mut Surface, imp: bool, cache: &mut Samples) {
+    finish(ui, surface, cache);
+    if surface.texture.is_some() || surface.finish.textured() {
+        let mut dimensions = |ui: &mut Ui| {
+            let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
+            let (mut width, mut height) = (w as f64, h as f64);
+            let x = value(ui, "Tile width", &mut width, 1.0..=100_000., imp);
+            let y = value(ui, "Tile height", &mut height, 1.0..=100_000., imp);
+            if x || y {
+                surface.repeat = Some([width as f32, height as f32]);
+            }
+        };
+        if surface.texture.is_some() {
+            dimensions(ui);
+            if ui.button(tr("Remove texture")).clicked() {
+                surface.texture = None;
+                surface.repeat = None;
+            }
+        } else {
+            ui.collapsing(tr("Pattern size"), |ui| dimensions(ui));
         }
     }
 }
@@ -274,7 +317,7 @@ impl Editor {
                         ui.color_edit_button_srgb(&mut item.surface.color);
                     });
                 } else {
-                    finish(ui, &mut item.surface);
+                    finish(ui, &mut item.surface, &mut self.cache);
                 }
             });
             surface = !item.locked && !item.kind.starts_with("photo-");
@@ -372,7 +415,7 @@ impl Editor {
                 if let Some(side) = self.tools.wall_side {
                     ui.label(sub("Looking from start to end."));
                     let mut paint = w.face(side).clone();
-                    architectural_finish(ui, &mut paint, imp);
+                    architectural_finish(ui, &mut paint, imp, &mut self.cache);
                     if &paint != w.face(side) {
                         w.set_face(side, Some(paint))
                     }
@@ -384,7 +427,7 @@ impl Editor {
                     if w.left.is_some() || w.right.is_some() {
                         ui.label(sub("Editing both replaces the separate finishes."));
                     }
-                    architectural_finish(ui, &mut w.surface, imp);
+                    architectural_finish(ui, &mut w.surface, imp, &mut self.cache);
                     if before.surface != w.surface {
                         w.left = None;
                         w.right = None;
@@ -435,7 +478,7 @@ impl Editor {
                 }
                 return;
             }
-            architectural_finish(ui, &mut r.surface, imp);
+            architectural_finish(ui, &mut r.surface, imp, &mut self.cache);
             let mut top = r.ceiling.is_some();
             if ui
                 .checkbox(&mut top, tr("Show ceiling on visits"))
@@ -447,6 +490,9 @@ impl Editor {
                 ui.horizontal(|ui| {
                     ui.label(tr("Ceiling paint"));
                     ui.color_edit_button_srgb(&mut c.color);
+                });
+                ui.collapsing(tr("Ceiling finish"), |ui| {
+                    architectural_finish(ui, c, imp, &mut self.cache)
                 });
                 value(ui, "Ceiling rise", &mut r.slope, -2000.0..=10000., imp);
             }

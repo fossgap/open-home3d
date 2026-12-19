@@ -92,8 +92,8 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
         accessors.push(json!({"bufferView":buffer,"byteOffset":24,"count":count,"type":"VEC4","componentType":5121,"normalized":true}));
         accessors.push(json!({"bufferView":buffer,"byteOffset":28,"count":count,"type":"VEC2","componentType":5126}));
         let mut props = json!({
-            "metallicFactor":if m.finish==Finish::Metal{0.6}else{0.0},
-            "roughnessFactor":if matches!(m.finish,Finish::Gloss|Finish::Metal){0.22}else{0.72}
+            "metallicFactor":m.finish.metallic(),
+            "roughnessFactor":m.finish.roughness()
         });
         if part.role.is_glass() {
             props["baseColorFactor"] = json!([1., 1., 1., 0.28])

@@ -87,7 +87,7 @@ fn style(l: &Level, text: &str, selected: Option<Id>) -> Result<Vec<Command>> {
             "chair" | "art" | "rug" => accent,
             "bed" | "sofa" | "single" | "office" | "dining" => fabric,
             "counter" | "island" | "wardrobe" | "sink" => wood,
-            _ if i.surface.finish == Finish::Oak => wood,
+            _ if i.surface.finish.timber() => wood,
             _ => continue,
         };
         result.push(Command::Paint { id: i.id, color })

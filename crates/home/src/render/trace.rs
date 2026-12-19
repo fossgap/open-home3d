@@ -1,7 +1,7 @@
 //! Shared ray scene for offline output, independent of the window GPU. A
 //! median-split BVH is built once per job and reused throughout a camera tour.
 use crate::{
-    Finish, Project, Result,
+    Project, Result,
     scene::{self, Scene, Shot},
 };
 use glam::{Vec2, Vec3, vec3};
@@ -114,7 +114,28 @@ struct Material {
     texture: Option<usize>,
     glass: bool,
     reflect: f32,
+    roughness: f32,
     emit: bool,
+}
+impl Material {
+    // Match the bounded GGX lobe used for the sun and each lamp in ray.wgsl.
+    fn highlight(&self, n: Vec3, v: Vec3, l: Vec3) -> f32 {
+        if self.reflect == 0. {
+            return 0.;
+        }
+        let half = (v + l).normalize_or_zero();
+        let nh = n.dot(half).clamp(0., 1.);
+        let nl = n.dot(l).clamp(0.0001, 1.);
+        let nv = n.dot(v).clamp(0.0001, 1.);
+        let a2 = self.roughness.powi(2).max(0.06).powi(2);
+        let d = nh * nh * (a2 - 1.) + 1.;
+        let distribution = a2 / (std::f32::consts::PI * d * d);
+        let k = (self.roughness + 1.).powi(2) * 0.125;
+        let visibility = 0.25 / ((nv * (1. - k) + k) * (nl * (1. - k) + k));
+        let f0 = self.reflect * 0.4;
+        let fresnel = f0 + (1. - f0) * (1. - v.dot(half)).clamp(0., 1.).powi(5);
+        (distribution * visibility * fresnel).min(1.8) * nl
+    }
 }
 pub(super) struct View<'a> {
     world: &'a World<'a>,
@@ -169,13 +190,9 @@ impl<'a> World<'a> {
                 reflect: if mirrors.contains(&part.id) {
                     0.92
                 } else {
-                    match surface.finish {
-                        Finish::Metal => 0.36,
-                        Finish::Gloss => 0.22,
-                        Finish::Tile => 0.13,
-                        _ => 0.,
-                    }
+                    surface.finish.reflection()
                 },
+                roughness: surface.finish.roughness(),
                 emit: lamps.contains(&part.id),
             });
             for (i, t) in part.vertices.chunks_exact(3).enumerate() {
@@ -407,7 +424,12 @@ impl View<'_> {
         if amount > 0. && w.day > 0. && self.cast(origin, light, 3000., Ray::Sun).is_none() {
             let warm = vec3(1., 0.67 + 0.24 * w.sun.y, 0.42 + 0.38 * w.sun.y);
             irradiance += warm * amount * w.day * 1.12;
-            shine += warm * reflected.dot(light).max(0.).powi(64) * 0.46;
+            shine += warm
+                * if self.quality {
+                    mat.highlight(n, -dir, light)
+                } else {
+                    reflected.dot(light).max(0.).powi(64) * 0.46 * mat.reflect
+                };
         }
         for &lamp in &w.lights {
             // Integrate a finite emitter. Ignore just this light's own
@@ -430,15 +452,26 @@ impl View<'_> {
                 continue;
             }
             let falloff = (1. - distance * 0.2).powi(2) / (0.32 + distance * distance);
-            irradiance += lamp.radiance() * (1.6 - w.day * 0.79) * falloff * cos;
+            let energy = lamp.radiance() * (1.6 - w.day * 0.79) * falloff;
+            irradiance += energy * cos;
+            if self.quality && depth == 0 {
+                shine += energy * mat.highlight(n, -dir, ray);
+            }
         }
         let mut color = base * irradiance;
         if mat.emit && base.x > 0.68 {
             color += base * vec3(1., 0.78, 0.45) * 0.75
         }
         if depth == 0 && mat.reflect > 0. {
-            let reflection = self.sample(origin, reflected, random, Path::Reflection(depth + 1));
-            color = color.lerp(reflection, mat.reflect) + shine * mat.reflect;
+            let mut r = reflected;
+            if self.quality && mat.reflect < 0.9 {
+                let rough = (r + random.unit() * mat.roughness.powi(2)).normalize_or_zero();
+                if rough.dot(n) > 0. {
+                    r = rough;
+                }
+            }
+            let reflection = self.sample(origin, r, random, Path::Reflection(depth + 1));
+            color = color.lerp(reflection, mat.reflect) + shine;
         }
         color
     }

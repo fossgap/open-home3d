@@ -190,17 +190,8 @@ impl Cache {
                 },
                 double_sided: true,
                 cull_mode: None,
-                metallic: if surface.finish == Finish::Metal {
-                    0.45
-                } else {
-                    0.
-                },
-                perceptual_roughness: match surface.finish {
-                    Finish::Metal | Finish::Gloss => 0.21,
-                    Finish::Tile => 0.4,
-                    Finish::Linen => 0.92,
-                    _ => 0.68,
-                },
+                metallic: surface.finish.metallic(),
+                perceptual_roughness: surface.finish.roughness(),
                 emissive: if selected {
                     LinearRgba::new(0.01, 0.11, 0.33, 1.)
                 } else {

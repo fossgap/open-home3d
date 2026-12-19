@@ -18,7 +18,7 @@ mod scenery;
 mod structure;
 pub use architecture::wall_cells;
 pub use furnishings::{distant_furniture, furniture_mesh};
-pub use materials::{image_for, pattern};
+pub use materials::{finish_preview, image_for, pattern};
 use primitives::*;
 pub use scenery::{scenery, sky_color, sky_tint};
 

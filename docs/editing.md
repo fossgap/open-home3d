@@ -52,6 +52,10 @@ A connected flight has an arrow pointing up on the lower plan and down on the up
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
+### Choose a material
+
+Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.
+
 ## Configure stairs, roofs and balconies
 
 Choose **Structure** in the catalogue or open **File → Three-storey house** for Rowan townhouse. Select an object in either view. Its settings are in **Inspect**. Ctrl+F also finds objects across floors.

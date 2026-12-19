@@ -47,8 +47,8 @@ pub fn obj_bundle(p: &Project, scene: &Scene) -> Result<Vec<u8>> {
             value
         };
         let glass = part.role.is_glass();
-        let metal = surface.finish == Finish::Metal;
-        let gloss = metal || glass || surface.finish == Finish::Gloss;
+        let metal = surface.finish.metallic() > 0.;
+        let gloss = metal || glass || surface.finish.roughness() < 0.34;
         writeln!(output, "o object_{}_{}", part.id, index).map_err(err)?;
         let mut known = HashMap::new();
         for tri in part.vertices.chunks_exact(3) {

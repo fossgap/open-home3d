@@ -25,7 +25,7 @@ use bevy_egui::{
     EguiUserTextures, PrimaryEguiContext,
 };
 use home_model::{
-    Finish, Id,
+    Id,
     scene::{self, Role},
 };
 use resources::Cache;

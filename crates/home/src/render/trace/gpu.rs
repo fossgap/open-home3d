@@ -314,12 +314,7 @@ impl Gpu {
                 .iter()
                 .position(|l| l.id == part.id)
                 .map_or(0, |i| i as u32 + 1);
-            let roughness = match part.surface.finish {
-                Finish::Metal => 0.23f32,
-                Finish::Gloss => 0.15,
-                Finish::Tile => 0.32,
-                _ => 0.75,
-            };
+            let roughness = mat.roughness;
             packed.push([offset, w, h, flags]);
             packed.push([mat.reflect.to_bits(), roughness.to_bits(), lamp, 0]);
         }

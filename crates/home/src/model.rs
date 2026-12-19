@@ -22,9 +22,31 @@ pub enum Finish {
     Metal,
     Gloss,
     Stone,
+    Walnut,
+    Bamboo,
+    Herringbone,
+    Parquet,
+    Brick,
+    Terrazzo,
+    Marble,
+    Slate,
+    Concrete,
+    Carpet,
+    Velvet,
+    Leather,
+    Cork,
+    Rattan,
+    Steel,
+    Brass,
+    Copper,
+    Plaster,
+    Mosaic,
+    Subway,
+    Shingle,
+    Wallpaper,
 }
 impl Finish {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 29] = [
         Self::Matte,
         Self::Oak,
         Self::Tile,
@@ -32,7 +54,122 @@ impl Finish {
         Self::Metal,
         Self::Gloss,
         Self::Stone,
+        Self::Walnut,
+        Self::Bamboo,
+        Self::Herringbone,
+        Self::Parquet,
+        Self::Brick,
+        Self::Terrazzo,
+        Self::Marble,
+        Self::Slate,
+        Self::Concrete,
+        Self::Carpet,
+        Self::Velvet,
+        Self::Leather,
+        Self::Cork,
+        Self::Rattan,
+        Self::Steel,
+        Self::Brass,
+        Self::Copper,
+        Self::Plaster,
+        Self::Mosaic,
+        Self::Subway,
+        Self::Shingle,
+        Self::Wallpaper,
     ];
+    pub fn metallic(self) -> f32 {
+        match self {
+            Self::Metal => 0.45,
+            Self::Steel => 0.78,
+            Self::Brass | Self::Copper => 0.83,
+            _ => 0.,
+        }
+    }
+    pub fn roughness(self) -> f32 {
+        use Finish::*;
+        match self {
+            Metal => 0.23,
+            Gloss => 0.15,
+            Tile => 0.32,
+            Steel => 0.31,
+            Brass | Copper => 0.24,
+            Marble => 0.19,
+            Terrazzo | Subway | Mosaic => 0.29,
+            Slate | Leather => 0.46,
+            Walnut | Herringbone | Parquet | Bamboo => 0.4,
+            Linen | Velvet | Carpet | Cork => 0.92,
+            Brick | Concrete | Plaster | Shingle => 0.84,
+            _ => 0.68,
+        }
+    }
+    pub fn reflection(self) -> f32 {
+        use Finish::*;
+        match self {
+            Metal => 0.36,
+            Gloss => 0.22,
+            Tile => 0.13,
+            Steel => 0.42,
+            Brass | Copper => 0.39,
+            Marble => 0.18,
+            Terrazzo | Subway | Mosaic => 0.12,
+            Slate | Leather => 0.05,
+            Walnut | Herringbone | Parquet | Bamboo => 0.045,
+            _ => 0.,
+        }
+    }
+    pub fn timber(self) -> bool {
+        matches!(
+            self,
+            Self::Oak | Self::Walnut | Self::Bamboo | Self::Herringbone | Self::Parquet
+        )
+    }
+    pub fn textured(self) -> bool {
+        !matches!(self, Self::Matte | Self::Metal | Self::Gloss)
+    }
+    /// Number of pieces across the width and depth of one repeat.
+    pub fn tiles(self) -> Option<[u32; 2]> {
+        match self {
+            Self::Tile | Self::Terrazzo | Self::Marble => Some([2, 2]),
+            Self::Mosaic => Some([16, 16]),
+            Self::Subway => Some([4, 8]),
+            Self::Slate => Some([2, 4]),
+            Self::Brick => Some([4, 12]),
+            _ => None,
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Matte => "Matte",
+            Self::Oak => "Oak",
+            Self::Tile => "Tile",
+            Self::Linen => "Linen",
+            Self::Metal => "Metal",
+            Self::Gloss => "Gloss",
+            Self::Stone => "Stone",
+            Self::Walnut => "Walnut",
+            Self::Bamboo => "Bamboo",
+            Self::Herringbone => "Herringbone",
+            Self::Parquet => "Parquet",
+            Self::Brick => "Brick",
+            Self::Terrazzo => "Terrazzo",
+            Self::Marble => "Marble",
+            Self::Slate => "Slate",
+            Self::Concrete => "Concrete",
+            Self::Carpet => "Carpet",
+            Self::Velvet => "Velvet",
+            Self::Leather => "Leather",
+            Self::Cork => "Cork",
+            Self::Rattan => "Rattan",
+            Self::Steel => "Steel",
+            Self::Brass => "Brass",
+            Self::Copper => "Copper",
+            Self::Plaster => "Plaster",
+            Self::Mosaic => "Mosaic",
+            Self::Subway => "Subway",
+            Self::Shingle => "Shingle",
+            Self::Wallpaper => "Wallpaper",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
