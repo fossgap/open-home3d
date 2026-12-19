@@ -5,6 +5,7 @@ use super::*;
 pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
     let width = width.parse::<f64>().map_err(storage::err)?;
     let mut options = exchange::TraceOptions::default();
+    let mut review = false;
     let mut destination = None;
     let mut force = false;
     let mut flags = args.iter();
@@ -24,6 +25,8 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
             "--shadows" => options.shadows = true,
             "--orthogonal" => options.angles = false,
             "--keep-noise" => options.clean = false,
+            "--strokes-only" => options.recognize = false,
+            "--review" => review = true,
             "--project" if destination.is_none() => destination = Some(next()?),
             "--force" => force = true,
             _ => return Err(format!("Unknown or repeated trace option: {k}")),
@@ -39,14 +42,24 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
         p.name = name.to_owned();
     }
     exchange::set_blueprint(&mut p, 0, path, width)?;
-    let commands = exchange::trace_plan(&p, 0, options)?;
+    let candidates = exchange::trace_candidates(&p, 0, options)?;
+    let commands = candidates
+        .iter()
+        .filter(|c| c.enabled)
+        .map(|c| c.command.clone())
+        .collect::<Vec<_>>();
     if let Some(dest) = out {
         let q = p.preview(0, &commands)?;
         storage::create_project(dest, &q, force)?;
     }
     println!(
         "{}",
-        serde_json::to_string_pretty(&commands).map_err(storage::err)?
+        if review {
+            serde_json::to_string_pretty(&candidates)
+        } else {
+            serde_json::to_string_pretty(&commands)
+        }
+        .map_err(storage::err)?
     );
     Ok(())
 }

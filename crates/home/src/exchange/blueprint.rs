@@ -1,11 +1,16 @@
 //! Recover walls and openings in calibrated plan coordinates. Every result
 //! is an editable proposal. Inferred gaps are opt-in because a blank span can
 //! be a doorway, a missing part of the drawing, or two unrelated walls.
-use super::decode_image;
+use super::assets::decode_raster;
 use crate::*;
 use image::{DynamicImage, GrayImage};
 mod angled;
+mod features;
 mod paper;
+mod recognition;
+mod repair;
+mod weights;
+pub use recognition::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TraceOptions {
@@ -19,6 +24,8 @@ pub struct TraceOptions {
     pub clean: bool,
     /// Compensate for uneven illumination on photographed paper.
     pub shadows: bool,
+    /// Rank likely boundaries and read opening symbols, entirely on the device.
+    pub recognize: bool,
 }
 
 impl Default for TraceOptions {
@@ -31,6 +38,7 @@ impl Default for TraceOptions {
             angles: true,
             clean: true,
             shadows: false,
+            recognize: true,
         }
     }
 }
@@ -274,6 +282,7 @@ impl Scan {
                     })
                 {
                     run.cuts.push(WallCut {
+                        swing: None,
                         kind: self.gap_kind(run, line.start),
                         offset: (run.end + line.start) * 0.5,
                         width: gap,
@@ -325,6 +334,18 @@ pub fn trace_blueprint(
 }
 
 pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Vec<Command>> {
+    Ok(trace_candidates(p, level, options)?
+        .into_iter()
+        .filter(|c| c.enabled)
+        .map(|c| c.command)
+        .collect())
+}
+
+pub fn trace_candidates(
+    p: &Project,
+    level: usize,
+    options: TraceOptions,
+) -> Result<Vec<TraceCandidate>> {
     let b = p
         .levels
         .get(level)
@@ -333,7 +354,12 @@ pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Ve
     if !(1.0..=1e6).contains(&options.min_mm) || !(10.0..=1e6).contains(&b.width) {
         return Err("Check the measured scale and minimum wall length.".into());
     }
-    let mut image = decode_image(&p.assets.get(&b.asset).ok_or("Missing blueprint")?.bytes)?;
+    // Do the measurements on the source, not a viewport thumbnail. A
+    // one-pixel step in a diagonal can split a long run after downsampling.
+    let mut image = decode_raster(
+        &p.assets.get(&b.asset).ok_or("Missing blueprint")?.bytes,
+        8192,
+    )?;
     for pixel in image.pixels_mut() {
         let alpha = pixel.0[3] as u16;
         for value in &mut pixel.0[..3] {
@@ -365,6 +391,6 @@ pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Ve
     if commands.is_empty() {
         Err("No long, dark wall strokes found".into())
     } else {
-        Ok(commands)
+        Ok(scan.recognize(commands, b.origin))
     }
 }

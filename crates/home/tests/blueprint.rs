@@ -159,6 +159,7 @@ fn drawing_does_not_bridge_corner_gaps_and_legacy_commands_still_work() {
         b: pt(1800., 0.),
         thickness: Some(95.),
         openings: vec![WallCut {
+            swing: None,
             kind: OpeningKind::Door,
             offset: 10.,
             width: 890.,
@@ -306,4 +307,69 @@ fn connect_a_chamfer_to_the_straight_sides_of_the_same_floor() {
             .iter()
             .all(|w| matches!(w,Command::AddWall{a,b,..} if a.x==b.x || a.y==b.y))
     );
+}
+
+#[test]
+fn wall_cuts_allow_door_handing_and_preserve_unannotated_legacy_cuts() {
+    let line = r#"{"op":"add_wall","a":[50,100],"b":[4250,100],"openings":[
+        {"kind":"door","width":900,"offset":800,"swing":{"flip":true,"right":true}},
+        {"kind":"door","width":1550,"offset":2900,"swing":{"double":true}}
+    ]}"#;
+    let cmd = serde_json::from_str::<Command>(line).unwrap();
+    let home = Project::blank();
+    let draft = home.preview(0, &[cmd]).unwrap();
+    let cuts = &draft.levels[0].walls[0].openings;
+    assert!(cuts[0].flip && cuts[0].joinery.right);
+    assert_eq!(cuts[1].joinery.style, DoorStyle::Double);
+    let invalid = serde_json::from_str::<Command>(&line.replace("door", "window")).unwrap();
+    assert!(home.preview(0, &[invalid]).is_err());
+    let legacy = line.replace(",\"swing\":{\"double\":true}", "");
+    let cmd = serde_json::from_str::<Command>(&legacy).unwrap();
+    let draft = home.preview(0, &[cmd]).unwrap();
+    assert_eq!(
+        draft.levels[0].walls[0].openings[1].joinery,
+        Joinery::default()
+    );
+}
+
+#[test]
+fn recognition_distinguishes_a_pale_window_from_a_wide_open_passage() {
+    let mut image = paper();
+    for (x, w) in [(15, 122), (295, 177), (631, 139)] {
+        ink(&mut image, x, 44, w, 12);
+    }
+    for y in 49..51 {
+        for x in 137..295 {
+            image[(x, y)] = Rgba([52, 136, 188, 255]);
+        }
+    }
+    let p = home(image);
+    let opts = TraceOptions {
+        openings: true,
+        ..Default::default()
+    };
+    let raw = trace_plan(
+        &p,
+        0,
+        TraceOptions {
+            recognize: false,
+            ..opts
+        },
+    )
+    .unwrap();
+    let Command::AddWall { openings, .. } = &raw[0] else {
+        panic!()
+    };
+    assert_eq!(openings[0].kind, OpeningKind::Passage);
+    let candidates = trace_candidates(&p, 0, opts).unwrap();
+    assert_eq!(candidates.len(), 1);
+    let info = candidates[0].recognition.as_ref().unwrap();
+    assert_eq!(info.opening_scores.len(), 2);
+    let Command::AddWall { openings, .. } = &candidates[0].command else {
+        panic!()
+    };
+    assert_eq!(openings[0].kind, OpeningKind::Window);
+    assert_eq!(openings[1].kind, OpeningKind::Passage);
+    assert_eq!(openings[0].width, 1580.);
+    assert_eq!(openings[1].width, 1590.);
 }

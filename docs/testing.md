@@ -24,9 +24,21 @@ The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR 
 | Print | Parse the actual PDF path coordinates and page transform at 1:50 | A4 landscape, 297 × 210 mm. Both interior depths measure 60.0000 mm. Widths start at 80 and 60 mm. After the move they measure 85 and 55 mm. Print at actual size. |
 | Offline walkthrough | Open an HTML file directly in each browser, disable networking, orbit, walk through the doorway and continue towards the outside wall | Crosses the shared wall at X = 4.12 m. Stops near X = 7.01 m. Reset returns to the first room. The script checks for console errors, requests leaving the file and horizontal overflow at phone widths. |
 
-Run `scripts/test-blueprints.py target/release/open-home3d` for a separate, synthetic 10 mm/pixel plan. Pillow rotates it with bicubic resampling at every whole degree from 0 to 90. The CLI writes and reopens each project with its tracing layer. All 91 angles recovered five walls, two rooms and both openings. Maximum opening-width error was 5.29 mm and maximum total-area error was 0.010 m². These figures apply to the generated drawing. Check scanned dimensions against real measurements.
+Run `scripts/test-blueprints.py target/release/open-home3d` for a separate, synthetic 10 mm/pixel plan. Pillow rotates it with bicubic resampling at every whole degree from 0 to 90. The CLI writes and reopens each project with its tracing layer. All 91 angles recovered five walls, two rooms and both openings. Maximum opening-width error was 6.90 mm and maximum total-area error was 0.010 m². These figures apply to the generated drawing. Check scanned dimensions against real measurements.
 
 To reproduce the first two rows, use the [editing guide](editing.md) or the `measured`, `editing` and `blueprint` cases in the [desktop suite](../scripts/test-desktop.py). The [geometry tests](../crates/home/tests/geometry.rs) also check the room identities and exact dimensions through undo and redo.
+
+## Plan recognition
+
+The [reproducible trainer](../crates/home/examples/learn_plan/main.rs) constructs 540 synthetic plans and 15,000 separate opening symbols. It shuffles the training subset and holds back the last fifth of each series. Each plan contributes the candidates that actually survived stroke extraction. The wall model distinguishes boundary, furniture and dimension or border strokes. On the reserved subset it correctly identified 876 of 952 walls and rejected 946 of 1,035 other marks when using the highest score. The opening model classified 2,887 of 3,000 held-out symbols correctly. The application uses geometry and connections too. It retains borderline walls, reads hinges and restores short returns around strong symbols. A match score describes similarity to these examples. It has no statistical calibration for other drawing conventions.
+
+```sh
+cargo run --release --locked -p home-model --example learn_plan > /tmp/oh3d-weights.rs
+cmp /tmp/oh3d-weights.rs crates/home/src/exchange/blueprint/weights.rs
+python3 scripts/test-recognition.py target/release/open-home3d
+```
+
+The [furnished scan test](../scripts/test-recognition.py) takes four rendered plans, resizes and rotates the images, then starts with a blank project each time. It checks room count, opening centre, type, width, hinge side and swing direction. The JPEG series also reduces contrast, converts to greyscale and compresses at quality 74. Across 48 PNG trials with 252 openings, maximum errors were 8.36 mm for centre position, 12.74 mm for width and 0.165 m² for room area. Across 36 JPEG trials with 189 openings, the maxima were 10.39 mm, 13.77 mm and 0.133 m². All trials recovered the expected room counts, opening types and door handing. These fixtures were used to refine the software independently of the generated training data. The optional [guide example](../crates/home/tests/import.rs) also exercises a recessed entrance and a narrow cupboard. Its printed plan traced to the same five rooms, five doors and two windows. Straight runs sometimes represent more than one original wall.
 
 ## Other workflows
 

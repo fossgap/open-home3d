@@ -112,7 +112,10 @@ fn command_schema() -> Value {
                 "thickness":{"type":"number","minimum":5,"maximum":5000,"default":THICKNESS},
                 "openings":{"type":"array","maxItems":512,"items":{
                     "type":"object","additionalProperties":false,
-                    "properties":{"kind":{"enum":["door","window","passage"]},"offset":length,"width":length},
+                    "properties":{"kind":{"enum":["door","window","passage"]},"offset":length,"width":length,
+                        "swing":{"type":"object","additionalProperties":false,
+                            "description":"Door only. Reverse swing, hinge at the far end, or fit two leaves.",
+                            "properties":{"flip":{"type":"boolean"},"right":{"type":"boolean"},"double":{"type":"boolean"}}}},
                     "required":["kind","offset","width"]
                 }}
             }),

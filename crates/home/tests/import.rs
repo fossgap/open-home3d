@@ -74,6 +74,45 @@ fn official_example_when_available() {
     // Check an older, binary-only archive without distributing the example.
     let mut source = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
     let dir = tempfile::tempdir().unwrap();
+    // A printed image has no IDs, meshes or labels to copy from the
+    // archive. Check the irregular entrance and the very short closet door.
+    let scan = dir.path().join("sheet.png");
+    let raster = Drawing::new(&migrated.project, 0, Paper::default())
+        .unwrap()
+        .raster(1800)
+        .unwrap();
+    std::fs::write(&scan, png(&raster).unwrap()).unwrap();
+    let mut blank = Project::blank();
+    set_blueprint(&mut blank, 0, &scan, 14850.).unwrap();
+    let opts = TraceOptions {
+        openings: true,
+        ..Default::default()
+    };
+    let commands = trace_plan(&blank, 0, opts).unwrap();
+    let draft = blank.preview(0, &commands).unwrap();
+    let traced = &draft.levels[0];
+    assert_eq!(traced.rooms.len(), 5);
+    assert!((traced.area() - migrated.project.levels[0].area()).abs() < 0.3);
+    let openings = traced
+        .walls
+        .iter()
+        .flat_map(|w| &w.openings)
+        .collect::<Vec<_>>();
+    assert_eq!(openings.len(), 7);
+    assert_eq!(
+        openings
+            .iter()
+            .filter(|o| o.kind == OpeningKind::Door)
+            .count(),
+        5
+    );
+    assert_eq!(
+        openings
+            .iter()
+            .filter(|o| o.kind == OpeningKind::Window)
+            .count(),
+        2
+    );
     let legacy = dir.path().join("legacy.sh3d");
     let mut dest = zip::ZipWriter::new(std::fs::File::create(&legacy).unwrap());
     for i in 0..source.len() {

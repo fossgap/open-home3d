@@ -5,13 +5,14 @@ pub(super) struct Task {
     revision: u64,
     level: usize,
     options: exchange::TraceOptions,
-    worker: std::thread::JoinHandle<Result<Vec<Command>>>,
+    worker: std::thread::JoinHandle<Result<Vec<exchange::TraceCandidate>>>,
 }
 
 /// Preserve every candidate so an unchecked wall or cut can be restored.
 struct Candidate {
     details: bool,
     enabled: bool,
+    recognition: Option<exchange::Recognition>,
     a: Point,
     b: Point,
     thickness: f64,
@@ -31,7 +32,13 @@ impl Candidate {
                 .openings
                 .iter()
                 .filter(|(on, _)| *on)
-                .map(|(_, cut)| cut.clone())
+                .map(|(_, cut)| {
+                    let mut cut = cut.clone();
+                    if cut.kind != OpeningKind::Door {
+                        cut.swing = None;
+                    }
+                    cut
+                })
                 .collect(),
         }
     }
@@ -43,7 +50,15 @@ impl Candidate {
                 tr("Wall"),
                 length_text(self.a.distance(self.b), imperial)
             );
-            changed |= ui.checkbox(&mut self.enabled, label).changed();
+            let mut wall = ui.checkbox(&mut self.enabled, label);
+            if let Some(info) = &self.recognition {
+                wall = wall.on_hover_text(format!(
+                    "{}   {:.0} / 100",
+                    tr("Wall match"),
+                    info.wall_score * 100.
+                ));
+            }
+            changed |= wall.changed();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
                     .selectable_label(self.details, "…")
@@ -85,11 +100,36 @@ impl Candidate {
             });
         }
         let length = self.a.distance(self.b).max(10.);
+        if !self.enabled
+            && let Some(info) = &self.recognition
+        {
+            match info.mark {
+                exchange::ScanMark::Furniture => {
+                    ui.label(sub("Possible furniture outline"));
+                }
+                exchange::ScanMark::Dimension => {
+                    ui.label(sub("Possible dimension or border"));
+                }
+                exchange::ScanMark::Wall => (),
+            }
+        }
         for (i, (on, cut)) in self.openings.iter_mut().enumerate() {
             ui.add_enabled_ui(self.enabled, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(16.);
-                    changed |= ui.checkbox(on, length_text(cut.width, imperial)).changed();
+                    let mut cut_label = ui.checkbox(on, length_text(cut.width, imperial));
+                    if let Some(score) = self
+                        .recognition
+                        .as_ref()
+                        .and_then(|r| r.opening_scores.get(i))
+                    {
+                        cut_label = cut_label.on_hover_text(format!(
+                            "{}   {:.0} / 100",
+                            tr("Symbol match"),
+                            score * 100.
+                        ));
+                    }
+                    changed |= cut_label.changed();
                     ui.add_enabled_ui(*on, |ui| {
                         egui::ComboBox::from_id_salt(("opening", i))
                             .width(105.)
@@ -107,6 +147,26 @@ impl Candidate {
                 });
                 if self.details {
                     ui.add_enabled_ui(*on, |ui| {
+                        if cut.kind == OpeningKind::Door {
+                            let mut motion = cut.swing.unwrap_or_default();
+                            let edited = ui
+                                .horizontal_wrapped(|ui| {
+                                    let mut edit = ui
+                                        .checkbox(&mut motion.flip, tr("Reverse swing"))
+                                        .changed();
+                                    edit |=
+                                        ui.checkbox(&mut motion.right, tr("Right hinge")).changed();
+                                    edit |= ui
+                                        .checkbox(&mut motion.double, tr("Double door"))
+                                        .changed();
+                                    edit
+                                })
+                                .inner;
+                            if edited {
+                                cut.swing = Some(motion);
+                                changed = true;
+                            }
+                        }
                         changed |= value(ui, "Centre", &mut cut.offset, 0.0..=length, imperial);
                         changed |= value(ui, "Width", &mut cut.width, 10.0..=length, imperial);
                     });
@@ -151,7 +211,7 @@ impl Editor {
             let p = self.history.project().clone();
             match std::thread::Builder::new()
                 .name("trace-plan".into())
-                .spawn(move || exchange::trace_plan(&p, level, options))
+                .spawn(move || exchange::trace_candidates(&p, level, options))
             {
                 Ok(worker) => {
                     self.tools.design.tracing = Some(Task {
@@ -166,17 +226,17 @@ impl Editor {
             }
         }
     }
-    fn propose_trace(&mut self, result: Result<Vec<Command>>) {
+    fn propose_trace(&mut self, result: Result<Vec<exchange::TraceCandidate>>) {
         let candidates = match result {
             Ok(cmds) => {
                 cmds.into_iter()
-                    .filter_map(|cmd| {
+                    .filter_map(|candidate| {
                         let Command::AddWall {
                             a,
                             b,
                             thickness,
                             openings,
-                        } = cmd
+                        } = candidate.command
                         else {
                             return None;
                         };
@@ -188,7 +248,8 @@ impl Editor {
                             details: false,
                             a,
                             b,
-                            enabled: !covered,
+                            enabled: !covered && candidate.enabled,
+                            recognition: candidate.recognition,
                             thickness: thickness.unwrap_or(THICKNESS),
                             openings: openings.into_iter().map(|o| (true, o)).collect(),
                         })

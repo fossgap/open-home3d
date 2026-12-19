@@ -782,6 +782,8 @@ impl Editor {
                         .on_hover_text(tr("Keep the rotation of the original page."));
                     ui.checkbox(&mut self.tools.trace.clean,tr("Clean up speckles"));
                     ui.checkbox(&mut self.tools.trace.shadows,tr("Correct paper shadows"));
+                    ui.checkbox(&mut self.tools.trace.recognize,tr("Recognise symbols locally"))
+                        .on_hover_text(tr("Read door and window symbols and leave likely furniture and dimension lines unchecked."));
                 });
                 self.trace_controls(ui);
                 if ui.button(tr("Remove blueprint")).clicked() {

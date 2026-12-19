@@ -11,7 +11,7 @@ const HELP:&str="Open Home 3D
   open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --townhouse | --stress COUNT]
   open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
   open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
-                       [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness]
+                       [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
   open-home3d photo FRONT OUT.oh3d --width MM [--height MM] [--depth MM] [--side FILE]
                        [--top FILE] [--reverse-side] [--reverse-top] [--tolerance N] [--masks JSON]
   open-home3d check PROJECT

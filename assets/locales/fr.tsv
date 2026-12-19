@@ -1051,3 +1051,12 @@ Paste selection	Coller la sélection
 Move selection	Déplacer la sélection
 Rotate selection	Faire pivoter la sélection
 Copy a selection first	Copiez d’abord une sélection
+Recognise symbols locally	Reconnaissance locale
+Read door and window symbols and leave likely furniture and dimension lines unchecked.	Détecte les portes et fenêtres et désélectionne les traits qui ressemblent à des meubles ou des cotes.
+Wall match	Indice de mur
+Symbol match	Indice du symbole
+Possible furniture outline	Meuble possible
+Possible dimension or border	Cote ou bordure possible
+Right hinge	Charnière à droite
+Double door	Deux battants
+Only a door can have a swing direction.	Seule une porte peut avoir un sens d’ouverture.

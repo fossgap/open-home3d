@@ -415,6 +415,7 @@ impl Scan {
                             break;
                         }
                         s.cuts.push(WallCut {
+                            swing: None,
                             offset: s.len() + from + gap * 0.5,
                             width: gap,
                             kind: if ink >= 29 {
@@ -450,7 +451,7 @@ impl Scan {
                 .link(lines)
                 .into_iter()
                 .filter(|r| r.end - r.start > 100.)
-                .map(|r| r.command(origin, self.options.thickness))
+                .map(|r| r.command(origin, self.options.thickness || self.options.recognize))
                 .collect());
         }
         lines.retain(|r| {
@@ -520,8 +521,9 @@ impl Scan {
             out.push(Command::AddWall {
                 a: origin + s.a + s.dir() * a,
                 b: origin + s.a + s.dir() * b,
-                thickness: (self.options.thickness && (45.0..=700.).contains(&s.weight))
-                    .then(|| s.weight.round()),
+                thickness: ((self.options.thickness || self.options.recognize)
+                    && (45.0..=700.).contains(&s.weight))
+                .then(|| s.weight.round()),
                 openings,
             });
         }

@@ -6,6 +6,10 @@ use std::path::Path;
 use std::process::Command as Process;
 
 pub fn decode_image(bytes: &[u8]) -> Result<RgbaImage> {
+    decode_raster(bytes, 2048)
+}
+
+pub(super) fn decode_raster(bytes: &[u8], limit: u32) -> Result<RgbaImage> {
     let reader = || {
         ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
@@ -20,8 +24,8 @@ pub fn decode_image(bytes: &[u8]) -> Result<RgbaImage> {
     let mut r = reader()?;
     r.limits(limits);
     let img = r.decode().map_err(err)?;
-    Ok(if w.max(h) > 2048 {
-        img.thumbnail(2048, 2048).into_rgba8()
+    Ok(if w.max(h) > limit {
+        img.thumbnail(limit, limit).into_rgba8()
     } else {
         img.into_rgba8()
     })

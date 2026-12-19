@@ -4,6 +4,15 @@ mod clipboard;
 pub use clipboard::Clipboard;
 mod selection;
 
+/// Motion recovered from a plan symbol, or provided by a design command.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DoorSwing {
+    pub flip: bool,
+    pub right: bool,
+    pub double: bool,
+}
+
 /// An opening on a wall created in the same command. Offsets are measured
 /// from the start, so an imported run never has to predict allocated IDs.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -12,6 +21,8 @@ pub struct WallCut {
     pub kind: OpeningKind,
     pub offset: f64,
     pub width: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swing: Option<DoorSwing>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -158,6 +169,16 @@ impl Command {
                 for cut in openings {
                     let mut o = Opening::new(p.id(), cut.kind, cut.offset);
                     o.width = cut.width;
+                    if let Some(s) = cut.swing {
+                        if o.kind != OpeningKind::Door {
+                            return Err("Only a door can have a swing direction.".into());
+                        }
+                        o.flip = s.flip;
+                        o.joinery.right = s.right;
+                        if s.double {
+                            o.joinery.style = DoorStyle::Double;
+                        }
+                    }
                     wall.openings.push(o);
                 }
                 wall.validate()?;

@@ -1051,3 +1051,12 @@ Paste selection	Auswahl einfügen
 Move selection	Auswahl verschieben
 Rotate selection	Auswahl drehen
 Copy a selection first	Kopieren Sie zuerst eine Auswahl
+Recognise symbols locally	Lokale Symbolerkennung
+Read door and window symbols and leave likely furniture and dimension lines unchecked.	Erkennt Türen und Fenster. Vermutete Möbel und Maßlinien bleiben abgewählt.
+Wall match	Wandähnlichkeit
+Symbol match	Symbolähnlichkeit
+Possible furniture outline	Möglicher Möbelumriss
+Possible dimension or border	Mögliche Maßlinie oder Rand
+Right hinge	Scharnier rechts
+Double door	Doppeltür
+Only a door can have a swing direction.	Nur Türen haben eine Öffnungsrichtung.
