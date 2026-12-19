@@ -340,8 +340,9 @@ impl Editor {
                             format!("{backend} · GPU")
                         }))
                         .on_hover_text(format!(
-                            "{}\n{}\n{} triangles",
+                            "{}\n{} · {}\n{} triangles",
                             self.adapter,
+                            self.display,
                             self.driver,
                             self.scene.triangles()
                         ));

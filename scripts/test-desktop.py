@@ -1042,6 +1042,33 @@ def exercise_dense(root):
     plan = (275, 170, 775, 815)
     with editor("dense", "--stress", "1000") as window:
         initial = window.shot("dense-start")
+        # A dense drag should redraw the plan immediately, refresh 3D while
+        # resting and flush the last movement on release without a second event.
+        def wall_at(image, y):
+            pixels = (image.getpixel((x, row)) for x in range(615, 655) for row in range(y-3, y+4))
+            return sum(b > 155 and b-r > 106 for r, _, b in pixels) > 25
+
+        def change(a, b):
+            return sum(ImageStat.Stat(ImageChops.difference(a.crop(viewport), b.crop(viewport))).mean)
+        window.move(430, 285)
+        time.sleep(.2)
+        xdo("mousedown", "1")
+        try:
+            time.sleep(.2)
+            window.move(430, 262)
+            time.sleep(.7)
+            held = window.shot("dense-rest")
+            assert wall_at(held, 262) and change(initial, held) > 1
+            window.move(430, 235)
+        finally:
+            xdo("mouseup", "1")
+        time.sleep(.7)
+        released = window.shot("dense-release")
+        assert wall_at(released, 235) and change(held, released) > 1
+        window.key("ctrl+z")
+        restored = window.shot("dense-undo")
+        assert not wall_at(restored, 235) and change(restored, released) > 1
+        window.key("Escape")
         window.click(1008, 124)
         time.sleep(1.0)
         walk = window.shot("dense-walk")

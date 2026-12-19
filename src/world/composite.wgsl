@@ -28,13 +28,15 @@ struct Fragment {
     @builtin(position) clip: vec4f,
     @location(0) tint: vec4f,
     @location(1) uv: vec2f,
+    @location(2) @interpolate(flat) first: vec4f,
+    @location(3) @interpolate(flat) flat_linear: vec3f,
 }
 
 @group(0) @binding(0) var<uniform> viewport: vec4f;
 
 @vertex
 fn vs_main(@location(0) at: vec2f, @location(1) uv: vec2f, @location(2) tint: vec4f) -> Fragment {
-    return Fragment(vec4f(at * viewport.xy + viewport.zw, 0.0, 1.0), tint, uv);
+    return Fragment(vec4f(at * viewport.xy + viewport.zw, 0.0, 1.0), tint, uv, tint, linear(tint.rgb));
 }
 
 #ifdef BINDLESS
@@ -59,10 +61,19 @@ fn linear(rgb: vec3f) -> vec3f {
 
 @fragment
 fn fs_main(f: Fragment) -> @location(0) vec4f {
+    // WHITE_UV is egui's solid texel. Large panels, floors and furniture
+    // footprints reuse a single linear colour across the triangle. Retain
+    // sRGB interpolation for anti-aliased edges and graduated fills.
+    if all(f.uv == vec2f(0.0)) {
+        if all(f.tint == f.first) {
+            return vec4f(f.flat_linear, f.tint.a);
+        }
+        return vec4f(linear(f.tint.rgb), f.tint.a);
+    }
 #ifdef BINDLESS
-    let pixel = textureSample(atlas[page.index], filters[page.index], f.uv);
+    let pixel = textureSampleLevel(atlas[page.index], filters[page.index], f.uv, 0.);
 #else
-    let pixel = textureSample(image, filtering, f.uv);
+    let pixel = textureSampleLevel(image, filtering, f.uv, 0.);
 #endif
     let covered = pixel.rgb * pixel.a;
     let opacity = pixel.a * f.tint.a;

@@ -515,8 +515,8 @@ impl Editor {
             Ok(()) => {
                 if &p != self.project() {
                     self.draft = Some(p);
-                    // The plan uses the validated draft immediately. Under software
-                    // rendering, group mesh rebuilds while a large scene is moving.
+                    // The plan uses the validated draft immediately. In Faster preview,
+                    // group mesh rebuilds while a large scene is moving.
                     if self.throttle_drag() {
                         self.pending_mesh = true;
                         self.last_edit = Instant::now();

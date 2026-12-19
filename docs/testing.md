@@ -183,4 +183,13 @@ WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py "$app" --hardware --frame
 WGPU_BACKEND=gl python3 scripts/test-benchmarks.py "$app" --hardware --frames 300 --gate --out target/hardware-gl
 ```
 
+For a complete graphics check, use [the hardware test](../scripts/test-hardware.py) in a native desktop login with `XDG_SESSION_TYPE` set. It runs the editor fullscreen without sending input or capturing the desktop. It measures the capacity of the renderer with `OH3D_VSYNC=0`. A display can still limit presentation. It also checks native window handles, driver logs and CPU/GPU agreement for a still, interior, panorama and movie. The script keeps a separate folder for each run. Run in each native session on each GPU. Use `--adapter` with an exact name from `render-devices` on a multi-GPU laptop and select the corresponding GL device through the system driver.
+
+```sh
+python3 scripts/test-hardware.py "$app" --out target/hardware
+python3 scripts/test-hardware.py --verify target/hardware/*/hardware.json
+```
+
+Verification requires one release binary, both project sizes, both graphics backends and all six combinations of Intel, AMD and NVIDIA with X11 and Wayland. The 60/30 FPS target applies to the automatic Vulkan walk with 200 items. GL and the 1,000-item scene record performance separately. XWayland does not count as a native X11 session. An OpenGL adapter reported as Other must have a matching open DRM device on a recognised driver. [Classifier tests](../scripts/test-graphics.py) check for missing runs, duplicates, fallback devices and mismatched builds. Run the separate drag probe on the isolated display. The physical test never takes control of the mouse.
+
 The benchmark reads per-client memory counters from DRM fdinfo when a driver supplies them. A null result means no comparable counter was available. These values are separate from Rust allocations and RSS.

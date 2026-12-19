@@ -19,7 +19,7 @@ use wgpu::{self as w, util::DeviceExt};
 
 pub(super) struct WalkPreview;
 #[derive(Clone, Debug, Hash, PartialEq, Eq, RenderLabel)]
-struct WalkPass;
+pub(super) struct WalkPass;
 impl Plugin for WalkPreview {
     fn build(&self, app: &mut App) {
         let Some(render) = app.get_sub_app_mut(RenderApp) else {
@@ -41,7 +41,7 @@ struct Preview {
     view: Option<View>,
     scene: Option<Geometry>,
     bindings: Option<Bindings>,
-    pipelines: OnceLock<Pipelines>,
+    pipelines: [OnceLock<Pipelines>; 2],
     depth: Mutex<Option<(w::Extent3d, w::TextureView)>>,
 }
 struct View {
@@ -577,9 +577,17 @@ impl Node for WalkPass {
             });
             *depth = Some((size, texture.create_view(&Default::default())));
         }
-        let pipelines = &p
-            .pipelines
-            .get_or_init(|| Pipelines::new(device, bindings, target.main_texture_format()))
+        use bevy::render::{camera::ExtractedCamera, render_graph::RenderSubGraph};
+        let window = world
+            .get::<ExtractedCamera>(graph.view_entity())
+            .is_some_and(|cam| cam.render_graph == super::present::WindowGraph.intern());
+        let format = if window {
+            target.out_texture_format()
+        } else {
+            target.main_texture_format()
+        };
+        let pipelines = &p.pipelines[usize::from(window)]
+            .get_or_init(|| Pipelines::new(device, bindings, format))
             .0;
         let pose = view.pose;
         let aspect = width as f32 / height as f32;
@@ -594,7 +602,11 @@ impl Node for WalkPass {
             .command_encoder()
             .begin_render_pass(&w::RenderPassDescriptor {
                 label: Some("Walk at window resolution"),
-                color_attachments: &[Some(target.get_unsampled_color_attachment())],
+                color_attachments: &[Some(if window {
+                    target.out_texture_color_attachment(Some(bevy::prelude::LinearRgba::WHITE))
+                } else {
+                    target.get_unsampled_color_attachment()
+                })],
                 depth_stencil_attachment: Some(w::RenderPassDepthStencilAttachment {
                     view: &depth.as_ref().unwrap().1,
                     depth_ops: Some(w::Operations {

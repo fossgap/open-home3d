@@ -14,8 +14,8 @@ default-run = "open-home3d"
 
 [features]
 default = ["gles"]
-gles = ["desktop", "dep:bevy_render", "dep:wayland-client", "dep:raw-window-handle"]
-desktop = ["dep:bevy", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
+gles = ["desktop", "dep:bevy_render", "dep:wayland-client"]
+desktop = ["dep:raw-window-handle", "dep:bevy", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
 gpu = ["home-model/gpu"]
 
 [dependencies]

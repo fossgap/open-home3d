@@ -97,11 +97,14 @@ pub struct Editor {
     pub(crate) shortcuts: Vec<(char, bool)>,
     pub adapter: String,
     pub driver: String,
+    pub display: &'static str,
+    pub driver_ids: [u32; 2],
     pub device_type: String,
     pub software: bool,
     pub texture: Option<egui::TextureId>,
     pub speed: bool,
     pub direct_walk: bool,
+    pub window_pass: bool,
     pub viewport: Rect,
     pub scale: f32,
     pub view: View,
@@ -186,10 +189,13 @@ impl Editor {
             shortcuts: vec![],
             adapter: String::new(),
             driver: String::new(),
+            display: "Unknown",
+            driver_ids: [0; 2],
             device_type: String::new(),
             software: false,
             speed: false,
             direct_walk: false,
+            window_pass: false,
             texture: None,
             viewport: Rect::NOTHING,
             scale: 1.,
@@ -277,7 +283,7 @@ impl Editor {
         let size = self.viewport.size() * self.scale;
         let limit = if self.speed
             && !self.fast_walk()
-            && (self.view != View::Orbit || self.floor().items.len() >= 120)
+            && ((self.software && self.view != View::Orbit) || self.floor().items.len() >= 120)
         {
             896.
         } else {
@@ -293,10 +299,18 @@ impl Editor {
         self.shadows && (!self.speed || self.floor().items.len() < 120)
     }
     pub fn throttle_drag(&self) -> bool {
-        self.software && self.speed && self.plan.drag.is_some() && self.floor().items.len() >= 120
+        self.speed && self.plan.drag.is_some() && self.floor().items.len() >= 120
     }
     pub fn drag_in_motion(&self) -> bool {
         self.throttle_drag() && self.last_edit.elapsed() < Duration::from_millis(85)
+    }
+    pub(crate) fn plan_motion(&self) -> Option<Instant> {
+        (self.window_pass
+            && self.view == View::Orbit
+            && self.pending_mesh
+            && self.status.is_empty()
+            && self.drag_in_motion())
+        .then_some(self.last_edit)
     }
     fn paint_model(&self, p: &egui::Painter) {
         if !self.fast_walk()

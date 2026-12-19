@@ -21,7 +21,7 @@ For PDF or SVG **import**, install `mupdf-tools` for the `mutool` executable. Fo
 
 ## Graphics
 
-Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. Both backends work with native Wayland and X11. To troubleshoot startup or a blank view, select one explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
+Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter, driver, native window system and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. Both backends work with native Wayland and X11. To troubleshoot startup or a blank view, select one explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
 
 ```sh
 WGPU_BACKEND=vulkan open-home3d
@@ -32,7 +32,7 @@ OH3D_DRAFT=0 open-home3d --stress 200
 
 The editor reads the first available locale from `LC_ALL`, `LC_MESSAGES` and `LANG` at first launch. **Edit → Preferences** saves the chosen language, contrast and interface size in `$XDG_CONFIG_HOME/open-home3d/settings.json` or `~/.config/open-home3d/settings.json`. A saved 0.1 language flag is read automatically. Set `OH3D_LANG` to `en`, `fr`, `de` or `es` to override the preference at launch. Regional forms such as `fr_CA.UTF-8` also work.
 
-Use the sun button and **Faster preview** to trade interactive rendering quality for speed. The default is on for a CPU renderer. `OH3D_DRAFT=1` forces this setting on. For projects with at least 120 items on the active level and up to 1.4 million visible source triangles, Walk uses the window resolution with simplified illumination. Other large previews can use a smaller render target. Set `OH3D_FAST_WALK=0` to diagnose the native Walk pass or `OH3D_DRAFT=0` for full PBR. `OH3D_VSYNC=0` requests unsynchronised presentation for diagnosis. The raster export size, ray tracer and print scale are independent of these settings. See [the test report](testing.md) for measurements and platform coverage.
+Use the sun button and **Faster preview** to trade interactive rendering quality for speed. The default is on for software rendering, integrated graphics and virtual adapters. Discrete graphics start in full quality. `OH3D_DRAFT=1` forces this setting on. For projects with at least 120 items on the active level and up to 1.4 million visible source triangles, Walk uses the window resolution with simplified illumination. Other large previews can use a smaller render target. Integrated graphics still render smaller projects at the view’s native size. Set `OH3D_FAST_WALK=0` to diagnose the native Walk pass or `OH3D_DRAFT=0` for full PBR. `OH3D_VSYNC=0` requests unsynchronised presentation for diagnosis. Software adapters composite the controls and native Walk view straight into the window. Set `OH3D_COMPOSITE=0` to diagnose a driver that needs the separate composition step. The raster export size, ray tracer and print scale are independent of these settings. See [the test report](testing.md) for measurements and platform coverage.
 
 ## Build the packages
 

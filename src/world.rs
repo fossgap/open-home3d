@@ -3,6 +3,7 @@ mod avatar;
 mod contacts;
 mod environment;
 mod gl;
+mod present;
 mod preview;
 mod resources;
 mod shortcuts;
@@ -86,7 +87,8 @@ pub fn launch(editor: Editor) {
         )
         .add_plugins(EguiPlugin::default())
         .add_plugins(preview::WalkPreview)
-        .add_systems(Startup, (setup, compositor).chain())
+        .add_plugins(present::Present)
+        .add_systems(Startup, (graphics, setup, compositor).chain())
         .add_systems(
             PreUpdate,
             (shortcuts::collect, shortcuts::accessibility)
@@ -126,10 +128,34 @@ struct Lamp;
 
 #[derive(Component)]
 struct Daylight;
+fn graphics(
+    info: Res<RenderAdapterInfo>,
+    display: Res<bevy::winit::DisplayHandleWrapper>,
+    mut editor: ResMut<Editor>,
+) {
+    use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
+    editor.display = match display.0.display_handle().map(|d| d.as_raw()) {
+        Ok(RawDisplayHandle::Xcb(_) | RawDisplayHandle::Xlib(_)) => "X11",
+        Ok(RawDisplayHandle::Wayland(_)) => "Wayland",
+        _ => "Unknown",
+    };
+    editor.driver_ids = [info.vendor, info.device];
+    editor.adapter = format!("{:?} · {}", info.backend, info.name);
+    editor.driver = format!("{} {}", info.driver, info.driver_info);
+    editor.device_type = format!("{:?}", info.device_type);
+    editor.software = info.device_type == wgpu::DeviceType::Cpu;
+    editor.window_pass = std::env::var("OH3D_COMPOSITE").map_or(editor.software, |s| s == "1");
+    editor.direct_walk = !std::env::var("OH3D_FAST_WALK").is_ok_and(|s| s == "0");
+    let automatic = matches!(
+        info.device_type,
+        wgpu::DeviceType::Cpu | wgpu::DeviceType::IntegratedGpu | wgpu::DeviceType::VirtualGpu
+    );
+    editor.speed = std::env::var("OH3D_DRAFT").map_or(automatic, |s| s == "1");
+}
+
 fn setup(
     mut commands: Commands,
     mut settings: ResMut<EguiGlobalSettings>,
-    info: Res<RenderAdapterInfo>,
     mut editor: ResMut<Editor>,
     mut images: ResMut<Assets<Image>>,
     mut textures: ResMut<EguiUserTextures>,
@@ -140,12 +166,6 @@ fn setup(
     settings
         .input_system_settings
         .run_write_keyboard_input_messages_system = false;
-    editor.adapter = format!("{:?} · {}", info.backend, info.name);
-    editor.driver = format!("{} {}", info.driver, info.driver_info);
-    editor.device_type = format!("{:?}", info.device_type);
-    editor.software = info.device_type == wgpu::DeviceType::Cpu;
-    editor.direct_walk = !std::env::var("OH3D_FAST_WALK").is_ok_and(|s| s == "0");
-    editor.speed = std::env::var("OH3D_DRAFT").map_or(editor.software, |s| s == "1");
     cache.target = images.add(Image::new_target_texture(
         8,
         8,
