@@ -111,7 +111,8 @@ pub fn launch(editor: Editor) {
         .add_systems(Startup, (setup, compositor).chain())
         .add_systems(
             PreUpdate,
-            shortcuts::collect.in_set(bevy_egui::EguiInputSet::ReadBevyMessages),
+            (shortcuts::collect, shortcuts::accessibility)
+                .in_set(bevy_egui::EguiInputSet::ReadBevyMessages),
         )
         .add_systems(EguiPrimaryContextPass, controls)
         // The egui pass can run more than once. Apply its final viewport once,

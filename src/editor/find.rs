@@ -4,6 +4,7 @@ struct Row {
     level: usize,
     id: Id,
     label: String,
+    detail: String,
     search: String,
 }
 pub(super) struct Finder {
@@ -16,46 +17,15 @@ impl Editor {
     pub(super) fn find_object(&mut self) {
         let mut rows = vec![];
         for (index, l) in self.project().levels.iter().enumerate() {
-            let mut add = |id: Id, kind: &str, name: &str| {
-                let translated = tr(name);
-                let label = format!("{}    #{}    {}    {}", l.name, id, tr(kind), translated);
+            for obj in accessibility::objects(l, self.project().imperial, true) {
+                let label = format!("{}    {}", l.name, obj.label);
                 rows.push(Row {
                     level: index,
-                    id,
-                    search: format!("{label} {name} {kind}").to_lowercase(),
+                    id: obj.id,
+                    search: format!("{label} {} {}", obj.keywords, obj.detail).to_lowercase(),
                     label,
-                })
-            };
-            for room in &l.rooms {
-                add(room.id, "Room", &room.name)
-            }
-            for item in &l.items {
-                add(item.id, "Furniture", &item.name)
-            }
-            for wall in &l.walls {
-                add(
-                    wall.id,
-                    "Wall",
-                    &length_text(wall.length(), self.project().imperial),
-                );
-                for o in &wall.openings {
-                    add(
-                        o.id,
-                        &format!("{:?}", o.kind),
-                        &length_text(o.width, self.project().imperial),
-                    )
-                }
-            }
-            for note in &l.notes {
-                add(
-                    note.id,
-                    if note.end.is_some() {
-                        "Dimension"
-                    } else {
-                        "Label"
-                    },
-                    &note.text,
-                )
+                    detail: obj.detail,
+                });
             }
         }
         self.finder = Some(Finder {
@@ -82,6 +52,9 @@ impl Editor {
                         .hint_text(tr("Name, level, type or #ID"))
                         .desired_width(f32::INFINITY),
                 );
+                ctx.accesskit_node_builder(input.id, |node| {
+                    node.set_label(tr("Name, level, type or #ID"));
+                });
                 if f.focus {
                     input.request_focus();
                     f.focus = false
@@ -140,6 +113,13 @@ impl Editor {
                     }
                 });
                 ui.separator();
+                if let Some(row) = matches.get(f.selected) {
+                    let info = format!("{} · {}", row.label, row.detail);
+                    let response = ui
+                        .add(egui::Label::new(sub(&row.detail)).truncate())
+                        .on_hover_text(&info);
+                    accessibility::announce(&response, &info);
+                }
                 ui.horizontal(|ui| {
                     close = ui.button(tr("Cancel")).clicked()
                         || ctx.input(|i| i.key_pressed(Key::Escape));

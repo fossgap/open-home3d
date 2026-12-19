@@ -636,8 +636,8 @@ impl Editor {
                 ui.label(tr("Pan with the middle button or Space and drag. Scroll to zoom. In 3D drag to orbit. Walk and Follow use WASD, arrow keys and drag to look around."));
                 ui.separator();
                 egui::Grid::new("shortcuts").show(ui,|ui|{
-                    for (keys,action) in [("V   W   M   T","Select, wall, measure, label"),("Shift / Alt","Lock angles or extend selection / bypass snap"),("Ctrl + Z / Y","Undo / redo"),("Ctrl + S / O / P","Save / open / print preview"),("Ctrl + C / V / D","Copy / paste / duplicate"),("Ctrl + G","Group furniture"),("Arrows / Shift","Nudge by 10 mm / 100 mm"),("R / Shift + R","Rotate 15° clockwise / counterclockwise"),("Esc / F","Cancel tool / fit both views")]{
-                        ui.strong(keys);ui.label(action);ui.end_row();
+                    for (keys,action) in [("Ctrl + F","Find by name, type or #ID"),("F6 / Shift + F6","Next / previous object"),("F7","Edit selected object"),("V   W   M   T","Select, wall, measure, label"),("Shift / Alt","Lock angles or extend selection / bypass snap"),("Ctrl + Z / Y","Undo / redo"),("Ctrl + S / O / P","Save / open / print preview"),("Ctrl + C / V / D","Copy / paste / duplicate"),("Ctrl + G","Group furniture"),("Arrows / Shift","Nudge by 10 mm / 100 mm"),("R / Shift + R","Rotate 15° clockwise / counterclockwise"),("Esc / F","Cancel tool / fit both views")]{
+                        ui.strong(keys);ui.label(tr(action));ui.end_row();
                     }
                 });
             });

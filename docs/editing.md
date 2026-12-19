@@ -176,7 +176,9 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | --- | --- |
 | New, open, save, save as | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S |
 | Undo and redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
-| Find an object by name or #ID | Ctrl+F |
+| Find an object by name, type, measurement or #ID | Ctrl+F, then Up or Down and Enter |
+| Select the next or previous visible object on this floor | F6 or Shift+F6 |
+| Focus the first Inspect field, then move between fields | F7, then Tab or Shift+Tab |
 | Select, wall, measure, text | V, W, M, T in Orbit |
 | Extend or toggle a selection | Shift+click |
 | Move the selection in Orbit | Arrow keys for 10 mm, Shift+arrows for 100 mm |

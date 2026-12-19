@@ -11,6 +11,7 @@ use home_model::{
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+mod accessibility;
 mod benchmark;
 mod files;
 mod find;
@@ -582,6 +583,24 @@ impl Editor {
         self.check_recovery()
     }
     fn keys(&mut self, ctx: &egui::Context) {
+        if !self.modal() && ctx.input(|i| i.key_pressed(Key::F6)) {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id)
+                }
+            });
+            self.cycle_object(ctx.input(|i| i.modifiers.shift));
+            return;
+        }
+        if !self.modal() && ctx.input(|i| i.key_pressed(Key::F7)) {
+            if self.selection.is_empty() && self.tool != Tool::Room {
+                self.cycle_object(false);
+            } else {
+                self.sidebar = true;
+                self.side = Side::Inspect;
+            }
+            return;
+        }
         if ctx.wants_keyboard_input() || self.modal() {
             return;
         }

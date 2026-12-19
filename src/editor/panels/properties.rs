@@ -7,21 +7,33 @@ pub(in crate::editor) fn value(
     range: std::ops::RangeInclusive<f64>,
     imperial: bool,
 ) -> bool {
+    measured(ui, label, v, range, imperial, false)
+}
+
+fn measured(
+    ui: &mut Ui,
+    label: &str,
+    v: &mut f64,
+    range: std::ops::RangeInclusive<f64>,
+    imperial: bool,
+    first: bool,
+) -> bool {
     let factor = if imperial { 25.4 } else { 1. };
     let mut shown = *v / factor;
     let changed = ui
         .horizontal(|ui| {
             ui.label(tr(label));
             ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-                ui.add_sized(
+                let field = ui.add_sized(
                     vec2(107., 27.),
                     egui::DragValue::new(&mut shown)
                         .speed(if imperial { 0.25 } else { 5. })
                         .range(*range.start() / factor..=*range.end() / factor)
                         .max_decimals(if imperial { 2 } else { 1 })
                         .suffix(if imperial { " in" } else { " mm" }),
-                )
-                .changed()
+                );
+                accessibility::field(&field, label, first && ui.input(|i| i.key_pressed(Key::F7)));
+                field.changed()
             })
             .inner
         })
@@ -41,13 +53,14 @@ fn number(
     ui.horizontal(|ui| {
         ui.label(tr(label));
         ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-            ui.add_sized(
+            let field = ui.add_sized(
                 vec2(107., 27.),
                 egui::DragValue::new(v)
                     .speed(1.)
                     .range(range)
                     .suffix(suffix),
             );
+            accessibility::field(&field, label, false);
         });
     });
 }
@@ -177,7 +190,7 @@ impl Editor {
         ui.add_space(6.);
         let draft = &mut self.plan.room;
         let size = &mut draft.size;
-        value(ui, "Width", &mut size.x, 200.0..=1e6, imp);
+        measured(ui, "Width", &mut size.x, 200.0..=1e6, imp, true);
         value(ui, "Depth", &mut size.y, 200.0..=1e6, imp);
         ui.label(
             RichText::new(area_text(size.x * size.y / 1e6, imp))
@@ -241,6 +254,7 @@ impl Editor {
             );
             return;
         }
+        let focus = ui.input(|i| i.key_pressed(Key::F7));
         let mut surface = false;
         if let Some(item) = l.item(id) {
             let mut item = item.clone();
@@ -267,9 +281,16 @@ impl Editor {
                     }
                 });
             }
-            ui.checkbox(&mut item.locked, tr("Lock position and finish"));
+            let lock = ui.checkbox(&mut item.locked, tr("Lock position and finish"));
+            if focus && item.locked {
+                lock.request_focus()
+            }
             ui.add_enabled_ui(!item.locked, |ui| {
-                ui.text_edit_singleline(&mut item.name);
+                accessibility::field(
+                    &ui.text_edit_singleline(&mut item.name),
+                    "Furniture name",
+                    focus,
+                );
                 if let Some(mut lamp) = item.lighting() {
                     ui.horizontal(|ui| {
                         ui.label(tr("Light"));
@@ -386,10 +407,13 @@ impl Editor {
             let before = w.clone();
             ui.label(title("Wall"));
             ui.label(sub("Measurements use the centreline."));
-            ui.checkbox(&mut w.locked, tr("Lock wall"));
+            let lock = ui.checkbox(&mut w.locked, tr("Lock wall"));
+            if focus && w.locked {
+                lock.request_focus()
+            }
             let mut length = w.length();
             ui.add_enabled_ui(!w.locked, |ui| {
-                if value(ui, "Length", &mut length, 10.0..=1e6, imp) {
+                if measured(ui, "Length", &mut length, 10.0..=1e6, imp, true) {
                     w.b = w.a + (w.b - w.a) * (length / w.length())
                 }
                 value(ui, "Thickness", &mut w.thickness, 5.0..=5000., imp);
@@ -462,7 +486,7 @@ impl Editor {
             } else {
                 "Room"
             }));
-            ui.text_edit_singleline(&mut r.name);
+            accessibility::field(&ui.text_edit_singleline(&mut r.name), "Room name", focus);
             ui.label(
                 RichText::new(area_text(r.area(), imp))
                     .font(bold(20.))
@@ -521,7 +545,7 @@ impl Editor {
                 ui.label(tr("Unlock this wall to edit the opening."));
                 return;
             }
-            value(ui, "Centre", &mut o.offset, 0.0..=len, imp);
+            measured(ui, "Centre", &mut o.offset, 0.0..=len, imp, true);
             value(ui, "Width", &mut o.width, 10.0..=len, imp);
             value(ui, "Height", &mut o.height, 10.0..=50000., imp);
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
@@ -548,10 +572,10 @@ impl Editor {
                 "Label"
             }));
             if let Some(e) = &mut n.end {
-                value(ui, "End X", &mut e.x, -1e6..=1e6, imp);
+                measured(ui, "End X", &mut e.x, -1e6..=1e6, imp, true);
                 value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
             } else {
-                ui.text_edit_multiline(&mut n.text);
+                accessibility::field(&ui.text_edit_multiline(&mut n.text), "Label", focus);
             }
             value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);
             value(ui, "Y", &mut n.pos.y, -1e6..=1e6, imp);

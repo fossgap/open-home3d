@@ -88,6 +88,27 @@ impl Modifiers {
         }
     }
 }
+/// Route screen-reader actions through the same egui event stream as keys.
+/// This editor has one primary UI and a separate, non-interactive 3D camera.
+pub(super) fn accessibility(
+    mut requests: MessageReader<bevy::a11y::ActionRequest>,
+    context: Query<Entity, With<bevy_egui::PrimaryEguiContext>>,
+    mut ui: MessageWriter<EguiInputEvent>,
+) {
+    if requests.is_empty() {
+        return;
+    }
+    let Ok(context) = context.single() else {
+        return;
+    };
+    for request in requests.read() {
+        ui.write(EguiInputEvent {
+            context,
+            event: egui::Event::AccessKitActionRequest(request.0.clone()),
+        });
+    }
+}
+
 pub(super) fn collect(
     mut editor: ResMut<Editor>,
     mut state: Local<Modifiers>,

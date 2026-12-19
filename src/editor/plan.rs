@@ -62,6 +62,7 @@ pub(super) struct PlanState {
     pan: Vec2,
     fit: Option<(Point, Point)>,
     pub cursor: Option<Point>,
+    pub reveal: Option<Point>,
     pub reference: f64,
     opening: Option<(Id, Opening)>,
 }
@@ -74,6 +75,7 @@ impl Default for PlanState {
             pan: Vec2::ZERO,
             fit: None,
             cursor: None,
+            reveal: None,
             reference: 0.,
             opening: None,
         }
@@ -689,6 +691,12 @@ impl Editor {
             }
             self.plan.fit = Some(bounds)
         }
+        if let Some(position) = self.plan.reveal.take() {
+            let at = self.plan.map(r).to_px(position);
+            if !r.shrink(32.).contains(at) {
+                self.plan.pan += r.center() - at;
+            }
+        }
         let map = self.plan.map(r);
         let response = panel.allocate_rect(r, Sense::click_and_drag());
         if self.tools.reviewing() {
@@ -710,6 +718,7 @@ impl Editor {
             panel.ctx().set_cursor_icon(egui::CursorIcon::Crosshair)
         }
         self.draw_plan(&panel.painter_at(r), r, map);
+        self.describe_plan(&mut panel, &response, map);
     }
     fn ray_at(&self, pose: CameraPose, pos: Pos2) -> bevy::math::Vec3 {
         let ndc = (pos - self.viewport.center()) / self.viewport.size() * 2.;
@@ -850,6 +859,7 @@ impl Editor {
         });
         self.viewport = Rect::from_min_max(header.left_bottom(), rect.max);
         let response = panel.allocate_rect(self.viewport, Sense::click_and_drag());
+        self.describe_model(&response);
         let ctx = ui.ctx();
         let mut motion = Point::ZERO;
         if review || !self.modal() {

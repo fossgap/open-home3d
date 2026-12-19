@@ -293,15 +293,19 @@ impl Editor {
                     } else {
                         (self.tool.hint(), MUTED)
                     };
-                    ui.add_sized(
-                        vec2(
-                            (ui.available_width() - if self.settings.french { 411. } else { 385. })
+                    let notice = ui
+                        .add_sized(
+                            vec2(
+                                (ui.available_width()
+                                    - if self.settings.french { 411. } else { 385. })
                                 .max(95.),
-                            22.,
-                        ),
-                        egui::Label::new(RichText::new(tr(message)).size(13.).color(c)).truncate(),
-                    )
-                    .on_hover_text(tr(message));
+                                22.,
+                            ),
+                            egui::Label::new(RichText::new(tr(message)).size(13.).color(c))
+                                .truncate(),
+                        )
+                        .on_hover_text(tr(message));
+                    accessibility::announce(&notice, tr(message));
                     ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                         let backend = self.adapter.split('·').next().unwrap_or("").trim();
                         ui.label(sub(if self.software {

@@ -27,16 +27,16 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib
 
 
-def accessible_names(node, depth=0):
+def accessible_nodes(node, depth=0):
     if depth > 12:
         return
     name = node.get_name()
     if name:
-        yield name
+        yield node
     for index in range(min(300, node.get_child_count())):
         child = node.get_child_at_index(index)
         if child:
-            yield from accessible_names(child, depth + 1)
+            yield from accessible_nodes(child, depth + 1)
 
 
 def names():
@@ -45,7 +45,7 @@ def names():
         context.iteration(False)
     try:
         # Only the test process and the AT-SPI registry use this private bus.
-        return list(accessible_names(Atspi.get_desktop(0)))
+        return [n.get_name() for n in accessible_nodes(Atspi.get_desktop(0))]
     except GLib.Error:
         return []
 
@@ -59,6 +59,36 @@ def expect(words, timeout=14):
             return
         time.sleep(.25)
     raise AssertionError((words, items[:80]))
+
+
+def find_node(label, detail=""):
+    deadline = time.monotonic() + 8
+    seen = []
+    while time.monotonic() < deadline:
+        try:
+            names()
+            for node in accessible_nodes(Atspi.get_desktop(0)):
+                if node.get_name().startswith(label):
+                    seen = [node.get_name(), node.get_description() or ""]
+                    if detail in seen[1]:
+                        return node
+        except GLib.Error:
+            pass
+        time.sleep(.2)
+    raise AssertionError((label, detail, seen))
+
+
+def activate(node):
+    rect = node.get_extents(Atspi.CoordType.WINDOW)
+    assert rect.width > 0 and rect.height > 0, (node.get_name(), rect.width, rect.height)
+    print(node.get_name(), node.get_description(), rect.width, rect.height, flush=True)
+    assert node.get_n_actions() and node.do_action(0)
+    time.sleep(.5)
+
+
+def key(chord):
+    sp.run(["xdotool", "key", "--delay", "100", chord], check=True)
+    time.sleep(.45)
 
 
 def enable():
@@ -78,8 +108,31 @@ try:
     time.sleep(2)
     enable()
     expect(["File", "Save", "Lounge sofa", "Wall", "Inspect", "Walk"])
-    sp.run(["xdotool", "key", "--delay", "100", "ctrl+f"], check=True)
-    expect(["Find object","Bedroom"])
+    expect(["Objects on this floor", "Room #20", "Furniture #23", "Door #15", "Window #12", "3D view · Orbit"])
+    activate(find_node("Furniture #23", "X 655 mm"))
+    expect(["Width", "Height", "Elevation", "Angle"])
+    key("Right")
+    find_node("Furniture #23", "X 665 mm")
+    key("ctrl+z")
+    find_node("Furniture #23", "X 655 mm")
+    activate(find_node("Door #15", "Centre"))
+    expect(["Reverse swing", "Sill"])
+    key("Escape")
+    key("F6")
+    assert "Room #19" in find_node("1/").get_name()
+    key("F6")
+    assert "Room #20" in find_node("2/").get_name()
+    key("shift+F6")
+    assert "Room #19" in find_node("1/").get_name()
+    key("F7")
+    expect(["Room name"])
+    key("ctrl+a")
+    sp.run(["xdotool", "type", "--delay", "60", "Salon"], check=True)
+    key("Return")
+    assert "Salon" in find_node("Room #19").get_name()
+    key("ctrl+f")
+    expect(["Find object", "Bedroom"])
+    print("Selected canvas controls, measured a keyboard edit, undid it and navigated objects.")
 finally:
     app.terminate()
     app.wait(timeout=10)

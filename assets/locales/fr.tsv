@@ -834,3 +834,23 @@ Choose a front photo first.	Choisissez d’abord une photo de face.
 The front edge should be on the right.	Le devant doit être à droite.
 The front edge should be at the top.	Le devant doit être en haut.
 Estimate height from outline	Estimer la hauteur selon le contour
+Use F6 and Shift+F6 to cycle objects. Ctrl+F searches all floors.	Parcourez les objets avec F6 et Maj+F6. Ctrl+F recherche dans tous les étages.
+Objects on this floor	Objets de cet étage
+Hidden layer	Calque masqué
+No visible objects on this floor.	Aucun objet visible à cet étage.
+Orbit with the mouse. F fits the view. F6 cycles objects.	Tournez avec la souris. F recadre la vue. F6 parcourt les objets.
+Use the arrow keys to walk and drag to turn.	Déplacez-vous avec les flèches et tournez en faisant glisser la souris.
+Furniture name	Nom du meuble
+Room name	Nom de la pièce
+Find by name, type or #ID	Rechercher par nom, type ou n°
+Next / previous object	Objet suivant ou précédent
+Edit selected object	Modifier l’objet sélectionné
+Select, wall, measure, label	Sélection, mur, cote, texte
+Lock angles or extend selection / bypass snap	Bloquer l’angle, ajouter à la sélection / ignorer l’aimantation
+Undo / redo	Annuler / rétablir
+Save / open / print preview	Enregistrer / ouvrir / aperçu avant impression
+Copy / paste / duplicate	Copier / coller / dupliquer
+Group furniture	Grouper les meubles
+Nudge by 10 mm / 100 mm	Déplacer de 10 mm / 100 mm
+Rotate 15° clockwise / counterclockwise	Tourner de 15° vers la droite ou la gauche
+Cancel tool / fit both views	Annuler l’outil / recadrer les vues
