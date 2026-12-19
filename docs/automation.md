@@ -53,6 +53,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |
 | `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
 | `resize` | `id`, `width`, `depth`, `height` | Replace a furniture item's dimensions |
+| `configure` | `id`, `settings` | Replace editable `cabinet`, `stairs`, `roof` or `balcony` settings. Use a matching [construction type](project-format.md#contents-and-views) |
 | `paint` | `id`, `color` | Wall, floor or item, using three integer sRGB channels from 0 to 255 |
 | `paint_side` | `id`, `side`, `color` | Paint only the `left` or `right` face, seen from the start toward the end of the wall |
 | `rename` | `id`, `name` | Furniture, room or note text |
@@ -67,6 +68,8 @@ For example, the following array moves the partition in the **Adjoining rooms** 
   {"op":"place","kind":"chair","at":[1400,1200],"angle":-20}
 ]
 ```
+
+For a measured unit, try “Add a wardrobe 210 x 60 x 220 cm with three compartments, four shelves and 2 drawers in the bedroom”. The search uses the requested footprint. Shelf and drawer counts apply to each compartment. Preview the size and fittings before accepting the change. To vary the layout by compartment, select an existing wardrobe and load the [Fitted wardrobe plugin](../examples/plugins/fitted-cabinet.json).
 
 ### Parameterised plugins
 

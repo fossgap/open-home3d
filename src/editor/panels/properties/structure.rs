@@ -214,3 +214,100 @@ pub(super) fn controls(editor: &Editor, ui: &mut Ui, i: &mut Item, imp: bool) {
         _ => {}
     }
 }
+
+pub(super) fn cabinet(ui: &mut Ui, i: &mut Item, imp: bool) {
+    if !i.accepts_cabinet() {
+        return;
+    }
+    let Some(mut c) = i.cabinet().cloned() else {
+        if ui.button(tr("Configure compartments…")).clicked() {
+            let options = Cabinet::from_item(i);
+            i.sections = options.bays.len() as u8;
+            i.construction = Some(Box::new(Construction::Cabinet(options)));
+        }
+        return;
+    };
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("Compartments"));
+        let mut count = c.bays.len();
+        if ui
+            .add(egui::DragValue::new(&mut count).range(1..=20))
+            .changed()
+        {
+            c.bays.resize(count, *c.bays.last().unwrap());
+        }
+    });
+    ui.checkbox(&mut c.show_doors, tr("Show doors"));
+    ui.collapsing(tr("Boards and handles"), |ui| {
+        value(ui, "Board", &mut c.board, 3.0..=120., imp);
+        value(ui, "Plinth", &mut c.plinth, 0.0..=500., imp);
+        choice(
+            ui,
+            "Handles",
+            &mut c.pull,
+            &[
+                (Pull::Bar, "Bar"),
+                (Pull::Knob, "Knob"),
+                (Pull::Recess, "Recessed"),
+                (Pull::None, "None"),
+            ],
+        );
+    });
+    let mut copy = None;
+    let mut swap = None;
+    for n in 0..c.bays.len() {
+        let width = c.clear_width(i, &c.bays[n]);
+        let label = format!("{} {}   ·   {}", tr("Bay"), n + 1, length_text(width, imp));
+        egui::CollapsingHeader::new(label)
+            .id_salt(("bay", i.id, n))
+            .default_open(n == 0)
+            .show(ui, |ui| {
+                let bay = &mut c.bays[n];
+                for (name, amount, range) in [
+                    ("Width share", &mut bay.weight, 1..=20),
+                    ("Shelves", &mut bay.shelves, 0..=16),
+                    ("Drawers", &mut bay.drawers, 0..=20),
+                ] {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::DragValue::new(amount).range(range));
+                        ui.label(tr(name));
+                    });
+                }
+                ui.checkbox(&mut bay.rail, tr("Clothes rail"));
+                choice(
+                    ui,
+                    "Door style",
+                    &mut bay.front,
+                    &[
+                        (Front::Open, "Open shelves"),
+                        (Front::Single, "Single door"),
+                        (Front::Double, "Double doors"),
+                        (Front::Slatted, "Slatted"),
+                        (Front::Framed, "Framed"),
+                    ],
+                );
+                if c.bays.len() > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        if n > 0 && ui.button(tr("Move left")).clicked() {
+                            swap = Some((n, n - 1));
+                        }
+                        if n + 1 < c.bays.len() && ui.button(tr("Move right")).clicked() {
+                            swap = Some((n, n + 1));
+                        }
+                    });
+                    if ui.button(tr("Copy to all bays")).clicked() {
+                        copy = Some(c.bays[n]);
+                    }
+                }
+            });
+    }
+    if let Some(bay) = copy {
+        c.bays.fill(bay);
+    }
+    if let Some((a, z)) = swap {
+        c.bays.swap(a, z);
+    }
+    i.sections = c.bays.len() as u8;
+    i.construction = Some(Box::new(Construction::Cabinet(c)));
+}

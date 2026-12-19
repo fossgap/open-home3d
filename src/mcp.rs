@@ -52,6 +52,53 @@ fn forward(path: &Path, name: &str, args: Value) -> Result<Value> {
 
 const LATEST: &str = "2025-11-25";
 const MAX_LINE: u64 = 1024 * 1024;
+fn construction_schema() -> Value {
+    let range = |lo: f64, hi: f64| json!({"type":"number","minimum":lo,"maximum":hi});
+    let count = |lo: usize, hi: usize| json!({"type":"integer","minimum":lo,"maximum":hi});
+    let flag = json!({"type":"boolean"});
+    let railing = json!({"enum":["spindles","horizontal","panels","none"]});
+    let bay = json!({"type":"object","additionalProperties":false,"properties":{
+        "weight":count(1,20),"shelves":count(0,16),"drawers":count(0,20),"rail":flag,
+        "front":{"enum":["open","single","double","slatted","framed"]}
+    }});
+    let types = [
+        (
+            "cabinet",
+            json!({
+                "board":range(3.,120.),"plinth":range(0.,500.),"pull":{"enum":["bar","knob","recess","none"]},
+                "show_doors":flag,"bays":{"type":"array","minItems":1,"maxItems":20,"items":bay}
+            }),
+        ),
+        (
+            "stairs",
+            json!({
+                "layout":{"enum":["straight","quarter_left","quarter_right","return_left","return_right"]},
+                "risers":{"oneOf":[{"const":0},count(3,64)]},
+                "flight_width":{"oneOf":[{"const":0},range(200.,20000.)]},
+                "open_risers":flag,"railing":railing
+            }),
+        ),
+        (
+            "roof",
+            json!({
+                "shape":{"enum":["gable","hip","shed","gambrel","mansard","flat"]},
+                "eave":range(0.,5000.),"thickness":range(10.,1200.),"ridge":range(0.1,0.9),"break_height":range(0.1,0.9)
+            }),
+        ),
+        (
+            "balcony",
+            json!({
+                "slab":range(5.,1000.),"spacing":range(50.,5000.),"railing":railing,
+                "sides":{"type":"array","minItems":4,"maxItems":4,"items":flag}
+            }),
+        ),
+    ];
+    let variants:Vec<_>=types.into_iter().map(|(name,mut properties)|{
+        properties["type"]=json!({"const":name});
+        json!({"type":"object","required":["type"],"properties":properties,"additionalProperties":false})
+    }).collect();
+    json!({"oneOf":variants})
+}
 fn command_schema() -> Value {
     let id = json!({"type":"integer","minimum":1});
     let point = json!({"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}});
@@ -85,6 +132,10 @@ fn command_schema() -> Value {
         ),
         ("place", json!({"kind":text,"at":point,"angle":scalar})),
         ("move", json!({"id":id,"delta":point})),
+        (
+            "configure",
+            json!({"id":id,"settings":construction_schema()}),
+        ),
         ("rotate", json!({"id":id,"degrees":scalar})),
         (
             "resize",

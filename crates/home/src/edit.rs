@@ -56,6 +56,10 @@ pub enum Command {
         id: Id,
         degrees: f64,
     },
+    Configure {
+        id: Id,
+        settings: Construction,
+    },
     Resize {
         id: Id,
         width: f64,
@@ -99,6 +103,7 @@ impl Command {
             Self::Open { wall, .. } => Some(*wall),
             Self::Move { id, .. }
             | Self::Rotate { id, .. }
+            | Self::Configure { id, .. }
             | Self::Resize { id, .. }
             | Self::Paint { id, .. }
             | Self::PaintSide { id, .. }
@@ -249,6 +254,14 @@ impl Command {
                     i.angle = (i.angle + degrees).rem_euclid(360.);
                     i.pos = center + rotate(i.pos - center, degrees.to_radians());
                 }
+            }
+            Self::Configure { id, settings } => {
+                let item = p.levels[level]
+                    .items
+                    .iter_mut()
+                    .find(|i| i.id == *id)
+                    .ok_or("Select a piece to configure")?;
+                item.configure(settings.clone())?;
             }
             Self::Resize {
                 id,
@@ -563,6 +576,7 @@ impl History {
             Command::Place { .. } => "Add furniture",
             Command::Open { .. } => "Cut opening",
             Command::Move { .. } => "Move",
+            Command::Configure { .. } => "Configure",
             Command::Resize { .. } => "Resize",
             Command::Rotate { .. } => "Rotate",
             Command::Delete { .. } => "Delete",

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "name": "Fitted wardrobe",
+  "description": "Set up the selected storage unit with a double hanging cupboard, open storage and a slatted cupboard.",
+  "parameters": {
+    "board": {"label": "Board thickness (mm)", "min": 8, "max": 36, "default": 18},
+    "plinth": {"label": "Plinth height (mm)", "min": 0, "max": 160, "default": 80}
+  },
+  "commands": [
+    {
+      "op": "configure",
+      "id": "$selection",
+      "settings": {
+        "type": "cabinet",
+        "board": "$board",
+        "plinth": "$plinth",
+        "pull": "knob",
+        "bays": [
+          {"weight": 2, "front": "double", "rail": true, "shelves": 1},
+          {"weight": 1, "front": "open", "shelves": 3, "drawers": 2},
+          {"weight": 1, "front": "slatted", "shelves": 4}
+        ]
+      }
+    }
+  ]
+}

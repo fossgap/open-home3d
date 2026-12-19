@@ -3,12 +3,13 @@
 use crate::Item;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Construction {
     Stairs(StairOptions),
     Roof(RoofOptions),
     Balcony(BalconyOptions),
+    Cabinet(crate::Cabinet),
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +147,8 @@ impl Construction {
         if item.model.is_some() {
             return false;
         }
-        match *self {
+        match self {
+            Self::Cabinet(c) => item.accepts_cabinet() && c.valid(),
             Self::Stairs(s) => {
                 item.kind == "stairs"
                     && (s.risers == 0 || (3..=64).contains(&s.risers))

@@ -6,6 +6,7 @@ mod language;
 pub use inference::{Answer, LocalModel};
 mod placement;
 mod proposals;
+mod storage_design;
 use language::{Intent, direction, intent, normalize, numbers, paint, product, room, target};
 pub use proposals::*;
 
@@ -128,7 +129,7 @@ fn phrase(
                 clear: pt(*w, *d),
             }
         }
-        Intent::Add if has("door") || has("window") => {
+        Intent::Add if kind.is_none() && (has("door") || has("window")) => {
             let wall = selected
                 .and_then(|id| l.wall(id))
                 .ok_or("Select a wall before adding an opening.")?;
@@ -151,17 +152,24 @@ fn phrase(
         Intent::Add => {
             let key =
                 kind.ok_or("Name a library item, such as a sofa, desk, bed, island or plant.")?;
-            let item = catalog::make(key, 0, Point::ZERO)
+            let mut item = catalog::make(key, 0, Point::ZERO)
                 .or_else(|| p.custom.iter().find(|i| i.library_key() == key).cloned())
                 .ok_or("Missing catalogue entry")?;
             let r = choose(l, text, selected)?;
+            let settings = if item.accepts_cabinet() {
+                storage_design::prepare(&mut item, p.next_id, &words)?
+            } else {
+                vec![]
+            };
             let (at, angle) =
                 placement::find_slot(l, r, item, variant, against, idx, &p.stair_links(false))?;
-            Command::Place {
+            let mut commands = vec![Command::Place {
                 kind: key.into(),
                 at,
                 angle,
-            }
+            }];
+            commands.extend(settings);
+            return Ok(commands);
         }
         Intent::Design => {
             return placement::set_up(p, idx, choose(l, text, selected)?, variant, text);
@@ -277,8 +285,19 @@ pub fn suggest(
     let text = normalize(prompt);
     let mut draft = p.clone();
     let mut result = vec![];
+    let mut clauses: Vec<String> = vec![];
     for clause in text.split(" and ").map(|s| s.trim_start_matches("then ")) {
-        let next = phrase(&draft, level, clause, variant, selected)?;
+        if storage_design::continuation(clause)
+            && let Some(previous) = clauses.last_mut()
+        {
+            previous.push(' ');
+            previous.push_str(clause);
+        } else {
+            clauses.push(clause.to_owned());
+        }
+    }
+    for clause in clauses {
+        let next = phrase(&draft, level, &clause, variant, selected)?;
         if result.len() + next.len() > 512 {
             return Err("Propose up to 512 edits at a time.".into());
         }
@@ -311,6 +330,7 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
                     || a.depth != i.depth
                     || a.height != i.height
                     || a.elevation != i.elevation
+                    || a.construction != i.construction
             })
         })
         .flat_map(|i| {

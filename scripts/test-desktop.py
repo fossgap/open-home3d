@@ -24,7 +24,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "locale", "migration"]
+tests = ["example", "measured", "finishes", "blueprint", "editing", "layouts", "agent", "live", "recovery", "concurrent", "model", "photo", "navigation", "dense", "duplex", "structure", "cabinet", "locale", "migration"]
 parser.add_argument("--test", choices=["all", *tests], default="all")
 args = parser.parse_args()
 binary = args.binary.resolve()
@@ -647,6 +647,39 @@ def exercise_structure(root):
         assert sum(ImageStat.Stat(delta).mean) > 10
         find(window, "Balcony")
         window.shot("rowan-balcony")
+
+
+def exercise_cabinet(root):
+    path = root / "cabinet.oh3d"
+    sp.run([binary, "example", path], check=True)
+
+    def wardrobe():
+        return next(i for i in read(path)["items"] if i["kind"] == "wardrobe")
+
+    before = wardrobe()
+    with editor("cabinet", path) as window:
+        window.key("ctrl+f")
+        xdo("type", "--delay", "35", "Wardrobe")
+        time.sleep(.4)
+        window.key("Return")
+        window.click(92, 428)
+        window.click(20, 438)
+        window.click(36, 655)
+        window.key("ctrl+s")
+        inner = wardrobe()["construction"]
+        assert inner["type"] == "cabinet" and not inner["show_doors"], inner
+        assert [b["rail"] for b in inner["bays"]] == [False, True, True], inner
+        window.shot("cabinet-open")
+        window.click(79, 789)
+        window.key("ctrl+s")
+        assert not any(b["rail"] for b in wardrobe()["construction"]["bays"])
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert wardrobe()["construction"] == inner
+        for _ in range(3):
+            window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert wardrobe() == before
 
 
 def exercise_finishes(root):

@@ -626,6 +626,9 @@ impl Item {
             && (0.0..=50_000.).contains(&self.elevation)
             && (0.0..=1e10).contains(&self.price)
             && (1..=20).contains(&self.sections)
+            && self
+                .cabinet()
+                .is_none_or(|c| c.bays.len() == self.sections as usize)
             && self.construction.as_ref().is_none_or(|s| s.valid(self))
             && self.name.len() <= 1024
             && !self.kind.is_empty()

@@ -290,15 +290,18 @@ impl Editor {
                 value(ui, "Depth", &mut item.depth, 1.0..=100_000., imp);
                 value(ui, "Height", &mut item.height, 1.0..=50000., imp);
                 structure::controls(self, ui, &mut item, imp);
-                if matches!(
-                    item.kind.as_str(),
-                    "bookcase" | "wardrobe" | "dresser" | "console"
-                ) {
+                if item.cabinet().is_none()
+                    && matches!(
+                        item.kind.as_str(),
+                        "bookcase" | "wardrobe" | "dresser" | "console"
+                    )
+                {
                     ui.horizontal(|ui| {
                         ui.label(tr("Sections"));
                         ui.add(egui::DragValue::new(&mut item.sections).range(1..=20));
                     });
                 }
+                structure::cabinet(ui, &mut item, imp);
                 ui.separator();
                 value(ui, "X", &mut item.pos.x, -1e6..=1e6, imp);
                 value(ui, "Y", &mut item.pos.y, -1e6..=1e6, imp);

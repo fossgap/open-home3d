@@ -17,6 +17,18 @@ fn plugins_expand_to_reviewable_undoable_edits() {
     h.commit(&reading.name, draft).unwrap();
     assert!(h.undo());
     assert_eq!(h.project(), &p);
+    let cabinet = Plugin::parse(include_bytes!(
+        "../../../examples/plugins/fitted-cabinet.json"
+    ))
+    .unwrap();
+    let mut fitted = p.clone();
+    let item = fitted.add_item(0, "wardrobe", Point::ZERO).unwrap();
+    let changes = cabinet.expand(&cabinet.defaults(), Some(item)).unwrap();
+    let edited = fitted.preview(0, &changes).unwrap();
+    let options = edited.levels[0].item(item).unwrap().cabinet().unwrap();
+    assert_eq!(options.bays.len(), 3);
+    assert_eq!(options.bays[1].drawers, 2);
+    assert_eq!(options.pull, Pull::Knob);
     let spec = Plugin::parse(include_bytes!("../../../examples/plugins/partition.json")).unwrap();
     assert!(spec.expand(&Arguments::new(), None).is_err());
     let cmds = spec.expand(&Arguments::new(), Some(8)).unwrap();

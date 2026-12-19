@@ -1,5 +1,7 @@
 //! The same millimetre model drives the desktop, exports and reviewed commands.
+mod casework;
 pub mod catalog;
+pub use casework::*;
 mod construction;
 pub use construction::*;
 pub mod geometry;

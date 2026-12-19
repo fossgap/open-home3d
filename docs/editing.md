@@ -52,6 +52,13 @@ A connected flight has an arrow pointing up on the lower plan and down on the up
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
+### Fit a storage unit
+
+1. Place a wardrobe, bookcase, dresser or cabinet. Set its outer width, depth and height in the inspector. Choose **Configure compartments…** to adjust the interior.
+2. Set **Compartments** and open **Boards and handles** to set the board thickness, plinth and handle type. Clear **Show doors** to see inside.
+3. Expand each bay to set its shelves, drawers, clothes rail and door style. **Width share** divides the space left after the boards. For example, shares of 2, 1 and 1 give half the space to the first bay. Each heading shows its clear width.
+4. Use **Copy to all bays** for a repeated layout, then customise or reorder individual bays. Restore **Show doors** to check the closed unit. The same geometry appears in renders and exported models.
+
 ### Choose a material
 
 Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.

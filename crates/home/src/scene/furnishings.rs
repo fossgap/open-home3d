@@ -39,6 +39,10 @@ pub(super) fn build(
     let [w, d, h] = [i.width, i.depth, i.height].map(|v| v as f32 * 0.001);
     let c = i.surface.color;
     let mut warning = None;
+    if let Some(cabinet) = i.cabinet() {
+        casework::build(&mut b, i, cabinet);
+        return (part, None);
+    }
     if let Some(loaded) = loaded {
         match loaded {
             Ok(data) => {
