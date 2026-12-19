@@ -454,6 +454,7 @@ impl Project {
                 .map_err(|e| format!("Edit {} failed. {e}", index + 1))?;
             draft.validate()?;
         }
+        storage::check_space(&draft)?;
         Ok(draft)
     }
     pub fn group(&mut self, level: usize, ids: &[Id], join: bool) -> Result<()> {
@@ -505,6 +506,7 @@ impl Project {
 }
 #[derive(Clone)]
 struct Entry {
+    bound: usize,
     project: Project,
     label: String,
     version: u64,
@@ -521,6 +523,7 @@ impl History {
     pub fn new(project: Project) -> Self {
         Self {
             head: Entry {
+                bound: usize::MAX,
                 project,
                 label: "Opened".into(),
                 version: 0,
@@ -586,37 +589,53 @@ impl History {
     }
     pub fn commit(&mut self, label: &str, draft: Project) -> Result<()> {
         draft.validate()?;
-        self.record(label, draft);
-        Ok(())
+        self.record(label, draft)
     }
-    fn record(&mut self, label: &str, draft: Project) {
+    fn record(&mut self, label: &str, draft: Project) -> Result<()> {
         if draft == self.head.project {
-            return;
+            return Ok(());
         }
-        self.sequence += 1;
         let previous = std::mem::replace(
             &mut self.head,
             Entry {
                 project: draft,
                 label: label.into(),
-                version: self.sequence,
+                version: self.sequence + 1,
+                bound: usize::MAX,
             },
         );
-        self.past.push(Step::between(previous, &self.head.project));
+        let mut step = Step::between(previous, &self.head.project);
+        match step.check_size(&self.head.project) {
+            Ok(size) => self.head.bound = size,
+            Err(e) => {
+                step.exchange(&mut self.head);
+                return Err(e);
+            }
+        }
+        self.sequence += 1;
+        self.past.push(step);
         self.future.clear();
+        Ok(())
     }
     pub fn amend(&mut self, label: &str, draft: Project) -> Result<()> {
-        if self.head.label != label || self.saved == Some(self.head.version) || self.can_redo() {
+        if self.head.label != label
+            || self.saved == Some(self.head.version)
+            || self.can_redo()
+            || !self.can_undo()
+        {
             return self.commit(label, draft);
         }
         draft.validate()?;
         if draft == self.head.project {
             return Ok(());
         }
-        if let Some(mut before) = self.past.pop() {
+        let mut before = self.past.pop().unwrap();
+        before.exchange(&mut self.head);
+        if let Err(message) = self.record(label, draft) {
             before.exchange(&mut self.head);
+            self.past.push(before);
+            return Err(message);
         }
-        self.record(label, draft);
         Ok(())
     }
     pub fn change<T>(

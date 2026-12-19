@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 pub const THICKNESS: f64 = 120.0;
 pub const HEIGHT: f64 = 2650.0;
 pub type Id = u64;

@@ -1,4 +1,4 @@
-# Open Home 3D project format, version 1
+# Open Home 3D project format, version 2
 
 An `.oh3d` file is a ZIP archive. The design is in UTF-8 `project.json`. Original imported models, pictures, drawing sources and processed textures are stored under `assets/<sha256>`. All references are local. A project does not depend on the importing machine’s catalogue, preferences or file paths. Keep the whole archive private when it includes photographs, location, a blueprint or pricing. For sharing a rendered floor, see [HTML export](../README.md#share-a-home).
 
@@ -23,7 +23,7 @@ Use the [command interface](automation.md) to create another revision. It update
 
 | Field | Meaning |
 | --- | --- |
-| `version`, `name`, `imperial`, `next_id` | Format number 1, project title, preferred units and next free ID |
+| `version`, `name`, `imperial`, `next_id` | Format number 2, project title, preferred units and next free ID |
 | `levels` | Ordered list of 1–128 storeys |
 | `assets` | Object mapping lowercase SHA-256 digests of the original bytes to `name`, `source`, `media`, `license` and `credit` |
 | `custom` | Up to 5,000 reusable furniture definitions with unique library keys |
@@ -93,9 +93,11 @@ Each override stores a `unit` (`square_metre`, `tile`, `pack`, `litre` or `tin`)
 
 ## Reading, saving and recovery
 
+Version 2 writes compact UTF-8 JSON. Export to `.json` to get an indented copy. The editor checks the manifest size and total expanded size before accepting an edit. Undo or reduce the import if a design would exceed the limits.
+
 The native loader limits the archive to 257 MiB on disk, 4,097 members, 16 MiB of manifest data, 48 MiB per asset and 256 MiB of expanded manifest plus referenced assets. It reads named members without extracting disk paths and verifies the hashes, references, IDs and geometry. Per-level ceilings include 4,096 walls, 4,096 rooms, 20,000 items and 20,000 annotations. A single room has at most 4,096 vertices. These are validation limits. See [measurements](testing.md) for tested scene sizes.
 
-Version 0 is migrated in memory, defaulting missing unit and daylight settings. Unsupported versions are rejected. Opening a file does not rewrite it. Select **Save as** or run `convert` with a different destination to retain the original path. Sweet Home 3D import is a [separate XML or legacy conversion](reference.md).
+Formats 0 and 1 upgrade in memory. Version 0 defaults missing unit and daylight settings. Version 1 defaults additions such as named layouts and page corrections. Opening an older project or saving it unchanged leaves the file intact. The first save of a changed design keeps the exact previous archive in the history folder. A new copy uses version 2. Open Home 3D 0.1.0 refuses to open it, protecting features that an old editor would otherwise lose on save. Request a fresh review for any agent proposal prepared against a previous format. Select **Save as** or run `convert` with a different destination to retain the original path. Sweet Home 3D import is a [separate XML or legacy conversion](reference.md).
 
 Saving writes a temporary archive beside the destination, flushes it, syncs it, reopens it and compares the project. Publication uses a same-filesystem rename and directory sync. On an existing document, a verified copy of the old archive is kept in `<project>.oh3d.history/<revision>.oh3d`. The revision is SHA-256 of compact JSON reserialized by the model, including asset hashes. It is not the digest of the ZIP bytes. Treat it as opaque outside this implementation. A damaged history entry or a changed on-disk revision stops replacement.
 

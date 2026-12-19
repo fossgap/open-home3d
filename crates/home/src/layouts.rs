@@ -193,7 +193,7 @@ impl Project {
         r.layouts.push(layout);
         let previous = self.next_id;
         self.next_id = self.next_id.max(max.saturating_add(1));
-        if let Err(message) = self.validate() {
+        if let Err(message) = self.validate().and_then(|_| storage::check_space(self)) {
             self.next_id = previous;
             self.levels[level]
                 .rooms

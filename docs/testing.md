@@ -77,9 +77,9 @@ The [history workload](../crates/home/examples/history.rs) moves a single item i
 | Edits | Time to edit | Resident memory added | Peak process RSS | Undo all | Redo all |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1,000 with project snapshots at `aaca8fe` | 186 ms | 379.39 MiB | 383.73 MiB | <1 ms | <1 ms |
-| 1,000 | 107 ms | 1.17 MiB | 4.98 MiB | 0.05 ms | 0.03 ms |
-| 10,000 | 1.09 s | 7.41 MiB | 11.88 MiB | 0.77 ms | 0.41 ms |
-| 100,000 | 10.75 s | 69.90 MiB | 79.45 MiB | 6.87 ms | 5.11 ms |
+| 1,000 | 111 ms | 1.21 MiB | 5.06 MiB | 0.05 ms | 0.02 ms |
+| 10,000 | 1.10 s | 7.52 MiB | 12.16 MiB | 0.86 ms | 0.46 ms |
+| 100,000 | 10.95 s | 70.69 MiB | 81.14 MiB | 7.57 ms | 5.05 ms |
 
 The [history tests](../crates/home/tests/history.rs) compare mixed edits to independent snapshots and revision fingerprints. They cover grouped slider edits, switching branches, restoring a version, prices, embedded images, and insertions, deletions and reordering in both directions. Replacing entire levels or importing a large asset costs more memory than moving one piece.
 

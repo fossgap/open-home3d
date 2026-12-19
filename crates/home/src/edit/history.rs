@@ -7,6 +7,7 @@ use std::mem::{swap, take};
 
 #[derive(Clone)]
 pub(super) struct Step {
+    bound: usize,
     pub version: u64,
     pub label: String,
     edits: Vec<Change>,
@@ -93,7 +94,41 @@ enum Change {
     Shots(usize, Span<scene::Shot>),
 }
 
+impl<T: Serialize> Span<T> {
+    fn added(&self, data: &[T]) -> usize {
+        storage::encoded_len(&data[self.start..self.start + self.count])
+    }
+}
 impl Change {
+    // Count the replacement in full, ignoring the displaced value. Allow
+    // extra space for an optional field's name, separators and delimiters.
+    fn growth(&self, p: &Project) -> usize {
+        use storage::encoded_len;
+        let size = match self {
+            Self::Title(_) => encoded_len(&p.name),
+            Self::Units(_)
+            | Self::Next(_)
+            | Self::FloorCost(_)
+            | Self::PaintCost(_)
+            | Self::Elevation(..) => 32,
+            Self::Sun(_) => encoded_len(&p.sun),
+            Self::Pricing(_) => encoded_len(&p.pricing),
+            Self::Asset(k, _) => encoded_len(&(k, p.assets.get(k))),
+            Self::Catalogue(s) => s.added(&p.custom),
+            Self::Materials(s) => s.added(&p.swatches),
+            Self::Levels(s) => s.added(&p.levels),
+            Self::LevelName(i, _) => encoded_len(&p.levels[*i].name),
+            Self::Layers(i, _) => encoded_len(&p.levels[*i].layers),
+            Self::Blueprint(i, _) => encoded_len(&p.levels[*i].blueprint),
+            Self::Walls(i, s) => s.added(&p.levels[*i].walls),
+            Self::Rooms(i, s) => s.added(&p.levels[*i].rooms),
+            Self::Items(i, s) => s.added(&p.levels[*i].items),
+            Self::Notes(i, s) => s.added(&p.levels[*i].notes),
+            Self::Shots(i, s) => s.added(&p.levels[*i].shots),
+        };
+        size + 32
+    }
+
     fn apply(&mut self, p: &mut Project) {
         match self {
             Self::Title(v) => swap(v, &mut p.name),
@@ -223,13 +258,25 @@ impl Step {
             }
         }
         Self {
+            bound: previous.bound,
             label: previous.label,
             version: previous.version,
             edits,
         }
     }
 
+    pub(super) fn check_size(&self, p: &Project) -> Result<usize> {
+        let mut bound = self.bound;
+        for change in &self.edits {
+            if bound > storage::JSON_LIMIT {
+                break;
+            }
+            bound = bound.saturating_add(change.growth(p));
+        }
+        storage::checked_bound(p, bound)
+    }
     pub(super) fn exchange(&mut self, head: &mut Entry) {
+        swap(&mut self.bound, &mut head.bound);
         swap(&mut self.version, &mut head.version);
         swap(&mut self.label, &mut head.label);
         for edit in &mut self.edits {

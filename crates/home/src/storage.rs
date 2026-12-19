@@ -87,12 +87,75 @@ impl Project {
         Ok(hash)
     }
 }
+const TOO_LARGE: &str =
+    "The project is too large to save. Remove unused files or split the design into smaller homes.";
+
+struct Manifest<'a> {
+    space: usize,
+    output: Option<&'a mut Vec<u8>>,
+}
+impl Write for Manifest<'_> {
+    fn write(&mut self, chunk: &[u8]) -> std::io::Result<usize> {
+        self.space = self
+            .space
+            .checked_sub(chunk.len())
+            .ok_or_else(|| std::io::Error::other(TOO_LARGE))?;
+        if let Some(output) = &mut self.output {
+            output.extend_from_slice(chunk);
+        }
+        Ok(chunk.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn space_for_manifest(project: &Project) -> usize {
+    let binary = project
+        .assets
+        .values()
+        .map(|a| a.bytes.len())
+        .sum::<usize>();
+    PROJECT_LIMIT.saturating_sub(binary).min(JSON_LIMIT)
+}
+fn manifest(project: &Project, output: Option<&mut Vec<u8>>) -> Result<usize> {
+    let space = space_for_manifest(project);
+    let mut budget = Manifest { space, output };
+    serde_json::to_writer(&mut budget, project).map_err(err)?;
+    Ok(space - budget.space)
+}
+
+/// Keep the editor and accepted proposals inside the loader's expansion
+/// budget. This counts compact UTF-8 bytes without allocating a second copy.
+pub(crate) fn check_space(project: &Project) -> Result<()> {
+    manifest(project, None).map(|_| ())
+}
+
+pub(crate) fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
+    let mut budget = Manifest {
+        space: JSON_LIMIT,
+        output: None,
+    };
+    if serde_json::to_writer(&mut budget, value).is_err() {
+        return JSON_LIMIT + 1;
+    }
+    JSON_LIMIT - budget.space
+}
+
+/// Use a conservative bound from undo records. Near a limit, count the
+/// actual bytes so a valid project can always be accepted.
+pub(crate) fn checked_bound(project: &Project, upper: usize) -> Result<usize> {
+    if upper <= space_for_manifest(project) {
+        Ok(upper)
+    } else {
+        manifest(project, None)
+    }
+}
+
 fn encode<W: Write + Seek>(p: &Project, out: W) -> Result<()> {
     p.validate()?;
-    let json = serde_json::to_vec_pretty(p).map_err(err)?;
-    if json.len() > JSON_LIMIT || p.assets.len() > 4096 {
-        return Err("Project metadata exceeds the archive budget".into());
-    }
+    let mut json = Vec::new();
+    manifest(p, Some(&mut json))?;
     let mut zip = ZipWriter::new(out);
     zip.start_file(
         "project.json",
@@ -132,22 +195,29 @@ pub fn decode<R: Read + Seek>(input: R) -> Result<Project> {
         return Err("Too many archive members".into());
     }
     let raw = member(&mut zip, "project.json", JSON_LIMIT)?;
-    let mut value: serde_json::Value = serde_json::from_slice(&raw).map_err(err)?;
-    match value.get("version").and_then(|v| v.as_u64()) {
-        Some(0) => {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        version: u32,
+    }
+    let header = serde_json::from_slice::<Header>(&raw).map_err(err)?;
+    let mut p: Project = match header.version {
+        0 => {
             // Early test archives predated units and the daylight settings.
-            value["version"] = FORMAT.into();
+            let mut value: serde_json::Value = serde_json::from_slice(&raw).map_err(err)?;
             if value.get("imperial").is_none() {
-                value["imperial"] = false.into()
+                value["imperial"] = false.into();
             }
             if value.get("sun").is_none() {
-                value["sun"] = serde_json::to_value(Sun::default()).map_err(err)?
+                value["sun"] = serde_json::to_value(Sun::default()).map_err(err)?;
             }
+            serde_json::from_value(value).map_err(err)?
         }
-        Some(v) if v == FORMAT as u64 => (),
+        // Version 1 defaults all added fields. Decode directly into the
+        // typed model, leaving the full JSON tree out of memory.
+        1 | FORMAT => serde_json::from_slice(&raw).map_err(err)?,
         _ => return Err("Unsupported project version. Keep the original file.".into()),
-    }
-    let mut p: Project = serde_json::from_value(value).map_err(err)?;
+    };
+    p.version = FORMAT;
     let mut remaining = PROJECT_LIMIT - raw.len();
     for (key, asset) in &mut p.assets {
         if key.len() != 64 || !key.bytes().all(|c| c.is_ascii_hexdigit()) {

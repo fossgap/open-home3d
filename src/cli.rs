@@ -9,7 +9,7 @@ const HELP:&str="Open Home 3D
   open-home3d [PROJECT.oh3d | PROJECT.sh3d | --blank | --prototype | --duplex | --townhouse | --stress COUNT]
   open-home3d --benchmark COUNT [FRAMES]
   open-home3d example OUT.oh3d [--blank | --prototype | --duplex | --townhouse | --stress COUNT]
-  open-home3d convert IN.sh3d OUT.oh3d   (also .sh3f or .sh3t libraries)
+  open-home3d convert IN.sh3d OUT.oh3d   (also older .oh3d, .sh3f or .sh3t libraries)
   open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
                        [--page N] [--corners x0,y0,x1,y1,x2,y2,x3,y3 --height MM]
                        [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
