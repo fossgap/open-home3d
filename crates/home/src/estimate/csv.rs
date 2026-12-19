@@ -76,7 +76,7 @@ pub fn shopping(p: &Project) -> String {
             let room = l
                 .rooms
                 .iter()
-                .find(|r| inside(i.pos, &r.points))
+                .find(|r| r.contains(i.pos))
                 .map_or("", |r| &r.name);
             append(
                 "Furniture",

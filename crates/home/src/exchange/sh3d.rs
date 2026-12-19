@@ -4,6 +4,7 @@ use roxmltree::Node;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::Path;
+mod building;
 mod catalogue;
 mod interiors;
 pub use catalogue::import_collection;
@@ -156,84 +157,8 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             })
             .unwrap_or(0)
     };
-    let default_h = attr(root, "wallHeight", 250.)?;
-    for n in root.children().filter(|n| n.has_tag_name("wall")) {
-        let mut w = Wall::new(p.id(), pos(n, "Start")?, pos(n, "End")?);
-        w.height = attr(n, "height", default_h)? * 10.;
-        w.end_height = attr(n, "heightAtEnd", w.height / 10.)? * 10.;
-        w.thickness = attr(n, "thickness", 12.)? * 10.;
-        w.arc = attr(n, "arcExtent", 0.)?.to_degrees();
-        contents.wall(n, &mut p, &mut w);
-        w.validate()?;
-        p.levels[level(n)].walls.push(w);
-    }
-    // A partition may end inside the neighbouring wall without its centreline touching.
-    for index in 0..p.levels.len() {
-        if p.levels[index].walls.len() > 4096 {
-            return Err("Too many walls".into());
-        }
-        let walls = p.levels[index].walls.clone();
-        for w in &mut p.levels[index].walls {
-            for point in [&mut w.a, &mut w.b] {
-                if let Some((other, s, _)) = walls
-                    .iter()
-                    .filter(|q| q.id != w.id)
-                    .map(|q| {
-                        let (s, d) = q.project(*point);
-                        (q, s, d)
-                    })
-                    .filter(|(q, _, d)| *d < q.thickness * 0.5)
-                    .min_by(|a, b| a.2.total_cmp(&b.2))
-                {
-                    *point = other.point(s)
-                }
-            }
-        }
-        p.detect_rooms(index)?;
-    }
-    let mut matched = HashSet::new();
-    for n in root.children().filter(|n| n.has_tag_name("room")) {
-        let index = level(n);
-        let mut points = n
-            .children()
-            .filter(|c| c.has_tag_name("point"))
-            .map(|c| pos(c, ""))
-            .collect::<Result<Vec<_>>>()?;
-        points.dedup_by(|a, b| a.distance(*b) < JOIN);
-        if points.len() < 3 || signed_area(&points).abs() < 100. {
-            warnings.push("Skipped a degenerate room outline".into());
-            continue;
-        }
-        let center = polygon_center(&points);
-        let found = p.levels[index].rooms.iter().position(|r| {
-            !matched.contains(&r.id) && (inside(center, &r.points) || inside(r.center(), &points))
-        });
-        let name = n.attribute("name").unwrap_or("Room");
-        let j = if let Some(i) = found {
-            i
-        } else {
-            let r = Room::new(p.id(), name.into(), points);
-            p.levels[index].rooms.push(r);
-            p.levels[index].rooms.len() - 1
-        };
-        let floor_texture = contents.texture(n, "floorTexture", &mut p);
-        let ceiling_texture = contents.texture(n, "ceilingTexture", &mut p);
-        let room = &mut p.levels[index].rooms[j];
-        matched.insert(room.id);
-        room.name = name.into();
-        if let Some(surface) = floor_texture {
-            room.surface = surface;
-        } else if let Some(c) = color(n, "floorColor") {
-            room.surface = Surface::new(c, Finish::Matte);
-        }
-        if n.attribute("ceilingVisible") == Some("false") {
-            room.ceiling = None;
-        } else if let Some(surface) = ceiling_texture {
-            room.ceiling = Some(surface);
-        } else if let Some(c) = color(n, "ceilingColor") {
-            room.ceiling = Some(Surface::new(c, Finish::Matte));
-        }
-    }
+    building::walls(root, level, &mut p, &mut contents, &mut warnings)?;
+    building::rooms(root, level, &mut p, &mut contents, &mut warnings)?;
     let mut groups = HashMap::new();
     for n in root.descendants().filter(Node::is_element) {
         let t = n.tag_name().name();
@@ -268,7 +193,10 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
                     .to_owned(),
             });
         }
-        if !matches!(t, "pieceOfFurniture" | "doorOrWindow" | "light") {
+        if !matches!(
+            t,
+            "pieceOfFurniture" | "shelfUnit" | "doorOrWindow" | "light"
+        ) {
             continue;
         }
         let name = n.attribute("name").unwrap_or("Furniture");

@@ -37,6 +37,12 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 
 The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
 
+### Leave a courtyard or stairwell open
+
+Choose **Floor**, click the corners inside an existing floor, then press **Shift+Enter**. You can also hold Shift while clicking the first corner. In a stacked plan the smallest enclosing room receives the cut. For exact coordinates select the room and use **Inspect → Cut floor…** or **Ctrl+K**, **Alt+9**. Enter the room ID and the X and Y coordinates in order around the opening. Add or remove corners as needed. The preview shows the area that remains. Press Enter to apply it.
+
+The opening passes through the floor and its ceiling. It moves with the room. Keep it away from other openings, walls and linked stairways. A connected staircase cuts its own opening automatically. To close a manual opening, select the room and expand **Floor cutouts** in Inspect. Choose **Fill cutout** beside its area. **Show floor** controls the entire slab independently from the ceiling.
+
 ### Fit a door, window or passage
 
 To add a fanlight over a 2,100 mm door, select the door and press **Ctrl+K**, then **Alt+5**. Keep the same wall ID, enter the door's centre distance and width, then set **Height** to 250 mm and **Sill** to 2,200 mm. Press Enter. The wall needs at least 2,450 mm of height at both ends of the window. Select either frame in 3D or use **Ctrl+F** to select it by ID.
@@ -268,7 +274,7 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Undo and redo | Ctrl+Z, Ctrl+Y or Ctrl+Shift+Z |
 | Browse project history | Ctrl+H |
 | Compare room layouts or style a room | Ctrl+L or Ctrl+Shift+L |
-| Insert an object by measurement | Ctrl+K, Alt+1 through Alt+8 to switch tools |
+| Insert an object by measurement | Ctrl+K, Alt+1 through Alt+9 to switch tools |
 | Find an object by name, type, measurement or #ID | Ctrl+F, then Up or Down and Enter |
 | Select the next or previous visible object on this floor | F6 or Shift+F6 |
 | Focus the first Inspect field, then move between fields | F7, then Tab or Shift+Tab |
@@ -284,7 +290,7 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Cancel a tool or clear selection | Esc |
 | Print preview and help | Ctrl+P, F1 |
 
-Open **Edit → Insert by measurement** or press Ctrl+K. A blank floor starts with a room. A selected wall starts with a door. Otherwise, type a furniture name and choose a match with Up and Down. Switch tools with Alt and a number from 1 to 8. Tab moves through the fields. Both views show the proposed change. Enter accepts one edit and Esc cancels it.
+Open **Edit → Insert by measurement** or press Ctrl+K. A blank floor starts with a room. A selected wall starts with a door. Otherwise, type a furniture name and choose a match with Up and Down. Switch tools with Alt and a number from 1 to 9. Tab moves through the fields. Both views show the proposed change. Enter accepts one edit and Esc cancels it.
 
 Distances default to millimetres or inches to match the project. You can also type units into distance fields in **Inspect**. For example, `4.5 m`, `450 cm` and `4500` in a metric plan give the same width. `3' 6 1/4"` and `3′ 6¼″` are equivalent. X increases to the right, Y increases down the plan. A room uses a centreline starting point and clear inside dimensions. For a door or window, enter its wall ID and the distance from the start of the wall to the centre of the opening. The initial offset uses the largest available gap.
 

@@ -459,6 +459,11 @@ pub struct Room {
     pub id: Id,
     pub name: String,
     pub points: Vec<Point>,
+    /// Inner contours in the same world frame as the outside edge.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub voids: Vec<Vec<Point>>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub floor_hidden: bool,
     /// Empty for manually drawn floor polygons.
     pub boundary: Vec<Id>,
     /// Room-side paint on just the portion of a wall that bounds this room.
@@ -474,7 +479,13 @@ pub struct Room {
 }
 impl Room {
     pub fn area(&self) -> f64 {
-        signed_area(&self.points).abs() / 1e6
+        (signed_area(&self.points).abs()
+            - self
+                .voids
+                .iter()
+                .map(|ring| signed_area(ring).abs())
+                .sum::<f64>())
+            / 1e6
     }
     pub fn center(&self) -> Point {
         polygon_center(&self.points)
@@ -484,6 +495,8 @@ impl Room {
             id,
             name,
             points,
+            voids: vec![],
+            floor_hidden: false,
             boundary: vec![],
             wall_finishes: BTreeMap::new(),
             layouts: vec![],
@@ -758,6 +771,7 @@ impl Level {
     pub fn area(&self) -> f64 {
         self.rooms
             .iter()
+            .filter(|room| !room.floor_hidden)
             .fold(0., |total, room| total + room.area())
     }
     pub fn wall(&self, id: Id) -> Option<&Wall> {
@@ -1069,7 +1083,7 @@ impl Project {
                 })
                 .sum::<usize>()
                 > 16000
-                || l.rooms.iter().map(|r| r.points.len()).sum::<usize>() > 64000
+                || l.rooms.iter().map(Room::vertex_count).sum::<usize>() > 64000
             {
                 return Err("Level geometry is too complex".into());
             }
@@ -1098,8 +1112,7 @@ impl Project {
                     return Err(format!("Invalid or incomplete saved layouts in {}", r.name));
                 }
                 if r.name.len() > 1024
-                    || r.points.len() > 4096
-                    || !simple_polygon(&r.points)
+                    || !r.valid_shape()
                     || !r.slope.is_finite()
                     || r.slope.abs() > 50_000.
                     || !surface_ok(&r.surface)

@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashSet};
 
 pub(super) mod legacy;
 pub(super) mod wavefront;
-const MAX_VERTICES: usize = 600_000;
+const MAX_VERTICES: usize = 750_000;
 
 #[derive(Clone, Copy, Debug)]
 pub struct ModelVertex {
@@ -193,9 +193,9 @@ fn triangulate(vertices: &[ModelVertex], mut emit: impl FnMut([ModelVertex; 3]))
     Ok(())
 }
 
-fn obj_index(value: &str, count: usize) -> Result<usize> {
+fn obj_index(value: &str, count: usize, seen: usize) -> Result<usize> {
     let n = value.parse::<i64>().map_err(err)?;
-    let index = if n < 0 { count as i64 + n } else { n - 1 };
+    let index = if n < 0 { seen as i64 + n } else { n - 1 };
     if index < 0 || index >= count as i64 {
         return Err("Bad OBJ index".into());
     }
@@ -214,6 +214,8 @@ fn obj_vertices(
     let mut points = vec![];
     let mut uv = vec![];
     let mut out = vec![];
+    // Positive references can point forward, including UVs shared between
+    // submeshes. Negative references stay relative to the face's own line.
     for line in text.lines() {
         let mut tokens = line
             .split('#')
@@ -258,6 +260,31 @@ fn obj_vertices(
                     return Err("Too many OBJ vertices".into());
                 }
             }
+            Some("vt") => {
+                let u = tokens
+                    .next()
+                    .ok_or("Missing OBJ texture coordinate")?
+                    .parse::<f32>()
+                    .map_err(err)?;
+                let v = tokens.next().unwrap_or("0").parse::<f32>().map_err(err)?;
+                uv.push(Vec2::new(u, 1. - v));
+                if uv.len() > MAX_VERTICES {
+                    return Err("Too many texture coordinates".into());
+                }
+            }
+            _ => (),
+        }
+    }
+    let (mut seen_points, mut seen_uv) = (0, 0);
+    for line in text.lines() {
+        let mut tokens = line
+            .split('#')
+            .next()
+            .unwrap_or("")
+            .split_ascii_whitespace();
+        match tokens.next() {
+            Some("v") => seen_points += 1,
+            Some("vt") => seen_uv += 1,
             Some("g" | "o") => {
                 pane = false;
                 hinge = 0;
@@ -292,25 +319,14 @@ fn obj_vertices(
                     .copied()
                     .unwrap_or_else(|| wavefront::Material::named(name));
             }
-            Some("vt") => {
-                let u = tokens
-                    .next()
-                    .ok_or("Missing OBJ texture coordinate")?
-                    .parse::<f32>()
-                    .map_err(err)?;
-                let v = tokens.next().unwrap_or("0").parse::<f32>().map_err(err)?;
-                uv.push(Vec2::new(u, 1. - v));
-                if uv.len() > MAX_VERTICES {
-                    return Err("Too many texture coordinates".into());
-                }
-            }
             Some("f") => {
                 let mut face = vec![];
                 for word in tokens {
                     let mut fields = word.split('/');
-                    let mut vertex = points[obj_index(fields.next().unwrap_or(""), points.len())?];
+                    let mut vertex =
+                        points[obj_index(fields.next().unwrap_or(""), points.len(), seen_points)?];
                     if let Some(t) = fields.next().filter(|v| !v.is_empty()) {
-                        vertex.uv = Some(uv[obj_index(t, uv.len())?])
+                        vertex.uv = Some(uv[obj_index(t, uv.len(), seen_uv)?])
                     }
                     vertex.color = std::array::from_fn(|i| {
                         (vertex.color[i] as u16 * material.color[i] as u16 / 255) as u8
@@ -333,7 +349,7 @@ fn obj_vertices(
                 }
                 triangulate(&face, |tri| out.extend(tri))?;
                 if out.len() > MAX_VERTICES {
-                    return Err("Use a mesh with at most 200,000 triangles".into());
+                    return Err("Use a mesh with at most 250,000 triangles".into());
                 }
                 spans.last_mut().unwrap().0.end = out.len();
             }

@@ -35,7 +35,7 @@ pub(super) fn contents(level: &Level, room: &Room) -> Vec<Item> {
     let mut list: Vec<Item> = level
         .items
         .iter()
-        .filter(|i| inside(i.pos, &room.points))
+        .filter(|i| room.contains(i.pos))
         .cloned()
         .collect();
     list.sort_by(|a, b| (a.elevation + a.height).total_cmp(&(b.elevation + b.height)));
@@ -83,10 +83,10 @@ impl Comparison {
         }
         let room = first.rooms.iter().find(|room| {
             touched.iter().all(|i| {
-                inside(i.pos, &room.points)
+                room.contains(i.pos)
                     && old
                         .get(&i.id)
-                        .is_none_or(|previous| inside(previous.pos, &room.points))
+                        .is_none_or(|previous| room.contains(previous.pos))
             })
         })?;
         Some(Self {
@@ -196,8 +196,8 @@ impl Alternatives {
                     if level.items.iter().any(|item| {
                         let prior = old.get(&item.id).copied();
                         prior != Some(item)
-                            && (!inside(item.pos, &room.points)
-                                || prior.is_some_and(|i| !inside(i.pos, &room.points)))
+                            && (!room.contains(item.pos)
+                                || prior.is_some_and(|i| !room.contains(i.pos)))
                     }) {
                         continue;
                     }

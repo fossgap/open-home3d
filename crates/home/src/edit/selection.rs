@@ -94,7 +94,7 @@ impl Project {
                 for layout in &mut r.layouts {
                     layout.turn = (layout.turn + degrees).rem_euclid(360.);
                 }
-                for p in &mut r.points {
+                for p in r.vertices_mut() {
                     *p = transform(*p);
                 }
             }

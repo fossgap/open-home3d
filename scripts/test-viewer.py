@@ -38,7 +38,9 @@ if args.binary:
     edits.write_text(json.dumps([
         {"op": "place", "kind": "oval", "at": [0, 0], "angle": 37},
         {"op": "place", "kind": "corner-desk", "at": [4000, 0]},
-        {"op": "place", "kind": "corner-sofa", "at": [8000, 0]}
+        {"op": "place", "kind": "corner-sofa", "at": [8000, 0]},
+        {"op": "add_floor", "name": "Courtyard", "points": [[10000,0], [15000,0], [15000,4000], [10000,4000]]},
+        {"op": "cut_floor", "id": 5, "points": [[11000,1000], [14000,1000], [14000,3000], [11000,3000]]}
     ]))
     subprocess.run([args.binary, "example", empty, "--blank", "--force"], check=True)
     subprocess.run([args.binary, "apply", empty, edits, fixture, "--force"], check=True)
@@ -173,10 +175,11 @@ def test(browser, kind):
             const c = Math.cos(37*Math.PI/180), s = Math.sin(37*Math.PI/180);
             const oval = (u,v) => ok(c*u-s*v,s*u+c*v);
             return [n,oval(0,0),oval(.90,.46),oval(1.109,0),oval(1.111,0),
-                ok(4.4,.4),ok(3.5,.4),ok(7.5,.45),ok(8.76,.45)];
+                ok(4.4,.4),ok(3.5,.4),ok(7.5,.45),ok(8.76,.45),
+                ok(12,2),ok(10.839,2),ok(10.841,2),ok(10.8,.8)];
         }""")
-        assert probes == [5, 0, 1, 0, 1, 1, 0, 1, 0], probes
-        print(kind, "rotated ellipse and corner clearances", probes, flush=True)
+        assert probes == [9, 0, 1, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1], probes
+        print(kind, "ellipse, corner and floor clearances", probes, flush=True)
         assert not errors, errors
         assert not requests, requests
     context.close()

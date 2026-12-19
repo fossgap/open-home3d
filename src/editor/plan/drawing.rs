@@ -85,6 +85,24 @@ fn polygon(p: &Painter, pts: Vec<Pos2>, fill: Color, stroke: Stroke) {
     }
     p.add(Shape::closed_line(pts, stroke));
 }
+fn draw_floor(p: &Painter, map: Map, room: &Room, fill: Color, stroke: Stroke) {
+    if !room.floor_hidden
+        && let Ok((points, indices)) = room.triangles()
+    {
+        let mut mesh = egui::Mesh::default();
+        for point in points {
+            mesh.colored_vertex(map.to_px(point), fill);
+        }
+        mesh.indices = indices;
+        p.add(Shape::mesh(mesh));
+    }
+    for ring in room.rings() {
+        p.add(Shape::closed_line(
+            ring.iter().map(|q| map.to_px(*q)).collect(),
+            stroke,
+        ));
+    }
+}
 /// Choose a label position inside the room, preferring open floor near its centre.
 /// Keep the candidate count independent of zoom, even for long, narrow rooms.
 fn label_position(room: &Room, map: Map, size: Vec2, obstacles: &[Rect]) -> Option<Pos2> {
@@ -110,7 +128,7 @@ fn label_position(room: &Room, map: Map, size: Vec2, obstacles: &[Rect]) -> Opti
             box_.right_bottom(),
         ]
         .into_iter()
-        .all(|point| inside(map.world(point), &room.points))
+        .all(|point| room.contains(map.world(point)))
         {
             return None;
         }
@@ -292,12 +310,7 @@ impl Editor {
                 } else {
                     rgb(scene::tint(room.surface.color, [255; 3], 0.62))
                 };
-                polygon(
-                    p,
-                    room.points.iter().map(|q| map.to_px(*q)).collect(),
-                    c,
-                    Stroke::new(1.0_f32, DIVIDER),
-                );
+                draw_floor(p, map, room, c, Stroke::new(1.0_f32, DIVIDER));
             }
         }
         if !l.layers[1].hidden {
@@ -807,9 +820,10 @@ pub(in crate::editor) fn room_preview(
     };
     let floor = &home.levels[level];
     let canvas = p.with_clip_rect(r);
-    polygon(
+    draw_floor(
         &canvas,
-        room.points.iter().map(|q| map.to_px(*q)).collect(),
+        map,
+        room,
         rgb(scene::tint(room.surface.color, [255; 3], 0.50)),
         Stroke::new(1.0_f32, DIVIDER),
     );

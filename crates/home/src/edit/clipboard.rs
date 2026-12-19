@@ -134,7 +134,7 @@ impl Clipboard {
                 && contents
                     .rooms
                     .iter()
-                    .any(|r| ids.contains(&r.id) && inside(p, &r.points))
+                    .any(|r| ids.contains(&r.id) && r.contains(p))
         };
         if !l.layers[1].hidden {
             let chosen = |i: &Item| ids.contains(&i.id) || in_room(i.pos);
@@ -307,7 +307,7 @@ impl Clipboard {
         }
         let mut result = vec![];
         for r in &mut block.rooms {
-            for pt in &mut r.points {
+            for pt in r.vertices_mut() {
                 *pt += delta;
             }
             result.push(r.id);

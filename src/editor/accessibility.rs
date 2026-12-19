@@ -81,7 +81,7 @@ pub(super) fn objects(l: &Level, imperial: bool, all: bool) -> Vec<Object> {
         let name = l
             .rooms
             .iter()
-            .find(|r| inside(i.pos, &r.points))
+            .find(|r| r.contains(i.pos))
             .map_or(String::new(), |r| format!("{} · ", r.name));
         let detail = format!(
             "{name}{} × {} × {} · {} · {} {} · {:.1}°",

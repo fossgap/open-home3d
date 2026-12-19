@@ -338,8 +338,8 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
             // clear over an exterior wall, or out of a floor with no walls.
             if walls_unchanged
                 && let Some(old) = previous.item(i.id)
-                && previous.rooms.iter().any(|r| inside(old.pos, &r.points))
-                && !l.rooms.iter().any(|r| inside(i.pos, &r.points))
+                && previous.rooms.iter().any(|r| r.contains(old.pos))
+                && !l.rooms.iter().any(|r| r.contains(i.pos))
             {
                 issues.push("Outside the floor plan".into());
             }

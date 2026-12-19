@@ -230,6 +230,8 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
         let surface = if is_top {
             let Some(s) = &r.ceiling else { continue };
             s
+        } else if r.floor_hidden {
+            continue;
         } else {
             &r.surface
         };
@@ -251,6 +253,11 @@ pub(super) fn floor(scene: &mut Scene, r: &Room, l: &Level, links: &[Stairway]) 
             }
         };
         edge(&r.points);
+        for ring in &r.voids {
+            holes.push(points.len());
+            points.extend_from_slice(ring);
+            edge(ring);
+        }
         for stair in links.iter().filter(|s| {
             if is_top {
                 s.bottom_room == r.id

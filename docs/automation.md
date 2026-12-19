@@ -69,6 +69,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `add_room` | `a`, `b` | Opposite centreline corners, reusing shared wall runs |
 | `add_measured_room` | `a`, `clear` | Starting centreline corner and signed inside width and depth, e.g. `[4000,3000]` |
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
+| `cut_floor` | `id`, `points` | Cut a closed polygon inside a room by ID. The opening passes through that room’s floor and ceiling. |
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |
 | `place` | `kind`, `at`, optional `angle` | Catalogue key, bottom centre, rotation defaulting to zero |
 | `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). Set `original` to `true` to use an attached model. For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |

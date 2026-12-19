@@ -442,3 +442,64 @@ elevation#4=200
     assert_eq!(restored.swatches, p.swatches);
     assert_eq!(restored.custom, p.custom);
 }
+
+#[test]
+fn shelf_units_encoded_model_paths_wire_lights_and_bridged_outer_floors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("yard.sh3d");
+    let source=br#"<home>
+       <room name="Yard" ceilingVisible="false">
+         <point x="0" y="0"/><point x="800" y="0"/><point x="800" y="600"/><point x="500" y="600"/>
+         <point x="500" y="150"/><point x="100" y="150"/><point x="100" y="450"/><point x="500" y="450"/>
+         <point x="500" y="600"/><point x="0" y="600"/>
+       </room>
+       <room floorVisible="false">
+         <point x="800" y="0"/><point x="900" y="0"/><point x="900" y="500"/><point x="800" y="500"/>
+       </room>
+       <shelfUnit name="Tall shelf" model="14/%C3%A9tag%C3%A8re%20en%20bois.obj" x="100" y="100" width="70" depth="35" height="210"/>
+       <light name="Spot" model="15" x="20" y="25" width="10" depth="10" height="10" power="0.35"/>
+    </home>"#;
+    let mesh = b"v 0 0 0\nv 4 0 0\nv 0 5 1\nf 1/2 -2/1 -1/2\nvt 0 0\nvt 1 1\n";
+    std::fs::write(
+        &path,
+        archive(&[
+            ("Home.xml", source),
+            ("14/étagère en bois.obj", mesh),
+            (
+                "15",
+                b"g sweethome3d_light_source\nv 0 0 0\nv 1 1 1\nl 1 2\n",
+            ),
+        ]),
+    )
+    .unwrap();
+    let result = import_sh3d(&path).unwrap();
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    let p = result.project;
+    assert_eq!(p.assets.len(), 1);
+    let l = &p.levels[0];
+    assert_eq!(l.rooms[0].voids.len(), 1);
+    assert_eq!(l.area(), 36.);
+    assert_eq!(p.estimate().ceilings, 5.);
+    assert!(l.rooms[1].floor_hidden && l.rooms[1].ceiling.is_some());
+    assert_eq!(l.items.len(), 2);
+    let a = &p.assets[l.items[0].model.as_ref().unwrap()];
+    assert_eq!(a.bytes.as_slice(), mesh);
+    assert_eq!(model_vertices(a).unwrap().len(), 3);
+    assert_eq!(l.items[1].lamp.unwrap().power, 70);
+    assert!(l.items[1].model.is_none());
+}
+
+#[test]
+fn mixed_forward_and_relative_indices_are_resolved_at_the_right_line() {
+    let input = b"v 0 0 0\nv 4 0 0\nvt 1 0\nf -2/-1 -1/2 3/3\nv 0 1 4\nvt .5 .5\nvt .4 .4\n";
+    let (_, v) = imported("fixture.obj", input).unwrap();
+    assert_eq!(v.len(), 3);
+    assert_eq!(v[0].point, glam::vec3(-0.5, 0., -0.5));
+    assert_eq!(v[0].uv, Some(glam::vec2(1., 1.)));
+    assert_eq!(v[1].point, glam::vec3(0.5, 0., -0.5));
+    assert_eq!(v[1].uv, Some(glam::vec2(0.5, 0.5)));
+    for s in ["-3/1", "1/-2", "4/1", "0/1", "1/4"] {
+        let changed = std::str::from_utf8(input).unwrap().replace("-2/-1", s);
+        assert!(imported("fixture.obj", changed.as_bytes()).is_err());
+    }
+}

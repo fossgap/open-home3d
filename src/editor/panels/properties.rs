@@ -611,6 +611,37 @@ impl Editor {
                 self.open_style();
                 return;
             }
+            let mut shown = !r.floor_hidden;
+            if ui.checkbox(&mut shown, tr("Show floor")).changed() {
+                r.floor_hidden = !shown;
+            }
+            if ui.button(tr("Cut floor…")).clicked() {
+                self.begin_cutout(id);
+                return;
+            }
+            if !r.voids.is_empty() {
+                let mut fill = None;
+                ui.collapsing(
+                    locale::with_value("Floor cutouts ({value})", r.voids.len()),
+                    |ui| {
+                        for (n, hole) in r.voids.iter().enumerate() {
+                            ui.horizontal(|ui| {
+                                ui.label(format!(
+                                    "{} · {}",
+                                    n + 1,
+                                    area_text(signed_area(hole).abs() / 1e6, imp)
+                                ));
+                                if ui.small_button(tr("Fill cutout")).clicked() {
+                                    fill = Some(n);
+                                }
+                            });
+                        }
+                    },
+                );
+                if let Some(n) = fill {
+                    r.voids.remove(n);
+                }
+            }
             if r != old {
                 self.modified(ui, "Change room", move |p| {
                     *p.levels[level]

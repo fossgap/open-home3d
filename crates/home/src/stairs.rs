@@ -54,7 +54,7 @@ impl Stairway {
         let (door, dir) = flight.end(level);
         for space in [650., 350., 175.] {
             let at = door - dir * space;
-            if l.rooms.iter().any(|r| inside(at, &r.points))
+            if l.rooms.iter().any(|r| r.contains(at))
                 && can_walk(l, at, 160.)
                 && !links.iter().any(|f| f.connects(level) && f.contains(at))
             {
@@ -161,15 +161,20 @@ fn enclosing_room(level: &Level, parts: &[[Point; 4]]) -> Option<Id> {
         .find(|room| {
             // A concave outline can enter and leave through the same edge even
             // when all four corners are inside the room.
-            parts.iter().all(|footprint| {
-                footprint.iter().all(|&point| inside(point, &room.points))
-                    && !edges(&room.points).any(|(a, b)| {
-                        overlap(
-                            footprint,
-                            &rectangle((a + b) * 0.5, pt(a.distance(b), JOIN), (b - a).to_angle()),
-                        )
-                    })
-            })
+            !room.floor_hidden
+                && parts.iter().all(|footprint| {
+                    footprint.iter().all(|&point| room.contains(point))
+                        && !room.edges().any(|(a, b)| {
+                            overlap(
+                                footprint,
+                                &rectangle(
+                                    (a + b) * 0.5,
+                                    pt(a.distance(b), JOIN),
+                                    (b - a).to_angle(),
+                                ),
+                            )
+                        })
+                })
         })
         .map(|r| r.id)
 }

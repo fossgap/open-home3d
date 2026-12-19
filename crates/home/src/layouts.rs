@@ -40,14 +40,14 @@ impl RoomLayout {
         let items = l
             .items
             .iter()
-            .filter(|i| furniture(i) && inside(i.pos, &r.points))
+            .filter(|i| furniture(i) && r.contains(i.pos))
             .cloned()
             .collect::<Vec<_>>();
         let groups = items.iter().filter_map(|i| i.group).collect::<HashSet<_>>();
         if !groups.is_empty()
             && l.items.iter().any(|i| {
                 i.group.is_some_and(|g| groups.contains(&g))
-                    && (!furniture(i) || !inside(i.pos, &r.points))
+                    && (!furniture(i) || !r.contains(i.pos))
             })
         {
             return Err("Keep a group in one room or ungroup it first.".into());
@@ -243,7 +243,7 @@ impl Project {
             .into_iter()
             .map(|i| (i.id, i))
             .collect::<BTreeMap<_, _>>();
-        if replacements.values().any(|i| !inside(i.pos, &r.points)) {
+        if replacements.values().any(|i| !r.contains(i.pos)) {
             return Err("The room has changed shape. Some saved pieces no longer fit.".into());
         }
         let affected = current.items.iter().map(|i| i.id).collect::<HashSet<_>>();

@@ -62,7 +62,6 @@ Pick opposite corners of the room	Gegenüberliegende Raumecken wählen
 Click a wall to cut an opening	Für eine Öffnung auf eine Wand klicken
 Choose two points to draw a dimension	Zwei Punkte für die Maßlinie wählen
 Click on the plan to add a label	Zum Beschriften in den Grundriss klicken
-Pick the outline   ·   Click the first point or press Enter to finish	Umriss zeichnen   ·   Zum Beenden ersten Punkt anklicken oder Eingabetaste drücken
 Click on the plan or 3D floor to place   ·   Esc cancels	Zum Platzieren in den Plan oder auf den 3D-Boden klicken   ·   Esc bricht ab
 Pick both ends of a known distance	Beide Enden einer bekannten Strecke wählen
 All rooms	Alle Räume
@@ -872,7 +871,7 @@ Choose two different endpoints.	Zwei verschiedene Endpunkte wählen.
 Add corner	Ecke anfügen
 Remove last	Letzte entfernen
 Insert	Einfügen
-Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1–8 wechselt das Werkzeug. Eingabe fügt ein. Esc bricht ab.
+Alt+1–9 switches tools. Enter inserts. Esc cancels.	Alt+1–9 wechselt das Werkzeug. Eingabe fügt ein. Esc bricht ab.
 Added a copy of the first floor. Set its elevation under Project.	Erstes Geschoss kopiert. Höhenlage unter Projekt einstellen.
 Agent proposal declined.	Agentenvorschlag abgelehnt.
 An agent proposal is ready in Assistant.	Unter Assistent liegt ein Agentenvorschlag vor.
@@ -1247,3 +1246,16 @@ Check the depth settings and brush marks.	Prüfen Sie die Tiefeneinstellungen un
 Add the matching colour photo first.	Fügen Sie zuerst das passende Farbfoto hinzu.
 Smooth curves	Kurven glätten
 Round stepped edges. Leave off for cabinets and fine details.	Rundet stufige Kanten ab. Für Schränke und feine Details ausschalten.
+Close the outline or press Enter   ·   Shift+Enter cuts a hole	Umriss schließen oder Eingabe drücken   ·   Umschalt+Eingabe für Ausschnitt
+Cut floor	Bodenöffnung
+Cut floor…	Bodenöffnung anlegen…
+Show floor	Boden anzeigen
+Floor cutouts ({value})	Bodenöffnungen ({value})
+Fill cutout	Schließen
+Enter the room ID and the corners of the cutout.	Raum-ID und Eckpunkte der Bodenöffnung eingeben.
+Enter the room ID.	Raum-ID eingeben.
+Room ID	Raum-ID
+Select a room or floor first.	Wählen Sie einen Raum oder Boden aus.
+Keep the cutout inside the floor and clear of other openings.	Die Öffnung muss im Boden liegen und darf andere Öffnungen nicht berühren.
+Keep the cutout clear of the stairway.	Die Öffnung darf die Treppe nicht berühren.
+Crosses a floor cutout	Ragt in eine Bodenöffnung

@@ -26,3 +26,33 @@ pub fn ellipse(x: f64, y: f64, a: f64, b: f64, radius: f64) -> bool {
     let dy = y * hi / (bb + hi);
     dx * dx + dy * dy < radius * radius
 }
+
+/// Point-in-polygon plus the visitor radius at a slab edge. The native
+/// editor and exported walkthrough feed the same ordered set of edges.
+#[derive(Default)]
+pub struct Void {
+    inside: bool,
+    near: bool,
+}
+
+impl Void {
+    pub fn edge(&mut self, p: [f64; 2], a: [f64; 2], b: [f64; 2], radius: f64) {
+        let [x, y] = p;
+        let [u, v] = a;
+        let [dx, dy] = [b[0] - u, b[1] - v];
+        if (v > y) != (b[1] > y) && x < u + (y - v) * dx / dy {
+            self.inside = !self.inside;
+        }
+        let length = dx * dx + dy * dy;
+        let t = if length > 0. {
+            (((x - u) * dx + (y - v) * dy) / length).clamp(0., 1.)
+        } else {
+            0.
+        };
+        let (rx, ry) = (x - u - dx * t, y - v - dy * t);
+        self.near |= rx * rx + ry * ry < radius * radius;
+    }
+    pub fn blocks(&self) -> bool {
+        self.inside || self.near
+    }
+}

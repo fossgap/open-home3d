@@ -247,7 +247,7 @@ impl Scheme {
         }
         let mut sources = 0;
         for item in &l.items {
-            if chosen.is_some_and(|r| !inside(item.pos, &r.points)) {
+            if chosen.is_some_and(|r| !r.contains(item.pos)) {
                 continue;
             }
             if let Some(element) = Element::furniture(item) {

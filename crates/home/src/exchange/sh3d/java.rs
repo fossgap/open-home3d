@@ -77,7 +77,7 @@ impl Xml {
                 !s.starts_with('/') && !s.contains([':', '\\']) && !s.split('/').any(|p| p == "..")
             });
         if let Some(name) = path {
-            self.attr(key, name.replace("%20", " "))?;
+            self.attr(key, name)?;
         } else {
             self.attr(key, format!("unavailable-{}", content.id))?;
         }
@@ -214,7 +214,10 @@ impl Xml {
         for room in home.child("rooms").members() {
             self.open("room")?;
             self.level(room)?;
-            self.fields(room, "name floorColor ceilingVisible ceilingColor")?;
+            self.fields(
+                room,
+                "name floorVisible floorColor ceilingVisible ceilingColor",
+            )?;
             self.out.push('>');
             self.textures(room, "floorTexture ceilingTexture")?;
             for pt in room.child("points").members() {

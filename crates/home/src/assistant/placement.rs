@@ -23,11 +23,7 @@ pub(super) fn circulation(
     }
     base.rooms
         .iter()
-        .filter(|r| {
-            changed
-                .iter()
-                .any(|i| !i.walkable() && inside(i.pos, &r.points))
-        })
+        .filter(|r| changed.iter().any(|i| !i.walkable() && r.contains(i.pos)))
         .filter(|r| {
             access::Routes::new(base, r, level, stairs)
                 .is_some_and(|routes| !routes.kept_in(next, r, level, stairs))
@@ -92,7 +88,7 @@ pub(super) fn on_surface(
         .iter()
         .filter(|s| {
             s.has_work_surface()
-                && inside(s.pos, &room.points)
+                && room.contains(s.pos)
                 && kind.is_none_or(|k| k == s.kind || k == s.library_key())
         })
         .collect();
@@ -199,7 +195,7 @@ pub(super) fn find_slot(
             if let Some(i) = l
                 .items
                 .iter()
-                .find(|i| i.kind == partner && inside(i.pos, &room.points))
+                .find(|i| i.kind == partner && room.contains(i.pos))
             {
                 angle = i.angle + if partner == "desk" { 180. } else { 0. };
                 target = i.pos

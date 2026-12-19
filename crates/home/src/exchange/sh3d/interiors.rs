@@ -1,6 +1,52 @@
 use super::*;
 use crate::{exchange, scene};
 
+/// Resolve URL-encoded *member names*, never URLs or filesystem paths.
+/// Literal percent symbols are tried first. Reject encoded path separators
+/// and re-check component boundaries after decoding.
+fn decoded_member(path: &str) -> Result<String> {
+    let bad = || "Expected a relative archive member".to_string();
+    if path.len() > 4096 {
+        return Err(bad());
+    }
+    let mut out = Vec::with_capacity(path.len());
+    let mut bytes = path.bytes();
+    while let Some(c) = bytes.next() {
+        if c == b'%' {
+            let mut hex = || {
+                bytes
+                    .next()
+                    .and_then(|b| (b as char).to_digit(16))
+                    .ok_or_else(bad)
+            };
+            let decoded = (hex()? * 16 + hex()?) as u8;
+            if decoded == b'/' {
+                return Err(bad());
+            }
+            out.push(decoded);
+        } else {
+            out.push(c);
+        }
+    }
+    let decoded = String::from_utf8(out).map_err(err)?;
+    if decoded.contains([':', '\\', '\0'])
+        || decoded.split('/').any(|p| matches!(p, "" | "." | ".."))
+    {
+        return Err(bad());
+    }
+    Ok(decoded)
+}
+
+pub(super) fn wire_light(mime: &str, data: &[u8]) -> bool {
+    mime == "model/obj"
+        && data
+            .split(|b| *b == b'\n')
+            .any(|line| line.starts_with(b"g sweethome3d_light_source"))
+        && !data
+            .split(|b| *b == b'\n')
+            .any(|line| line.trim_ascii_start().starts_with(b"f "))
+}
+
 struct MaterialInfo {
     closed: bool,
     rest: Option<u8>,
@@ -27,8 +73,19 @@ impl<'a> Contents<'a> {
             warnings: vec![],
         }
     }
+    fn resolve(&self, path: &str) -> Result<String> {
+        if path.len() <= 4096
+            && !path.contains([':', '\\', '\0'])
+            && !path.split('/').any(|p| matches!(p, "" | "." | ".."))
+            && self.zip.index_for_name(path).is_some()
+        {
+            return Ok(path.to_string());
+        }
+        decoded_member(path)
+    }
     pub fn take(&mut self, path: &str, limit: usize) -> Result<Vec<u8>> {
-        let bytes = member(&mut self.zip, path, self.budget.min(limit))?;
+        let path = self.resolve(path)?;
+        let bytes = member(&mut self.zip, &path, self.budget.min(limit))?;
         self.budget -= bytes.len();
         Ok(bytes)
     }
@@ -208,10 +265,15 @@ impl Contents<'_> {
         credit: &str,
         p: &mut Project,
     ) -> Result<String> {
-        let data = self.take(model, ASSET_LIMIT)?;
+        let (path, mime, bytes) = self.model_data(model)?;
+        p.asset(bytes, path, mime, credit, "Check source licence")
+    }
+    fn model_data(&mut self, model: &str) -> Result<(String, &'static str, Vec<u8>)> {
+        let path = self.resolve(model)?;
+        let data = self.take(&path, ASSET_LIMIT)?;
         let (mime, bytes) =
-            exchange::mesh::legacy::bundle(model, data, |file, limit| self.take(file, limit))?;
-        p.asset(bytes, model.into(), mime, credit, "Check source licence")
+            exchange::mesh::legacy::bundle(&path, data, |file, limit| self.take(file, limit))?;
+        Ok((path, mime, bytes))
     }
     pub fn dress(&mut self, node: Node, p: &mut Project, i: &mut Item) -> Result<()> {
         let paint = color(node, "color");
@@ -219,22 +281,22 @@ impl Contents<'_> {
         if let Some(tx) = &texture {
             i.surface = tx.clone();
         }
-        let Some(model) = node
-            .attribute("model")
-            .filter(|_| i.name != "White light source")
-        else {
+        let Some(model) = node.attribute("model") else {
             return Ok(());
         };
         if !self.models.contains_key(model) {
-            let hash = match self.original(
-                model,
-                node.attribute("creator").unwrap_or("Imported model"),
-                p,
-            ) {
-                Ok(key) => Some(key),
-                Err(_) => {
+            let hash = match self.model_data(model) {
+                Ok((_, mime, bytes)) if i.lamp.is_some() && wire_light(mime, &bytes) => None,
+                Ok((path, mime, bytes)) => Some(p.asset(
+                    bytes,
+                    path,
+                    mime,
+                    node.attribute("creator").unwrap_or("Imported model"),
+                    "Check source licence",
+                )?),
+                Err(e) => {
                     self.warnings.push(format!(
-                        "The 3D model for {} was missing. Its saved dimensions were used.",
+                        "The 3D model for {} was missing. Its saved dimensions were used. {e}",
                         i.name
                     ));
                     None

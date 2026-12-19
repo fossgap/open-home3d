@@ -2,7 +2,9 @@
 use crate::{Id, Item, Level, OpeningKind, Point, Project, Result, Room, Stairway, Wall, pt};
 use std::collections::{BTreeMap, HashSet};
 mod measured;
+mod rings;
 pub use measured::measured_corner;
+pub(crate) use rings::{disjoint, floor_regions};
 pub const JOIN: f64 = 0.5;
 pub fn rotate(v: Point, radians: f64) -> Point {
     Point::from_angle(radians).rotate(v)
@@ -181,6 +183,9 @@ impl Network {
                 })
             })
             .collect();
+        Self::from_segments(segs, false)
+    }
+    fn from_segments(segs: Vec<Span>, even_odd: bool) -> Result<Self> {
         if segs.len() > 12000 {
             return Err("Too many wall segments to trace in one level".into());
         }
@@ -233,7 +238,16 @@ impl Network {
             for range in t.windows(2) {
                 let a = graph.node(s.a.lerp(s.b, range[0]));
                 let b = graph.node(s.a.lerp(s.b, range[1]));
-                if a == b || graph.out[a].iter().any(|e| e.end == b) {
+                if a == b {
+                    continue;
+                }
+                if graph.out[a].iter().any(|e| e.end == b) {
+                    if even_odd {
+                        // A contour may pass along a bridge twice to draw
+                        // the inside boundary of a courtyard.
+                        graph.out[a].retain(|e| e.end != b);
+                        graph.out[b].retain(|e| e.end != a);
+                    }
                     continue;
                 }
                 for (i, j) in [(a, b), (b, a)] {
@@ -398,8 +412,8 @@ impl Project {
                             .iter()
                             .filter(|id| boundary.binary_search(id).is_ok())
                             .count();
-                        let centers = usize::from(inside(c, &r.points))
-                            + usize::from(inside(r.center(), &points));
+                        let centers =
+                            usize::from(r.contains(c)) + usize::from(inside(r.center(), &points));
                         (common + centers >= 2).then_some((index, common * 10 + centers * 5))
                     })
                     .max_by_key(|(_, score)| *score);
@@ -534,6 +548,20 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
         return vec![];
     }
     let mut warnings = vec![];
+    if item.elevation < 65.
+        && l.voids().any(|ring| {
+            inside(item.pos, ring)
+                || edges(ring).any(|(a, b)| {
+                    item.intersects_rect(&rectangle(
+                        (a + b) * 0.5,
+                        pt(a.distance(b), JOIN),
+                        (b - a).to_angle(),
+                    ))
+                })
+        })
+    {
+        warnings.push("Crosses a floor cutout".to_string());
+    }
     for other in &l.items {
         if other.id != item.id
             && (item.group.is_none() || item.group != other.group)
@@ -580,11 +608,11 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
     warnings
 }
 pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
-    (l.layers[0].hidden
-        || !l
-            .walls
-            .iter()
-            .any(|w| w.may_reach(p, radius) && w.visitor_pads().any(|pad| pad.blocks(p, radius))))
+    !l.over_void(p, radius)
+        && (l.layers[0].hidden
+            || !l.walls.iter().any(|w| {
+                w.may_reach(p, radius) && w.visitor_pads().any(|pad| pad.blocks(p, radius))
+            }))
         && (l.layers[1].hidden || !l.items.iter().any(|i| i.blocks_visitor(p, radius)))
 }
 pub fn walk(l: &Level, mut p: Point, delta: Point) -> Point {
@@ -600,16 +628,16 @@ pub fn walk(l: &Level, mut p: Point, delta: Point) -> Point {
     p
 }
 pub fn walk_start(l: &Level) -> Point {
-    for r in &l.rooms {
+    for r in l.rooms.iter().filter(|r| !r.floor_hidden) {
         let c = r.center();
-        if inside(c, &r.points) && can_walk(l, c, 200.) {
+        if r.contains(c) && can_walk(l, c, 200.) {
             return c;
         }
         if let Some((a, b)) = bounds(r.points.iter().copied()) {
             for i in 1..10 {
                 for j in 1..10 {
                     let p = a + (b - a) * pt(i as f64 / 10., j as f64 / 10.);
-                    if inside(p, &r.points) && can_walk(l, p, 180.) {
+                    if r.contains(p) && can_walk(l, p, 180.) {
                         return p;
                     }
                 }
@@ -672,7 +700,7 @@ pub fn visit_start(l: &Level) -> (Point, f32) {
                 'side: for axis in [normal, -normal] {
                     for depth in [1050., 720., 430., 215.] {
                         let p = middle + axis * (depth + w.thickness / 2.);
-                        if !inside(p, &room.points) || !can_walk(l, p, 195.) {
+                        if !room.contains(p) || !can_walk(l, p, 195.) {
                             continue;
                         }
                         let dir = axis * 0.52 + (room.center() - p).normalize_or_zero() * 0.48;

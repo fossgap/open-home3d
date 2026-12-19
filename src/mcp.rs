@@ -131,6 +131,10 @@ fn command_schema() -> Value {
             json!({"points":{"type":"array","minItems":3,"maxItems":4096,"items":point},"name":text}),
         ),
         (
+            "cut_floor",
+            json!({"id":id,"points":{"type":"array","minItems":3,"maxItems":4096,"items":point}}),
+        ),
+        (
             "open",
             json!({"wall":id,"kind":{"enum":["door","window","passage"]},"offset":length,"width":length,"height":length,"sill":{"type":"number","minimum":0,"maximum":50000}}),
         ),

@@ -62,7 +62,6 @@ Pick opposite corners of the room	Marca las esquinas opuestas de la habitación
 Click a wall to cut an opening	Pulsa una pared para abrir un hueco
 Choose two points to draw a dimension	Elige dos puntos para dibujar una cota
 Click on the plan to add a label	Pulsa el plano para añadir una etiqueta
-Pick the outline   ·   Click the first point or press Enter to finish	Traza el contorno   ·   Pulsa el primer punto o Intro para terminar
 Click on the plan or 3D floor to place   ·   Esc cancels	Pulsa el plano o el suelo 3D para colocar   ·   Esc cancela
 Pick both ends of a known distance	Marca los extremos de una distancia conocida
 All rooms	Todas las salas
@@ -872,7 +871,7 @@ Choose two different endpoints.	Elige dos extremos distintos.
 Add corner	Añadir vértice
 Remove last	Quitar último
 Insert	Insertar
-Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1–8 cambia de herramienta. Intro inserta. Esc cancela.
+Alt+1–9 switches tools. Enter inserts. Esc cancels.	Alt+1–9 cambia de herramienta. Intro inserta. Esc cancela.
 Added a copy of the first floor. Set its elevation under Project.	Se copió la primera planta. Ajusta la elevación en Proyecto.
 Agent proposal declined.	Propuesta del agente rechazada.
 An agent proposal is ready in Assistant.	Hay una propuesta de agente en Asistente.
@@ -1247,3 +1246,16 @@ Check the depth settings and brush marks.	Comprueba los ajustes de profundidad y
 Add the matching colour photo first.	Añade primero la foto en color correspondiente.
 Smooth curves	Suavizar curvas
 Round stepped edges. Leave off for cabinets and fine details.	Redondea los bordes escalonados. Desactiva para armarios y detalles finos.
+Close the outline or press Enter   ·   Shift+Enter cuts a hole	Cierra el contorno o pulsa Intro   ·   Mayús+Intro para recortar
+Cut floor	Recortar suelo
+Cut floor…	Recortar suelo…
+Show floor	Mostrar suelo
+Floor cutouts ({value})	Huecos del suelo ({value})
+Fill cutout	Rellenar
+Enter the room ID and the corners of the cutout.	Indica el ID de la habitación y las esquinas del hueco.
+Enter the room ID.	Indica el ID de la habitación.
+Room ID	ID de habitación
+Select a room or floor first.	Selecciona una habitación o un suelo.
+Keep the cutout inside the floor and clear of other openings.	El hueco debe quedar dentro del suelo, sin tocar otros huecos.
+Keep the cutout clear of the stairway.	Deja espacio entre el hueco y la escalera.
+Crosses a floor cutout	Se superpone a un hueco del suelo

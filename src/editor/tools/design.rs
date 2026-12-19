@@ -668,6 +668,7 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
                 "openings"
             })
         ),
+        Command::CutFloor { id, .. } => format!("{}   {}", tr("Cut floor"), name(*id)),
         Command::AddFloor { name, .. } => format!("{}   {name}", tr("Draw a floor")),
         Command::Open {
             wall, kind, width, ..

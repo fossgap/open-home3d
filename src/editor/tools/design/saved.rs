@@ -152,13 +152,13 @@ impl Browser {
         let current = level
             .items
             .iter()
-            .filter(|i| inside(i.pos, &r.points))
+            .filter(|i| r.contains(i.pos))
             .map(|i| i.price)
             .sum::<f64>();
         let mut count = 0;
         let mut total = 0.;
         for i in &editor.floor().items {
-            if inside(i.pos, &r.points) {
+            if r.contains(i.pos) {
                 count += 1;
                 total += i.price;
             }
@@ -189,7 +189,7 @@ impl Editor {
             .and_then(|&id| {
                 l.room(id).or_else(|| {
                     let item = l.item(id)?;
-                    l.rooms.iter().find(|r| inside(item.pos, &r.points))
+                    l.rooms.iter().find(|r| r.contains(item.pos))
                 })
             })
             .or_else(|| l.rooms.iter().find(|r| !r.layouts.is_empty()))

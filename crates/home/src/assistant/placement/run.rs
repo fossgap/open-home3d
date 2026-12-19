@@ -41,7 +41,7 @@ pub(in crate::assistant) fn kitchen(
                     | "oven-tower"
                     | "pantry"
                     | "wine-fridge"
-            ) && inside(i.pos, &room.points)
+            ) && room.contains(i.pos)
         })
         .cloned()
         .collect();
@@ -119,7 +119,7 @@ pub(in crate::assistant) fn kitchen(
         fixed.items.retain(|i| {
             if !i.walkable()
                 && movable(l, i)
-                && inside(i.pos, &room.points)
+                && room.contains(i.pos)
                 && run
                     .iter()
                     .any(|r| r.overlaps_item(i) || !access::compatible(i, r))

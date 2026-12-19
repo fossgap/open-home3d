@@ -55,6 +55,10 @@ pub enum Command {
         points: Vec<Point>,
         name: String,
     },
+    CutFloor {
+        id: Id,
+        points: Vec<Point>,
+    },
     Open {
         wall: Id,
         kind: OpeningKind,
@@ -149,6 +153,7 @@ impl Command {
         match self {
             Self::Open { wall, .. } => Some(*wall),
             Self::Move { id, .. }
+            | Self::CutFloor { id, .. }
             | Self::Fit { id, .. }
             | Self::Rotate { id, .. }
             | Self::Configure { id, .. }
@@ -232,7 +237,7 @@ impl Command {
                 selected = p.levels[level]
                     .rooms
                     .iter()
-                    .find(|r| inside((*a + *b) / 2., &r.points))
+                    .find(|r| r.contains((*a + *b) / 2.))
                     .map(|r| r.id);
             }
             Self::AddMeasuredRoom { a, clear } => {
@@ -247,6 +252,27 @@ impl Command {
                     .rooms
                     .push(Room::new(id, name.clone(), points.clone()));
                 selected = Some(id)
+            }
+            Self::CutFloor { id, points } => {
+                let room = l.room(*id).ok_or("Select a room or floor first.")?;
+                if !room.accepts_void(points) {
+                    return Err(
+                        "Keep the cutout inside the floor and clear of other openings.".into(),
+                    );
+                }
+                if p.stair_links(false).iter().any(|f| {
+                    (f.bottom_room == *id || f.top_room == *id)
+                        && !geometry::disjoint(&f.outline, points)
+                }) {
+                    return Err("Keep the cutout clear of the stairway.".into());
+                }
+                p.levels[level]
+                    .rooms
+                    .iter_mut()
+                    .find(|r| r.id == *id)
+                    .unwrap()
+                    .voids
+                    .push(points.clone());
             }
             Self::Open {
                 wall,
@@ -334,7 +360,7 @@ impl Command {
                     if !r.boundary.is_empty() {
                         return Err("Move a boundary wall to resize this room".into());
                     }
-                    for pt in &mut r.points {
+                    for pt in r.vertices_mut() {
                         *pt += *delta
                     }
                 }
@@ -742,6 +768,7 @@ impl History {
             Command::AddWall { .. } => "Draw wall",
             Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => "Draw room",
             Command::AddFloor { .. } => "Draw floor",
+            Command::CutFloor { .. } => "Cut floor",
             Command::Place { .. } => "Add furniture",
             Command::Open { .. } => "Cut opening",
             Command::Fit { .. } => "Change opening",

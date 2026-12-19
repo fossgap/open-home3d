@@ -14,8 +14,7 @@ fn island(search: &Search, item: &Item) -> Option<Vec<Item>> {
         .items
         .iter()
         .filter(|i| {
-            matches!(role(&i.kind), "sink" | "counter" | "stove")
-                && inside(i.pos, &search.room.points)
+            matches!(role(&i.kind), "sink" | "counter" | "stove") && search.room.contains(i.pos)
         })
         .collect::<Vec<_>>();
     for &base in &run {
@@ -35,10 +34,10 @@ fn island(search: &Search, item: &Item) -> Option<Vec<Item>> {
         for shift in [0., -180., 180., -360., 360., -560., 560.] {
             for aisle in [960., 850., 1080.] {
                 let origin = middle + normal * (depth + aisle + item.depth * 0.5) + side * shift;
-                if !inside(
-                    origin + normal * (item.depth * 0.5 + 360.),
-                    &search.room.points,
-                ) {
+                if !search
+                    .room
+                    .contains(origin + normal * (item.depth * 0.5 + 360.))
+                {
                     continue;
                 }
                 poses.push(Pose {
@@ -111,7 +110,7 @@ pub(super) fn aligned_slot(
             && let Some(s) = level
                 .items
                 .iter()
-                .find(|j| role(&j.kind) == "sofa" && inside(j.pos, &room.points))
+                .find(|j| role(&j.kind) == "sofa" && room.contains(j.pos))
         {
             orientation = s.angle + 180.;
         }
@@ -122,7 +121,7 @@ pub(super) fn aligned_slot(
         let poses = level
             .items
             .iter()
-            .filter(|j| inside(j.pos, &room.points))
+            .filter(|j| room.contains(j.pos))
             .flat_map(|j| patterns::at_support(j, i, variant));
         search.fit(&[flat(i)], poses)
     }?;
@@ -149,7 +148,7 @@ fn inventory(p: &Project, idx: usize, room: &Room, request: &str) -> Result<(Lev
     let keys = room_set(request);
     let all = request.split_whitespace().any(|word| word == "rearrange");
     let mut missing = keys.to_vec();
-    for i in l.items.iter().filter(|i| inside(i.pos, &room.points)) {
+    for i in l.items.iter().filter(|i| room.contains(i.pos)) {
         let key = role(&i.kind);
         if let Some(pos) = missing.iter().position(|k| *k == key) {
             missing.remove(pos);

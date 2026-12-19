@@ -224,6 +224,22 @@ def exercise_insert(root):
         old, fan = read(path)["walls"][0]["openings"]
         assert old == door and fan["kind"] == "window" and fan["sill"] == 2200
         assert fan["width"] == door["width"] and fan["offset"] == 1524 and fan["height"] == 250
+        before_cut = read(path)
+        key("ctrl+k")
+        key("alt+9")
+        replace(str(room["id"]))
+        window.shot("insert-cutout")
+        key("Return")
+        key("ctrl+s")
+        opened = read(path)
+        hole, = opened["rooms"][0]["voids"]
+        assert hole == [[1747.5, 1260], [2872.5, 1260], [2872.5, 2060], [1747.5, 2060]], hole
+        key("ctrl+z")
+        key("ctrl+s")
+        assert read(path) == before_cut
+        key("ctrl+y")
+        key("ctrl+s")
+        assert read(path) == opened
         key("ctrl+k")
         key("alt+6")
         replace("Entrance")

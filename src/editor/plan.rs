@@ -231,7 +231,7 @@ impl Editor {
             {
                 return body(w.id);
             }
-            if let Some(r) = l.rooms.iter().find(|r| inside(p, &r.points)) {
+            if let Some(r) = l.rooms.iter().find(|r| r.contains(p)) {
                 return body(r.id);
             }
         }
@@ -281,15 +281,34 @@ impl Editor {
             }
         }
     }
-    pub(super) fn complete_floor(&mut self) {
+    pub(super) fn complete_floor(&mut self, cut: bool) {
         if self.polygon.len() < 3 {
             self.fail("Pick at least three corners");
             return;
         }
-        if let Some(id) = self.execute(Command::AddFloor {
-            points: self.polygon.clone(),
-            name: "Floor".into(),
-        }) {
+        let points = self.polygon.clone();
+        let command = if cut {
+            let Some(room) = self
+                .floor()
+                .rooms
+                .iter()
+                .filter(|r| r.accepts_void(&points))
+                .min_by(|a, b| a.area().total_cmp(&b.area()))
+            else {
+                self.fail("Keep the cutout inside the floor and clear of other openings.");
+                return;
+            };
+            Command::CutFloor {
+                id: room.id,
+                points,
+            }
+        } else {
+            Command::AddFloor {
+                points,
+                name: "Floor".into(),
+            }
+        };
+        if let Some(id) = self.execute(command) {
             self.set_tool(Tool::Select);
             self.select(Some(id), false)
         }
@@ -389,7 +408,7 @@ impl Editor {
             }
             Tool::Floor => {
                 if self.polygon.len() >= 3 && self.polygon[0].distance(raw) * map.k as f64 <= 12. {
-                    self.complete_floor()
+                    self.complete_floor(shift)
                 } else {
                     self.polygon.push(at)
                 }

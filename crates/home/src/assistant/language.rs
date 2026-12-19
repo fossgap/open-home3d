@@ -386,7 +386,7 @@ pub(super) fn room<'a>(l: &'a Level, text: &str, selected: Option<Id>) -> Option
             selected.and_then(|id| {
                 l.room(id).or_else(|| {
                     l.item(id)
-                        .and_then(|i| l.rooms.iter().find(|r| inside(i.pos, &r.points)))
+                        .and_then(|i| l.rooms.iter().find(|r| r.contains(i.pos)))
                 })
             })
         })
@@ -413,7 +413,7 @@ pub(super) fn target(p: &Project, l: &Level, text: &str, selected: Option<Id>) -
             .iter()
             .filter(|i| {
                 (i.kind == key || i.library_key() == key)
-                    && room(l, text, None).is_none_or(|r| inside(i.pos, &r.points))
+                    && room(l, text, None).is_none_or(|r| r.contains(i.pos))
             })
             .collect();
         if candidates.len() == 1 {

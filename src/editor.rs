@@ -75,7 +75,7 @@ impl Tool {
             Self::Door | Self::Window => "Click a wall to cut an opening",
             Self::Dimension => "Choose two points to draw a dimension",
             Self::Text => "Click on the plan to add a label",
-            Self::Floor => "Pick the outline   ·   Click the first point or press Enter to finish",
+            Self::Floor => "Close the outline or press Enter   ·   Shift+Enter cuts a hole",
             Self::Place(_) => "Click on the plan or 3D floor to place   ·   Esc cancels",
             Self::Calibrate => "Pick both ends of a known distance",
         }
@@ -706,7 +706,7 @@ impl Editor {
                 return;
             }
             if key(Key::Enter) && self.tool == Tool::Floor {
-                self.complete_floor()
+                self.complete_floor(shift)
             }
             let step = if shift { 100. } else { 10. };
             if !self.selection.is_empty() {

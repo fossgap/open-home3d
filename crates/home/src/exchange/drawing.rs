@@ -62,6 +62,7 @@ const DIM: Paint = [69, 93, 119];
 pub enum Mark {
     Path {
         points: Vec<Point>,
+        voids: Vec<Vec<Point>>,
         fill: Option<Paint>,
         stroke: Paint,
         weight: f64,
@@ -85,6 +86,7 @@ impl Drawing {
     }
     fn path(&mut self, pts: &[Point], fill: Option<Paint>, stroke: Paint, weight: f64) {
         self.marks.push(Mark::Path {
+            voids: vec![],
             points: pts.iter().map(|p| self.point(*p)).collect(),
             fill,
             stroke,
@@ -189,12 +191,29 @@ impl Drawing {
                 .collect();
             if !l.layers[0].hidden {
                 for r in &l.rooms {
-                    d.path(
-                        &r.points,
-                        Some(scene::tint(r.surface.color, [255; 3], 0.7)),
-                        DIM,
-                        0.12,
-                    );
+                    if r.floor_hidden {
+                        continue;
+                    }
+                    let positive = signed_area(&r.points) > 0.;
+                    let voids = r
+                        .voids
+                        .iter()
+                        .map(|ring| {
+                            let mut path = ring.iter().map(|p| d.point(*p)).collect::<Vec<_>>();
+                            // Use the opposite winding in the PDF and print preview.
+                            if (signed_area(ring) > 0.) == positive {
+                                path.reverse();
+                            }
+                            path
+                        })
+                        .collect();
+                    d.marks.push(Mark::Path {
+                        points: r.points.iter().map(|p| d.point(*p)).collect(),
+                        voids,
+                        fill: Some(scene::tint(r.surface.color, [255; 3], 0.7)),
+                        stroke: DIM,
+                        weight: 0.12,
+                    });
                 }
             }
             if !l.layers[1].hidden {
@@ -242,6 +261,7 @@ impl Drawing {
                 if from.distance(to) / paper.scale >= 15. {
                     let center = d.point(from.lerp(to, 0.32));
                     d.marks.push(Mark::Path {
+                        voids: vec![],
                         points: rectangle(center, pt(7.5, 4.), 0.).to_vec(),
                         stroke: c,
                         weight: 0.12,
@@ -330,6 +350,7 @@ impl Drawing {
             let center = pt(page.x - 15., 18.);
             let arrow = rotate(pt(0., -6.), p.sun.north.to_radians());
             d.marks.push(Mark::Path {
+                voids: vec![],
                 points: vec![
                     center + arrow,
                     center - arrow * 0.53 + arrow.perp() * 0.32,
@@ -358,10 +379,28 @@ impl Drawing {
             match mark {
                 Mark::Path {
                     points,
+                    voids,
                     fill,
                     stroke,
                     weight,
                 } => {
+                    if !voids.is_empty() {
+                        let _ = write!(
+                            s,
+                            r#"<path stroke="{}" stroke-width="{weight}" fill="{}" fill-rule="evenodd" d=""#,
+                            color(*stroke),
+                            fill.map_or("none".into(), color)
+                        );
+                        for ring in std::iter::once(points).chain(voids) {
+                            s.push('M');
+                            for v in ring {
+                                let _ = write!(s, "{:.4},{:.4} ", v.x, v.y);
+                            }
+                            s.push('Z');
+                        }
+                        s.push_str("\"/>");
+                        continue;
+                    }
                     let tag = if fill.is_some() {
                         "polygon"
                     } else {
@@ -457,20 +496,23 @@ impl Drawing {
             match mark {
                 Mark::Path {
                     points,
+                    voids,
                     fill,
                     stroke,
                     weight,
                 } => {
                     let mut path = sk::PathBuilder::new();
-                    for (i, v) in points.iter().enumerate() {
-                        if i == 0 {
-                            path.move_to(v.x as f32, v.y as f32)
-                        } else {
-                            path.line_to(v.x as f32, v.y as f32)
+                    for ring in std::iter::once(points).chain(voids) {
+                        for (i, v) in ring.iter().enumerate() {
+                            if i == 0 {
+                                path.move_to(v.x as f32, v.y as f32)
+                            } else {
+                                path.line_to(v.x as f32, v.y as f32)
+                            }
                         }
-                    }
-                    if fill.is_some() {
-                        path.close()
+                        if fill.is_some() {
+                            path.close()
+                        }
                     }
                     if let Some(path) = path.finish() {
                         visit(path, *fill, Some((*stroke, *weight)))
@@ -610,7 +652,7 @@ fn room_label(room: &Room, flights: &[Stairway], objects: &[[Point; 4]], scale: 
     let size = pt((room.name.chars().count() as f64 * 1.65 + 1.).max(17.), 8.5) * scale;
     let score = |at: Point| {
         let label = rectangle(at, size, 0.);
-        if !label.iter().all(|q| inside(*q, &room.points)) {
+        if !label.iter().all(|q| room.contains(*q)) {
             return f64::INFINITY;
         }
         let over_stairs = flights.iter().any(|s| s.overlaps(&label));

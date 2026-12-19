@@ -20,7 +20,7 @@ fn barrier(pos: Point, angle: f64, width: f64, depth: f64) -> [f32; 6] {
 fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
     // A negative width marks the ellipse variant of the six-float
     // obstacle record in navigation.wasm. Use the same solids as Walk.
-    let boxes = l
+    let mut boxes = l
         .visitor_pads()
         .take(65537)
         .map(|p| {
@@ -36,6 +36,22 @@ fn obstacles(l: &Level) -> Result<Vec<[f32; 6]>> {
             )
         })
         .collect::<Vec<_>>();
+    // Negative depth is a polygon edge, followed by an end-of-ring bit.
+    for ring in l.voids() {
+        for (idx, (a, b)) in edges(ring).enumerate() {
+            boxes.push(
+                [
+                    a.x * 0.001,
+                    a.y * 0.001,
+                    b.x * 0.001,
+                    b.y * 0.001,
+                    if idx + 1 == ring.len() { 1. } else { 0. },
+                    -1.,
+                ]
+                .map(|v| v as f32),
+            );
+        }
+    }
     if boxes.len() > 65536 {
         return Err("This floor has too many obstacles for the offline viewer".into());
     }
@@ -68,10 +84,15 @@ fn floor_data(
     let rooms: Vec<_> = l
         .rooms
         .iter()
+        .filter(|r| !r.floor_hidden)
         .map(|r| {
             json!([
                 r.name,
-                r.points.iter().map(|q| *q * 0.001).collect::<Vec<_>>()
+                r.points.iter().map(|q| *q * 0.001).collect::<Vec<_>>(),
+                r.voids
+                    .iter()
+                    .map(|ring| ring.iter().map(|q| *q * 0.001).collect::<Vec<_>>())
+                    .collect::<Vec<_>>()
             ])
         })
         .collect();

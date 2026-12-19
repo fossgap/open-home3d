@@ -303,28 +303,29 @@ impl Item {
     /// Check actual occupied regions against the room boundary. A wall
     /// returning through a concave room can cross between four clear corners.
     pub(crate) fn fits_room(&self, room: &Room) -> bool {
-        self.pads().all(|pad| {
-            if !inside(pad.center, &room.points) {
-                return false;
-            }
-            if pad.ellipse {
-                edges(&room.points).all(|(a, b)| {
-                    let normalized = |p| pad.local(p) / pad.half;
-                    segment_projection(Point::ZERO, normalized(a), normalized(b)).1 >= 1.
-                })
-            } else {
-                pad.corners().into_iter().all(|p| inside(p, &room.points))
-                    && !edges(&room.points).any(|(a, b)| {
-                        let edge = Pad {
-                            center: (a + b) * 0.5,
-                            axis: (b - a).normalize_or_zero(),
-                            half: pt(a.distance(b) * 0.5, 0.),
-                            ellipse: false,
-                        };
-                        pad.intersects(edge)
+        (!room.floor_hidden || self.overhead())
+            && self.pads().all(|pad| {
+                if !room.contains(pad.center) {
+                    return false;
+                }
+                if pad.ellipse {
+                    room.edges().all(|(a, b)| {
+                        let normalized = |p| pad.local(p) / pad.half;
+                        segment_projection(Point::ZERO, normalized(a), normalized(b)).1 >= 1.
                     })
-            }
-        })
+                } else {
+                    pad.corners().into_iter().all(|p| room.contains(p))
+                        && !room.edges().any(|(a, b)| {
+                            let edge = Pad {
+                                center: (a + b) * 0.5,
+                                axis: (b - a).normalize_or_zero(),
+                                half: pt(a.distance(b) * 0.5, 0.),
+                                ellipse: false,
+                            };
+                            pad.intersects(edge)
+                        })
+                }
+            })
     }
 
     pub(crate) fn touches_wall(&self, w: &Wall) -> bool {
@@ -358,7 +359,7 @@ impl Item {
 }
 
 impl Pad {
-    fn beam(a: Point, b: Point, width: f64) -> Self {
+    pub(crate) fn beam(a: Point, b: Point, width: f64) -> Self {
         Self {
             center: (a + b) * 0.5,
             axis: (b - a).try_normalize().unwrap_or(Point::X),
@@ -417,6 +418,23 @@ impl Wall {
 }
 
 impl Level {
+    pub(crate) fn voids(&self) -> impl Iterator<Item = &[Point]> {
+        self.rooms
+            .iter()
+            .filter(|r| !r.floor_hidden && !self.layers[0].hidden)
+            .flat_map(|r| r.voids.iter().map(Vec::as_slice))
+    }
+
+    pub(crate) fn over_void(&self, p: Point, radius: f64) -> bool {
+        self.voids().any(|ring| {
+            let mut probe = contact::Void::default();
+            for (a, b) in edges(ring) {
+                probe.edge(p.to_array(), a.to_array(), b.to_array(), radius);
+            }
+            probe.blocks()
+        })
+    }
+
     pub(crate) fn visitor_pads(&self) -> impl Iterator<Item = Pad> + '_ {
         let walls = self
             .walls

@@ -27,9 +27,25 @@ pub extern "C" fn clear(x: f32, z: f32, radius: f32, count: usize) -> bool {
     if count > MAX || !x.is_finite() || !z.is_finite() {
         return false;
     }
+    let mut hole = contact::Void::default();
     for i in 0..count {
         // Only the single-threaded loader writes to the region, before navigation starts.
         let [cx, cz, c, s, w, d] = unsafe { BARRIERS[i] };
+        if d < 0. {
+            hole.edge(
+                [x as f64, z as f64],
+                [cx as f64, cz as f64],
+                [c as f64, s as f64],
+                radius as f64,
+            );
+            if w > 0. {
+                if hole.blocks() {
+                    return false;
+                }
+                hole = contact::Void::default();
+            }
+            continue;
+        }
         let (dx, dz) = (x - cx, z - cz);
         if w < 0. {
             if contact::ellipse(

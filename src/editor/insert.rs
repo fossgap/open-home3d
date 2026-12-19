@@ -12,11 +12,12 @@ enum Mode {
     Label,
     Dimension,
     Floor,
+    Void,
 }
-use Mode::{Dimension, Door, Floor, Furniture, Label, Room, Wall, Window};
+use Mode::{Dimension, Door, Floor, Furniture, Label, Room, Void, Wall, Window};
 
 impl Mode {
-    const ALL: [(Mode, &str, Key); 8] = [
+    const ALL: [(Mode, &str, Key); 9] = [
         (Furniture, "Furniture", Key::Num1),
         (Room, "Room", Key::Num2),
         (Wall, "Wall", Key::Num3),
@@ -25,6 +26,7 @@ impl Mode {
         (Label, "Label", Key::Num6),
         (Dimension, "Dimension", Key::Num7),
         (Floor, "Floor", Key::Num8),
+        (Void, "Cut floor", Key::Num9),
     ];
 
     fn hint(self) -> &'static str {
@@ -36,6 +38,7 @@ impl Mode {
             Label => "Place the text at X and Y.",
             Dimension => "Enter both ends of the dimension line.",
             Floor => "List corners in order. The last corner connects to the first.",
+            Void => "Enter the room ID and the corners of the cutout.",
         }
     }
 }
@@ -164,6 +167,21 @@ impl Fields {
                 ("X", d(centre.x)),
                 ("Y", d(centre.y)),
             ],
+            Void => {
+                let chosen = room.or_else(|| l.rooms.iter().find(|r| !r.floor_hidden));
+                let mut v = vec![(
+                    "Room ID",
+                    chosen.map(|r| r.id.to_string()).unwrap_or_default(),
+                )];
+                let (lo, hi) = chosen
+                    .and_then(|r| bounds(r.points.iter().copied()))
+                    .unwrap_or((Point::ZERO, pt(4000., 3000.)));
+                let size = ((hi - lo) * 0.25).min(pt(1200., 900.));
+                for at in rectangle((lo + hi) * 0.5, size, 0.) {
+                    v.extend([("X", d(at.x)), ("Y", d(at.y))]);
+                }
+                v
+            }
             Floor => {
                 let mut v = vec![("Room name", tr("Floor").to_owned())];
                 for (x, y) in [(0., 0.), (4000., 0.), (4000., 3000.), (0., 3000.)] {
@@ -252,6 +270,16 @@ impl Fields {
                     end: Some(b),
                 }
             }
+            Void => Command::CutFloor {
+                id: get(0)
+                    .trim_start_matches('#')
+                    .parse()
+                    .map_err(|_| "Enter the room ID.")?,
+                points: (1..self.values.len())
+                    .step_by(2)
+                    .map(point)
+                    .collect::<Result<_>>()?,
+            },
             Floor => Command::AddFloor {
                 points: (1..self.values.len())
                     .step_by(2)
@@ -338,7 +366,9 @@ impl Insert {
                 ui.push_id(mode, |ui| {
                     for (idx, (name, value)) in fields.values.iter_mut().enumerate() {
                         let unit = match *name {
-                            "Search furniture" | "Label" | "Room name" | "Wall ID" => "",
+                            "Search furniture" | "Label" | "Room name" | "Wall ID" | "Room ID" => {
+                                ""
+                            }
                             "Angle" => {
                                 if value.trim_end().ends_with('°') {
                                     ""
@@ -354,7 +384,7 @@ impl Insert {
                             }
                             _ => metric,
                         };
-                        let label = if mode == Floor && idx > 0 {
+                        let label = if matches!(mode, Floor | Void) && idx > 0 {
                             format!("{} · {}", idx.div_ceil(2), name)
                         } else {
                             tr(if *name == "Search furniture" {
@@ -404,7 +434,7 @@ impl Insert {
                             }
                         });
                     }
-                    if mode == Floor {
+                    if matches!(mode, Floor | Void) {
                         let count = fields.values.len();
                         ui.horizontal_wrapped(|ui| {
                             if ui
@@ -530,6 +560,13 @@ impl Editor {
         self.sidebar = true;
     }
 
+    pub(super) fn begin_cutout(&mut self, id: Id) {
+        self.begin_insert();
+        if let Some(insert) = &mut self.insert {
+            insert.fields = Fields::new(Void, self.history.project(), self.level, Some(id));
+        }
+    }
+
     fn preview_insert(&mut self, command: Result<Command>) -> Result<String> {
         let mut draft = self.history.project().clone();
         let id = command?
@@ -601,7 +638,7 @@ impl Editor {
                 (ok, cancel)
             })
             .inner;
-        ui.label(sub("Alt+1–8 switches tools. Enter inserts. Esc cancels."));
+        ui.label(sub("Alt+1–9 switches tools. Enter inserts. Esc cancels."));
         if let Some(text) = &f.problem {
             let text = locale::notice(text);
             let message = ui.colored_label(RED, &text);

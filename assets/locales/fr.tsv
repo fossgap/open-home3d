@@ -62,7 +62,6 @@ Pick opposite corners of the room	Indiquez deux coins opposés de la pièce
 Click a wall to cut an opening	Cliquez sur un mur pour créer une ouverture
 Choose two points to draw a dimension	Choisissez deux points pour tracer une cote
 Click on the plan to add a label	Cliquez sur le plan pour ajouter un texte
-Pick the outline   ·   Click the first point or press Enter to finish	Tracez le contour   ·   Cliquez sur le premier point ou appuyez sur Entrée pour terminer
 Click on the plan or 3D floor to place   ·   Esc cancels	Placez sur le plan ou le sol 3D   ·   Échap pour annuler
 Pick both ends of a known distance	Indiquez les extrémités d’une longueur connue
 All rooms	Toutes les pièces
@@ -872,7 +871,7 @@ Choose two different endpoints.	Choisissez deux extrémités différentes.
 Add corner	Ajouter un sommet
 Remove last	Retirer le dernier
 Insert	Insérer
-Alt+1–8 switches tools. Enter inserts. Esc cancels.	Alt+1 à 8 change d’outil. Entrée insère. Échap annule.
+Alt+1–9 switches tools. Enter inserts. Esc cancels.	Alt+1 à 9 change d’outil. Entrée insère. Échap annule.
 Added a copy of the first floor. Set its elevation under Project.	Copie du premier niveau ajoutée. Réglez son altitude dans Projet.
 Agent proposal declined.	Proposition de l’agent refusée.
 An agent proposal is ready in Assistant.	Proposition d’un agent disponible dans Assistant.
@@ -1247,3 +1246,16 @@ Check the depth settings and brush marks.	Vérifiez les réglages de profondeur 
 Add the matching colour photo first.	Ajoutez d’abord la photo couleur correspondante.
 Smooth curves	Lisser les courbes
 Round stepped edges. Leave off for cabinets and fine details.	Arrondit les contours en escalier. Désactivez pour les caissons et les détails fins.
+Close the outline or press Enter   ·   Shift+Enter cuts a hole	Fermez le contour ou appuyez sur Entrée   ·   Maj+Entrée pour découper
+Cut floor	Découper le sol
+Cut floor…	Découper le sol…
+Show floor	Afficher le sol
+Floor cutouts ({value})	Trémies ({value})
+Fill cutout	Reboucher
+Enter the room ID and the corners of the cutout.	Indiquez le numéro de la pièce et les sommets de la trémie.
+Enter the room ID.	Indiquez le numéro de la pièce.
+Room ID	N° de pièce
+Select a room or floor first.	Sélectionnez une pièce ou un sol.
+Keep the cutout inside the floor and clear of other openings.	Gardez la trémie à l’intérieur du sol, sans toucher les autres ouvertures.
+Keep the cutout clear of the stairway.	Éloignez la trémie de l’escalier.
+Crosses a floor cutout	Chevauche une trémie

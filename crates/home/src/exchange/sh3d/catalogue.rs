@@ -86,7 +86,7 @@ fn member_name(value: &str) -> Result<String> {
     {
         return Err("Only relative resources inside this library are supported.".into());
     }
-    Ok(path.replace("%20", " "))
+    Ok(path.to_string())
 }
 struct Entry<'a> {
     props: &'a Properties,
@@ -233,12 +233,7 @@ impl Entry<'_> {
             }
             // Standalone light sources use a wire marker instead of solid
             // faces. Keep the actual light and use our editable lamp marker.
-            if asset.media == "model/obj"
-                && asset
-                    .bytes
-                    .split(|b| *b == b'\n')
-                    .any(|line| line.starts_with(b"g sweethome3d_light_source"))
-            {
+            if interiors::wire_light(&asset.media, &asset.bytes) {
                 item.model_style = None;
                 if !item.valid() {
                     return Err("Invalid light dimensions.".into());

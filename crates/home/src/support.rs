@@ -104,7 +104,7 @@ impl Level {
     pub fn ceiling_at(&self, p: Point) -> f64 {
         self.rooms
             .iter()
-            .find(|r| inside(p, &r.points))
+            .find(|r| r.contains(p))
             .map_or(HEIGHT, |r| r.ceiling_line(self)(p))
     }
     pub(crate) fn drop_height(&self, i: &Item) -> f64 {

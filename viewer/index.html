@@ -204,8 +204,14 @@ function drawMap(){
   const g=map.getContext('2d');
   g.clearRect(0,0,372,252);
   g.lineWidth=3;g.strokeStyle='#324861';g.fillStyle='#f0eee7';
-  for(const [,points] of meta.rooms){
-    g.beginPath();for(const p of points)g.lineTo(...plan(...p));g.closePath();g.fill();g.stroke();
+  for(const [,points,voids] of meta.rooms){
+    g.beginPath();
+    for(const ring of [points,...voids]){
+      g.moveTo(...plan(...ring[0]));
+      for(const p of ring.slice(1))g.lineTo(...plan(...p));
+      g.closePath();
+    }
+    g.fill("evenodd");g.stroke();
   }
   for(const f of links){
     g.strokeStyle='#4476bc';g.lineWidth=2;g.beginPath();
@@ -219,6 +225,7 @@ function drawMap(){
   }
   g.fillStyle='#839098';
   for(const [x,z,c,s,w,d] of meta.boxes){
+    if(d<0)continue;
     g.save();g.translate(...plan(x,z));g.rotate(Math.atan2(s,c));
     if(w<0){
       g.beginPath();g.ellipse(0,0,-w*unit,d*unit,0,0,2*Math.PI);g.fill();

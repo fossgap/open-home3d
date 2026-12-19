@@ -238,7 +238,7 @@ impl Editor {
             .and_then(|&id| {
                 l.room(id).or_else(|| {
                     let item = l.item(id)?;
-                    l.rooms.iter().find(|r| inside(item.pos, &r.points))
+                    l.rooms.iter().find(|r| r.contains(item.pos))
                 })
             })
             .map(|r| r.id);

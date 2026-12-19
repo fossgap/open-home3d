@@ -74,9 +74,7 @@ pub(super) fn usable(l: &Level, room: &Room, candidate: &Item) -> bool {
     if candidate.walkable() {
         return true;
     }
-    if front(candidate, candidate)
-        .is_some_and(|zone| zone.iter().any(|&p| !inside(p, &room.points)))
-    {
+    if front(candidate, candidate).is_some_and(|zone| zone.iter().any(|&p| !room.contains(p))) {
         return false;
     }
     l.items
@@ -121,7 +119,7 @@ impl Routes {
                     .perp();
                 for side in [normal, -normal] {
                     let landing = pos + side * (wall.thickness / 2. + 350.);
-                    if inside(landing, &room.points) {
+                    if room.contains(landing) {
                         landings.push(landing);
                         break;
                     }
@@ -165,7 +163,7 @@ impl Routes {
         for item in level
             .items
             .iter()
-            .filter(|i| seat(i) && inside(i.pos, &room.points))
+            .filter(|i| seat(i) && room.contains(i.pos))
         {
             let spots = routes.seat_access(item, &connected);
             if let Some(&first) = spots.first() {
@@ -205,7 +203,7 @@ impl Routes {
         self.seats.iter().all(|&(id, group)| {
             after
                 .item(id)
-                .is_none_or(|i| !inside(i.pos, &room.points) || i.walkable())
+                .is_none_or(|i| !room.contains(i.pos) || i.walkable())
                 || next.seats.contains(&(id, to[group]))
         })
     }

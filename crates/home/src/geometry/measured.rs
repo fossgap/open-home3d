@@ -57,7 +57,7 @@ impl Project {
             .rooms
             .iter()
             .find(|r| {
-                if r.boundary.is_empty() || !inside((a + b) * 0.5, &r.points) {
+                if r.boundary.is_empty() || !r.contains((a + b) * 0.5) {
                     return false;
                 }
                 let Some((lo, hi)) = bounds(r.points.iter().copied()) else {

@@ -46,7 +46,7 @@ impl Grid {
         for row in (0..self.count).step_by(self.width) {
             let y = self.pos(row).y;
             crossings.clear();
-            for (a, b) in edges(&room.points) {
+            for (a, b) in room.edges() {
                 if (a.y > y) != (b.y > y) {
                     crossings.push(col((b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x));
                 }
@@ -86,6 +86,9 @@ impl Grid {
 
     pub fn floor(&self, level: &Level, room: &Room, flights: &[&Stairway]) -> Vec<bool> {
         let mut free = self.interior(room);
+        for (a, b) in level.voids().flat_map(edges) {
+            self.exclude(Pad::beam(a, b, 0.), &mut free);
+        }
         for pad in level.visitor_pads() {
             self.exclude(pad, &mut free);
         }

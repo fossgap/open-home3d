@@ -327,14 +327,16 @@ impl Project {
                 })
             };
             for r in &l.rooms {
-                let mut floor = vec![r.points.clone()];
+                let mut floor = r.rings().map(<[Point]>::to_vec).collect::<Vec<_>>();
                 floor.extend(
                     stairs
                         .iter()
                         .filter(|s| s.top_room == r.id)
                         .map(|s| s.outline.clone()),
                 );
-                add(Work::Floor, &r.surface, Some(r.id), None, floor);
+                if !r.floor_hidden {
+                    add(Work::Floor, &r.surface, Some(r.id), None, floor);
+                }
                 if let Some(s) = &r.ceiling {
                     let (lo, hi) = bounds(r.points.iter().copied()).unwrap_or_default();
                     let slope = (r.slope / (hi.x - lo.x).max(1.)).hypot(1.);
@@ -343,7 +345,7 @@ impl Project {
                             .map(|p| pt((p.x - lo.x) * slope, p.y))
                             .collect::<Vec<_>>()
                     };
-                    let mut top = vec![flatten(&r.points)];
+                    let mut top = r.rings().map(flatten).collect::<Vec<_>>();
                     top.extend(
                         stairs
                             .iter()
