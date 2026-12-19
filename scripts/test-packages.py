@@ -9,6 +9,7 @@ import shutil
 import subprocess as sp
 import tarfile
 import tempfile
+import xml.etree.ElementTree as ET
 
 ID = "org.openhome3d.OpenHome3D"
 
@@ -23,7 +24,16 @@ def check(prefix, name, root):
     if shutil.which("desktop-file-validate"):
         run("desktop-file-validate", desktop)
     assert (prefix / "share/icons/hicolor/scalable/apps" / f"{ID}.svg").is_file()
-    assert (prefix / "share/mime/packages" / f"{ID}.xml").is_file()
+    mime = ET.parse(prefix / "share/mime/packages" / f"{ID}.xml")
+    assert {g.get("pattern") for g in mime.findall(".//{*}glob")} == {"*.oh3d", "*.sh3f", "*.sh3t"}
+    info = ET.parse(prefix / "share/metainfo" / f"{ID}.metainfo.xml")
+    assert info.findtext("id") == ID and info.findtext("launchable") == desktop.name
+    assert info.find("releases/release").get("version") == run(binary, "--version").split()[-1]
+    declared = set(re.search(r"^MimeType=(.*);$", desktop.read_text(), re.M)[1].split(";"))
+    assert declared == {entry.text for entry in info.findall("provides/mediatype")}
+    assert declared == {"application/sweethome3d"} | {e.get("type") for e in mime.findall("{*}mime-type")}
+    assert {s.get("{http://www.w3.org/XML/1998/namespace}lang") for s in info.findall("summary")} == {
+        None, "de", "fr", "es"}
     docs = prefix / "share/doc/open-home3d"
     assert "OFL-1.1" in (docs / "LICENSE-Lato.txt").read_text()
     assert "epaint_default_fonts" in (docs / "copyright").read_text()
@@ -32,7 +42,10 @@ def check(prefix, name, root):
             if "://" not in link:
                 target = (page.parent / link.split("#", 1)[0]).resolve()
                 assert target.is_relative_to(docs.resolve()) and target.exists(), (page, link)
-    for member in ("Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
+    for member in ("CHANGELOG.md", "assets/environments/NOTICE.md", "assets/environments/meadow_2k.hdr",
+                   "crates/home/src/render/trace/ray.wgsl", "crates/home/examples/learn_plan/main.rs",
+                   "crates/home/tests/fixtures/willow-v1.oh3d", "viewer/navigation.rs",
+                   "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
                    "docs/images/catalogue.png", "docs/images/photo-modelling.png",

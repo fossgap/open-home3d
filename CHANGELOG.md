@@ -1,0 +1,44 @@
+# Open Home 3D release notes
+
+## 1.0.0
+
+### Before you open an existing home
+
+Open Home 3D reads earlier `.oh3d` homes and upgrades them in memory. Saving writes [format 2](docs/project-format.md). Use **Save as** to keep an older copy if someone still uses 0.1. The older editor rejects format 2.
+
+A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsaved home. The import report lists notices and any dimensions used in place of unsupported geometry. Review these before saving.
+
+### Design and compare
+
+- Start in the furnished Alder apartment with a plan and live 3D view side by side. Open the three-storey Rowan townhouse to explore stairs, roof forms and balconies.
+- Edit fitted doors, windows, jambs, opening angles, wall finishes by room, baseboards, floor openings and sloping walls. Move a shared wall or duplicate connected rooms and their contents.
+- Draw straight, quarter-turn, return or spiral staircases. Walk on suitable imported treads and check access in both directions with `check PROJECT --walk`.
+- Browse [204 built-in pieces](docs/images/catalogue.png), configure a cabinet bay by bay and place objects on worktops. Choose from 29 materials or load colour, normal, occlusion/roughness/metallic and emissive maps. Adjust scale, offset, gloss and metal content.
+- Try **Ctrl+L** to save alternative arrangements in a room and **Ctrl+Shift+L** to preview a style or reference palette. Choose which colours and materials to keep.
+
+### Bring in a drawing, photograph or model
+
+- [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images and PDF pages. Correct perspective, set the scale and review the inferred rooms and openings.
+- Use [photo modelling](docs/editing.md#model-recesses-and-curved-surfaces) with front, side and top masks, stereo photographs, a depth image or manual depth strokes. Original source images stay in the project.
+- Import OBJ, DAE, 3DS, KMZ, glTF and GLB. Open Sweet Home 3D XML and legacy projects, and import local furniture and texture libraries. Export complete OBJ, MTL and texture bundles.
+
+### Visualise, estimate and share
+
+- The renderer supports CPU and Vulkan compute, directional sky lighting, two diffuse bounces, normal maps, soft lamp shadows, glass and reflections. Choose a [landscape or your own HDR panorama](docs/editing.md#set-the-view-through-the-windows) to see through the windows.
+- Preview stills, panoramas and individual video frames before exporting at full resolution.
+- Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Capable secure browser contexts can enter WebXR.
+- Prepare [drawing sets](docs/editing.md#print-plans-elevations-and-sections) with plans, four elevations and two sections. Check estimated material quantities, pack sizes, edge cuts, labour and tax before exporting a CSV.
+- Dense walkthroughs can use a native-resolution path with simplified lighting. [Performance results](docs/testing.md#performance) identify backend, resolution, quality and adapter.
+
+### Automate, access and recover
+
+- The [assistant](docs/automation.md) checks working space and access routes when placing furniture. Use English, French, German or Spanish. Optional free-form interpretation and advice run on a local language model.
+- Preview commands from a JSON template, a restricted Rhai script or an MCP client. An opt-in local socket exposes the editor’s unsaved revision for review. Only the editor approves live proposals.
+- Navigate individual objects with **F6**, reach the inspector with **F7** and insert measured geometry with **Ctrl+K**. The Linux accessibility tree exposes names, measurements and actions.
+- Browse session edits and saved versions with **Ctrl+H**. Recovery saves run in the background with a local fallback for disconnected or read-only project destinations.
+
+See [Linux installation](docs/linux.md) and the [verification report](docs/testing.md) for package formats, optional programs, observed results and hardware checks that remain open.
+
+## 0.1.0
+
+Initial Linux editor with measured floor plans, live 3D views, a 42-piece catalogue, project files, undo, local command previews, drawings and offline tours.

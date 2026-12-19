@@ -2,9 +2,27 @@
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/vnd.openhome3d.project">
     <comment>Open Home 3D project</comment>
+    <comment xml:lang="de">Open Home 3D-Projekt</comment>
+    <comment xml:lang="es">Proyecto de Open Home 3D</comment>
     <comment xml:lang="fr">Projet Open Home 3D</comment>
     <sub-class-of type="application/zip"/>
     <glob pattern="*.oh3d"/>
     <icon name="org.openhome3d.OpenHome3D"/>
+  </mime-type>
+  <mime-type type="application/x-sweethome3d-furniture">
+    <comment>Sweet Home 3D furniture library</comment>
+    <comment xml:lang="de">Sweet Home 3D-Möbelbibliothek</comment>
+    <comment xml:lang="es">Biblioteca de muebles de Sweet Home 3D</comment>
+    <comment xml:lang="fr">Bibliothèque de meubles Sweet Home 3D</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.sh3f"/>
+  </mime-type>
+  <mime-type type="application/x-sweethome3d-textures">
+    <comment>Sweet Home 3D texture library</comment>
+    <comment xml:lang="de">Sweet Home 3D-Texturbibliothek</comment>
+    <comment xml:lang="es">Biblioteca de texturas de Sweet Home 3D</comment>
+    <comment xml:lang="fr">Bibliothèque de textures Sweet Home 3D</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.sh3t"/>
   </mime-type>
 </mime-info>

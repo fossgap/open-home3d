@@ -4,11 +4,11 @@ Draw a measured plan, furnish it and walk through the result on Linux. Open Home
 
 ![Open Home 3D showing the furniture library, measured plan and matching live cutaway of Alder apartment](docs/images/alder.png)
 
-[Editing guide](docs/editing.md) · [Linux packages](docs/linux.md) · [Project format](docs/project-format.md) · [Assistant and MCP](docs/automation.md) · [Test results](docs/testing.md)
+[Editing guide](docs/editing.md) · [What's new](CHANGELOG.md) · [Linux packages](docs/linux.md) · [Project format](docs/project-format.md) · [Assistant and MCP](docs/automation.md) · [Test results](docs/testing.md)
 
 ## Run on Linux
 
-For a local package, see [installation and file access](docs/linux.md#install-from-a-local-build). The extracted tarball runs directly from `bin/open-home3d`. The repository also builds Debian, AppImage and Flatpak packages.
+For a local 1.0 package, see [installation and file access](docs/linux.md#install-from-a-local-build). The extracted tarball runs directly from `bin/open-home3d`. The repository also builds Debian, AppImage and Flatpak packages.
 
 To build from source, use Rust 1.89 or later, Cargo, a C toolchain, pkg-config, Wayland development files and a working Vulkan driver. For example, on Debian or Ubuntu with Rust already installed, install the following build and desktop libraries. Use the driver for your graphics card.
 
@@ -26,9 +26,9 @@ Run from the repository root. The first build downloads the locked crates. Subse
 ## Try the editor
 
 1. Drag a chair from **Library** onto the plan or into 3D. Select it to adjust dimensions, angle, finish and price in **Inspect**. Use **Ctrl+F** to locate a named object on any floor.
-2. Select a wall and change **Left** or **Right** under **Wall finish**. The plan marks which room faces each side. Try moving the wall. Its fitted door moves with it.
+2. Select a wall and choose a room under **Wall finish** to paint just the portion facing that room. Try moving the wall. Its fitted door moves with it.
 3. Choose **Walk** for first person or **Follow** for third person. Drag to turn and use WASD, ZQSD or the arrow keys to move. Choose **Orbit** and scroll to zoom back out.
-4. Save with **Ctrl+S**. An `.oh3d` project carries its model and texture files. **File → Project history** opens earlier saves. After an interruption, reopen the project to review its recovery copy.
+4. Save with **Ctrl+S**. An `.oh3d` project carries its models, textures and source photos. **Ctrl+H** previews earlier edits and saved versions. After an interruption, reopen the project to review its recovery copy.
 
 | Start with | Desktop | Command-line option |
 | --- | --- | --- |
@@ -36,15 +36,16 @@ Run from the repository root. The first build downloads the locked crates. Subse
 | An empty drawing | File → New blank home | `--blank` |
 | Two rooms sharing a 900 mm door | File → Adjoining rooms | `--prototype` |
 | Willow house, stairs and four saved viewpoints | File → Two-storey house | `--duplex` |
+| Rowan townhouse with two staircases, a balcony and a roof | File → Three-storey house | `--townhouse` |
 | An existing project | File → Open | A path ending in `.oh3d` or `.sh3d` |
 
-Follow the [two-room exercise](docs/editing.md#draw-two-rooms-with-a-shared-door) to draw clear internal room sizes, move the partition 250 mm and print at 1:50. Use **Project** for floors, layers and reusable templates. **Edit → Preferences** includes English and French, larger controls and stronger contrast.
+Follow the [two-room exercise](docs/editing.md#draw-two-rooms-with-a-shared-door) to draw clear internal room sizes, move the partition 250 mm and print at 1:50. Use **Project** for floors, layers and reusable templates. **Edit → Preferences** offers English, French, German and Spanish, larger controls and stronger contrast. **Ctrl+K** opens [measured entry](docs/editing.md#keyboard-and-view-controls) for furniture, walls, rooms, openings, floors and annotations. **F6** moves through objects on the active floor.
 
 ## Share a home
 
 Choose **Export → Save walkthrough**. Send the resulting HTML file to a recipient who can open it directly in Firefox or Chromium. It embeds the model, materials, viewer, navigation module and credits. There is no server to run. The default shares one floor. Choose **Include all levels** to share the building, switch floors or use connecting stairs. See [tour controls and privacy](docs/editing.md#walk-between-floors-and-share-a-tour).
 
-For a still, panorama or MP4, open **Export → Still image / Panorama / Video**. Turn on **Include all levels** to see through connecting stairwells. A saved viewpoint keeps its position on its own floor.
+For a still, panorama or MP4, open **Export → Still image / Panorama / Video**. Turn on **Include all levels** to see through connecting stairwells. A saved viewpoint keeps its position on its own floor. Render with automatic device selection, Vulkan compute or the CPU. The [lighting controls](docs/editing.md#set-the-view-through-the-windows) include your own 360° panorama, date, location and time.
 
 The same exports work from a terminal. Try this in a fresh temporary directory from the project root.
 
@@ -56,11 +57,12 @@ demo=$(mktemp -d)
 "$app" export "$demo/Willow.oh3d" "$demo/tour.html" --all
 "$app" export "$demo/Willow.oh3d" "$demo/upstairs.pdf" --level 2 --scale 50
 "$app" export "$demo/Willow.oh3d" "$demo/house.glb" --all
+"$app" export "$demo/Willow.oh3d" "$demo/drawings.pdf" --all --view set --fit --paper a3
 "$app" render "$demo/Willow.oh3d" "$demo/lounge.png" --shot 1 --all --width 1280 --samples 8
 printf 'Files saved in %s\n' "$demo"
 ```
 
-The CLI refuses to replace an existing output unless given `--force`. Run `open-home3d --help` for flags and formats. Build a headless version with `cargo build --release --locked --no-default-features -p open-home3d`. It supports the file, rendering and automation commands without a display or graphics adapter.
+The CLI refuses to replace an existing output unless given `--force`. Run `open-home3d --help` for flags and formats. Build a headless version with `cargo build --release --locked --no-default-features -p open-home3d`. It supports the file, rendering and automation commands without a display or graphics adapter. Add `--features gpu` to include Vulkan in a headless build.
 
 ![Willow house lounge with a sunlit sofa, oak flooring, a reading lamp and the staircase](docs/images/willow.png)
 
@@ -68,22 +70,26 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 ## Assistant and automation
 
-In **Assistant**, try “Add a plant to the bedroom” or “Apply Scandinavian style”. Inspect the proposal in both views, correct the commands if needed, then apply it as one undoable edit. **Compare layouts** shows the original room and up to five alternatives. Hover over a layout to see its furnishings and price. The local English intent classifier and placement search have a limited vocabulary.
+In Alder, open **Assistant** and try “Move the kitchen against the north wall and add an island”. The placement search considers door swings, usable aisles and access to chairs, stairs and counters. Inspect both views before applying the proposal. Use **Ctrl+L** to return to a saved arrangement or **Ctrl+Shift+L** to try a style or reference photo.
 
-`open-home3d mcp PATH.oh3d` starts a stdio Model Context Protocol server scoped to one saved home. An agent can inspect the home, preview commands and submit an edit for review. The editor accepts or rejects a proposal. Editing a changed revision requires a fresh preview. The [automation guide](docs/automation.md) includes the command schema, a [sample client](examples/mcp_client.py), parameterised [JSON plugins](examples/plugins/) and the privacy boundary for external clients.
+The built-in assistant understands common requests in all four interface languages. For broader questions and instructions, configure the [optional local language model](docs/automation.md#local-language-model). Its output goes through the same review process. Keep a copy of the original project when experimenting with significant changes.
 
-## Scope of this release
+Use `open-home3d mcp PATH.oh3d` for one saved design, or **Assistant → Start live session** for changes still in the open editor. The [automation guide](docs/automation.md) includes a [sample client](examples/mcp_client.py), [JSON and Rhai plugins](examples/plugins/) and the privacy boundary for connected clients.
 
-| Workflow | Available in 0.1 | Limits to keep in mind |
+## What you can do in 1.0
+
+| Workflow | Features | What to check |
 | --- | --- | --- |
-| Architecture | Snapping, clear dimensions, automatic rooms, curves, sloped ceilings, custom floors, openings, basements, stairs, roofs and balconies | Tracing targets horizontal and vertical strokes. Check inferred openings and thicknesses in the [preview](docs/editing.md#trace-a-blueprint). |
-| Interiors | Search, drag, resize, group, lock, align, copy between projects, custom catalogues, textures, lighting, clearance warnings and shopping estimates | Costs use entered rates and prices. Collision checks approximate items by footprints and height. |
-| Custom furniture | Calibrate and correct a photo outline, enter depth, import GLB, self-contained glTF, OBJ or an OBJ/MTL ZIP | A single photo produces a textured extrusion. Unseen surfaces require manual modelling. |
-| Visualisation | Bevy PBR, date and location daylight, lamps, cutaway, walk, follow, offline HTML, ray-traced stills, panoramas and MP4 paths | Still and video rendering use the CPU. The browser has a simpler Canvas fallback. VR is outside this release. |
-| Drawings and models | Paper preview, plans, elevation and section in PDF, SVG or PNG, GLB, glTF and OBJ export | The elevation is south-facing. OBJ export uses vertex colours. Use GLB for embedded textures. |
-| Migration | [Sweet Home 3D XML import](docs/reference.md), dimensions, background, materials, lights and viewpoints | One-way conversion. A `Home.xml` entry is required. Review fitted openings and any substitute meshes. |
-| Project safety | Session undo and redo, validated atomic saves, recovery journals, version history and stale-save detection | History consumes memory and storage. Keep independent backups. |
-| Linux and accessibility | Wayland and X11, Vulkan and OpenGL, keyboard shortcuts, AccessKit, interface scaling, contrast and French UI | Some diagnostic text remains in English. Physical GPU performance across Intel, AMD and NVIDIA remains unverified. |
+| [Draw and build](docs/editing.md) | Straight and curved walls, sloped ceilings, floor openings, fitted doors and windows, straight, turning and spiral staircases, balconies and six roof profiles | Verify dimensions, landings and clearances. The program does not certify structural safety. |
+| [Trace a scan](docs/editing.md#trace-a-blueprint) | Calibrated photos, drawings and PDF pages, perspective correction, diagonal walls, openings and swing detection | Review uncertain strokes and symbols before applying them. |
+| [Furnish rooms](docs/editing.md#furnish-light-and-visit) | [204 models](docs/images/catalogue.png), editable cabinetry, 29 finishes, fitted trim, libraries, style presets and saved alternatives | Clearance checks use footprints and heights. Imported pieces can have irregular outlines. |
+| [Reconstruct a piece](docs/editing.md#model-recesses-and-curved-surfaces) | Front, side and top masks, stereo pairs, depth maps, measured carving and smoothing | One silhouette gives an extrusion. Use more views or enter depth to describe hidden geometry. |
+| [Visit and share](docs/editing.md#walk-between-floors-and-share-a-tour) | First- and third-person navigation, day and night, ray-traced stills, movies, WebGL 2 and software tours, optional WebXR | Headset mode requires a capable device and secure browser context. Check privacy and credits before sharing. |
+| [Print and estimate](docs/editing.md#estimate-materials-and-furniture) | Scaled plans, four elevations, two adjustable sections, complete drawing sets, material quantities, pack sizes, labour, waste, tax and CSV | Supply local rates and verify the scale of a measured span on paper. |
+| [Move models between tools](docs/editing.md#import-and-export-models) | Import OBJ, DAE, 3DS, KMZ, self-contained glTF and GLB. Export textured OBJ bundles, glTF and GLB | Include referenced textures with the model. Animated rigs and procedural shaders can look different. |
+| [Migrate a home](docs/reference.md) | Sweet Home 3D XML and legacy projects, embedded furniture, poses, surface assignments and local catalogues | Conversion is one-way. Read the import report, inspect unusual openings and keep the original file. |
+| [Save and recover](docs/project-format.md) | Undo and redo, background recovery, earlier versions, atomic saves and change detection | Version 1.0 writes format 2. Open older files as copies before sharing with users of 0.1. |
+| [Use Linux](docs/linux.md) | Wayland and X11, Vulkan and OpenGL, keyboard insertion, accessible object controls and four languages | Some technical messages remain in English. See the [test matrix](docs/testing.md) for software results and outstanding physical hardware trials. |
 
 See the [implementation plan](docs/implementation.md), [workflow checks and benchmark results](docs/testing.md) and [original design brief](document.md). [REA](https://github.com/morluto/rea) was used to inspect the reference application and public example during development. The [interoperability notes](docs/reference.md) record the observations and migration differences.
 
@@ -95,8 +101,8 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-[home-model](crates/home/) owns the editable geometry, history, file formats, renderer and design commands. [The desktop](src/) uses Bevy, wgpu and egui. The [interface guide](DESIGN.md) describes the layout and interaction rules. [The offline viewer](viewer/) uses WebGL 2 and a small Rust WebAssembly navigation module. The checked-in module is ready for normal builds. Rebuild it with `scripts/build-viewer.sh` after installing the `wasm32-unknown-unknown` target and changing its Rust sources.
+[home-model](crates/home/) owns the editable geometry, history, file formats, renderer and design commands. [The desktop](src/) uses Bevy, wgpu and egui. The [interface guide](DESIGN.md) describes the layout and interaction rules. [The offline viewer](viewer/) uses WebGL 2 with Rust WebAssembly navigation and a software rasterizer. The checked-in modules are ready for normal builds. Rebuild both with `scripts/build-viewer.sh` after installing the `wasm32-unknown-unknown` target and changing its Rust sources.
 
 ## Licence
 
-Open Home 3D is free to use and its original code is [MIT licensed](LICENSE). The supplied furniture is generated by the application. Lato is bundled under the [SIL Open Font License](assets/fonts/LICENSE-Lato.txt). Linux packages include dependency notices. Imported models, photos and textures keep their own terms. Review **Project → Embedded files & credits** before sharing a home or its exports.
+Open Home 3D is free to use and its original code is [MIT licensed](LICENSE). The supplied furniture is generated by the application. The [Meadow panorama](assets/environments/NOTICE.md) by Sergej Majboroda is included under [CC0](https://polyhaven.com/en/license). Lato is bundled under the [SIL Open Font License](assets/fonts/LICENSE-Lato.txt). Linux packages include dependency notices. Imported models, photos and textures keep their own terms. Review **Project → Embedded files & credits** before sharing a home or its exports.

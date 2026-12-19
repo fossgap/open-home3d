@@ -12,6 +12,8 @@ import shutil
 import subprocess as sp
 import tarfile
 import tempfile
+from urllib.parse import urlsplit
+import xml.etree.ElementTree as ET
 
 from notices import collect_notices
 
@@ -42,7 +44,29 @@ def copy(src, dest, mode=0o644):
     dest.chmod(mode)
 
 
-def stage(binary, prefix):
+def install_metainfo(prefix, version, homepage):
+    path = prefix / "share/metainfo" / f"{APP_ID}.metainfo.xml"
+    copy(RESOURCES / path.name, path)
+    tree = ET.parse(path)
+    component = tree.getroot()
+    if component.findtext("id") != APP_ID or component.find("releases/release").get("version") != version:
+        raise ValueError(f"{path.name} does not describe this release")
+    if homepage:
+        parsed = urlsplit(homepage)
+        if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+                or any(c.isspace() for c in homepage)):
+            raise ValueError("Provide the project's HTTPS homepage without embedded credentials")
+        ET.SubElement(component, "url", type="homepage").text = homepage
+        ET.indent(tree, space="  ")
+        tree.write(path, encoding="utf-8", xml_declaration=True)
+    if shutil.which("appstreamcli"):
+        # The local build has no public repository. Keep the missing-homepage
+        # diagnostic visible, and require it for a build with --homepage.
+        local = [] if homepage else ["--override=url-homepage-missing=info"]
+        run("appstreamcli", "validate", "--no-net", *local, path)
+
+
+def stage(binary, prefix, version, homepage):
     app = prefix / "bin/open-home3d"
     copy(binary, app, 0o755)
     run("strip", "--strip-unneeded", app)
@@ -53,12 +77,13 @@ def stage(binary, prefix):
     for dest, suffix in [("icons/hicolor/scalable/apps", "svg"), ("mime/packages", "xml")]:
         name = f"{APP_ID}.{suffix}"
         copy(RESOURCES / name, prefix / "share" / dest / name)
+    install_metainfo(prefix, version, homepage)
     doc = prefix / "share/doc/open-home3d"
     # Keep code references in the offline manuals usable and include the
     # source needed to rebuild this version. Never walk development state,
     # Cargo output, local projects or arbitrary files from the checkout.
     for pattern in (
-        "README.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
+        "README.md", "CHANGELOG.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
         "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
         "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
         "crates/home/tests/fixtures/willow-v1.oh3d", "crates/home/examples/**/*.rs",
@@ -78,6 +103,7 @@ def stage(binary, prefix):
     notices = collect_notices(f"{HOST}-unknown-linux-gnu")
     (doc / "copyright").write_text(
         (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
+        + (ROOT / "assets/environments/NOTICE.md").read_text() + "\n\n"
         + notices, encoding="utf-8")
     for kind, args in [("Alder", []), ("Two rooms", ["--prototype"]), ("Willow", ["--duplex"]),
                        ("Rowan", ["--townhouse"])]:
@@ -169,6 +195,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, help="Prebuilt native release binary")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--homepage", help="Verified public HTTPS project URL for AppStream")
     parser.add_argument("--deb", action="store_true", help="Also build a Debian package")
     parser.add_argument("--appimage", type=Path, metavar="RUNTIME", help="Also build a type 2 AppImage")
     parser.add_argument("--flatpak", action="store_true", help="Also build a Freedesktop 25.08 bundle")
@@ -191,7 +218,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out, prefix=".package-") as directory:
         work = Path(directory)
         prefix = work / "debian/usr"
-        glibc = stage(binary, prefix)
+        glibc = stage(binary, prefix, version, args.homepage)
         print(f"Required glibc {glibc}", flush=True)
         artifacts = [work / f"{stamp}.tar.gz"]
         make_tar(prefix, artifacts[0])

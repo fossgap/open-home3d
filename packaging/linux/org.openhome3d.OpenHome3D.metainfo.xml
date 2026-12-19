@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.openhome3d.OpenHome3D</id>
+  <name>Open Home 3D</name>
+  <summary>Draw a floor plan, furnish rooms and walk through your home</summary>
+  <summary xml:lang="de">Grundrisse zeichnen, Räume einrichten und in 3D erkunden</summary>
+  <summary xml:lang="es">Dibuja planos, amuebla habitaciones y recorre tu casa en 3D</summary>
+  <summary xml:lang="fr">Dessinez un plan, meublez vos pièces et visitez votre intérieur</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="org.openhome3d">
+    <name>Open Home 3D contributors</name>
+  </developer>
+  <launchable type="desktop-id">org.openhome3d.OpenHome3D.desktop</launchable>
+  <description>
+    <p>Start with a furnished apartment, a blank floor or a scanned plan. Move a wall in the plan and see the room change in the adjacent 3D view.</p>
+    <p xml:lang="de">Beginnen Sie mit einer möblierten Wohnung, einer leeren Etage oder einem eingescannten Plan. Wenn Sie eine Wand im Grundriss verschieben, sehen Sie die Änderung direkt daneben in 3D.</p>
+    <p xml:lang="es">Empieza con un apartamento amueblado, una planta vacía o un plano escaneado. Al mover una pared en el plano, verás el cambio en la vista 3D de al lado.</p>
+    <p xml:lang="fr">Partez d’un appartement meublé, d’un étage vide ou d’un plan numérisé. Déplacez un mur sur le plan et observez le résultat dans la vue 3D voisine.</p>
+    <p>Compare layouts, estimate material costs and print scale drawings. Share an interactive tour that opens offline in a browser. Your original project stays editable on your computer.</p>
+    <p xml:lang="de">Vergleichen Sie Entwürfe, kalkulieren Sie Materialkosten und drucken Sie maßstäbliche Pläne. Teilen Sie einen Rundgang, der offline im Browser läuft. Das Projekt bleibt auf Ihrem Rechner bearbeitbar.</p>
+    <p xml:lang="es">Compara distribuciones, calcula los costes de los materiales e imprime planos a escala. Comparte una visita que se abre sin conexión en el navegador. El proyecto original sigue siendo editable en tu ordenador.</p>
+    <p xml:lang="fr">Comparez des aménagements, estimez les coûts des matériaux et imprimez des plans à l’échelle. Partagez une visite qui s’ouvre hors ligne dans un navigateur. Le projet reste modifiable sur votre ordinateur.</p>
+  </description>
+  <provides>
+    <binary>open-home3d</binary>
+    <mediatype>application/vnd.openhome3d.project</mediatype>
+    <mediatype>application/sweethome3d</mediatype>
+    <mediatype>application/x-sweethome3d-furniture</mediatype>
+    <mediatype>application/x-sweethome3d-textures</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="1.0.0" date="2026-12-19">
+      <description><p>Edit multi-storey homes, compare furniture arrangements, import existing designs and export measured drawings or offline tours.</p></description>
+    </release>
+  </releases>
+</component>
