@@ -22,6 +22,7 @@ const HELP:&str="Open Home 3D
   open-home3d check PROJECT [--walk]
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
+  open-home3d local-ai [MODEL.gguf]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
   open-home3d consult PROJECT \"design question\" [--level N]
@@ -214,6 +215,28 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 _ => return Err("See --help for supported examples".into()),
             };
             storage::create_project(out, &p, force)?;
+        }
+        "local-ai" => {
+            use assistant::LocalModel;
+            use std::sync::atomic::{AtomicBool, AtomicU64};
+            match args.len() {
+                1 => {}
+                2 => LocalModel::install_pack(
+                    Path::new(arg(1)?),
+                    &AtomicU64::new(0),
+                    &AtomicBool::new(false),
+                )?,
+                _ => return Err("Use local-ai [MODEL.gguf]".into()),
+            }
+            println!(
+                "{}",
+                serde_json::json!({
+                    "available":LocalModel::discover().is_some(),
+                    "engine":LocalModel::engine_path(),
+                    "model":LocalModel::model_path().filter(|p|p.is_file()),
+                    "pack_bytes":LocalModel::PACK_BYTES
+                })
+            );
         }
         "render-devices" => println!(
             "{}",

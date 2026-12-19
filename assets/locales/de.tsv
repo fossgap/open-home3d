@@ -1323,3 +1323,14 @@ Load ORM map	ORM-Textur laden
 Load emissive map	Leuchttextur laden
 Enable this baseboard first.	Zuerst diese Sockelleiste aktivieren.
 Select a surface first.	Zuerst eine Oberfläche auswählen.
+Choose the Qwen language model	Qwen-Sprachmodell wählen
+Install from GGUF…	GGUF-Datei installieren…
+Qwen2.5 1.5B Instruct Q4_K_M · 1.12 GB. The verified model is copied to your local data folder.	Qwen2.5 1.5B Instruct Q4_K_M · 1,12 GB. Das geprüfte Modell wird in den lokalen Datenordner kopiert.
+Checking and installing the language model…	Sprachmodell wird geprüft und installiert…
+Choose the original Qwen2.5 1.5B Instruct Q4_K_M GGUF file.	Wählen Sie die originale GGUF-Datei für Qwen2.5 1.5B Instruct Q4_K_M.
+OH3D_MODEL is set. Check the configured model path.	OH3D_MODEL ist gesetzt. Prüfen Sie den Pfad zum Modell.
+A local model already exists. The existing file was kept.	Ein lokales Modell ist bereits vorhanden. Die vorhandene Datei wurde beibehalten.
+No local data directory is available.	Kein lokaler Datenordner verfügbar.
+Install a package with the local assistant runtime or install llama-completion.	Installieren Sie ein Paket mit dem lokalen Assistenten oder installieren Sie llama-completion.
+Local language model ready.	Lokales Sprachmodell ist bereit.
+Model installation stopped.	Modellinstallation angehalten.

@@ -72,7 +72,7 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 In Alder, open **Assistant** and try “Move the kitchen against the north wall and add an island”. The placement search considers door swings, usable aisles and access to chairs, stairs and counters. Inspect both views before applying the proposal. Use **Ctrl+L** to return to a saved arrangement or **Ctrl+Shift+L** to try a style or reference photo.
 
-The built-in assistant understands common requests in all four interface languages. For broader questions and instructions, configure the [optional local language model](docs/automation.md#local-language-model). Its output goes through the same review process. Keep a copy of the original project when experimenting with significant changes.
+The built-in assistant understands common requests in all four interface languages. For broader questions and instructions, the Linux packages include a CPU runner. Install the [optional 1.12 GB language model](docs/automation.md#local-language-model) from a local file in **Assistant**. Its output goes through the same review process. Keep a copy of the original project when experimenting with significant changes.
 
 Use `open-home3d mcp PATH.oh3d` for one saved design, or **Assistant → Start live session** for changes still in the open editor. The [automation guide](docs/automation.md) includes a [sample client](examples/mcp_client.py), [JSON and Rhai plugins](examples/plugins/) and the privacy boundary for connected clients.
 

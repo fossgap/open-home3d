@@ -30,8 +30,15 @@ parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
 tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
-parser.add_argument("--test", choices=["all", *tests], default="all")
+parser.add_argument("--test", choices=["all", "language", *tests], default="all")
+parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
+if args.model_pack:
+    if args.test not in ("all", "language"):
+        parser.error("--model-pack requires --test language or --test all")
+    tests.append("language")
+elif args.test == "language":
+    parser.error("Pass --model-pack and use a build with the optional CPU runtime")
 binary = args.binary.resolve()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -660,6 +667,82 @@ def exercise_migration(root):
         assert (piece["width"], piece["depth"], piece["height"]) == (790, 680, 850)
         assert source.read_bytes() == original
         sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
+
+
+def exercise_language(root):
+    """Use a real local runner and GGUF with private storage and no prior setup."""
+    if (binary.parent.parent / "libexec/open-home3d/assistant").is_dir():
+        os.environ.pop("OH3D_LLM", None)
+    os.environ.pop("OH3D_MODEL", None)
+    os.environ["XDG_DATA_HOME"] = str(root / "test-data")
+    initial = json.loads(sp.check_output([binary, "local-ai"]))
+    assert initial["engine"] and not initial["available"], initial
+    path = root / "Language.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original = read(path)
+    with editor("language", path) as window:
+        window.click(1171, 26)
+        window.click(86, 345)
+        window.click(69, 490)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "15", str(args.model_pack.resolve()))
+        window.key("Return")
+        window.shot("language-copy")
+        dest = root / "test-data/open-home3d/assistant/model.gguf"
+        deadline = time.monotonic() + 100
+        while not dest.is_file() and time.monotonic() < deadline:
+            time.sleep(.25)
+        assert dest.is_file() and dest.stat().st_size == initial["pack_bytes"]
+        time.sleep(1)
+        window.shot("language-ready")
+
+        def ask(text, x):
+            window.click(55, 259)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "21", text)
+            window.click(x, 343)
+            tasks = Path(f"/proc/{window.process.pid}/task")
+            start = time.monotonic()
+            deadline = start + 130
+            started = False
+            while time.monotonic() < deadline:
+                running = False
+                for file in tasks.glob("*/children"):
+                    with contextlib.suppress(FileNotFoundError, ProcessLookupError):
+                        if file.read_text().strip():
+                            running = True
+                            break
+                if running:
+                    started = True
+                elif started:
+                    break
+                elif time.monotonic() - start > 10:
+                    raise RuntimeError("The local runner did not start")
+                time.sleep(.2)
+            else:
+                raise TimeoutError("The local runner did not exit")
+            time.sleep(1)
+            window.move(1, 150)
+            assert read(path) == original
+
+        ask("Can you recommend a reading corner? Keep it to two sentences.", 129)
+        answer = window.shot("language-advice")
+        # A multi-line note occupies the space below the Interpret and Get
+        # advice buttons. An error would appear after the task controls.
+        note = answer.crop((18, 372, 225, 430))
+        assert sum(n for n, (r, _, b) in note.getcolors(65536) if b > r + 12 and b > 238) > 6000
+        ask("Je voudrais rendre la chambre plus verte avec une plante", 47)
+        proposal = window.shot("language-preview")
+        area = (300, 235, 1190, 770)
+        assert sum(ImageStat.Stat(ImageChops.difference(answer, proposal).crop(area)).mean) > .05
+        window.click(39, 224)
+        window.key("ctrl+s")
+        items = read(path)["items"]
+        assert len(items) == len(original["items"]) + 1
+        assert items[-1]["kind"] == "plant" and items[-1]["pos"][0] > 4900, items[-1]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == original
 
 
 def exercise_agent(root):

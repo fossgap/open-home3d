@@ -1323,3 +1323,14 @@ Load ORM map	Charger une carte ORM
 Load emissive map	Charger une carte d’émission
 Enable this baseboard first.	Activez d’abord cette plinthe.
 Select a surface first.	Sélectionnez d’abord une surface.
+Choose the Qwen language model	Choisir le modèle de langue Qwen
+Install from GGUF…	Installer le fichier GGUF…
+Qwen2.5 1.5B Instruct Q4_K_M · 1.12 GB. The verified model is copied to your local data folder.	Qwen2.5 1.5B Instruct Q4_K_M · 1,12 Go. Le modèle vérifié sera copié dans votre dossier de données local.
+Checking and installing the language model…	Vérification et installation du modèle de langue…
+Choose the original Qwen2.5 1.5B Instruct Q4_K_M GGUF file.	Choisissez le fichier GGUF d’origine de Qwen2.5 1.5B Instruct Q4_K_M.
+OH3D_MODEL is set. Check the configured model path.	OH3D_MODEL est défini. Vérifiez le chemin du modèle.
+A local model already exists. The existing file was kept.	Un modèle local existe déjà. Le fichier existant est conservé.
+No local data directory is available.	Aucun dossier de données local disponible.
+Install a package with the local assistant runtime or install llama-completion.	Installez un paquet incluant le moteur de l’assistant local ou installez llama-completion.
+Local language model ready.	Le modèle de langue local est prêt.
+Model installation stopped.	Installation du modèle interrompue.

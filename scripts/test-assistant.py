@@ -3,19 +3,62 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
 
 
+def install(binary, pack, root, env):
+    env.pop("OH3D_MODEL", None)
+    if (binary.parent.parent / "libexec/open-home3d/assistant").is_dir():
+        env.pop("OH3D_LLM", None)
+    home = root / "Data folder"
+    dest = home / "open-home3d/assistant/model.gguf"
+    env["XDG_DATA_HOME"] = str(home)
+
+    def cli(*args, error=None):
+        output = subprocess.run([binary, "local-ai", *args], env=env,
+                                text=True, capture_output=True, timeout=120)
+        if error:
+            assert output.returncode != 0 and error in output.stderr, output
+        else:
+            assert output.returncode == 0, output
+            return json.loads(output.stdout)
+
+    initial = cli()
+    assert initial["engine"] and initial["pack_bytes"] == pack.stat().st_size, initial
+    assert not initial["available"] and not initial["model"]
+    wrong = root / "Truncated model.gguf"
+    wrong.write_bytes(b"GGUF")
+    cli(wrong, error="Choose the original")
+    assert not dest.exists()
+    ready = cli(pack)
+    assert ready["available"] and Path(ready["model"]) == dest, ready
+    assert dest.stat().st_mode & 0o077 == 0 and not dest.samefile(pack)
+    assert not dest.is_symlink() and list(dest.parent.iterdir()) == [dest]
+    before = dest.stat()
+    cli(pack, error="existing file was kept")
+    assert dest.stat().st_ino == before.st_ino and dest.stat().st_mtime_ns == before.st_mtime_ns
+    with dest.open("rb") as file:
+        assert hashlib.file_digest(file, "sha256").hexdigest() == (
+            "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e")
+    print("Private install, invalid file, SHA-256 and no replacement passed.", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
+    parser.add_argument("--pack", type=Path, help="Install this verified GGUF in temporary storage before testing")
     args = parser.parse_args()
+    args.binary = args.binary.resolve()
+    env = os.environ.copy()
     with tempfile.TemporaryDirectory() as temp:
+        if args.pack:
+            install(args.binary, args.pack, Path(temp), env)
         path = Path(temp) / "Test home.oh3d"
         def run(*arguments):
-            return subprocess.check_output([args.binary, *arguments], timeout=130, text=True)
+            return subprocess.check_output([args.binary, *arguments], timeout=130, text=True, env=env)
         run("example", path)
         digest = hashlib.sha256(path.read_bytes()).digest()
         plant, = json.loads(run("interpret", path, "Je voudrais rendre la chambre plus verte avec une plante"))

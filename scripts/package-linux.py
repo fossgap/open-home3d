@@ -15,6 +15,7 @@ import tempfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
+import assistant_runtime
 from notices import collect_notices
 
 APP_ID = "org.openhome3d.OpenHome3D"
@@ -66,7 +67,7 @@ def install_metainfo(prefix, version, homepage):
         run("appstreamcli", "validate", "--no-net", *local, path)
 
 
-def stage(binary, prefix, version, homepage):
+def stage(binary, prefix, version, homepage, runtime=None):
     app = prefix / "bin/open-home3d"
     copy(binary, app, 0o755)
     run("strip", "--strip-unneeded", app)
@@ -94,13 +95,24 @@ def stage(binary, prefix, version, homepage):
         "docs/*.md", "docs/images/*.png",
         "examples/mcp_client.py", "examples/plugins/*.json",
         "scripts/*.py", "scripts/*.sh", "scripts/*.js", "scripts/drag-probe.c",
-        "packaging/linux/AppRun", "packaging/linux/LICENSE-AppImage.txt", f"packaging/linux/{APP_ID}.*",
+        "packaging/linux/AppRun", "packaging/linux/LICENSE-*.txt",
+        f"packaging/linux/{APP_ID}.*",
     ):
         for src in sorted(ROOT.glob(pattern)):
             if src.is_file() and not src.is_symlink() and src.resolve().is_relative_to(ROOT):
                 copy(src, doc / src.relative_to(ROOT), 0o755 if src.stat().st_mode & 0o111 else 0o644)
     copy(ROOT / "assets/fonts/LICENSE-Lato.txt", doc / "LICENSE-Lato.txt")
     notices = collect_notices(f"{HOST}-unknown-linux-gnu")
+    binaries = [app]
+    if runtime:
+        assistant_runtime.verify(runtime)
+        folder = prefix / "libexec/open-home3d/assistant"
+        for name in assistant_runtime.FILES:
+            copy(runtime / name, folder / name, 0o755)
+            binaries.append(folder / name)
+        for name in [assistant_runtime.MANIFEST, assistant_runtime.NOTICE]:
+            copy(runtime / name, folder / name)
+        notices += "\n" + (folder / assistant_runtime.NOTICE).read_text(encoding="utf-8")
     (doc / "copyright").write_text(
         (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
         + (ROOT / "assets/environments/NOTICE.md").read_text() + "\n\n"
@@ -112,7 +124,7 @@ def stage(binary, prefix, version, homepage):
         path.chmod(0o644)
         run(app, "check", path, stdout=sp.DEVNULL)
     # Detect the actual interpreter requirement of this particular build.
-    info = sp.check_output(["readelf", "--version-info", app], env={**os.environ, "LC_ALL": "C"})
+    info = sp.check_output(["readelf", "--version-info", *binaries], env={**os.environ, "LC_ALL": "C"})
     libc = max(tuple(map(int, v.split(b"."))) for v in re.findall(rb"GLIBC_([0-9.]+)", info))
     return ".".join(map(str, libc))
 
@@ -134,6 +146,7 @@ def make_deb(prefix, path, version, glibc):
     control = prefix.parent / "DEBIAN/control"
     control.parent.mkdir()
     size = sum(f.stat().st_size for f in prefix.rglob("*") if f.is_file()) // 1024
+    assistant_deps = ", libstdc++6 (>= 12)" if (prefix / "libexec/open-home3d/assistant").is_dir() else ""
     control.write_text(f"""Package: open-home3d
 Version: {version}
 Architecture: {ARCH}
@@ -141,7 +154,7 @@ Section: graphics
 Priority: optional
 Installed-Size: {size}
 Maintainer: Open Home 3D contributors <noreply@localhost>
-Depends: libc6 (>= {glibc}), libgcc-s1, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
+Depends: libc6 (>= {glibc}), libgcc-s1{assistant_deps}, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
 Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, shared-mime-info
 Suggests: mupdf-tools, ffmpeg
 Description: Draw, furnish and visit a home in 3D
@@ -195,6 +208,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, help="Prebuilt native release binary")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
+    parser.add_argument("--assistant-runtime", type=Path, help="Include the verified runner pair built by assistant_runtime.py")
     parser.add_argument("--homepage", help="Verified public HTTPS project URL for AppStream")
     parser.add_argument("--deb", action="store_true", help="Also build a Debian package")
     parser.add_argument("--appimage", type=Path, metavar="RUNTIME", help="Also build a type 2 AppImage")
@@ -218,7 +232,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out, prefix=".package-") as directory:
         work = Path(directory)
         prefix = work / "debian/usr"
-        glibc = stage(binary, prefix, version, args.homepage)
+        glibc = stage(binary, prefix, version, args.homepage, args.assistant_runtime)
         print(f"Required glibc {glibc}", flush=True)
         artifacts = [work / f"{stamp}.tar.gz"]
         make_tar(prefix, artifacts[0])

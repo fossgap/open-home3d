@@ -24,32 +24,8 @@ fn data_dir() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
         .map(|dir| dir.join("open-home3d/assistant"))
 }
+mod install;
 impl LocalModel {
-    pub fn discover() -> Option<Self> {
-        let directory = data_dir();
-        let model = std::env::var_os("OH3D_MODEL")
-            .map(PathBuf::from)
-            .or_else(|| directory.as_ref().map(|d| d.join("model.gguf")))?;
-        if !model.is_absolute() || !model.is_file() {
-            return None;
-        }
-        let engine = std::env::var_os("OH3D_LLM")
-            .map(PathBuf::from)
-            .or_else(|| {
-                directory
-                    .map(|d| d.join("llama-completion"))
-                    .filter(|f| f.is_file())
-            })
-            .or_else(|| {
-                std::env::var_os("PATH").and_then(|path| {
-                    std::env::split_paths(&path)
-                        .filter(|dir| dir.is_absolute())
-                        .map(|dir| dir.join("llama-completion"))
-                        .find(|f| f.is_file())
-                })
-            })?;
-        (engine.is_absolute() && engine.is_file()).then_some(Self { model, engine })
-    }
     pub fn resolve() -> Result<Self> {
         Self::discover().ok_or_else(||"Install the local model and llama-completion or set OH3D_MODEL and OH3D_LLM to their absolute paths.".to_string())
     }
@@ -134,12 +110,21 @@ impl LocalModel {
         interpret(p, idx, &reply, selection, cancel).map(Answer::Changes)
     }
     fn complete(&self, prompt: &str, advice: bool, cancel: &AtomicBool) -> Result<String> {
-        let mut input = tempfile::NamedTempFile::new().map_err(storage::err)?;
+        // Neither the project directory nor the invocation directory should
+        // supply plugins, backend libraries or configuration to the runner.
+        let work = tempfile::tempdir().map_err(storage::err)?;
+        let mut input = tempfile::NamedTempFile::new_in(work.path()).map_err(storage::err)?;
         input.write_all(prompt.as_bytes()).map_err(storage::err)?;
         input.flush().map_err(storage::err)?;
-        let out = tempfile::NamedTempFile::new().map_err(storage::err)?;
+        let out = tempfile::NamedTempFile::new_in(work.path()).map_err(storage::err)?;
         let mut cmd = Process::new(&self.engine);
         let threads = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 6));
+        cmd.current_dir(work.path()).env_remove("GGML_BACKEND_PATH");
+        for (key, _) in std::env::vars_os() {
+            if key.as_encoded_bytes().starts_with(b"LLAMA_ARG_") {
+                cmd.env_remove(key);
+            }
+        }
         cmd.arg("--threads")
             .arg(threads.to_string())
             .arg("--model")

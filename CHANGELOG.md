@@ -32,7 +32,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 ### Automate, access and recover
 
-- The [assistant](docs/automation.md) checks working space and access routes when placing furniture. Use English, French, German or Spanish. Optional free-form interpretation and advice run on a local language model.
+- The [assistant](docs/automation.md) checks working space and access routes when placing furniture. Use English, French, German or Spanish. Optional free-form interpretation and advice run on a local language model. The Linux packages provide a CPU runner and a verified offline installer for the separate Qwen model.
 - Preview commands from a JSON template, a restricted Rhai script or an MCP client. An opt-in local socket exposes the editor’s unsaved revision for review. Only the editor approves live proposals.
 - Navigate individual objects with **F6**, reach the inspector with **F7** and insert measured geometry with **Ctrl+K**. The Linux accessibility tree exposes names, measurements and actions.
 - Browse session edits and saved versions with **Ctrl+H**. Recovery saves run in the background with a local fallback for disconnected or read-only project destinations.

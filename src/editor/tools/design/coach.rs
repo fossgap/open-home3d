@@ -2,7 +2,7 @@ use super::*;
 use assistant::{Answer, LocalModel};
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::thread::JoinHandle;
 
@@ -10,8 +10,22 @@ use std::thread::JoinHandle;
 pub(super) struct Coach {
     task: Option<Task>,
     advice: String,
+    installation: Option<Pack>,
 }
 
+struct Pack {
+    progress: Arc<AtomicU64>,
+    cancel: Arc<AtomicBool>,
+    worker: Option<JoinHandle<Result<()>>>,
+}
+impl Drop for Pack {
+    fn drop(&mut self) {
+        self.cancel.store(true, Ordering::Relaxed);
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
 enum Reply {
     Design(Box<assistant::Suggestion>),
     Model(Answer),
@@ -89,7 +103,57 @@ impl Editor {
         }
     }
 
+    pub(in crate::editor) fn install_language_model(
+        &mut self,
+        path: std::path::PathBuf,
+    ) -> Result<()> {
+        let progress = Arc::new(AtomicU64::new(0));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let done = progress.clone();
+        let stop = cancel.clone();
+        let worker = std::thread::Builder::new()
+            .name("assistant-model".into())
+            .spawn(move || LocalModel::install_pack(&path, &done, &stop))
+            .map_err(storage::err)?;
+        let panel = &mut self.tools.design;
+        panel.problem.clear();
+        panel.coach.installation = Some(Pack {
+            progress,
+            cancel,
+            worker: Some(worker),
+        });
+        Ok(())
+    }
+    fn model_installation(&mut self, ui: &mut Ui) -> bool {
+        let panel = &mut self.tools.design;
+        let Some(job) = &mut panel.coach.installation else {
+            return false;
+        };
+        if job.worker.as_ref().is_some_and(|job| job.is_finished()) {
+            let result = job
+                .worker
+                .take()
+                .unwrap()
+                .join()
+                .unwrap_or_else(|_| Err("Model installation stopped.".into()));
+            panel.coach.installation = None;
+            match result {
+                Ok(()) => self.message(tr("Local language model ready.")),
+                Err(message) => panel.problem = message,
+            }
+            return false;
+        }
+        let fraction = job.progress.load(Ordering::Relaxed) as f32 / LocalModel::PACK_BYTES as f32;
+        ui.label(tr("Checking and installing the language model…"));
+        ui.add(egui::ProgressBar::new(fraction).show_percentage());
+        if ui.button(tr("Stop")).clicked() {
+            job.cancel.store(true, Ordering::Relaxed);
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(80));
+        true
+    }
     pub(super) fn model_controls(&mut self, ui: &mut Ui) {
+        let installing = self.model_installation(ui);
         let panel = &mut self.tools.design;
         if let Some(task) = &panel.coach.task {
             // A stale task must not crowd out a new request or replace its preview.
@@ -137,9 +201,19 @@ impl Editor {
                 Err(e) => panel.problem = e,
             }
         }
+        if installing {
+            return;
+        }
         let Some(model) = LocalModel::discover() else {
             ui.collapsing(tr("Local language model"),|ui|{
                 ui.label(sub("For free-form requests and advice, install the optional offline model. See Assistant in the user guide."));
+                match LocalModel::install_path(){
+                    Ok(_)=>{
+                        ui.label(sub("Qwen2.5 1.5B Instruct Q4_K_M · 1.12 GB. The verified model is copied to your local data folder."));
+                        if ui.button(tr("Install from GGUF…")).clicked(){self.file(FileOp::AssistantModel);}
+                    }
+                    Err(reason)=>{ui.label(sub(tr(&reason)));}
+                }
             });
             return;
         };

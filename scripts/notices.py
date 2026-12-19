@@ -37,6 +37,15 @@ def collect_notices(target):
         files = [f for f in root.iterdir() if f.name.lower().startswith(names) and f.is_file()]
         if p["license_file"]:
             files.append(root / p["license_file"])
+        license_source = None
+        if p["name"] == "i_key_sort" and not files:
+            # The workspace-level notice is absent from the crate archive.
+            commit = "688424e09b7758d04e62e350160d164c7384f54b"
+            recorded = json.loads((root / ".cargo_vcs_info.json").read_text())
+            if recorded["git"]["sha1"] != commit:
+                raise RuntimeError("Review updated iKeySort notice")
+            files.append(Path(__file__).resolve().parents[1] / "packaging/linux/LICENSE-iKeySort.txt")
+            license_source = f"https://github.com/iShape-Rust/iKeySort/blob/{commit}/LICENSE"
         if p["name"] == "epaint_default_fonts":
             files.extend((root / "fonts").glob("*.txt"))
             files.append(paths["Apache-2.0"])
@@ -48,6 +57,8 @@ def collect_notices(target):
             files.append(paths[common])
         index.extend(["", f"{p['name']} {p['version']} · {license}",
                       f"https://crates.io/crates/{p['name']}/{p['version']}"])
+        if license_source:
+            index.append(license_source)
         if p["authors"]:
             index.append(", ".join(p["authors"]))
         for file in sorted(set(files)):

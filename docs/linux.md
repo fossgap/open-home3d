@@ -21,6 +21,8 @@ The [Flatpak single-file bundle](https://docs.flatpak.org/en/latest/single-file-
 
 For PDF or SVG **import**, install `mupdf-tools` for the `mutool` executable. For MP4 export, provide `ffmpeg` with the libx264 encoder. These programs are optional and are looked up on the application's own PATH. Installing them on the host does not make them visible inside Flatpak. The bundle does not supply these tools. PDF, SVG, PNG and HTML exports and PNG, JPEG and WebP imports are implemented internally.
 
+The 1.0 packages also contain the [local assistant runner](automation.md#local-language-model). Its model is optional and available separately. All standard editing tools work without it. For a disconnected installation, bring the GGUF file from `dist/optional/` along with your chosen package.
+
 ## Graphics
 
 Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter, driver, native window system and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. Both backends work with native Wayland and X11. To troubleshoot startup or a blank view, select one explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
@@ -49,6 +51,20 @@ python3 scripts/test-packages.py dist
 ```
 
 The tarball is always built. The package test checks hashes, extracts into temporary locations, checks the launchers and notices, opens the included examples and exports an offline tour. For Flatpak it uses an isolated user installation without downloading dependencies. It separately exercises the extracted payload under the host loader. To test the actual sandbox, install the runtime and start the application using the instructions above.
+
+### Include local language support
+
+The [runner build script](../scripts/assistant_runtime.py) targets x86-64 Linux. Install CMake, Ninja, a C/C++ toolchain and binutils. The local packages use the Debian 12 C++ runtime baseline. Build the runner on the oldest supported system or with a matching sysroot. The [upstream build](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/docs/build.md) uses [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf) under the [MIT licence](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/LICENSE). The script checks the pinned archive before unpacking it. Use `--source /path/to/archive.tar.gz` for a local copy. Only `--download` fetches it.
+
+```sh
+python3 scripts/assistant_runtime.py --download
+python3 scripts/package-linux.py --deb --assistant-runtime target/assistant/runtime
+python3 scripts/test-packages.py dist
+```
+
+The CPU runners, component notices and hashes go in `libexec/open-home3d/assistant`, relative to the installation prefix. One runner uses baseline instructions. The editor selects the AVX2 build only if all required CPU features are present. The packaging script checks the version, checksums and runtime dependencies. Add `--assistant-runtime target/assistant/runtime` to any of the package commands below to include them. Model weights stay separate. See [offline setup](automation.md#local-language-model).
+
+### Link against older system libraries
 
 A build on a recent rolling distribution can require a much newer glibc than its users have. The following optional x86-64 procedure stages libraries from the signed Debian 12 package index under `target/` for the final link. It needs `gpgv`, `debian-archive-keyring`, `dpkg-deb` and `curl`. No library is installed into the host. The generated Debian dependency uses the highest glibc symbol version in the resulting executable.
 
