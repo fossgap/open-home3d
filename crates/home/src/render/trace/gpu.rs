@@ -85,7 +85,8 @@ fn buffer(device: &w::Device, label: &str, usage: Usage, size: u64) -> w::Buffer
     })
 }
 
-const CAMERA_WORDS: usize = 9 + 24 * 2;
+const FIRST_PANE: usize = 9 + 24 * 2;
+const CAMERA_WORDS: usize = FIRST_PANE + daylight::MAX_PANES * 2;
 impl Gpu {
     pub fn new(world: &World<'_>, cfg: Settings) -> Result<Option<Self>> {
         let forced = cfg.device == crate::render::RenderDevice::Gpu;
@@ -391,7 +392,14 @@ impl Gpu {
         cam[2] = vec_bits(right * (f * cfg.aspect()), 0);
         cam[3] = vec_bits(up * f, 0);
         cam[4] = vec_bits(world.sun, world.day.to_bits());
-        cam[5] = vec_bits(scene::sky_tint(world.sun), 0);
+        cam[5] = vec_bits(
+            scene::sky_tint(world.sun),
+            (world.panes.len() as f32).to_bits(),
+        );
+        for (i, pane) in world.panes.iter().enumerate() {
+            cam[FIRST_PANE + i * 2] = vec_bits(pane.center, pane.width.to_bits());
+            cam[FIRST_PANE + i * 2 + 1] = vec_bits(pane.normal, pane.height.to_bits());
+        }
         cam[6] = [
             cfg.width,
             cfg.height,

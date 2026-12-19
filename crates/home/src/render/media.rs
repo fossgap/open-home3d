@@ -262,9 +262,17 @@ fn cpu_frame(
         .try_for_each(|(y, row)| -> Result<()> {
             progress.check()?;
             for (x, pixel) in row.chunks_exact_mut(4).enumerate() {
-                let mut rng = Rng(((y * width + x) as u32).wrapping_mul(0x9e3779b9) ^ 0x81d0a6ce);
+                let seed = ((y * width + x) as u32).wrapping_mul(0x9e3779b9) ^ 0x81d0a6ce;
+                let mut offsets = Rng(seed ^ 0x9af8aafd);
+                let angle = offsets.next();
+                let radius = offsets.next();
                 let mut radiance = Vec3::ZERO;
                 for k in 0..count {
+                    let mut rng = Rng(seed ^ k.wrapping_mul(0x85ebca6b));
+                    let disk = glam::vec2(
+                        (k as f32 + radius) / count as f32,
+                        angle + k as f32 * 0.618034,
+                    );
                     // Low discrepancy pixel samples with deterministic per-pixel jitter.
                     let (dx, dy) = if count == 1 {
                         (0.5, 0.5)
@@ -281,7 +289,7 @@ fn cpu_frame(
                         pose.eye,
                         ray,
                         &mut rng,
-                        LightPath::Camera(grid.as_ref(), glam::vec2(u, v)),
+                        LightPath::Camera(grid.as_ref(), glam::vec2(u, v), disk),
                     )
                 }
                 let [r, g, b] = (radiance / count as f32).to_array().map(srgb);

@@ -7,6 +7,7 @@ use crate::{
 use glam::{Vec2, Vec3, vec3};
 use image::RgbaImage;
 use std::collections::{BTreeMap, HashSet};
+mod daylight;
 #[cfg(feature = "gpu")]
 pub(super) mod gpu;
 mod indirect;
@@ -14,9 +15,10 @@ mod response;
 
 #[derive(Clone, Copy)]
 pub(super) enum Path<'a> {
-    Camera(Option<&'a indirect::Grid>, Vec2),
+    Camera(Option<&'a indirect::Grid>, Vec2, Vec2),
     Reflection(u8),
-    Diffuse,
+    Diffuse(Vec3, f32),
+    Tail,
 }
 const EPS: f32 = 0.00045;
 
@@ -111,6 +113,7 @@ pub(super) struct World<'a> {
     sun: Vec3,
     day: f32,
     lights: Vec<scene::Light>,
+    panes: Vec<daylight::Pane>,
 }
 struct Material {
     texture: Option<usize>,
@@ -246,6 +249,7 @@ impl<'a> World<'a> {
             sun,
             day: (sun.y * 5. + 0.08).clamp(0., 1.),
             lights: s.lights.iter().copied().take(24).collect(),
+            panes: daylight::Pane::from_scene(s),
         })
     }
     pub fn view(&self, shot: Shot, quality: bool) -> View<'_> {
@@ -379,17 +383,16 @@ impl View<'_> {
         let (kind, depth) = match path {
             Path::Camera(..) => (Ray::Nearest, 0),
             Path::Reflection(depth) => (Ray::Nearest, depth),
-            Path::Diffuse => (Ray::Diffuse, 1),
+            Path::Diffuse(..) | Path::Tail => (Ray::Diffuse, 1),
         };
         let w = self.world;
         let Some(hit) = self.cast(eye, dir, 5000., kind) else {
-            if matches!(kind, Ray::Diffuse) {
-                // A clear path to the sky through a pane carries much more
-                // light than a second surface inside the room.
-                let sky = 1.65 + dir.y * 0.85;
-                return scene::sky_tint(w.sun) * vec3(0.90, 0.96, 1.) * sky;
-            }
-            return self.background(dir);
+            return match path {
+                Path::Diffuse(n, ratio) => w.sky_sample(eye, n, dir, ratio),
+                Path::Tail => w.skylight(dir),
+                Path::Reflection(_) if !self.studio => self.background(dir) * (1. + 0.44 * w.day),
+                _ => self.background(dir),
+            };
         };
         let tr = &w.tris[hit.index];
         let mat = &w.material[tr.part];
@@ -416,20 +419,31 @@ impl View<'_> {
         }
         let mut ambient =
             vec3(0.115, 0.135, 0.21).lerp(vec3(0.75, 0.79, 0.86), w.day) * (0.81 + n.y * 0.19);
-        if let Path::Camera(Some(grid), uv) = path
-            && let Some(indirect) = grid.estimate(uv, pos, smooth)
-        {
-            ambient = ambient * 0.43 + indirect * 0.85;
+        match path {
+            Path::Camera(Some(grid), uv, _) => {
+                if let Some(indirect) = grid.estimate(uv, pos, smooth) {
+                    ambient = ambient * 0.14 + indirect * 1.08;
+                }
+            }
+            Path::Diffuse(..) => {
+                let hemi = (smooth + random.unit()).normalize_or_zero();
+                let secondary = self.sample(origin, hemi, random, Path::Tail);
+                ambient = ambient * 0.16 + secondary.min(Vec3::splat(5.2)) * 0.84;
+            }
+            Path::Tail => ambient *= 0.56,
+            _ => {}
         }
-        if self.quality && depth == 0 {
+        if let Path::Camera(_, _, disk) = path
+            && self.quality
+        {
             // Recover contact shading and nearby reflected colour on details
             // smaller than the indirect lighting grid.
-            let hemi = (smooth + random.unit()).normalize_or_zero();
-            if let Some(probe) = self.cast(origin, hemi, 1.15, Ray::Nearest) {
+            let hemi = indirect::hemisphere(smooth, disk);
+            if let Some(probe) = self.cast(origin, hemi, 0.94, Ray::Nearest) {
                 let t = w.tris[probe.index];
                 if !w.material[t.part].glass {
                     let other = rgb(w.scene.parts[t.part].vertices[t.vertex].color);
-                    let occlusion = (1. - probe.depth / 1.15).max(0.) * 0.52;
+                    let occlusion = (1. - probe.depth / 0.94).max(0.) * 0.72;
                     ambient *= Vec3::ONE - (Vec3::ONE - other * 0.45) * occlusion;
                 }
             }
@@ -444,7 +458,7 @@ impl View<'_> {
         let amount = light.dot(n).max(0.);
         if amount > 0. && w.day > 0. && self.cast(origin, light, 3000., Ray::Sun).is_none() {
             let warm = vec3(1., 0.67 + 0.24 * w.sun.y, 0.42 + 0.38 * w.sun.y);
-            irradiance += warm * amount * w.day * 1.12;
+            irradiance += warm * amount * w.day * 1.62;
             shine += warm
                 * if self.quality {
                     mat.highlight(n, -dir, light)

@@ -3,6 +3,10 @@ struct Lamp {
     position: vec4f,
     radiance: vec4f,
 }
+struct Pane {
+    center: vec4f, // width in w
+    normal: vec4f, // height in w
+}
 struct Camera {
     eye: vec4f,
     forward: vec4f,
@@ -14,6 +18,7 @@ struct Camera {
     tile: vec4u,    // pixel offset, length, root, number of lamps
     batch: vec4u,   // first sample, number of samples
     lamps: array<Lamp,24>,
+    panes: array<Pane,16>,
 }
 struct Node {
     lo: vec3f,
@@ -243,7 +248,7 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
                 shine+=energy*pow(max(dot(reflect(ray,n),direction),0.0),64.0)*0.46*mat.reflection;
             }
         }
-        irradiance+=energy*cosine*select(1.0,1.12*day,i==0u);
+        irradiance+=energy*cosine*select(1.0,1.62*day,i==0u);
     }
     var result=s.colour*irradiance;
     if (mat.flags&4u)!=0u && s.colour.x>0.68 {
@@ -277,7 +282,7 @@ fn project(uv:vec2f)->vec3f {
 fn grid_size()->vec2u {
     return (cam.image.xy+vec2u(5u))/6u;
 }
-// A sample contributes only to nearby, nearly coplanar receivers.
+// Resolve coplanar illumination and fill narrow concave junctions.
 fn gather(uv:vec2f,pos:vec3f,n:vec3f,span:i32,offset:u32) -> vec4f {
     let grid=grid_size();
     let f=uv*vec2f(grid)-vec2f(0.5);
@@ -296,8 +301,16 @@ fn gather(uv:vec2f,pos:vec3f,n:vec3f,span:i32,offset:u32) -> vec4f {
             if spatial<=0.0 {continue;}
             let q=probes[offset+u32(y)*grid.x+u32(col)];
             let cos_n=dot(q.normal.xyz,n);
-            if cos_n<0.83 {continue;}
             let diff=pos-q.pos.xyz;
+            if cos_n<0.83 {
+                let d=dot(diff,diff);
+                if cos_n>=-0.15 && d<0.0081 && q.normal.w>0.0 &&
+                    dot(n,diff)<0.015 && dot(q.normal.xyz,diff)>-0.015 {
+                    let w=spatial*spatial*(1.0-d/0.0081)*(0.26+0.21*cos_n);
+                    total+=vec4f(q.light.xyz*(1.0+0.16*(n.y-q.normal.y)),1.0)*w;
+                }
+                continue;
+            }
             let plane=max(abs(dot(n,diff)),abs(dot(q.normal.xyz,diff)));
             if plane>=0.025 || dot(diff,diff)>0.36 {continue;}
             let w=spatial*spatial*(1.0-plane*40.0)*pow(cos_n,8.0);
@@ -305,6 +318,63 @@ fn gather(uv:vec2f,pos:vec3f,n:vec3f,span:i32,offset:u32) -> vec4f {
         }
     }
     return vec4f(total.xyz/max(total.w,0.0001),total.w);
+}
+fn cosine_ray(n:vec3f,r2:f32,angle:f32)->vec3f {
+    let tangent=normalize(cross(n,select(vec3f(0.0,1.0,0.0),vec3f(0.0,0.0,1.0),abs(n.y)>0.92)));
+    let bitangent=cross(n,tangent);
+    let theta=angle*TAU;
+    return (tangent*cos(theta)+bitangent*sin(theta))*sqrt(r2)+n*sqrt(max(0.0,1.0-r2));
+}
+fn skylight(d:vec3f)->vec3f {
+    return cam.tint.xyz*vec3f(0.88,0.95,1.0)*(3.4+d.y*1.65);
+}
+fn across(p:Pane)->vec3f {
+    return vec3f(-p.normal.z,0.0,p.normal.x);
+}
+// Balance in solid angle measure. As in daylight.rs, the hemisphere
+// proposal is the only one that accounts for surface hits.
+fn sky_sample(origin:vec3f,n:vec3f,d:vec3f,ratio:f32)->vec3f {
+    let cosine=dot(n,d);
+    if cosine<=0.0 {return vec3f(0.0);}
+    var area_pdf=0.0;
+    for(var i=0u;i<u32(cam.tint.w);i+=1u) {
+        let p=cam.panes[i];
+        let nd=dot(d,p.normal.xyz);
+        if abs(nd)<1e-6 {continue;}
+        let delta=origin-p.center.xyz;
+        let t=-dot(delta,p.normal.xyz)/nd;
+        if t<EPS {continue;}
+        let at=delta+d*t;
+        if abs(dot(at,across(p)))<=p.center.w*0.5 && abs(at.y)<=p.normal.w*0.5 {
+            area_pdf+=t*t/(p.center.w*p.normal.w*abs(nd));
+        }
+    }
+    let balance=cosine/(cosine+3.14159265*ratio*area_pdf/max(cam.tint.w,1.0));
+    return skylight(d)*balance;
+}
+fn window_sample(origin:vec3f,n:vec3f,ratio:f32)->vec3f {
+    if cam.tint.w==0.0 {return vec3f(0.0);}
+    let p=cam.panes[u32(random()*cam.tint.w)];
+    let x=(random()-0.5)*p.center.w;
+    let y=(random()-0.5)*p.normal.w;
+    let delta=p.center.xyz-origin+across(p)*x+vec3f(0.0,y,0.0);
+    if dot(n,delta)<=0.0 {return vec3f(0.0);}
+    let d=normalize(delta);
+    if trace_ray(origin,d,5000.0,2u,0u).face!=INVALID {return vec3f(0.0);}
+    return sky_sample(origin,n,d,ratio);
+}
+fn sky_fill(n:vec3f)->vec3f {
+    return mix(vec3f(0.115,0.135,0.21),vec3f(0.75,0.79,0.86),cam.sun.w)*(0.81+n.y*0.19);
+}
+fn second_bounce(origin:vec3f,n:vec3f)->vec3f {
+    let d=normalize(n+sphere());
+    let hit=trace_ray(origin,d,5000.0,1u,0u);
+    if hit.face==INVALID {return skylight(d);}
+    let m=paints[faces[hit.face].part];
+    let surface=fetch(hit,d,m);
+    let point=origin+d*hit.t+3.0*EPS*surface.normal;
+    let fill=sky_fill(surface.normal)*0.56;
+    return illuminate(point,surface,d,m,fill,false,vec3f(0.0));
 }
 fn diffuse_probe(index:u32) {
     let grid=grid_size();
@@ -335,32 +405,37 @@ fn diffuse_probe(index:u32) {
     if current.normal.w>0.0 {
         let n=current.normal.xyz;
         let origin=current.pos.xyz+n*(3.0*EPS);
-        let tangent=normalize(cross(n,select(vec3f(0.0,1.0,0.0),vec3f(0.0,0.0,1.0),abs(n.y)>0.92)));
-        let bitangent=cross(n,tangent);
         seed=index*0x7f4a7c15u;
         let phase=random();
-        seed^=cam.batch.x*0x85ebca6bu;
+        let base_seed=seed;
+        let extra=cam.batch.w/3u;
+        let ratio=f32(extra)/f32(cam.batch.w);
         var sum=current.light.xyz;
         for(var j=cam.batch.x;j<cam.batch.x+cam.batch.y;j+=1u) {
             let r2=(f32(j)+0.5)/f32(cam.batch.w);
-            let theta=(phase+f32(j)*0.618034)*TAU;
-            let d=(tangent*cos(theta)+bitangent*sin(theta))*sqrt(r2)+n*sqrt(1.0-r2);
+            let d=cosine_ray(n,r2,phase+f32(j)*0.618034);
+            seed=base_seed^(j*0x85ebca6bu);
             let indirect=trace_ray(origin,d,5000.0,1u,0u);
-            var incoming=cam.tint.xyz*vec3f(0.90,0.96,1.0)*(1.65+d.y*0.85);
-            if indirect.face!=INVALID {
+            var incoming=vec3f(0.0);
+            if indirect.face==INVALID {
+                incoming=sky_sample(origin,n,d,ratio);
+            } else {
                 let m=paints[faces[indirect.face].part];
                 let surface=fetch(indirect,d,m);
                 let pt=origin+d*indirect.t+3.0*EPS*surface.normal;
-                let ambient=mix(vec3f(0.115,0.135,0.21),vec3f(0.75,0.79,0.86),cam.sun.w)*(0.81+surface.normal.y*0.19);
-                incoming=illuminate(pt,surface,d,m,ambient,false,vec3f(0.0));
+                let incoming2=second_bounce(pt,surface.normal);
+                let fill=sky_fill(surface.normal)*0.16+min(incoming2,vec3f(5.2))*0.84;
+                incoming=illuminate(pt,surface,d,m,fill,false,vec3f(0.0));
             }
-            sum+=min(incoming,vec3f(2.5))/f32(cam.batch.w);
+            sum+=min(incoming,vec3f(5.2));
+            if j<extra {sum+=window_sample(origin,n,ratio);}
         }
+        if cam.batch.x+cam.batch.y==cam.batch.w {sum/=f32(cam.batch.w);}
         current.light=vec4f(sum,0.0);
     }
     probes[index]=current;
 }
-fn integrate(direction:vec3f,uv:vec2f)->vec3f {
+fn integrate(direction:vec3f,uv:vec2f,disk:vec2f)->vec3f {
     var ray=Ray(cam.eye.xyz,direction,vec3f(1.0));
     var second:Ray;
     var pending=false;
@@ -371,7 +446,8 @@ fn integrate(direction:vec3f,uv:vec2f)->vec3f {
     for(var step=0u;step<9u;step+=1u) {
         let hit=trace_ray(ray.origin,ray.dir,5000.0,0u,0u);
         if hit.face==INVALID {
-            total+=ray.weight*sky(ray.dir);
+            let exposure=select(1.0,1.0+0.44*cam.sun.w,depth>0u && (cam.image.w&2u)==0u);
+            total+=ray.weight*sky(ray.dir)*exposure;
         } else {
             let mat=paints[faces[hit.face].part];
             var s=fetch(hit,ray.dir,mat);
@@ -400,22 +476,22 @@ fn integrate(direction:vec3f,uv:vec2f)->vec3f {
                 total+=ray.weight*sky(ray.dir);
             } else {
                 let primary=depth==0u;
-                var ambient=mix(vec3f(0.115,0.135,0.21),vec3f(0.75,0.79,0.86),cam.sun.w)*(0.81+n.y*0.19);
+                var ambient=sky_fill(n);
                 let bounce=primary && cam.image.z>=4u && (cam.image.w&2u)==0u;
                 var attenuation=vec3f(1.0);
                 if primary && cam.image.z>1u {
-                    let hemi=normalize(macro_normal+sphere());
-                    let contact=trace_ray(origin,hemi,1.15,0u,0u);
+                    let hemi=cosine_ray(macro_normal,disk.x,disk.y);
+                    let contact=trace_ray(origin,hemi,0.94,0u,0u);
                     if contact.face!=INVALID && (paints[faces[contact.face].part].flags&2u)==0u {
                         let other=linear(vertices[contact.face*3u].rgb);
-                        attenuation-=(vec3f(1.0)-other*0.45)*max(0.0,1.0-contact.t/1.15)*0.52;
+                        attenuation-=(vec3f(1.0)-other*0.45)*max(0.0,1.0-contact.t/0.94)*0.72;
                     }
                 }
                 if bounce {
                     let grid=grid_size();
                     let indirect=gather(uv,pos,macro_normal,1,grid.x*grid.y);
                     if indirect.w>0.001 {
-                        ambient=ambient*0.43+indirect.xyz*0.85;
+                        ambient=ambient*0.14+indirect.xyz*1.08;
                     }
                 }
                 ambient*=attenuation;
@@ -449,6 +525,9 @@ fn trace_pixels(@builtin(global_invocation_id) id:vec3u) {
     let p=vec2f(vec2u(pixel%cam.image.x,pixel/cam.image.x));
     var sum=vec3f(0.0);
     if cam.batch.x!=0u {sum=radiance[id.x].rgb;}
+    seed=((pixel*0x9e3779b9u)^0x81d0a6ceu)^0x9af8aafdu;
+    let angle=random();
+    let radius=random();
     for(var s=cam.batch.x;s<cam.batch.x+cam.batch.y;s+=1u) {
         seed=((pixel*0x9e3779b9u)^0x81d0a6ceu)^(s*0x85ebca6bu);
         var jitter=vec2f(0.5);
@@ -457,7 +536,8 @@ fn trace_pixels(@builtin(global_invocation_id) id:vec3u) {
             jitter.y=fract(f32(s)*0.618034+random()*0.32);
         }
         let uv=(p+jitter)/vec2f(cam.image.xy);
-        sum+=integrate(project(uv),uv);
+        let disk=vec2f((f32(s)+radius)/f32(cam.image.z),angle+f32(s)*0.618034);
+        sum+=integrate(project(uv),uv,disk);
     }
     radiance[id.x]=vec4f(sum,1.0);
 }
