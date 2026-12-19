@@ -166,6 +166,10 @@ pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
     // Base64 is deliberate. No user-controlled text is interpolated into markup or JS.
     let sky = super::png(scene::scenery())?;
     let page = include_str!("../../../../viewer/index.html")
+        .replace(
+            "@IMMERSIVE@",
+            include_str!("../../../../viewer/immersive.js"),
+        )
         .replace("@DATA@", &STANDARD.encode(meta))
         .replace("@SKY@", &STANDARD.encode(sky))
         .replace(

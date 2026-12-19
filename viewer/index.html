@@ -34,6 +34,13 @@ aside{top:16px;right:16px;padding:18px;width:min(380px,92%);max-height:85%;overf
 aside h2{margin:0 0 8px;font-size:17px}
 aside button{float:right}
 #credits{white-space:pre-line;overflow-wrap:anywhere}
+#vr{background:#345579;border:1px solid #7894b4;padding:6px 10px}
+#vr:hover{background:#3964a6}
+#vr:disabled{opacity:.65}
+#vrMessage{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#fff;color:#172b44;width:min(410px,90%);padding:10px 13px;border-radius:6px;box-shadow:0 2px 6px #142b411c}
+#vrMessage button{float:right;padding:0 4px}
+@media(max-width:980px){header.xr{flex-wrap:wrap}header.xr #browse{order:1;width:100%}header.xr #sub{display:none}}
+@media(max-width:558px){header.xr nav{width:100%;justify-content:space-between}header.xr h1{max-width:100%}}
 [hidden]{display:none}
 @media(max-width:850px){footer,#sub,header svg{display:none}header{gap:4px;padding:8px}h1{font-size:15px}button{padding:7px 9px}#map{left:10px;top:10px;width:134px;height:91px}.controls{bottom:10px;right:10px}}
 @media(max-width:710px){header{flex-wrap:wrap}h1{max-width:calc(100% - 234px)}#browse{order:1;width:100%;margin-top:3px}select{flex:1;max-width:none;padding:9px}}
@@ -45,7 +52,7 @@ aside button{float:right}
 <svg width="26" height="27" viewBox="0 0 26 27" aria-hidden="true"><path d="M1 11 13 2l12 9v14h-9v-9h-6v9H1ZM1 11l12 4 12-4M13 2v8" stroke="white" fill="none" stroke-width="1.8"/></svg>
 <h1>Open Home 3D</h1><span id="sub"></span>
 <div id="browse" hidden><select id="floors" aria-label="Floor" hidden></select><select id="shots" aria-label="Saved viewpoints" hidden></select></div>
-<nav aria-label="View"><button id="orbit" aria-pressed="true">Orbit</button><button id="walk" aria-pressed="false">Walk</button><button id="reset">Reset</button><button id="info" aria-label="About this view" aria-expanded="false">ⓘ</button></nav>
+<nav aria-label="View"><button id="orbit" aria-pressed="true">Orbit</button><button id="walk" aria-pressed="false">Walk</button><button id="reset">Reset</button><button id="vr" hidden aria-pressed="false" title="Enter virtual reality from the current walking position">Enter VR</button><button id="info" aria-label="About this view" aria-expanded="false">ⓘ</button></nav>
 </header>
 <main>
 <canvas id="view" aria-label="Interactive home model. Drag to turn. Walk with W A S D or arrow keys." tabindex="0"></canvas>
@@ -53,7 +60,8 @@ aside button{float:right}
 <footer id="hint" role="status">Opening the model…</footer>
 <div class="controls" id="zoom"><button aria-label="Zoom out" id="out">−</button><button aria-label="Zoom in" id="in">+</button></div>
 <div class="controls" id="move" hidden><button data-key="a" aria-label="Step left">←</button><button data-key="w" aria-label="Walk forward">↑</button><button data-key="s" aria-label="Walk back">↓</button><button data-key="d" aria-label="Step right">→</button></div>
-<aside id="about" hidden><button id="close" aria-label="Close">✕</button><h2>Open Home 3D</h2><p>This read-only copy works offline. Drag to turn. In Walk, use the arrows or W A S D to move. Click an open space on the plan to jump there.</p><p id="stairsHint" hidden>Walk along the stairs to change floors, or use the floor menu to jump to a landing.</p><div id="credits"></div></aside>
+<aside id="about" hidden><button id="close" aria-label="Close">✕</button><h2>Open Home 3D</h2><p>This read-only copy works offline. Drag to turn. In Walk, use the arrows or W A S D to move. Click an open space on the plan to jump there.</p><p id="stairsHint" hidden>Walk along the stairs to change floors, or use the floor menu to jump to a landing.</p><p id="vrHint" hidden>Choose a starting point in Walk, then press Enter VR. Use the left stick to walk and the right stick to turn. A trigger press takes a short step. Use your headset’s exit control to return.</p><div id="credits"></div></aside>
+<div id="vrMessage" hidden role="status"><button type="button" aria-label="Dismiss message">✕</button><span></span></div>
 </main>
 <script>
 'use strict';
@@ -92,7 +100,8 @@ const plan=(x,z)=>[186+(x-center[0])*unit,126+(z-center[2])*unit];
 let drawing,nav,walking=false,turn=.46,tilt=.93,zoom=1,heading=meta.heading,look=-.14,position=meta.start.slice();
 const keys=new Set();
 let frame=0,previous=0;
-function request(){if(!frame) frame=requestAnimationFrame(draw)}
+let immersive=null;
+function request(){if(!frame&&!immersive) frame=requestAnimationFrame(draw)}
 function putBarriers(floor){
   new Float32Array(nav.memory.buffer,nav.barriers(),floor.boxes.length*6).set(floor.boxes.flat());
 }
@@ -211,7 +220,7 @@ function drawMap(){
 }
 function draw(t){
   frame=0;
-  if(!drawing)return;
+  if(!drawing||immersive)return;
   const dt=min(.12,(t-previous)/1000);previous=t;
   const dpr=min(devicePixelRatio,2);
   const w=max(1,Math.round(view.clientWidth*dpr)),h=max(1,Math.round(view.clientHeight*dpr));
@@ -288,6 +297,10 @@ function bind(){
     btn.onlostpointercapture=()=>keys.delete(btn.dataset.key);
   }
   window.onkeydown=e=>{
+    if(immersive){
+      if(e.key==='Escape')immersive.end().catch(()=>{});
+      return;
+    }
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return;
     const k=e.key.toLowerCase();
     if(k==='escape')setMode(false);
@@ -318,13 +331,13 @@ async function webGL(gl,scenery){
     layout(location=2) in vec4 paint;
     layout(location=3) in vec2 uv;
     uniform vec3 eye,right,up,forward;
-    uniform vec2 projection;
+    uniform mat4 projection;
     out vec3 pos,n,tint;
     out vec2 tex;
     void main(){
       vec3 v=point-eye;
       float z=dot(v,forward);
-      gl_Position=vec4(vec2(dot(v,right),dot(v,up))*projection,z-.05,z);
+      gl_Position=projection*vec4(dot(v,right),dot(v,up),-z,1.);
       pos=point; n=normal; tint=paint.rgb; tex=uv;
     }
   `,`
@@ -474,7 +487,7 @@ async function webGL(gl,scenery){
   }
   const alpha=uniform('alpha'), gloss=uniform('gloss');
   let last=[];
-  return (c,selected)=>{
+  return (c,selected,target=null)=>{
     if(litFloor!==meta){setLighting();last=[]}
     if(last.length!==selected.length||selected.some((p,i)=>last[i]!==p)){
       last=selected;
@@ -482,20 +495,31 @@ async function webGL(gl,scenery){
       gl.viewport(0,0,size,size);gl.clear(gl.DEPTH_BUFFER_BIT);
       for(const p of selected)if(!p.glass)submit(p);
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(main);
-    gl.viewport(0,0,view.width,view.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,target?.framebuffer??null);gl.useProgram(main);
+    if(target){
+      // A scissor is essential here. A viewport alone cannot limit gl.clear
+      // to the current eye of a shared XR framebuffer.
+      const {x,y,width,height}=target.viewport;
+      gl.viewport(x,y,width,height);gl.enable(gl.SCISSOR_TEST);gl.scissor(x,y,width,height);
+    }else gl.viewport(0,0,view.width,view.height);
+    const projection=c.projection||[
+      1/(c.angle*c.aspect),0,0,0, 0,1/c.angle,0,0, 0,0,-1,-1, 0,0,-.05,0
+    ];
     gl.clearColor(.09+.79*day,.13+.78*day,.23+.71*day,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     if(walking||(shot&&!shot.cutaway)){
       gl.useProgram(horizon);gl.disable(gl.DEPTH_TEST);
       gl.uniform3fv(gl.getUniformLocation(horizon,'tint'),tour.skyTint);
-      gl.uniformMatrix3fv(gl.getUniformLocation(horizon,'directions'),false,[
-        ...c.right.map(x=>x*c.angle*c.aspect),...c.up.map(x=>x*c.angle),...c.forward]);
+      // XR lenses often have asymmetric frusta. Use the exact offsets for
+      // the sky as well as the geometry, even when both eyes have equal FOV.
+      const right=c.right.map(x=>x/projection[0]),up=c.up.map(x=>x/projection[5]);
+      const principal=add(add(c.forward,right,projection[8]),up,projection[9]);
+      gl.uniformMatrix3fv(gl.getUniformLocation(horizon,'directions'),false,[...right,...up,...principal]);
       gl.bindTexture(gl.TEXTURE_2D,background);gl.drawArrays(gl.TRIANGLES,0,3);
       gl.enable(gl.DEPTH_TEST);gl.useProgram(main);
     }
     for(const k of ['eye','forward','right','up'])gl.uniform3fv(uniform(k),c[k]);
-    gl.uniform2f(uniform('projection'),1/(c.angle*c.aspect),1/c.angle);
+    gl.uniformMatrix4fv(uniform('projection'),false,projection);
     gl.uniform1f(alpha,1);
     for(const p of selected){
       if(p.glass){gl.enable(gl.BLEND);gl.depthMask(false);gl.uniform1f(alpha,.21)}
@@ -503,6 +527,7 @@ async function webGL(gl,scenery){
       gl.uniform1f(gloss,p.gloss);submit(p);
     }
     gl.depthMask(true);gl.disable(gl.BLEND);
+    if(target)gl.disable(gl.SCISSOR_TEST);
   };
 }
 
@@ -604,6 +629,21 @@ function software(scenery){
     g.putImageData(pixels,0,0);target.drawImage(canvas,0,0,view.width,view.height);
   };
 }
+@IMMERSIVE@
+
+async function createRenderer(gl){
+  const scenery=await createImageBitmap(new Blob([decode('@SKY@')],{type:'image/png'}));
+  try{
+    for(const {contact} of tour.floors){
+      if(contact)contact.bitmap=await createImageBitmap(new Blob([decode(contact.image)],{type:'image/png'}));
+    }
+    return gl?await webGL(gl,scenery):software(scenery);
+  }finally{
+    for(const {contact} of tour.floors)contact?.bitmap.close();
+    scenery.close();
+  }
+}
+
 async function start(){
   document.title=tour.name+' · Open Home 3D';
   document.querySelector('h1').textContent=tour.name;
@@ -614,15 +654,10 @@ async function start(){
   nav=(await WebAssembly.instantiate(wasm)).instance.exports;
   activate(meta);
   const gl=view.getContext('webgl2',{alpha:false,antialias:true});
-  const scenery=await createImageBitmap(new Blob([decode('@SKY@')],{type:'image/png'}));
-  for(const {contact} of tour.floors){
-    if(contact)contact.bitmap=await createImageBitmap(new Blob([decode(contact.image)],{type:'image/png'}));
-  }
-  drawing=gl?await webGL(gl,scenery):software(scenery);
-  for(const {contact} of tour.floors)contact?.bitmap.close();
-  scenery.close();
+  drawing=await createRenderer(gl);
   view.dataset.renderer=gl?'WebGL 2':'Canvas';
   bind();setMode(false);
+  if(gl)enableImmersive(gl);
 }
 start().catch(e=>{console.error(e);hint.style.display='block';hint.textContent='Cannot open the tour. '+e.message});
 </script>

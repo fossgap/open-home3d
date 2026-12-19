@@ -61,12 +61,12 @@ def stage(binary, prefix):
         "README.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
         "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
         "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
-        "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html",
+        "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html", "viewer/immersive.js",
         "viewer/navigation.rs", "viewer/navigation.wasm",
         "assets/fonts/Lato-*.ttf", "assets/fonts/LICENSE-Lato.txt", "assets/locales/*.tsv",
         "docs/*.md", "docs/images/alder.png", "docs/images/willow.png",
         "examples/mcp_client.py", "examples/plugins/*.json",
-        "scripts/*.py", "scripts/*.sh", "scripts/drag-probe.c",
+        "scripts/*.py", "scripts/*.sh", "scripts/*.js", "scripts/drag-probe.c",
         "packaging/linux/AppRun", "packaging/linux/LICENSE-AppImage.txt", f"packaging/linux/{APP_ID}.*",
     ):
         for src in sorted(ROOT.glob(pattern)):

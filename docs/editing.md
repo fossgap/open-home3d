@@ -118,6 +118,12 @@ In Rowan, hold W from the front door until you reach the first flat landing. Rel
 
 Open the HTML file directly in a browser. Use the floor selector to move between storeys, even without stairs. **Saved views** offers the current floor’s recorded viewpoints in order. Drag to look around a viewpoint, then choose **Walk** to start there if clear. In Walk, drag to turn, use WASD, arrows or the on-screen controls to move, or click the small plan to jump to a clear spot. The plan marks stair flights in blue. The tour works without a server or internet connection. If WebGL 2 is unavailable the browser uses a simpler Canvas view with flat colours.
 
+### Optional headset viewing
+
+**Enter VR** appears when the browser reports an available immersive headset and supports WebGL 2. Choose a starting location and direction in **Walk**, then select **Enter VR** and accept the browser’s session request. The left stick moves, the right stick turns in 30° increments and a trigger press advances 35 cm. Movement uses the same walls, stairways and scale as the desktop tour. Use the headset’s exit control or Esc to return to Walk. The viewer processes the pose locally without recording a tracking history.
+
+The [WebXR API](https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/requestSession) requires a secure context and a compatible browser and runtime. If the headset browser does not allow an immersive session for a local file, the regular tour is still available. Keep your headset’s physical boundary system active. The architectural model checks virtual movement only.
+
 ## Estimate materials and furniture
 
 Open **Project → Costs & shopping list**. Set basic floor, wall and ceiling prices in euros per square metre. Add labour per installed square metre, waste and optional tax. **Include outside faces** counts both sides of each wall. Clear it to limit wall work to faces alongside detected rooms. Costs include hidden and locked items, so hiding a layer for a drawing preserves the estimate.
