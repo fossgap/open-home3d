@@ -2,8 +2,10 @@
 //! grammar used by scripts. No network or provider dependency lives here.
 use crate::*;
 use std::sync::atomic::{AtomicBool, Ordering};
+mod floor;
 mod language;
 mod planner;
+pub use floor::{Apartment, FloorPlan, PlanOpening, PlanRoom};
 pub use planner::{Direction, Layout, LayoutPurpose};
 mod placement;
 mod proposals;

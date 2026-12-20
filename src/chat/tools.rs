@@ -36,7 +36,15 @@ pub struct Draft {
     pub plan: Option<Plan>,
 }
 
+pub(super) fn writes(name: &str) -> bool {
+    matches!(
+        name,
+        "propose_edits" | "plan_layout" | "create_apartment" | "draw_plan" | "trace_plan"
+    )
+}
+
 pub struct Workspace<'a> {
+    pub image: Option<&'a super::Attachment>,
     pub project: &'a Project,
     pub level: usize,
     pub selection: &'a [Id],
@@ -53,13 +61,19 @@ pub struct Workspace<'a> {
 #[serde(deny_unknown_fields)]
 struct Batch {
     commands: Vec<Command>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Trace {
+    width_mm: f64,
     #[serde(default)]
-    replace: bool,
+    orthogonal: bool,
 }
 impl Workspace<'_> {
     pub fn call(&mut self, name: &str, args: &str) -> Result<Value> {
         let result = self.execute(name, args);
-        if matches!(name, "propose_edits" | "plan_layout") {
+        if writes(name) {
             self.rejected = result.as_ref().err().cloned();
         }
         result
@@ -102,35 +116,56 @@ impl Workspace<'_> {
                     .cloned()
                     .ok_or("Unknown edit operation.".into());
             }
-            "propose_edits" | "plan_layout" if self.editable => (),
+            _ if self.editable && writes(name) => (),
             _ => return Err("That tool is unavailable. Use only the listed editor tools.".into()),
         }
-        let (replace, edits, plan) = if name == "propose_edits" {
-            let batch: Batch = serde_json::from_value(args).map_err(storage::err)?;
-            (batch.replace, batch.commands, None)
-        } else {
-            let obj = args.as_object_mut().unwrap();
-            let replace: bool =
-                serde_json::from_value(obj.remove("replace").unwrap_or(Value::Bool(false)))
-                    .map_err(storage::err)?;
-            let room = obj
-                .remove("room")
-                .and_then(|v| v.as_u64())
-                .ok_or("Specify a room ID from get_project.")?;
-            let variant: usize = serde_json::from_value(obj.remove("variant").unwrap_or(json!(1)))
+        let obj = args.as_object_mut().unwrap();
+        let replace: bool =
+            serde_json::from_value(obj.remove("replace").unwrap_or(Value::Bool(false)))
                 .map_err(storage::err)?;
-            let layout: Layout = serde_json::from_value(args).map_err(storage::err)?;
-            let base = if replace { self.project } else { current };
-            let edits = layout.commands(base, self.level, room, variant, self.stop)?;
-            (
-                replace,
-                edits,
-                Some(Plan {
+        let base = if replace { self.project } else { current };
+        let mut plan = None;
+        let edits = match name {
+            "propose_edits" => {
+                serde_json::from_value::<Batch>(args)
+                    .map_err(storage::err)?
+                    .commands
+            }
+            "create_apartment" => serde_json::from_value::<assistant::Apartment>(args)
+                .map_err(storage::err)?
+                .commands(base, self.level, self.stop)?,
+            "draw_plan" => serde_json::from_value::<assistant::FloorPlan>(args)
+                .map_err(storage::err)?
+                .commands(base, self.level, self.stop)?,
+            "trace_plan" => {
+                let image = self.image.ok_or("Attach a plan first.")?;
+                let floor = base.levels.get(self.level).ok_or("Unknown level")?;
+                if !floor.rooms.is_empty() || !floor.walls.is_empty() || !floor.items.is_empty() {
+                    return Err(
+                        "Trace on an empty level. Use replace to redraw a pending draft.".into(),
+                    );
+                }
+                let trace: Trace = serde_json::from_value(args).map_err(storage::err)?;
+                image.trace(trace.width_mm, trace.orthogonal)?
+            }
+            "plan_layout" => {
+                let room = obj
+                    .remove("room")
+                    .and_then(|v| v.as_u64())
+                    .ok_or("Specify a room ID from get_project.")?;
+                let variant: usize =
+                    serde_json::from_value(obj.remove("variant").unwrap_or(json!(1)))
+                        .map_err(storage::err)?;
+                let layout: Layout = serde_json::from_value(args).map_err(storage::err)?;
+                let edits = layout.commands(base, self.level, room, variant, self.stop)?;
+                plan = Some(Plan {
                     room,
                     layout,
                     variant,
-                }),
-            )
+                });
+                edits
+            }
+            _ => unreachable!(),
         };
         if edits.is_empty() {
             return Err("There are no new edits to review.".into());
@@ -152,6 +187,12 @@ impl Workspace<'_> {
             return Err("These edits have no effect.".into());
         }
         let floor = &ready.draft.levels[self.level];
+        if name == "trace_plan" && floor.rooms.is_empty() {
+            return Err(
+                "Tracing found no closed rooms. Use draw_plan with measured corners instead."
+                    .into(),
+            );
+        }
         let created: Vec<_> = floor
             .items
             .iter()
@@ -168,9 +209,40 @@ impl Workspace<'_> {
             .filter(|(id, _)| *id >= initial)
             .take(64)
             .collect();
-        let result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
+        let mut result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
             "edits":ready.commands.len(),"created_ids_and_types":created,"estimate_eur":ready.draft.estimate().total(),
-            "details":"Success. Do not send these edits again. Summarize the pending preview and wait for the user."});
+            "details":"Success. Do not send these edits again. Complete remaining work or summarize the pending preview."});
+        if matches!(name, "draw_plan" | "trace_plan" | "create_apartment") {
+            result["floor"] = json!({
+                "area_m2":(floor.area()*100.).round()/100.,
+                "rooms":floor.rooms.iter().take(64).map(|r|json!({
+                    "id":r.id,"name":r.name.chars().take(100).collect::<String>(),
+                    "area_m2":(r.area()*100.).round()/100.
+                })).collect::<Vec<_>>(),
+                "walls":floor.walls.len(),
+                "openings":floor.walls.iter().map(|w|w.openings.len()).sum::<usize>(),
+                "furniture":floor.items.len()
+            });
+        }
+        if matches!(name, "draw_plan" | "trace_plan") {
+            // Let the model check the drawing, including door/window types,
+            // without a separate round trip for every object category.
+            let point = |p: Point| [p.x.round() as i64, p.y.round() as i64];
+            result["floor"]["wall_axes_mm"] =
+                json!(floor.walls.iter().take(48)
+                .map(|w| json!({"id":w.id,"a":point(w.a),"b":point(w.b),"thickness":w.thickness}))
+                .collect::<Vec<_>>());
+            result["floor"]["opening_positions_mm"] = json!(
+                floor
+                    .walls
+                    .iter()
+                    .flat_map(|w| w.openings.iter().map(move |o| (w, o)))
+                    .take(48)
+                    .map(|(w, o)| json!({"id":o.id,"wall":w.id,"kind":o.kind,
+                    "at":point(w.point(o.offset)),"width":o.width}))
+                    .collect::<Vec<_>>()
+            );
+        }
         self.proposal = Some(Draft {
             ready,
             plan: plan.filter(|_| !append),
@@ -186,6 +258,7 @@ mod tests {
     fn workspace(p: &Project) -> Workspace<'_> {
         static STOP: AtomicBool = AtomicBool::new(false);
         Workspace {
+            image: None,
             project: p,
             level: 0,
             selection: &[23],
@@ -197,6 +270,44 @@ mod tests {
         }
     }
 
+    #[test]
+    fn plan_tools_report_geometry_and_require_a_writable_empty_floor() {
+        let blank = Project::blank();
+        let mut ws = workspace(&blank);
+        let input = r#"{"rooms":[{"name":"Study","a":[200,100],"b":[3200,4100]}],
+            "openings":[{"kind":"window","at":[2000,100],"width":1300}]}"#;
+        let result = ws.call("draw_plan", input).unwrap();
+        assert_eq!(result["floor"]["wall_axes_mm"].as_array().unwrap().len(), 4);
+        let window = &result["floor"]["opening_positions_mm"][0];
+        assert_eq!(window["kind"], "window");
+        assert_eq!(window["at"], json!([2000, 100]));
+        assert_eq!(window["width"], 1300.);
+        assert!(ws.call("create_apartment", r#"{"bedrooms":2}"#).is_err());
+        assert!(ws.call("trace_plan", r#"{"width_mm":4000}"#).is_err());
+        let next = ws
+            .call(
+                "create_apartment",
+                r#"{"replace":true,"bedrooms":1,"furnished":false}"#,
+            )
+            .unwrap();
+        assert_eq!(next["floor"]["furniture"], 0);
+        assert_eq!(next["floor"]["rooms"].as_array().unwrap().len(), 5);
+        assert!(ws.rejected.is_none());
+        let occupied = Project::example();
+        let mut ws = workspace(&occupied);
+        assert!(ws.call("draw_plan", input).is_err());
+        let mut ws = workspace(&blank);
+        ws.editable = false;
+        for (name, args) in [
+            ("draw_plan", input),
+            ("create_apartment", r#"{"bedrooms":2}"#),
+            ("trace_plan", r#"{"width_mm":5000}"#),
+        ] {
+            assert!(ws.call(name, args).is_err());
+        }
+        assert!(ws.proposal.is_none());
+        assert!(blank.levels[0].walls.is_empty());
+    }
     #[test]
     fn tools_use_current_snapshot_and_report_only_their_own_draft() {
         let mut p = Project::example();

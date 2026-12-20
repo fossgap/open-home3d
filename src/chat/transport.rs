@@ -22,8 +22,11 @@ fn network_error(e: reqwest::Error) -> String {
     }.into()
 }
 
-fn status(code: u16) -> String {
+fn status(code: u16, image: bool) -> String {
     let message = match code {
+        400 | 415 | 422 if image => {
+            "The provider rejected the image request. Choose a model that supports images and the selected tools."
+        }
         400 | 422 => {
             "The provider rejected the request. Check the model, tool support and streaming settings."
         }
@@ -73,7 +76,15 @@ impl Connection {
         let response = req.send().await.map_err(network_error)?;
         let code = response.status();
         if !code.is_success() {
-            return Err(status(code.as_u16()));
+            let image = payload
+                .and_then(|p| p.get("input").or_else(|| p.get("messages")))
+                .and_then(Value::as_array)
+                .is_some_and(|messages| {
+                    messages
+                        .iter()
+                        .any(|m| m["role"] == "user" && m["content"].is_array())
+                });
+            return Err(status(code.as_u16(), image));
         }
         if response
             .content_length()

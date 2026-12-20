@@ -58,6 +58,11 @@ impl Chat {
             profile.tools,
         );
         self.active = Some(scope);
+        let escape = ui.is_enabled() && ui.input(|i| i.key_pressed(Key::Escape));
+        if self.pending.is_some() && escape {
+            self.stop();
+            return Action::None;
+        }
         if ui.is_enabled()
             && let Some(draft) = self.collect(editor, ui.ctx())
         {
@@ -65,11 +70,6 @@ impl Chat {
             return Action::Preview(Box::new(draft));
         }
         let busy = self.pending.is_some();
-        let escape = ui.input(|i| i.key_pressed(Key::Escape));
-        if busy && escape {
-            self.stop();
-            return Action::None;
-        }
         if review {
             let action = self.review_bar(editor, ui, busy);
             if !matches!(action, Action::None) {
@@ -101,14 +101,16 @@ impl Chat {
                 self.session().header(ui);
             });
         }
+        let mut live = !self.hide_live;
         let original = review && editor.draft.is_none();
         let profile = settings.profile();
         let thread = self.session().current();
+        thread.poll_image(ui.ctx());
         ui.separator();
         let mut send = false;
         let mut stop = false;
         let w = ui.available_width();
-        let bottom = if review { 114. } else { 136. };
+        let bottom = if review { 114. } else { 136. } + thread.image_height();
         let h = (ui.available_height() - bottom).max(64.);
         ScrollArea::vertical()
             .id_salt(("chat-log", thread.id))
@@ -121,7 +123,16 @@ impl Chat {
                     thread.welcome(editor, ui, profile, h);
                 } else {
                     send = thread.turns(ui, busy, review);
-                    if review && !original {
+                    if let Some(view) = &editor.tools.design.live_view {
+                        ui.label(
+                            RichText::new(locale::with_value(
+                                "Live preview   ·   {value} edits",
+                                view.edits,
+                            ))
+                            .color(BLUE)
+                            .font(bold(14.)),
+                        );
+                    } else if review && !original {
                         summary(ui, editor);
                     }
                 }
@@ -148,18 +159,25 @@ impl Chat {
                 } else {
                     String::new()
                 };
-                format!("{}   ·   {name} #{id}{more}", floor.name)
+                format!(
+                    "{}   ·   {name} #{id}{more}",
+                    locale::display_name(&floor.name)
+                )
             } else {
-                floor.name.clone()
+                locale::display_name(&floor.name).to_string()
             };
             ui.add(egui::Label::new(sub(&context)).truncate())
                 .on_hover_text(context);
         }
         ui.add_enabled_ui(!original, |ui| {
-            let (submit, interrupt) = thread.input(ui, profile, busy, review);
+            let (submit, interrupt, pick) = thread.input(ui, profile, busy, review, &mut live);
+            if pick {
+                editor.file(FileOp::ChatImage);
+            }
             send |= submit;
             stop = interrupt;
         });
+        self.hide_live = !live;
         if stop {
             self.stop();
         } else if send && !busy && !original {
@@ -171,7 +189,10 @@ impl Chat {
 
     fn review_bar(&mut self, editor: &mut Editor, ui: &mut Ui, busy: bool) -> Action {
         let panel = &editor.tools.design;
-        let count = panel.commands.len();
+        let count = panel
+            .live_view
+            .as_ref()
+            .map_or(panel.commands.len(), |view| view.edits);
         let original = editor.draft.is_none();
         let wait = panel
             .comparison
@@ -179,14 +200,26 @@ impl Chat {
             .is_some_and(|c| c.waiting_to_save());
         let mut action = Action::None;
         ui.horizontal(|ui| {
-            ui.label(title("Preview changes"));
+            ui.label(title(if panel.live_view.is_some() {
+                "Live preview"
+            } else if self
+                .session()
+                .current()
+                .entries
+                .iter()
+                .any(|t| t.incomplete && t.status == Status::PendingReview)
+            {
+                "Partial preview"
+            } else {
+                "Preview changes"
+            }));
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 let label = if self.details {
                     tr("Chat").to_owned()
                 } else {
                     format!("{} ({count})", tr("Details"))
                 };
-                if ui.button(label).clicked() {
+                if ui.add_enabled(!busy, egui::Button::new(label)).clicked() {
                     self.details = !self.details;
                 }
             });
@@ -248,7 +281,11 @@ impl Chat {
                     std::mem::swap(&mut self.original, &mut editor.draft);
                     editor.refresh();
                 }
-            } else if !self.details && ui.button(tr("Layouts")).clicked() {
+            } else if !self.details
+                && ui
+                    .add_enabled(!busy, egui::Button::new(tr("Layouts")))
+                    .clicked()
+            {
                 self.details = true;
             }
         });
@@ -376,15 +413,14 @@ impl Thread {
         } else {
             "Ask a design question"
         }));
-        let privacy =
-            "Sending shares this chat and the design details the model requests, including prices.";
+        let privacy = "Your provider receives this chat, attached images and requested design details, including prices.";
         if profile.tools && height < 265. {
             ui.label(sub(privacy));
         } else {
             ui.label(sub(if profile.tools {
                 "Ask about this floor or describe a change. You can refine a preview before applying it."
             } else {
-                "Only your chat and preferences are shared. The model cannot see the design."
+                "Your provider receives your messages, attached images and preferences. Editor tools are off."
             }));
         }
         ui.add_space(5.);
@@ -425,10 +461,21 @@ impl Thread {
         }
     }
 
-    fn input(&mut self, ui: &mut Ui, profile: &Profile, busy: bool, review: bool) -> (bool, bool) {
+    fn input(
+        &mut self,
+        ui: &mut Ui,
+        profile: &Profile,
+        busy: bool,
+        review: bool,
+        live: &mut bool,
+    ) -> (bool, bool, bool) {
         let mut submit = false;
         let mut interrupt = false;
-        let hint = if review {
+        let mut pick = false;
+        self.show_attachment(ui);
+        let hint = if self.image.is_some() {
+            self.image_prompt(profile, review)
+        } else if review {
             "Ask for a revision…"
         } else if profile.tools {
             "Ask about your home…"
@@ -438,6 +485,12 @@ impl Thread {
         let id = ui.make_persistent_id(("message", self.id));
         let focused = ui.memory(|m| m.has_focus(id));
         if focused && !busy && ui.is_enabled() {
+            if ui.input(|i| {
+                pressed_modifiers(i, Key::V).is_some_and(|mods| mods.command && !mods.alt)
+                    && !i.events.iter().any(|e| matches!(e, egui::Event::Paste(_)))
+            }) {
+                self.load_image(chat::Attachment::paste);
+            }
             submit = ui.input_mut(|i| {
                 i.modifiers.is_none() && i.consume_key(egui::Modifiers::NONE, Key::Enter)
             });
@@ -466,31 +519,43 @@ impl Thread {
                     self.focus = false;
                 }
             });
+        let can_send =
+            self.loading.is_none() && (!self.text.trim().is_empty() || self.image.is_some());
         ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
             if review {
                 ui.label(sub("Preview only"));
             } else if profile.tools {
-                ui.checkbox(&mut self.read_only, tr("Read only"))
+                let label = RichText::new(tr("Read only")).size(13.5);
+                ui.add_enabled(!busy, egui::Checkbox::new(&mut self.read_only, label))
                     .on_hover_text(tr("Ask for advice without allowing edits."));
             } else {
                 ui.label(sub("Editor tools off"));
+            }
+            if profile.tools {
+                let enabled = review || !self.read_only;
+                let label = RichText::new(tr("Live")).size(13.5);
+                let help = tr("Show edits in the plan and 3D view as the assistant works. Apply to keep them.");
+                ui.add_enabled(enabled, egui::Checkbox::new(live, label)).on_hover_text(help);
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if busy {
                     interrupt = ui.button(tr("Stop")).clicked();
                 } else {
-                    submit |= ui
-                        .add_enabled_ui(!self.text.trim().is_empty(), |ui| primary(ui, "Send"))
-                        .inner
-                        .clicked();
+                    submit |= ui.add_enabled_ui(can_send, |ui| primary(ui, "Send")).inner.clicked();
                 }
+                let attach = ui.add_enabled_ui(!busy, |ui| {
+                    control(ui, "Attach image", "", self.image.is_some(), false)
+                });
+                pick = attach.inner.on_hover_text(tr("Attach image   ·   Drop or paste a PNG, JPEG or WebP")).clicked();
             });
         });
-        (submit, interrupt)
+        (submit, interrupt, pick)
     }
 
     fn turns(&mut self, ui: &mut Ui, busy: bool, review: bool) -> bool {
         let mut retry = false;
+        let mut resume = false;
         let mut edit = None;
         let len = self.entries.len();
         for (index, t) in self.entries.iter().enumerate() {
@@ -503,6 +568,9 @@ impl Thread {
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.label(RichText::new(tr("You")).font(bold(13.)).color(NAVY));
+                        if let Some(texture) = &t.thumbnail {
+                            images::thumbnail(ui, texture, vec2(ui.available_width(), 106.));
+                        }
                         ui.add(
                             egui::Label::new(RichText::new(&t.exchange.question).color(INK))
                                 .wrap()
@@ -552,6 +620,17 @@ impl Thread {
                     ui.spacing_mut().button_padding = vec2(6., 3.);
                     ui.spacing_mut().interact_size.y = 23.;
                     if !busy
+                        && review
+                        && t.incomplete
+                        && t.status == Status::PendingReview
+                        && self.text.trim().is_empty()
+                        && self.image.is_none()
+                        && ui.small_button(tr("Continue")).clicked()
+                    {
+                        resume = true;
+                    }
+                    if !busy
+                        && self.image.is_none()
                         && self.text.is_empty()
                         && index + 1 == len
                         && matches!(
@@ -564,7 +643,10 @@ impl Thread {
                         retry = true;
                     }
                     if !busy && ui.small_button(tr("Edit prompt")).clicked() {
-                        edit = Some(t.exchange.question.clone());
+                        edit = Some((
+                            t.exchange.question.clone(),
+                            t.exchange.image.clone().zip(t.thumbnail.clone()),
+                        ));
                     }
                     if !t.exchange.answer.is_empty() && ui.small_button(tr("Copy")).clicked() {
                         ui.ctx().copy_text(t.exchange.answer.clone());
@@ -572,15 +654,29 @@ impl Thread {
                 });
             });
         }
-        if let Some(prompt) = edit {
+        if let Some((prompt, image)) = edit {
             self.text = prompt;
+            self.loading = None;
+            self.image_error = None;
+            self.image = image.map(|(image, texture)| Picture { image, texture });
             self.focus = true;
         }
         if retry && let Some(previous) = self.entries.pop() {
             self.text = previous.exchange.question;
+            self.image = previous
+                .exchange
+                .image
+                .zip(previous.thumbnail)
+                .map(|(image, texture)| Picture { image, texture });
             self.read_only = previous.read_only;
         }
-        retry
+        if resume {
+            self.text = tr(
+                "Continue the original request from this preview and finish the remaining edits.",
+            )
+            .into();
+        }
+        retry || resume
     }
 }
 
@@ -606,6 +702,9 @@ fn tool_name(name: &str) -> &'static str {
         "get_estimate" => "Checked estimate",
         "list_catalog" => "Searched library",
         "plan_layout" => "Planned layout",
+        "create_apartment" => "Designed apartment",
+        "draw_plan" => "Drew floor plan",
+        "trace_plan" => "Traced image",
         "describe_edit" => "Checked editing options",
         "propose_edits" => "Checked proposed changes",
         _ => "Unavailable tool",

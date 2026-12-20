@@ -180,7 +180,15 @@ pub(super) fn collect(
                 {
                     editor.shortcuts.push(shortcut);
                 }
-                state.send(key, &mut emit, || clipboard.get_text());
+                state.send(key, &mut emit, || {
+                    // In chat, a non-text selection is an ordinary image paste.
+                    // Avoid the clipboard adapter logging it as an X11 failure.
+                    if editor.chat_visible() {
+                        arboard::Clipboard::new().ok()?.get_text().ok()
+                    } else {
+                        clipboard.get_text()
+                    }
+                });
             }
             WindowEvent::Ime(
                 message @ (Ime::Preedit { window, .. }

@@ -65,7 +65,10 @@ impl Default for Tools {
 }
 impl Tools {
     pub fn reviewing(&self) -> bool {
-        self.design.review || self.versions.is_some()
+        self.design.review || self.live_chat() || self.versions.is_some()
+    }
+    pub fn live_chat(&self) -> bool {
+        self.design.live_view.is_some()
     }
     pub fn live(&self) -> bool {
         self.design.live.is_some()

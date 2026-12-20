@@ -7,7 +7,7 @@ fn function(name: &str, description: &str, properties: Value, required: &[&str])
     }})
 }
 
-pub fn schema(editable: bool) -> Value {
+pub fn schema(editable: bool, has_image: bool) -> Value {
     let id = json!({"type":"integer","minimum":1});
     let text = json!({"type":"string"});
     let page = json!({"type":"integer","minimum":0,"description":"Zero-based result offset for another page."});
@@ -53,7 +53,29 @@ pub fn schema(editable: bool) -> Value {
             .collect::<Vec<_>>();
         let op = json!({"type":"string","enum":names});
         let replace = json!({"type":"boolean","description":"Replace the pending proposal and start from the real design. Defaults to false (append)."});
-        list.push(function("describe_edit","Get the exact required fields and allowed values for a command before using it. Especially useful for fittings, materials, walls and construction.",json!({"op":op}),&["op"]));
+        list.push(function("create_apartment","Create a complete apartment on an empty level in one call. Includes an open kitchen/living room, bedrooms, bathroom, separate WC, hall, doors, windows, storage and furniture. T2/T3/T4/T5 have 1/2/3/4 bedrooms. Use draw_plan instead for reference drawings.",
+            json!({
+                "bedrooms":{"type":"integer","minimum":1,"maximum":4},
+                "area_m2":{"type":"number","description":"Optional total usable area in m². Defaults to 52.5, 65, 77.5 or 90 respectively."},
+                "furnished":{"type":"boolean","description":"Defaults to true."},
+                "names":{"type":"array","items":text,"description":"Localized names in this order: living/kitchen, one per bedroom, bathroom, WC, hall."},
+                "replace":replace
+            }),&["bedrooms"]));
+        list.push(function("draw_plan","Draw a custom floor plan on an empty level using millimetres. Rooms are nonoverlapping rectangles with opposite corners a and b on wall centre lines. Reuse identical coordinates on shared walls. Each opening's at is its centre on an exact wall line. Optional toward is a point in the room the door swings into.",
+            json!({
+                "rooms":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{
+                    "name":text,"a":point,"b":point
+                },"required":["name","a","b"],"additionalProperties":false}},
+                "openings":{"type":"array","maxItems":128,"items":{"type":"object","properties":{
+                    "kind":{"type":"string","enum":["door","window","passage"]},"at":point,"width":number,"toward":point
+                },"required":["kind","at","width"],"additionalProperties":false}},
+                "replace":replace
+            }),&["rooms"]));
+        if has_image {
+            list.push(function("trace_plan","Trace wall lines and opening symbols in the supplied image on an empty level. Pass the real width of the entire image in mm including any margins. Best for clean drawings without text. Check the result against the image. Redraw with draw_plan and replace=true if necessary.",
+                json!({"width_mm":{"type":"number","minimum":10,"maximum":1000000},"orthogonal":{"type":"boolean"},"replace":replace}), &["width_mm"]));
+        }
+        list.push(function("describe_edit" ,"Get the exact required fields and allowed values for a command before using it. Especially useful for fittings, materials, walls and construction.",json!({"op":op}),&["op"]));
         list.push(function("plan_layout","Stage a collision-checked layout on the active floor. place needs a catalogue kind. kitchen aligns cabinets to direction and can add an island. furnish needs a room purpose. style changes finishes. Use this instead of guessing placement coordinates.",
             json!({
                 "task":{"type":"string","enum":["place","kitchen","furnish","style"]},"room":id,

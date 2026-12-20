@@ -157,7 +157,7 @@ impl Editor {
                     if wide {
                         let label = format!(
                             "{}{}",
-                            self.project().name,
+                            locale::display_name(&self.project().name),
                             if self.history.dirty() { " *" } else { "" }
                         );
                         let name = ui.painter().layout_no_wrap(label, bold(15.), WHITE);
@@ -312,7 +312,9 @@ impl Editor {
                         tr(if count == 1 { "room" } else { "rooms" })
                     )));
                     ui.separator();
-                    let (message, c) = if self.previewing() {
+                    let (message, c) = if self.tools.live_chat() {
+                        ("Live preview   ·   Esc to stop and restore your view", BLUE)
+                    } else if self.previewing() {
                         (
                             "Preview   ·   Drag either view to inspect   ·   Esc to cancel",
                             BLUE,
@@ -394,6 +396,7 @@ impl Editor {
         } else {
             236.
         };
+        self.chat_width = width;
         egui::SidePanel::left("sidebar")
             .exact_width(width)
             .resizable(false)

@@ -142,6 +142,7 @@ pub struct Editor {
     layout: Layout,
     split: f32,
     sidebar: bool,
+    chat_width: f32,
     tool: Tool,
     anchor: Option<Point>,
     polygon: Vec<Point>,
@@ -238,6 +239,7 @@ impl Editor {
             layout: Layout::Split,
             split: 0.494,
             sidebar: true,
+            chat_width: 0.,
             tool: Tool::Select,
             anchor: None,
             polygon: vec![],
@@ -818,7 +820,7 @@ impl Editor {
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 // The proposal is read only, but the views remain navigable.
-                if !self.previewing() || self.style_file_open() {
+                if !self.previewing() || self.style_file_open() || self.chat_file_open() {
                     self.protect_workspace(ui);
                 }
                 let bounds = ui.max_rect();

@@ -94,7 +94,7 @@ def main():
             ("truncated", "stopped early"),
             ("filtered", "declined"),
             ("too large", "too large"),
-            ("loop", "Too many tool calls"),
+            ("loop", "repeated the same tool calls"),
         ]:
             chat(prompt, error=error)
         chat("read", settings={**env, "OH3D_AI_API_KEY": "wrong"}, error="Access denied")
@@ -120,6 +120,46 @@ def main():
         print(
             "Stateless Responses calls, private reasoning and incomplete-stream rejection passed.", flush=True
         )
+
+        blank = root / "blank.oh3d"
+        cli("example", blank, "--blank")
+        untouched = blank.read_bytes()
+        proposal = json.loads(cli("chat", blank, "long turn"))
+        assert proposal["calls"] == 18 and not proposal["incomplete"] and not proposal["applied"]
+        assert proposal["tools"][-1] == {"name": "create_apartment", "ok": True}
+        edit_file.write_text(json.dumps(proposal["commands"]))
+        apartment = root / "apartment.oh3d"
+        cli("apply", blank, edit_file, apartment)
+        floor = json.loads(cli("check", apartment))["levels"][0]
+        assert floor["rooms"] == 6 and floor["items"] >= 32 and floor["openings"] == 12
+        assert abs(floor["area_m2"] - 65) < 0.02
+        parallel = json.loads(cli("chat", blank, "parallel floor"))
+        assert parallel["calls"] == 18 and not parallel["incomplete"] and len(parallel["commands"]) == 64
+        for reason, count in (("reply budget", 36), ("call budget", 65)):
+            limited = json.loads(cli("chat", blank, reason))
+            assert limited["incomplete"] and not limited["applied"] and limited["calls"] == count
+            assert len(limited["commands"]) == 64
+        partial = chat("stall after edit")
+        assert partial["incomplete"] and len(partial["commands"]) == 1
+        assert not partial["applied"] and partial["calls"] == 4
+        chat("stalled rejection", error="failed validation")
+        cli("interpret", home, "stall after edit", error="partial proposal")
+        print("18-call apartment, loop detection, incomplete reviews and rejected drafts passed.", flush=True)
+
+        diagram = root / "private-diagram.png"
+        cli("export", apartment, diagram, "--width", "1440")
+        with diagram.open("ab") as stream:
+            stream.write(b"private-metadata")
+        for settings in (env, responses_env):
+            image = json.loads(cli("chat", blank, "build the following plan", "--image", diagram, settings=settings))
+            assert image["tools"] == [{"name": "draw_plan", "ok": True}]
+            assert len(image["commands"]) >= 7 and not image["applied"]
+        assert "annotated" in cli("consult", blank, "describe this image.", "--image", diagram)
+        cli("chat", blank, "reject image", "--image", diagram, error="supports images")
+        count = len(provider.requests)
+        cli("chat", blank, "invalid", "--image", home, error="PNG, JPEG or WebP")
+        assert len(provider.requests) == count and blank.read_bytes() == untouched
+        print("Both vision formats, metadata removal, image rejection and read-only input passed.", flush=True)
 
         # A saved provider can be used without a process-wide API key. Even
         # when one exists, it must never be attached to a different base URL.

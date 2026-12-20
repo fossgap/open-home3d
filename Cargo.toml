@@ -20,10 +20,13 @@ default-run = "open-home3d"
 [features]
 default = ["gles"]
 gles = ["desktop", "bevy_render/gles", "dep:wayland-client", "dep:wayland-backend"]
-desktop = ["dep:raw-window-handle", "dep:bevy", "dep:bevy_render", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
+desktop = ["dep:arboard", "dep:raw-window-handle", "dep:bevy", "dep:bevy_render", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
 gpu = ["home-model/gpu"]
 
 [dependencies]
+arboard = { version = "3.7", optional = true }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 raw-window-handle = { version = "0.6.2", optional = true }
 wayland-client = { version = "0.31.15", features = ["system"], optional = true }
 wayland-backend = { version = "0.3.17", features = ["rwh_06"], optional = true }

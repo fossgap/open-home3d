@@ -1436,8 +1436,6 @@ Search models	Buscar modelos
 Use model	Usar modelo
 Choose a model already installed in Ollama. Use a model with tool support to edit.	Elige un modelo instalado en Ollama. Para editar debe admitir herramientas.
 Enable editor tools	Activar herramientas de edición
-The model can read design details and prices. You approve each preview. Photos and files stay here.	El modelo puede consultar el diseño y los precios. Tú apruebas cada vista previa. Las fotos y los archivos se quedan aquí.
-Only your chat and preferences are shared. The model cannot see the design.	Solo se comparten el chat y las preferencias. El modelo no ve el diseño.
 More settings	Más ajustes
 Stream responses	Mostrar respuestas en tiempo real
 Instructions for this model	Instrucciones para este modelo
@@ -1464,7 +1462,6 @@ Suggest a new living room layout	Sugiere otra distribución para el salón
 How can I make a room feel larger?	¿Cómo puedo hacer que una habitación parezca más grande?
 Suggest a palette for a sunny room	Sugiere colores para una habitación soleada
 How much space does a dining table need?	¿Cuánto espacio necesita una mesa de comedor?
-Sending shares this chat and the design details the model requests, including prices.	Al enviar, se comparten el chat y los datos del diseño que solicite el modelo, incluidos los precios.
 Selection	Selección
 Ask about your home…	Pregunta sobre tu casa…
 Ask for a revision…	Pide un ajuste…
@@ -1545,7 +1542,6 @@ Paste a JSON command list for this floor. It stays on this device.	Pega una list
 Edit · Sharing	Editar · Compartiendo
 Enter a question of up to 16 KiB.	Escribe una pregunta de hasta 16 KiB.
 The assistant timed out. Try a smaller request.	Se agotó el tiempo. Prueba con una solicitud más corta.
-Too many tool calls. No changes were made. Try a smaller request.	Demasiadas llamadas a herramientas. No se hicieron cambios. Prueba con una solicitud más sencilla.
 The provider returned an invalid chat response. Check the API base URL and model.	Respuesta no válida. Revisa la URL base de la API y el modelo.
 The response stopped early. No changes were made.	La respuesta se interrumpió. No se hizo ningún cambio.
 The response was too large. Try a smaller request.	La respuesta era demasiado larga. Prueba con una solicitud más corta.
@@ -1557,3 +1553,39 @@ This provider uses legacy function calls. Choose a model with tool calling.	Este
 The provider reported an error while replying. Check the model and tool support.	El proveedor indicó un error. Revisa el modelo y su compatibilidad con herramientas.
 Editor tools are disabled for this chat.	Las herramientas están desactivadas en este chat.
 That tool is unavailable. Use only the listed editor tools.	Herramienta no disponible. Usa solo las herramientas de edición de la lista.
+Attach image	Adjuntar imagen
+Remove image	Quitar imagen
+Attach image   ·   Drop or paste a PNG, JPEG or WebP	Adjuntar imagen   ·   Arrastra o pega un archivo PNG, JPEG o WebP
+Preparing image…	Preparando imagen…
+Shared on send	Se comparte al enviar
+Your provider receives this image with your message and follow-ups in this chat.	Tu proveedor recibe esta imagen con tu mensaje y los siguientes en este chat.
+Build this floor plan.	Reproduce este plano.
+Describe this image.	Describe esta imagen.
+Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	Elige un PNG, JPEG o WebP de hasta 20 MiB y 32 megapíxeles.
+Clipboard unavailable.	Portapapeles no disponible.
+Copy an image before pasting.	Copia una imagen antes de pegarla.
+Open the chat composer to attach an image.	Abre el chat para adjuntar una imagen.
+The provider rejected the image request. Choose a model that supports images and the selected tools.	El proveedor rechazó la solicitud. Elige un modelo compatible con imágenes y las herramientas seleccionadas.
+Live	En vivo
+Live preview	Vista en directo
+Partial preview	Vista parcial
+Live preview   ·   {value} edits	Vista en directo   ·   {value} cambios
+Live preview   ·   Esc to stop and restore your view	Vista en directo   ·   Esc para detener y volver a la vista anterior
+Show edits in the plan and 3D view as the assistant works. Apply to keep them.	Muestra los cambios en el plano y en 3D mientras trabaja el asistente. Pulsa Aplicar para conservarlos.
+Continue	Continuar
+Continue the original request from this preview and finish the remaining edits.	Retoma la solicitud original desde esta vista previa y termina los cambios pendientes.
+Designed apartment	Vivienda diseñada
+Drew floor plan	Plano dibujado
+Traced image	Imagen calcada
+The assistant reached the reply limit for this turn.	El asistente alcanzó el límite de respuestas para esta solicitud.
+The assistant reached the tool call limit for this turn.	El asistente alcanzó el límite de llamadas a herramientas para esta solicitud.
+The assistant reached the tool data limit for this turn.	Los resultados de las herramientas alcanzaron el límite de datos para esta solicitud.
+The assistant repeated the same tool calls without making progress.	El asistente repitió las mismas llamadas sin avanzar.
+The model can read design details, prices and images you attach. You approve each preview.	El modelo puede ver el diseño, los precios y las imágenes adjuntas. Tú apruebas cada vista previa.
+Your provider receives this chat, attached images and requested design details, including prices.	Tu proveedor recibe este chat, las imágenes adjuntas y los datos del diseño solicitados, incluidos los precios.
+Your provider receives your messages, attached images and preferences. Editor tools are off.	Tu proveedor recibe tus mensajes, imágenes adjuntas y preferencias. Las herramientas de edición están desactivadas.
+Choose Room or Wall to start drawing	Elige Habitación o Pared para empezar a dibujar
+Ground floor	Planta baja
+Untitled home	Casa sin título
+Build a plan in chat	Crear un plano en el chat
+Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.	En Asistente, elige un modelo compatible con imágenes y herramientas. Adjunta un PNG, JPEG o WebP con el clip. Indica una longitud conocida. En vivo muestra los cambios en ambas vistas. Detener restaura la vista anterior. Aplicar conserva los cambios.

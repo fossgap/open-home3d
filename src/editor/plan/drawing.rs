@@ -769,7 +769,7 @@ impl Editor {
             p.text(
                 r.center(),
                 Align2::CENTER_CENTER,
-                "Choose Room or Wall to start drawing",
+                tr("Choose Room or Wall to start drawing"),
                 bold(16.),
                 MUTED,
             );

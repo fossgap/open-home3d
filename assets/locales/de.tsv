@@ -1436,8 +1436,6 @@ Search models	Modelle suchen
 Use model	Modell verwenden
 Choose a model already installed in Ollama. Use a model with tool support to edit.	Wählen Sie ein installiertes Ollama-Modell. Zum Bearbeiten muss es Werkzeuge unterstützen.
 Enable editor tools	Bearbeitungswerkzeuge aktivieren
-The model can read design details and prices. You approve each preview. Photos and files stay here.	Das Modell kann Entwurfsdaten und Preise lesen. Sie bestätigen jede Vorschau. Fotos und Dateien bleiben hier.
-Only your chat and preferences are shared. The model cannot see the design.	Nur Chat und Einstellungen werden geteilt. Das Modell sieht den Entwurf nicht.
 More settings	Weitere Einstellungen
 Stream responses	Antworten live anzeigen
 Instructions for this model	Anweisungen für dieses Modell
@@ -1464,7 +1462,6 @@ Suggest a new living room layout	Schlage eine neue Aufteilung fürs Wohnzimmer v
 How can I make a room feel larger?	Wie wirkt ein Zimmer größer?
 Suggest a palette for a sunny room	Empfiehl Farben für ein sonniges Zimmer
 How much space does a dining table need?	Wie viel Platz braucht ein Esstisch?
-Sending shares this chat and the design details the model requests, including prices.	Beim Senden werden dieser Chat und die vom Modell angeforderten Entwurfsdaten einschließlich Preisen geteilt.
 Selection	Auswahl
 Ask about your home…	Frage zum Entwurf…
 Ask for a revision…	Änderung anfordern…
@@ -1545,7 +1542,6 @@ Paste a JSON command list for this floor. It stays on this device.	JSON-Befehle 
 Edit · Sharing	Bearbeiten · Freigabe
 Enter a question of up to 16 KiB.	Frage mit bis zu 16 KiB eingeben.
 The assistant timed out. Try a smaller request.	Zeitüberschreitung. Kürzere Anfrage versuchen.
-Too many tool calls. No changes were made. Try a smaller request.	Zu viele Werkzeugaufrufe. Keine Änderungen. Kleinere Anfrage versuchen.
 The provider returned an invalid chat response. Check the API base URL and model.	Ungültige Chat-Antwort. API-Basis-URL und Modell prüfen.
 The response stopped early. No changes were made.	Antwort unterbrochen. Keine Änderungen vorgenommen.
 The response was too large. Try a smaller request.	Antwort zu groß. Kürzere Anfrage versuchen.
@@ -1557,3 +1553,39 @@ This provider uses legacy function calls. Choose a model with tool calling.	Dies
 The provider reported an error while replying. Check the model and tool support.	Fehler bei der Antwort. Modell und Werkzeugunterstützung prüfen.
 Editor tools are disabled for this chat.	Werkzeuge in diesem Chat deaktiviert.
 That tool is unavailable. Use only the listed editor tools.	Dieses Werkzeug ist nicht verfügbar. Nur aufgeführte Werkzeuge verwenden.
+Attach image	Bild anhängen
+Remove image	Bild entfernen
+Attach image   ·   Drop or paste a PNG, JPEG or WebP	Bild anhängen   ·   PNG, JPEG oder WebP hier ablegen oder einfügen
+Preparing image…	Bild wird vorbereitet…
+Shared on send	Beim Senden geteilt
+Your provider receives this image with your message and follow-ups in this chat.	Ihr Anbieter erhält dieses Bild mit Ihrer Nachricht und den Folgenachrichten in diesem Chat.
+Build this floor plan.	Diesen Grundriss nachzeichnen.
+Describe this image.	Dieses Bild beschreiben.
+Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	PNG, JPEG oder WebP mit bis zu 20 MiB und 32 Megapixeln wählen.
+Clipboard unavailable.	Zwischenablage nicht verfügbar.
+Copy an image before pasting.	Vor dem Einfügen ein Bild kopieren.
+Open the chat composer to attach an image.	Chat zum Anhängen eines Bildes öffnen.
+The provider rejected the image request. Choose a model that supports images and the selected tools.	Der Anbieter hat die Bildanfrage abgelehnt. Wählen Sie ein Modell, das Bilder und die ausgewählten Werkzeuge unterstützt.
+Live	Live
+Live preview	Live-Vorschau
+Partial preview	Teilvorschau
+Live preview   ·   {value} edits	Live-Vorschau   ·   {value} Änderungen
+Live preview   ·   Esc to stop and restore your view	Live-Vorschau   ·   Esc zum Stoppen und Wiederherstellen der Ansicht
+Show edits in the plan and 3D view as the assistant works. Apply to keep them.	Änderungen während der Bearbeitung im Grundriss und in 3D anzeigen. Zum Behalten auf „Übernehmen“ klicken.
+Continue	Fortsetzen
+Continue the original request from this preview and finish the remaining edits.	Setze die ursprüngliche Anfrage anhand dieser Vorschau fort und schließe die restlichen Änderungen ab.
+Designed apartment	Wohnung entworfen
+Drew floor plan	Grundriss gezeichnet
+Traced image	Bild nachgezeichnet
+The assistant reached the reply limit for this turn.	Der Assistent hat das Antwortlimit für diese Anfrage erreicht.
+The assistant reached the tool call limit for this turn.	Der Assistent hat das Limit für Werkzeugaufrufe für diese Anfrage erreicht.
+The assistant reached the tool data limit for this turn.	Die Werkzeugergebnisse haben das Datenlimit für diese Anfrage erreicht.
+The assistant repeated the same tool calls without making progress.	Der Assistent hat dieselben Werkzeuge mehrfach ohne Fortschritt aufgerufen.
+The model can read design details, prices and images you attach. You approve each preview.	Das Modell kann Entwurfsdetails, Preise und angehängte Bilder einsehen. Sie bestätigen jede Vorschau.
+Your provider receives this chat, attached images and requested design details, including prices.	Ihr Anbieter erhält diesen Chat, angehängte Bilder und angeforderte Entwurfsdaten einschließlich der Preise.
+Your provider receives your messages, attached images and preferences. Editor tools are off.	Ihr Anbieter erhält Ihre Nachrichten, angehängte Bilder und Einstellungen. Editor-Werkzeuge sind deaktiviert.
+Choose Room or Wall to start drawing	Zum Zeichnen Raum oder Wand auswählen
+Ground floor	Erdgeschoss
+Untitled home	Unbenanntes Haus
+Build a plan in chat	Grundriss im Chat erstellen
+Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.	Im Assistenten ein Modell mit Bild- und Werkzeugunterstützung wählen. Mit der Büroklammer eine PNG-, JPEG- oder WebP-Datei anhängen und eine bekannte Länge angeben. Live zeigt Änderungen in beiden Ansichten. Stopp stellt die vorige Ansicht wieder her. Übernehmen behält die Änderungen.

@@ -192,7 +192,22 @@ try:
     activate(find_node("Ollama"))
     expect(["http://localhost:11434/v1", "Model ID", "List models", "Use model"])
     assert tr("API key") not in names()
-    print("Selected Ollama and verified the provider setup controls without connecting.")
+    # Use a dummy model ID to reach the composer without a model list or a
+    # network request. Settings live in the isolated XDG config directory.
+    model = find_node(tr("Model ID")).get_extents(Atspi.CoordType.WINDOW)
+    window = sp.check_output(["xdotool", "getwindowfocus"], text=True).strip()
+    sp.run(["xdotool", "mousemove", "--window", window, str(model.x+45),
+            str(model.y+model.height+18), "click", "1"], check=True)
+    time.sleep(.35)
+    sp.run(["xdotool", "type", "--delay", "45", "fixture-chat"], check=True)
+    time.sleep(.45)
+    activate(find_node(tr("Use model")))
+    expect(["Read only", "Live", "Attach image", "Send"])
+    activate(find_node(tr("Attach image")))
+    expect(["File name or absolute path", "Cancel"])
+    key("Escape")
+    expect(["Read only", "Live", "Attach image"])
+    print("Verified provider settings, live preview and the attachment picker without connecting.")
 finally:
     app.terminate()
     app.wait(timeout=10)

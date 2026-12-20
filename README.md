@@ -75,13 +75,17 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a model that supports tools. The editor connects directly to the provider you choose. To keep inference local, use a local model served by Ollama. The app does not download weights or run an inference process.
 
+To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.” Check the inferred measurements before applying.
+
+Turn on **Live** to watch the plan and 3D view update together. **Stop** or **Esc** restores the previous design or preview. You can also start from a brief such as “Create a furnished two-bedroom apartment of 65 square metres”.
+
 In Alder, try “Move the kitchen against the north wall and add an island”. The model can inspect the floor and use the placement solver to check door swings, aisles and access. Ask for a revision in the same chat. Check **Details** and both views, then choose **Apply** or **Discard**. **Ctrl+Z** undoes the accepted batch.
 
 ![Alder apartment with the chat, floor plan and 3D preview showing a revised sofa placement and colour](docs/images/assistant-preview.png)
 
 *The [desktop test](scripts/test-desktop.py) uses a local test provider to move the sofa and change its colour. Both edits are waiting for approval.*
 
-Sending shares your conversation and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
+Sending shares your conversation, the most recent attached image and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
 
 Editor tools are ready when you start chatting. For a separate MCP client, choose **Edit → External tools → Copy MCP connection settings** or run `open-home3d mcp PATH.oh3d` for one saved design. See [external clients](docs/automation.md#connect-to-a-live-window) and the [example client](examples/mcp_client.py).
 

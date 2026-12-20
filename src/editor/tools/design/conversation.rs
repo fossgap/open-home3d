@@ -10,7 +10,11 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
+mod images;
+mod live;
 mod settings;
+use images::Picture;
+use std::collections::VecDeque;
 mod thread;
 use settings::Settings;
 
@@ -77,6 +81,8 @@ enum Status {
 #[derive(Default)]
 struct Turn {
     exchange: Exchange,
+    thumbnail: Option<egui::TextureHandle>,
+    incomplete: bool,
     status: Status,
     tools: Vec<(String, Option<String>)>,
     tokens: u64,
@@ -88,6 +94,9 @@ struct Thread {
     id: u64,
     entries: Vec<Turn>,
     text: String,
+    image: Option<Picture>,
+    loading: Option<Task<chat::Attachment>>,
+    image_error: Option<String>,
     read_only: bool,
     focus: bool,
     jump: bool,
@@ -126,6 +135,8 @@ pub(super) struct Chat {
     chats: HashMap<Scope, Sessions>,
     active: Option<Scope>,
     pending: Option<Pending>,
+    frames: VecDeque<chat::Snapshot>,
+    hide_live: bool,
     details: bool,
     original: Option<Project>,
 }
@@ -173,10 +184,19 @@ impl Chat {
         let profile = settings.profile().clone();
         let key = settings.key();
         let thread = self.session().current();
-        if thread.text.trim().is_empty() {
+        if thread.text.trim().is_empty() && thread.image.is_some() {
+            thread.text = thread.image_prompt(&profile, review).into();
+        }
+        if thread.text.trim().is_empty() || thread.loading.is_some() {
             return;
         }
         let question = std::mem::take(&mut thread.text).trim().to_owned();
+        let (image, thumbnail) = thread
+            .image
+            .take()
+            .map(|p| (Some(p.image), Some(p.texture)))
+            .unwrap_or_default();
+        thread.image_error = None;
         let read_only = !review && thread.read_only;
         let history: Vec<_> = thread
             .entries
@@ -195,7 +215,9 @@ impl Chat {
             .rev()
             .collect();
         thread.entries.push(Turn {
+            thumbnail,
             exchange: Exchange {
+                image: image.clone(),
                 question: question.clone(),
                 ..Default::default()
             },
@@ -226,12 +248,28 @@ impl Chat {
                 selection: &selected,
                 history: &history,
                 question: &question,
+                image: image.as_ref(),
+                // The user can switch Live on or off mid-turn. Hidden results
+                // stay private and only the latest can be redisplayed.
+                live_preview: profile.tools && !read_only,
                 pending: &commands,
                 read_only,
                 language,
             };
             chat::ask(request, stop, |event| {
                 let mut queue = events.lock().unwrap_or_else(|e| e.into_inner());
+                if matches!(event, Progress::Preview(_)) {
+                    // A burst of calls must not retain an unbounded queue of homes.
+                    let mut frames = 0;
+                    if let Some(i) = queue.iter().rposition(|e| {
+                        if matches!(e, Progress::Preview(_)) {
+                            frames += 1;
+                        }
+                        frames >= 4
+                    }) {
+                        queue.remove(i);
+                    }
+                }
                 if let Progress::Text(piece) = &event
                     && let Some(Progress::Text(last)) = queue.last_mut()
                 {
@@ -270,7 +308,13 @@ impl Chat {
         let pending = self.pending.as_mut()?;
         let stale = editor.history.revision() != pending.revision
             || editor.level != pending.level
-            || editor.selection != pending.selection;
+            || editor
+                .tools
+                .design
+                .live_view
+                .as_ref()
+                .map_or(&editor.selection, |v| &v.selection)
+                != &pending.selection;
         let ready = if stale {
             Some(Err(
                 "The design or selection changed. Retry with the current view.".into(),
@@ -283,23 +327,42 @@ impl Chat {
         if ready.is_some() {
             self.pending = None;
         }
+        let mut frames = Vec::new();
         let thread = self.session().current();
         let turn = thread.entries.last_mut()?;
         for event in events {
             match event {
+                Progress::Preview(frame) => frames.push(*frame),
                 Progress::BeginReply => turn.exchange.answer.clear(),
                 Progress::Text(text) => turn.exchange.answer.push_str(&text),
                 Progress::Tool { name, error } => turn.tools.push((name, error)),
             }
         }
-        match ready? {
+        let Some(ready) = ready else {
+            self.frames.extend(frames);
+            while self.frames.len() > 4 {
+                self.frames.pop_front();
+            }
+            return None;
+        };
+        match ready {
             Ok(answer) => {
-                turn.exchange.answer = answer.text;
+                turn.incomplete = answer.incomplete;
+                turn.exchange.answer = if turn.incomplete {
+                    locale::notice(&answer.text)
+                } else {
+                    answer.text
+                };
                 turn.tokens = answer.tokens;
                 if let Some(draft) = answer.draft {
                     turn.exchange.outcome = format!(
-                        "{} edits pending review. Use tools to inspect the draft.",
-                        draft.ready.commands.len()
+                        "{} edits pending review. {}Use tools to inspect the draft.",
+                        draft.ready.commands.len(),
+                        if turn.incomplete {
+                            "Incomplete, more work may be needed. "
+                        } else {
+                            ""
+                        }
                     );
                     turn.status = Status::PendingReview;
                     for prior in thread
@@ -336,7 +399,10 @@ impl Editor {
         self.tools = Tools::default();
         self.tools.design.chat.settings = settings;
     }
-    pub(in crate::editor) fn chat_visible(&self) -> bool {
+    pub(crate) fn chat_visible(&self) -> bool {
+        if self.tools.live_chat() {
+            return true;
+        }
         if !self.previewing() {
             return self.side == Side::Assistant;
         }
@@ -349,7 +415,11 @@ impl Editor {
     pub(super) fn chat_panel(&mut self, ui: &mut Ui, review: bool) {
         let mut chat = std::mem::take(&mut self.tools.design.chat);
         let mut settings = chat.settings.take().unwrap_or_default();
+        if self.chat_file_open() {
+            ui.disable();
+        }
         let action = chat.draw(self, ui, &mut settings, review);
+        self.sync_chat_preview(&mut chat, ui.ctx(), matches!(action, Action::Preview(_)));
         chat.settings = Some(settings);
         self.tools.design.chat = chat;
         match action {
@@ -383,6 +453,7 @@ mod tests {
         sender
             .send(Ok(Answer {
                 text: "Preview ready".into(),
+                incomplete: false,
                 draft: Some(chat::Draft { ready, plan: None }),
                 tokens: 10,
                 calls: 1,
@@ -433,6 +504,44 @@ mod tests {
                 Status::Failed(_)
             ));
             assert!(editor.draft.is_none());
+        }
+    }
+
+    #[test]
+    fn live_can_be_hidden_reopened_and_cancelled_even_after_a_selected_object_disappears() {
+        let home = Project::example();
+        let ctx = egui::Context::default();
+        for revision in [false, true] {
+            let mut editor = Editor::from_project(home.clone(), None);
+            editor.selection = vec![23];
+            if revision {
+                let (mut original, _) = ready_turn(&editor);
+                let draft = original.collect(&editor, &ctx).unwrap();
+                editor.preview_chat_edits(draft);
+            }
+            let prior = editor.project().clone();
+            let live = prior.preview(0, &[Command::Delete { id: 23 }]).unwrap();
+            let (mut chat, stop) = ready_turn(&editor);
+            chat.frames.push_back(chat::Snapshot {
+                project: live.clone(),
+                edits: 1,
+            });
+            for hidden in [false, true, false] {
+                chat.hide_live = hidden;
+                editor.sync_chat_preview(&mut chat, &ctx, false);
+                assert_eq!(editor.project(), if hidden { &prior } else { &live });
+                assert_eq!(editor.selection.contains(&23), hidden);
+                assert_eq!(editor.tools.live_chat(), !hidden);
+                assert_eq!(editor.history.project(), &home);
+            }
+            chat.stop();
+            editor.sync_chat_preview(&mut chat, &ctx, false);
+            assert!(stop.load(Ordering::Relaxed));
+            assert_eq!(editor.project(), &prior);
+            assert_eq!(editor.selection, [23]);
+            assert_eq!(editor.previewing(), revision);
+            assert!(!editor.history.can_undo());
+            assert!(chat.frames.is_empty());
         }
     }
 

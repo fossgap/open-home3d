@@ -1,5 +1,6 @@
 """Deterministic OpenAI-compatible test endpoint. Binds only to loopback."""
 
+import base64
 import contextlib
 import json
 import os
@@ -10,11 +11,45 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 KEY = "test-key-not-a-real-credential"
 MODEL = "fixture-chat"
 READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog"}
-WRITE = {"plan_layout", "describe_edit", "propose_edits"}
+WRITE = {"draw_plan", "create_apartment", "plan_layout", "describe_edit", "propose_edits"}
 
 
 def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+PLAN = {
+    "rooms": [
+        {"name": "Living room", "a": [0, 0], "b": [4120, 3120]},
+        {"name": "Bedroom", "a": [4120, 0], "b": [7240, 3120]},
+    ],
+    "openings": [
+        {"kind": "door", "at": [4120, 1560], "width": 830, "toward": [5000, 1560]},
+        {"kind": "window", "at": [5800, 0], "width": 1200},
+        {"kind": "door", "at": [800, 3120], "width": 930},
+    ],
+}
+
+
+def user_text(message, responses=False):
+    content = message["content"]
+    if isinstance(content, str):
+        return content
+    text, image = content
+    if responses:
+        assert text["type"] == "input_text" and image["type"] == "input_image"
+        assert image["detail"] == "high"
+        url = image["image_url"]
+    else:
+        assert text["type"] == "text" and image["type"] == "image_url"
+        url = image["image_url"]["url"]
+    header, data = url.split(",", 1)
+    raw = base64.b64decode(data, validate=True)
+    assert (header == "data:image/png;base64" and raw.startswith(b"\x89PNG")) or (
+        header == "data:image/jpeg;base64" and raw.startswith(b"\xff\xd8")
+    )
+    assert b"private-metadata" not in raw
+    return text["text"]
 
 
 class Provider:
@@ -107,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             assert KEY.encode() not in body
             assert not any(
-                term in body for term in (b".oh3d", b"asset-secret", b"photo-secret", b"provider-file-secret")
+                term in body for term in (b".oh3d", b"asset-secret", b"photo-secret", b"provider-file-secret", b"private-diagram")
             )
             data = json.loads(body)
             assert data["model"] in (MODEL, "other-model")
@@ -126,11 +161,12 @@ class Handler(BaseHTTPRequestHandler):
     def response_turn(self, data):
         assert data["store"] is False
         assert data["instructions"] and "messages" not in data and "previous_response_id" not in data
-        assert {tool["name"] for tool in data["tools"]} == READ | WRITE
+        vision = isinstance(data["input"][0]["content"], list)
+        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan"} if vision else set())
         assert all(tool["type"] == "function" and not tool["strict"] for tool in data["tools"])
         messages = data["input"]
         assert messages[0]["role"] == "user"
-        prompt = messages[0]["content"]
+        prompt = user_text(messages[0], responses=True)
         content = ""
         if len(messages) == 1:
             items = [
@@ -139,9 +175,9 @@ class Handler(BaseHTTPRequestHandler):
                     "type": "function_call",
                     "id": "fc_123",
                     "call_id": "c_123",
-                    "name": "propose_edits",
+                    "name": "draw_plan" if vision else "propose_edits",
                     "arguments": json.dumps(
-                        {"commands": [{"op": "rename", "id": 20, "name": "Reading room"}]}
+                        PLAN if vision else {"commands": [{"op": "rename", "id": 20, "name": "Reading room"}]}
                     ),
                 },
             ]
@@ -150,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
             output = messages[3]
             assert output["type"] == "function_call_output" and output["call_id"] == "c_123"
             assert json.loads(output["output"])["applied"] is False
-            content = "The reading room is ready to preview."
+            content = "The plan is ready." if vision else "The reading room is ready to preview."
             items = [
                 {
                     "type": "message",
@@ -191,10 +227,12 @@ class Handler(BaseHTTPRequestHandler):
         messages = data["messages"]
         assert messages[0]["role"] == "system"
         question = max(i for i, msg in enumerate(messages) if msg["role"] == "user")
-        prompt = messages[question]["content"].strip().lower()
+        images = [m for m in messages if m["role"] == "user" and isinstance(m["content"], list)]
+        assert len(images) <= 1
+        prompt = user_text(messages[question]).strip().lower()
         answers = messages[question + 1 :]
         names = {t["function"]["name"] for t in data.get("tools", [])}
-        assert names in (READ | WRITE, READ, set())
+        assert names in (READ | WRITE | ({"trace_plan"} if images else set()), READ, set())
         if not names:
             assert "tools" not in data and "Active level ID" not in messages[0]["content"]
             assert "Selected IDs" not in messages[0]["content"]
@@ -212,6 +250,74 @@ class Handler(BaseHTTPRequestHandler):
         self.round = len(results)
         self.stream = data["stream"] and prompt != "plain json"
         provider = self.server.provider
+        if prompt == "reject image":
+            assert images
+            return self.respond(400, b'{"error":"private response text"}')
+        if prompt == "describe this image.":
+            assert images and names in (READ, set())
+            return self.reply("An annotated floor plan.")
+        if prompt in ("build this floor plan.", "build the following plan", "use 7.24 metres"):
+            assert len(images) == 1
+            if prompt == "use 7.24 metres":
+                assert images[0] == messages[question - 2]
+            if not results:
+                return self.calls(("draw_plan", PLAN))
+            assert results[0]["floor"]["openings"] == 3 and not results[0]["applied"]
+            return self.reply("Two rooms and three openings are ready to review.")
+        if prompt == "use the picture":
+            assert images
+            return self.reply("What is the width of the plan?")
+        if prompt == "parallel floor":
+            if not results:
+                reads = [("list_catalog", {"offset": n, "limit": 1}) for n in range(17)]
+                return self.calls(*reads, ("create_apartment", {"bedrooms": 2}))
+            assert len(results) == 18 and len(results[-1]["floor"]["rooms"]) == 6
+            return self.reply("The apartment is ready.")
+        if prompt in ("reply budget", "call budget"):
+            if not results:
+                return self.calls(("create_apartment", {"bedrooms": 2}))
+            size = 1 if prompt == "reply budget" else 32
+            return self.calls(*[("list_catalog", {"offset": len(results) + n, "limit": 1}) for n in range(size)])
+        showcase = prompt == "create a furnished two-bedroom apartment of 65 square metres."
+        if showcase or prompt in ("t3", "oui", "long turn", "live", "live failure"):
+            if prompt == "oui":
+                assert "65 m²" in messages[question - 1]["content"]
+            if prompt == "long turn" and len(results) < 17:
+                return self.calls(("list_catalog", {"offset": len(results), "limit": 1}))
+            if not results or prompt == "long turn" and len(results) == 17:
+                return self.calls(("create_apartment", {
+                    "bedrooms": 2, "area_m2": 65, "furnished": True,
+                    "names": (["Living & kitchen", "Bedroom 1", "Bedroom 2", "Bathroom", "WC", "Hall"] if showcase else
+                              ["Séjour et cuisine", "Chambre 1", "Chambre 2", "Salle de bains", "WC", "Entrée"]),
+                }))
+            assert results[-1]["floor"]["furniture"] >= 32 and not results[-1]["applied"]
+            if showcase or prompt.startswith("live"):
+                provider.unblock.wait(30)
+            if prompt == "live failure":
+                return self.respond(503, b'{"error":"private response text"}')
+            if showcase:
+                return self.reply("The 65 m² apartment is ready to review.")
+            return self.reply("Le T3 de 65 m² est prêt à vérifier.")
+        if prompt == "creer un t3 completement amenage":
+            return self.reply("Je vous propose environ 65 m². Je pars sur cette base ?")
+        if prompt in ("stall after edit", "stalled rejection"):
+            if not results:
+                return self.calls(("propose_edits", {"commands": [{"op": "rename", "id": 20, "name": "Den"}]}))
+            if prompt == "stalled rejection" and len(results) == 1:
+                return self.calls(("propose_edits", {"commands": [{"op": "delete", "id": 999999}]}))
+            return self.calls(("get_project", {}))
+        if prompt.startswith("continue the original"):
+            assert "incomplete" in messages[question - 1]["content"].lower()
+            if not results:
+                return self.calls(("propose_edits", {"commands": [{"op": "rename", "id": 23, "name": "Seat"}]}))
+            assert results[-1]["edits"] == 2
+            return self.reply("The two edits are ready.")
+        if prompt == "live revision":
+            if not results:
+                return self.calls(("create_apartment", {"replace": True, "bedrooms": 1, "furnished": False}))
+            assert not results[-1]["applied"] and not results[-1]["floor"]["furniture"]
+            provider.unblock.wait(30)
+            return self.reply("One bedroom instead.")
         if prompt == "slow":
             provider.unblock.wait(20)
             return self.reply("Stopped reply must be ignored")

@@ -49,6 +49,10 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Recover a design",
         "Press Ctrl+H to preview earlier edits and saves. Save a copy before restoring a different version.",
     ),
+    (
+        "Build a plan in chat",
+        "Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[

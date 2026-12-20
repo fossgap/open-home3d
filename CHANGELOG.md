@@ -3,6 +3,9 @@
 ## Unreleased
 
 - [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.
+- Attach a PNG, JPEG or WebP to chat with the paperclip, drag and drop, or paste. A vision model can turn a measured drawing into editable walls, rooms and openings.
+- Watch checked assistant edits in the plan and 3D view with **Live**. Toggle it during a request or stop to restore the earlier preview.
+- A single editor tool can now build a furnished apartment with one to four bedrooms. Longer requests get more tool rounds, and **Continue** can resume a validated partial preview.
 - Use session credentials or the Linux keyring. The editor no longer runs local inference or installs a model. Existing model files are left untouched. Flatpak now permits network access for provider requests.
 - Design plugins and external MCP sharing are under **Edit**. Chat has direct access to checked editor tools. The offline `suggest` command remains available for scripts.
 

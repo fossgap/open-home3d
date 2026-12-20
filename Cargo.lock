@@ -3917,11 +3917,14 @@ dependencies = [
 name = "open-home3d"
 version = "1.0.0"
 dependencies = [
+ "arboard",
+ "base64 0.22.1",
  "bevy",
  "bevy_egui",
  "bevy_render",
  "bytemuck",
  "home-model",
+ "image",
  "raw-window-handle",
  "reqwest",
  "secret-service",

@@ -624,9 +624,9 @@ impl Form {
         ui.add_space(4.);
         ui.checkbox(&mut self.profile.tools, tr("Enable editor tools"));
         ui.label(sub(if self.profile.tools {
-            "The model can read design details and prices. You approve each preview. Photos and files stay here."
+            "The model can read design details, prices and images you attach. You approve each preview."
         } else {
-            "Only your chat and preferences are shared. The model cannot see the design."
+            "Your provider receives your messages, attached images and preferences. Editor tools are off."
         }));
         ui.collapsing(tr("More settings"), |ui| {
             ui.checkbox(&mut self.profile.stream, tr("Stream responses"));

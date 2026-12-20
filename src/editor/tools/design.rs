@@ -8,6 +8,7 @@ use home_model::assistant::{self, Proposal};
 #[derive(Default)]
 pub(super) struct Panel {
     pub review: bool,
+    pub(super) live_view: Option<LiveView>,
     chat: conversation::Chat,
     pub inbox: Option<Proposal>,
     pub(super) live: Option<crate::mcp::live::Session>,
@@ -24,6 +25,14 @@ pub(super) struct Panel {
     previous_fit: Option<PlanState>,
     trace: Option<trace::Review>,
     tracing: Option<trace::Task>,
+}
+// A live tool result is display state, never an approved editor transaction.
+pub(super) struct LiveView {
+    draft: Option<Project>,
+    plan: PlanState,
+    selection: Vec<Id>,
+    edits: usize,
+    shown: Instant,
 }
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Source {
@@ -357,6 +366,10 @@ impl Editor {
         }
     }
     pub(in crate::editor) fn review_panel(&mut self, ui: &mut Ui) {
+        if self.tools.live_chat() && !self.tools.design.review {
+            self.chat_panel(ui, false);
+            return;
+        }
         if self.tools.design.scheme.is_some() {
             ui.add_enabled_ui(!self.style_file_open(), |ui| self.style_panel(ui));
             return;

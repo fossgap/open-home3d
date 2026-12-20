@@ -248,7 +248,7 @@ fn controls(
     }
     for file in drop_files.read() {
         if let FileDragAndDrop::DroppedFile { path_buf, .. } = file {
-            e.dropped(path_buf.clone())
+            e.dropped(path_buf.clone(), ctx.pointer_latest_pos())
         }
     }
     e.ui(ctx);

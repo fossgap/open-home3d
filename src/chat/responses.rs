@@ -3,7 +3,7 @@
 //! No previous_response_id, remote conversation, background run or hosted tool.
 use super::{
     config::Profile,
-    wire::{BROKEN, Call, INTERRUPTED, LIMIT, MAX_TEXT},
+    wire::{BROKEN, Call, INTERRUPTED, LIMIT, MAX_ARGUMENTS, MAX_CALLS_PER_REPLY, MAX_TEXT},
 };
 use home_model::Result;
 use serde_json::{Value, json};
@@ -73,7 +73,10 @@ pub fn decode(event: &Value) -> Result<Event<'_>> {
                         .ok_or_else(|| BROKEN.to_owned())
                 };
                 let (id, name, args) = (field("call_id")?, field("name")?, field("arguments")?);
-                if id.len() > 256 || name.len() > 96 || args.len() > 128 * 1024 || calls.len() >= 16
+                if id.len() > 256
+                    || name.len() > 96
+                    || args.len() > MAX_ARGUMENTS
+                    || calls.len() >= MAX_CALLS_PER_REPLY
                 {
                     return Err(LIMIT.into());
                 }
@@ -114,6 +117,29 @@ pub fn decode(event: &Value) -> Result<Event<'_>> {
 mod tests {
     use super::*;
     use crate::chat::wire::Decoder;
+
+    #[test]
+    fn accepts_parallel_design_calls_within_the_shared_reply_limit() {
+        for count in [18, MAX_CALLS_PER_REPLY, MAX_CALLS_PER_REPLY + 1] {
+            let output: Vec<_> = (0..count)
+                .map(|id| {
+                    json!({
+                        "type":"function_call","call_id":format!("call_{id}"),
+                        "name":"get_project","arguments":"{}"
+                    })
+                })
+                .collect();
+            let response = json!({"status":"completed","output":output});
+            if count > MAX_CALLS_PER_REPLY {
+                assert!(decode(&response).is_err());
+            } else {
+                let Event::Completed(reply) = decode(&response).unwrap() else {
+                    panic!("expected a completed reply")
+                };
+                assert_eq!(reply.calls.len(), count);
+            }
+        }
+    }
 
     #[test]
     fn responses_replays_only_completed_items_and_keeps_reasoning_out_of_text() {

@@ -81,6 +81,14 @@ pub(super) fn tr(s: &str) -> &str {
         .translate(s)
 }
 
+/// Translate only the initial editor labels. Never rewrite a saved name.
+pub(super) fn display_name(name: &str) -> &str {
+    match name {
+        "Ground floor" | "Untitled home" => tr(name),
+        _ => name,
+    }
+}
+
 /// Translate fixed labels before inserting user names, paths, and numbers.
 pub(super) fn with_value(template: &str, value: impl std::fmt::Display) -> String {
     tr(template).replace("{value}", &value.to_string())

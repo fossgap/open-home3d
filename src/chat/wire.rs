@@ -9,7 +9,8 @@ pub const BROKEN: &str =
 pub const INTERRUPTED: &str = "The response stopped early. No changes were made.";
 pub const LIMIT: &str = "The response was too large. Try a smaller request.";
 pub const MAX_TEXT: usize = 64 * 1024;
-const MAX_ARGUMENTS: usize = 128 * 1024;
+pub const MAX_ARGUMENTS: usize = 128 * 1024;
+pub const MAX_CALLS_PER_REPLY: usize = 32;
 
 #[derive(Default)]
 pub struct Call {
@@ -209,7 +210,7 @@ impl Decoder {
                     return Err(BROKEN.into());
                 }
                 let index = v["index"].as_u64().unwrap_or(position as u64) as usize;
-                if index >= 16 {
+                if index >= MAX_CALLS_PER_REPLY {
                     return Err("Too many tool calls in a single reply.".into());
                 }
                 let call = self.calls.entry(index).or_default();

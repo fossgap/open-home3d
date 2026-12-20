@@ -684,15 +684,15 @@ impl Editor {
                 ui.separator();
             }
             if self.previewing() {
-                ui.add(egui::Label::new(&self.floor().name).truncate());
+                ui.add(egui::Label::new(locale::display_name(&self.floor().name)).truncate());
             } else {
                 let mut level = self.level;
                 egui::ComboBox::from_id_salt("level")
                     .width(124.)
-                    .selected_text(&self.floor().name)
+                    .selected_text(locale::display_name(&self.floor().name))
                     .show_ui(ui, |ui| {
                         for (idx, l) in self.project().levels.iter().enumerate() {
-                            ui.selectable_value(&mut level, idx, &l.name);
+                            ui.selectable_value(&mut level, idx, locale::display_name(&l.name));
                         }
                     });
                 if level != self.level {

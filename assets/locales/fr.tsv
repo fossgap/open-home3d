@@ -1436,8 +1436,6 @@ Search models	Rechercher un modèle
 Use model	Utiliser ce modèle
 Choose a model already installed in Ollama. Use a model with tool support to edit.	Choisissez un modèle installé dans Ollama. Pour modifier le plan, il doit prendre en charge les outils.
 Enable editor tools	Activer les outils d’édition
-The model can read design details and prices. You approve each preview. Photos and files stay here.	Le modèle peut consulter le plan et les prix. Vous validez chaque aperçu. Les photos et fichiers restent ici.
-Only your chat and preferences are shared. The model cannot see the design.	Seuls vos messages et préférences sont partagés. Le modèle ne voit pas le plan.
 More settings	Autres réglages
 Stream responses	Afficher les réponses en continu
 Instructions for this model	Consignes pour ce modèle
@@ -1464,7 +1462,6 @@ Suggest a new living room layout	Propose un nouvel agencement du salon
 How can I make a room feel larger?	Comment agrandir visuellement une pièce ?
 Suggest a palette for a sunny room	Propose une palette pour une pièce ensoleillée
 How much space does a dining table need?	Quel espace prévoir pour une table à manger ?
-Sending shares this chat and the design details the model requests, including prices.	L’envoi partage cette discussion et les données du plan demandées par le modèle, prix compris.
 Selection	Sélection
 Ask about your home…	Posez une question sur votre projet…
 Ask for a revision…	Précisez la modification…
@@ -1545,7 +1542,6 @@ Paste a JSON command list for this floor. It stays on this device.	Collez une li
 Edit · Sharing	Édition · Partage
 Enter a question of up to 16 KiB.	Posez une question de 16 Kio maximum.
 The assistant timed out. Try a smaller request.	Délai dépassé. Essayez une demande plus courte.
-Too many tool calls. No changes were made. Try a smaller request.	Trop d’appels aux outils. Aucun changement. Essayez une demande plus simple.
 The provider returned an invalid chat response. Check the API base URL and model.	Réponse incorrecte. Vérifiez l’URL de base de l’API et le modèle.
 The response stopped early. No changes were made.	Réponse interrompue. Aucune modification effectuée.
 The response was too large. Try a smaller request.	Réponse trop longue. Essayez une demande plus simple.
@@ -1557,3 +1553,39 @@ This provider uses legacy function calls. Choose a model with tool calling.	Ce f
 The provider reported an error while replying. Check the model and tool support.	Le fournisseur signale une erreur. Vérifiez le modèle et la prise en charge des outils.
 Editor tools are disabled for this chat.	Outils désactivés pour cette discussion.
 That tool is unavailable. Use only the listed editor tools.	Cet outil est indisponible. Utilisez les outils d’édition proposés.
+Attach image	Joindre une image
+Remove image	Retirer l’image
+Attach image   ·   Drop or paste a PNG, JPEG or WebP	Joindre une image   ·   Déposez ou collez un fichier PNG, JPEG ou WebP
+Preparing image…	Préparation de l’image…
+Shared on send	Partagée à l’envoi
+Your provider receives this image with your message and follow-ups in this chat.	Votre fournisseur reçoit cette image avec votre message et les suivants dans cette discussion.
+Build this floor plan.	Reproduis ce plan.
+Describe this image.	Décris cette image.
+Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	Choisissez une image PNG, JPEG ou WebP de 20 Mio et 32 mégapixels maximum.
+Clipboard unavailable.	Presse-papiers inaccessible.
+Copy an image before pasting.	Copiez une image avant de la coller.
+Open the chat composer to attach an image.	Ouvrez la discussion pour joindre une image.
+The provider rejected the image request. Choose a model that supports images and the selected tools.	Le fournisseur a refusé la demande. Choisissez un modèle compatible avec les images et les outils sélectionnés.
+Live	Direct
+Live preview	Aperçu en direct
+Partial preview	Aperçu partiel
+Live preview   ·   {value} edits	Aperçu en direct   ·   {value} modifications
+Live preview   ·   Esc to stop and restore your view	Aperçu en direct   ·   Échap pour arrêter et rétablir la vue
+Show edits in the plan and 3D view as the assistant works. Apply to keep them.	Suivez les modifications sur le plan et dans la vue 3D. Cliquez sur Appliquer pour les garder.
+Continue	Continuer
+Continue the original request from this preview and finish the remaining edits.	Reprends la demande initiale à partir de cet aperçu et termine les modifications restantes.
+Designed apartment	Appartement aménagé
+Drew floor plan	Plan dessiné
+Traced image	Plan décalqué
+The assistant reached the reply limit for this turn.	L’assistant a atteint la limite de réponses pour cette demande.
+The assistant reached the tool call limit for this turn.	L’assistant a atteint la limite d’appels aux outils pour cette demande.
+The assistant reached the tool data limit for this turn.	Les résultats des outils ont atteint la limite de données pour cette demande.
+The assistant repeated the same tool calls without making progress.	L’assistant a répété les mêmes appels sans avancer.
+The model can read design details, prices and images you attach. You approve each preview.	Le modèle peut consulter le plan, les prix et les images jointes. Vous validez chaque aperçu.
+Your provider receives this chat, attached images and requested design details, including prices.	Votre fournisseur reçoit cette discussion, les images jointes et les données du plan demandées, prix compris.
+Your provider receives your messages, attached images and preferences. Editor tools are off.	Votre fournisseur reçoit vos messages, images jointes et préférences. Les outils de l’éditeur sont désactivés.
+Choose Room or Wall to start drawing	Choisissez Pièce ou Mur pour commencer à dessiner
+Ground floor	Rez-de-chaussée
+Untitled home	Maison sans titre
+Build a plan in chat	Reproduire un plan dans l’assistant
+Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.	Dans Assistant, choisissez un modèle compatible avec les images et les outils. Joignez un PNG, JPEG ou WebP avec le trombone. Indiquez une longueur connue. Direct montre les changements dans les deux vues. Arrêter rétablit la vue précédente. Appliquer garde les modifications.

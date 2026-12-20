@@ -86,6 +86,8 @@ def check(prefix, name, root):
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
                    "docs/images/catalogue.png", "docs/images/photo-modelling.png", "docs/images/assistant-preview.png",
+                   "docs/images/assistant-live.png", "docs/images/assistant-plan.png", "src/chat/attachment.rs",
+                   "crates/home/src/assistant/floor.rs", "src/editor/tools/design/conversation/live.rs",
                    "src/chat.rs", "src/chat/tools/inspect.rs", "scripts/chat_fixture.py",
                    "assets/fonts/Lato-Regular.ttf", "src/main.rs", "src/world/composite.wgsl"):
         assert (docs / member).is_file()
@@ -95,7 +97,8 @@ def check(prefix, name, root):
     assert not list(prefix.rglob("providers.json"))
     assert not list(prefix.rglob("codex-session-*.md"))
     assert not (docs / "scripts/setup-assistant.py").exists()
-    assert "chat PROJECT" in run(binary, "--help")
+    usage = run(binary, "--help")
+    assert "chat PROJECT" in usage and "--image PLAN.png" in usage
     home = root / (name + " example.oh3d")
     run(binary, "example", home)
     info = json.loads(run(binary, "check", home))

@@ -13,6 +13,7 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import subprocess as sp
 import sys
 import tempfile
@@ -30,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -789,6 +790,184 @@ def exercise_chat(root):
         assert not list(root.glob("home3d-*/live.sock"))
         assert read(path) == after
     assert not list(root.rglob("*.gguf"))
+
+
+def exercise_chat_live(root):
+    """Keep live stages in both views separate from approval, history and disk."""
+    path = root / "blank.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    original = path.read_bytes()
+    before = read(path)
+    plan = (405, 160, 900, 840)
+    model = (920, 160, 1435, 830)
+
+    def difference(a, b, bounds):
+        return sum(ImageStat.Stat(ImageChops.difference(a.crop(bounds), b.crop(bounds))).mean)
+
+    with Provider() as provider, provider.configured(), editor("chat-live", path) as window:
+        window.click(1171, 26)
+        empty = window.shot("live-empty")
+
+        def full(image):
+            return all(difference(image, empty, box) > 18 for box in (plan, model))
+
+        def blank(image):
+            return all(difference(image, empty, box) < 1 for box in (plan, model))
+
+        submit_chat(window, "Create a furnished two-bedroom apartment of 65 square metres.")
+        during = window.wait_for("live-building", full)
+        time.sleep(0.65)
+        window.move(1, 150)
+        window.shot("live-furnished")
+        assert not chat_preview(during)
+        assert provider.requests[-1]["messages"][-1]["role"] == "tool"
+        window.key("ctrl+s")
+        assert path.read_bytes() == original
+        window.key("Escape")
+        window.wait_for("live-cancel", blank)
+        provider.unblock.set()
+        time.sleep(0.3)
+        provider.unblock.clear()
+        window.click(100, 842)  # Live off
+        submit_chat(window, "live")
+        assert blank(window.shot("live-off"))
+        assert provider.requests[-1]["messages"][-1]["role"] == "tool"
+        sent = len(provider.requests)
+        window.click(100, 842)  # Opt in while waiting for the same response
+        window.wait_for("live-resumed", full)
+        window.click(100, 842)
+        window.wait_for("live-hidden", blank)
+        assert len(provider.requests) == sent
+        window.click(348, 842)
+        provider.unblock.set()
+        time.sleep(0.3)
+        window.click(100, 842)
+        submit_chat(window, "live failure")
+        window.wait_for("live-failure", blank)
+        assert path.read_bytes() == original
+        submit_chat(window, "Creer un T3 completement amenage")
+        submit_chat(window, "Oui")
+        preview = window.wait_for("live-t3", lambda im: chat_preview(im) and full(im))
+        assert path.read_bytes() == original
+        provider.unblock.clear()
+        submit_chat(window, "live revision")
+        window.wait_for("live-revision", lambda im: full(im) and difference(im, preview, plan) > 10)
+        window.click(348, 842)
+        provider.unblock.set()
+        window.wait_for("live-prior-preview", lambda im: chat_preview(im) and difference(im, preview, plan) < 1)
+        assert path.read_bytes() == original
+        window.click(42, 160)
+        window.key("ctrl+s")
+        level = read(path)
+        assert len(level["items"]) == 34 and len(level["rooms"]) == 6
+        assert {r["name"] for r in level["rooms"]} >= {"Chambre 1", "Chambre 2", "WC"}
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
+
+
+def exercise_chat_continue(root):
+    """Continue reuses a checked prefix without committing or repeating it."""
+    path = root / "continued.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = read(path)
+    with Provider() as provider, provider.configured(), editor("chat-continue", path) as window:
+        window.click(1171, 26)
+        submit_chat(window, "stall after edit")
+        window.wait_for("chat-incomplete", chat_preview)
+        assert read(path) == before
+        window.click(43, 417)
+        window.wait_for("chat-continued", lambda frame: len(provider.requests) == 6 and chat_preview(frame))
+        assert provider.requests[-1]["messages"][3]["content"].startswith("Continue the original")
+        assert read(path) == before
+        window.click(44, 160)
+        window.key("ctrl+s")
+        after = read(path)
+        assert any(r["id"] == 20 and r["name"] == "Den" for r in after["rooms"])
+        assert any(i["id"] == 23 and i["name"] == "Seat" for i in after["items"])
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
+
+
+def exercise_attachments(root):
+    """Pick, preview, clear, paste and refer to a plan across turns."""
+    path = root / "blank.oh3d"
+    source = root / "source.oh3d"
+    image = root / "private-diagram.png"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    walls = [
+        ([0, 0], [7240, 0], [("window", 5800, 1200)]),
+        ([0, 3120], [7240, 3120], [("door", 800, 930)]),
+        ([0, 0], [0, 3120], []),
+        ([7240, 0], [7240, 3120], []),
+        ([4120, 0], [4120, 3120], [("door", 1560, 830)]),
+    ]
+    commands = root / "walls.json"
+    commands.write_text(json.dumps([
+        {"op": "add_wall", "a": a, "b": b, "openings": [
+            {"kind": kind, "offset": offset, "width": width} for kind, offset, width in openings
+        ]} for a, b, openings in walls
+    ]))
+    sp.run([binary, "apply", path, commands, source], check=True)
+    sp.run([binary, "export", source, image, "--width", "1100"], check=True)
+    original = path.read_bytes()
+    before = read(path)
+
+    def attach(window, label):
+        window.click(294, 842)
+        window.wait_file_field(label)
+        xdo("type", "--delay", "18", str(image))
+        window.key("Return")
+
+    def attached(frame):
+        r, _, b = frame.getpixel((288, 834))
+        return b > r + 90
+
+    with Provider() as provider, provider.configured(), editor("chat-image", path) as window:
+        window.click(1171, 26)
+        attach(window, "chat-image-chooser")
+        window.wait_for("chat-image-picked", attached)
+        assert not provider.requests and path.read_bytes() == original
+        window.key("Return")  # The image-only prompt is shown before sending
+        window.wait_for("chat-reference-review", chat_preview)
+        assert provider.requests[0]["messages"][1]["content"][0]["text"] == "Build this floor plan."
+        assert path.read_bytes() == original
+        window.click(120, 160)
+        window.click(339, 213)
+        sent = len(provider.requests)
+        attach(window, "chat-image-new-thread")
+        window.wait_for("chat-image-repicked", attached)
+        window.click(369, 730)
+        assert not attached(window.shot("chat-image-cleared"))
+        if shutil.which("xclip"):
+            window.click(135, 780)
+            with image.open("rb") as src:
+                sp.run(["xclip", "-selection", "clipboard", "-t", "image/png", "-i"], stdin=src, check=True)
+            window.key("ctrl+v")
+        else:
+            attach(window, "chat-image-chooser-again")
+        window.wait_for("chat-image-reattached", attached)
+        assert len(provider.requests) == sent
+        submit_chat(window, "use the picture")
+        assert len(provider.requests) == sent + 1
+        submit_chat(window, "use 7.24 metres")
+        window.wait_for("chat-image-built", chat_preview)
+        assert path.read_bytes() == original
+        # A file dialog inside preview must not let Escape discard it.
+        window.click(294, 842)
+        window.wait_file_field("chat-image-review-dialog")
+        window.key("Escape")
+        window.wait_for("chat-image-review-restored", chat_preview)
+        window.click(44, 160)
+        window.key("ctrl+s")
+        level = read(path)
+        assert len(level["rooms"]) == 2 and not level.get("blueprint")
+        assert sum(len(w["openings"]) for w in level["walls"]) == 3
+        assert b"private-diagram" not in path.read_bytes()
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
 
 
 def exercise_provider(root):

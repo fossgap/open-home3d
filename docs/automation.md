@@ -20,13 +20,40 @@ Use the model menu to switch profiles or **Add provider**. **Settings → More s
 4. Choose **Apply** for a single undo step or **Discard** to leave the design unchanged. Save explicitly with **Ctrl+S**. Only an editor approval changes your design. A model’s prose or a pasted command array does not execute.
 5. Use **New chat** for a fresh conversation. The **Chats** menu switches, copies or deletes chats for this model. Switching homes clears the conversations and cancels any in-flight request.
 
+### Build a plan from an image
+
+1. Open a blank home with **Ctrl+N** or choose an empty level. Select a model that supports images and function calls. Leave **Read only** off to request an editable plan.
+2. Click the paperclip beside **Send**, drag an image onto the chat panel, or focus the message box and paste with **Ctrl+V**. Attach one PNG, JPEG or WebP of up to 20 MiB and 32 megapixels per message. Hover over the thumbnail for a larger view. Click the cross to remove it before sending.
+3. Include a measurement, for example “Build this plan. The top wall is 7.24 m between wall centres. Keep the two rooms unfurnished.” Sending just the image uses the prompt shown in the message box. A model can also ask for a measurement in a follow-up.
+4. Compare the preview against the drawing. Check scale, room shapes, doors, windows and their positions before approving. Dimensions inferred from a picture are approximate. For a precise reference or PDF, use [the calibrated blueprint workflow](editing.md#trace-a-blueprint).
+
+![A plan attached in chat and the two editable rooms awaiting approval](images/assistant-plan.png)
+
+*The file picker, clipboard and review steps in this example use a local test provider and a generated plan.*
+
+### Watch the assistant work
+
+**Live** is on by default. After a successful editing tool call, both views show the checked proposal while the assistant continues. A large apartment can show the walls, openings and furnishings in stages. Turn **Live** off to see the starting design and on again to see the latest stage. Changing the view makes no extra provider request. **Stop** or **Esc** during a request restores the previous preview or the original design. A fast reply can go straight to review.
+
+![The assistant building a furnished two-bedroom apartment, with the live plan and 3D view](images/assistant-live.png)
+
+*The desktop test uses a local test provider to stage a 65 m² home with 34 furnishings. At this point nothing has been applied.*
+
+Try “Create a fully furnished 65 m² T3 with a separate WC” on an empty floor. The apartment tool supports one to four bedrooms. For a French T3 it creates two bedrooms and a living area with an open kitchen. The other spaces include a bathroom, separate WC and entrance hall.
+
+If a turn reaches its tool budget or stops making progress after successful edits, **Partial preview** preserves the validated draft. Choose **Continue** to resume from that draft, request a revision, approve the visible subset, or discard it. Unresolved validation errors block the new proposal. A rejected or cancelled revision leaves any earlier preview available.
+
 ### What leaves the editor
 
-Opening Assistant and editing settings do not contact a provider. Listing models sends a discovery request. Sending a message shares the current conversation, preferences and interface language with the selected provider. With **Enable editor tools** on, the initial request also reports the active level, selected IDs, display units and number of pending edits. The provider can ask for names, dimensions, positions, finishes, notes, prices, cost estimates and catalogue information. Names and notes may contain personal information. Turn tools off for a separate chat without project context. Read-only mode still allows project queries.
+Opening Assistant and editing settings do not contact a provider. Listing models sends a discovery request. Sending a message shares the current conversation, any active image, preferences and interface language with the selected provider. With **Enable editor tools** on, the initial request also reports the active level, selected IDs, display units and number of pending edits. The provider can ask for names, dimensions, positions, finishes, notes, prices, cost estimates and catalogue information. Names and notes may contain personal information. Turn tools off for a separate chat without project context. Read-only mode still allows project queries.
 
-The client sends selected fields from the in-memory design, including unsaved edits. It does not attach project archives, file paths, coordinates from the sun-location settings, texture or image files, or model geometry assets. A provider can receive information that you type into chat. Its own retention and billing terms apply. Open Home 3D requests `store: false` on Responses and keeps conversation text only in memory. Up to 32 completed exchanges within a 48 KiB history window are reused. Tool results stay within the current turn. Profiles, endpoints, models and chats without tools have separate conversation histories. Removing a provider, changing credentials or switching homes clears the associated chats.
+The client sends selected fields from the in-memory design, including unsaved edits. It does not automatically attach project archives, file paths, coordinates from the sun-location settings, textures, blueprints or model geometry assets.
 
-Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout` and `propose_edits`. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
+Only images you attach are sent. The editor rotates the image according to its metadata, scales its longest side to at most 2048 pixels and re-encodes the pixels without the original metadata or filename. Text visible in the image remains visible to the provider. The latest attachment in the retained conversation is included with follow-ups and tool rounds. Send a new image to replace the reference, or use **New chat** to start without one. Chat attachments stay in memory and are excluded from project files.
+
+The provider also receives information that you type into chat. Its own retention and billing terms apply. Open Home 3D requests `store: false` on Responses and keeps conversation text only in memory. Up to 32 completed exchanges within a 48 KiB history window are reused. Tool results stay within the current turn. Profiles, endpoints, models and chats without tools have separate conversation histories. Removing a provider, changing credentials or switching homes clears the associated chats.
+
+Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan` and `propose_edits`. When an image is present the model can also call `trace_plan` to detect walls and openings on a scratch copy. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
 
 ### Credentials and upgrades
 
@@ -88,8 +115,9 @@ open-home3d consult home.oh3d "How much room is there beside the bed?"
 open-home3d interpret home.oh3d "Rename the bedroom to Reading room" > edits.json
 ```
 
-- `chat` returns JSON with the answer, tool activity, available usage counts, warnings, proposed commands and `applied: false`.
-- `consult` allows only design queries. `interpret` prints only validated commands and fails when the response has no proposal.
+- `chat` returns JSON with the answer, tool activity, available usage counts, warnings, proposed commands, `incomplete` and `applied: false`. Check `incomplete` before using the proposal.
+- `consult` allows only design queries. `interpret` prints only validated commands and fails when the response has no proposal or only a partial one.
+- With a vision model, add `--image PLAN.png` to `chat`, `consult` or `interpret`. The client sends inline [image inputs](https://developers.openai.com/api/docs/guides/images-vision/) through the selected API.
 - Each invocation starts a new conversation and leaves the input untouched. Pass `--level N` for a different floor. Inspect the result before using `apply` to create a separate home.
 - Supply `OH3D_AI_API_KEY` through your environment or a secret manager. Keep credentials out of shell arguments. `OPENAI_BASE_URL`, `OPENAI_MODEL` and `OPENAI_API_KEY` are also recognized. Each environment key is used only at its matching base, defaulting to OpenAI’s official URL. `OH3D_AI_API` accepts `auto`, `chat` and `responses`.
 

@@ -16,6 +16,7 @@ pub(super) enum FileOp {
     SaveLibrary,
     Template,
     Blueprint,
+    ChatImage,
     Texture(Id, SurfacePart, MapChannel),
     Photo,
     PhotoSource(PhotoInput),
@@ -36,6 +37,7 @@ impl FileOp {
             Self::Template => "Add the first floor of a template",
             Self::Save => "Save project",
             Self::Blueprint => "Import blueprint",
+            Self::ChatImage => "Attach image",
             Self::Texture(_, _, MapChannel::Colour) => "Import texture",
             Self::Texture(_, _, MapChannel::Normal) => "Load normal map",
             Self::Texture(_, _, MapChannel::Orm) => "Load ORM map",
@@ -60,9 +62,11 @@ impl FileOp {
             Self::Save | Self::SaveLibrary => &["oh3d"],
             Self::Panorama => &["hdr", "png", "jpg", "jpeg", "webp"],
             Self::Blueprint => &["png", "jpg", "jpeg", "webp", "pdf", "svg"],
-            Self::Photo | Self::PhotoSource(_) | Self::Scheme | Self::Texture(..) => {
-                &["png", "jpg", "jpeg", "webp"]
-            }
+            Self::ChatImage
+            | Self::Photo
+            | Self::PhotoSource(_)
+            | Self::Scheme
+            | Self::Texture(..) => &["png", "jpg", "jpeg", "webp"],
             Self::Model => &["obj", "zip", "glb", "gltf", "dae", "3ds", "kmz"],
             Self::Output(o) => o.ext(),
             Self::Capture(render::Media::Movie) => &["mp4"],
@@ -290,6 +294,9 @@ impl Editor {
             || self.finder.is_some()
             || self.insert.is_some()
     }
+    pub(super) fn chat_file_open(&self) -> bool {
+        self.files.op == Some(FileOp::ChatImage)
+    }
     pub(super) fn style_file_open(&self) -> bool {
         self.files.op == Some(FileOp::Scheme)
     }
@@ -326,7 +333,18 @@ impl Editor {
             1200.
         };
     }
-    pub fn dropped(&mut self, path: PathBuf) {
+    pub fn dropped(&mut self, path: PathBuf, cursor: Option<Pos2>) {
+        if self.sidebar
+            && self.chat_visible()
+            && FileOp::ChatImage.accepts(&path)
+            && cursor.is_none_or(|p| p.x < self.chat_width)
+            && (!self.modal() || (self.previewing() && self.files.op.is_none()))
+        {
+            if let Err(e) = self.attach_chat_image(path) {
+                self.fail(e);
+            }
+            return;
+        }
         if self.modal() {
             return;
         }
@@ -499,6 +517,7 @@ impl Editor {
                 self.refresh()
             }
             FileOp::Scheme => self.choose_style_photo(path)?,
+            FileOp::ChatImage => self.attach_chat_image(path)?,
             FileOp::Panorama => {
                 self.history
                     .change("Load panorama", |p| scene::load_panorama(p, &path))?;

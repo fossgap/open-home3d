@@ -24,11 +24,11 @@ const HELP:&str="Open Home 3D
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d models
-  open-home3d chat PROJECT \"message\" [--level N]
+  open-home3d chat PROJECT \"message\" [--level N] [--image PLAN.png]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--resume] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
-  open-home3d consult PROJECT \"design question\" [--level N]
-  open-home3d interpret PROJECT \"design request\" [--level N]
+  open-home3d consult PROJECT \"design question\" [--level N] [--image PLAN.png]
+  open-home3d interpret PROJECT \"design request\" [--level N] [--image PLAN.png]
   open-home3d mcp PROJECT.oh3d
   open-home3d mcp --live SOCKET
   open-home3d plugin PROJECT PLUGIN.json|SCRIPT.rhai [--level N] [--selected ID] [key=value ...]
@@ -64,6 +64,7 @@ pub fn count(n: Option<&String>) -> Result<usize> {
         .ok_or_else(|| "Choose a count from 1 to 10000".into())
 }
 struct Options {
+    image: Option<std::path::PathBuf>,
     variant: usize,
     level: usize,
     paper: Paper,
@@ -74,8 +75,9 @@ struct Options {
     force: bool,
 }
 impl Options {
-    fn parse(args: &[String]) -> Result<Self> {
+    fn parse(args: &[String], allow_image: bool) -> Result<Self> {
         let mut o = Self {
+            image: None,
             variant: 0,
             level: 0,
             paper: Paper::default(),
@@ -93,6 +95,7 @@ impl Options {
                     .ok_or_else(|| format!("{k} needs a value"))
             };
             match k.as_str() {
+                "--image" if allow_image && o.image.is_none() => o.image = Some(value()?.into()),
                 "--variant" => {
                     o.variant = value()?
                         .parse::<usize>()
@@ -362,7 +365,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
         "suggest" | "consult" | "interpret" | "chat" => {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;
-            let o = Options::parse(&args[3..])?;
+            let o = Options::parse(&args[3..], command != "suggest")?;
             if o.location {
                 return Err("Use --location only when exporting a KMZ.".into());
             }
@@ -381,6 +384,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 let profile = chat::config::Profile::from_cli()?;
                 let stop = std::sync::atomic::AtomicBool::new(false);
                 let mut activity = Vec::new();
+                let image = o.image.as_deref().map(chat::Attachment::load).transpose()?;
                 let request = chat::Request {
                     profile: &profile,
                     key: None,
@@ -389,12 +393,14 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     selection: &[],
                     history: &[],
                     question: text,
+                    image: image.as_ref(),
+                    live_preview: false,
                     pending: &[],
                     read_only: command == "consult",
                     language: "",
                 };
                 let reply = chat::ask(request, &stop, |event| match event {
-                    Progress::BeginReply => (),
+                    Progress::BeginReply | Progress::Preview(_) => (),
                     Progress::Text(_text) => (),
                     Progress::Tool { name, error } => {
                         activity.push(serde_json::json!({"name": name, "ok": error.is_none()}))
@@ -412,10 +418,16 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     let result = serde_json::json!({
                         "text": reply.text, "commands": commands, "layout": layout,
                         "warnings": warnings, "applied": false, "tools": activity,
-                        "calls": reply.calls, "tokens": reply.tokens
+                        "calls": reply.calls, "tokens": reply.tokens, "incomplete":reply.incomplete
                     });
                     println!("{result}");
                     return Ok(true);
+                }
+                if reply.incomplete {
+                    return Err(format!(
+                        "{} Use chat to inspect the partial proposal.",
+                        reply.text
+                    ));
                 }
                 let commands = commands
                     .ok_or("The provider returned no proposed edits. Use chat for advice.")?;
@@ -452,7 +464,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let p = load_home(Path::new(arg(1)?))?;
             let n = if command == "apply" { 3 } else { 2 };
             let dest = arg(n)?;
-            let o = Options::parse(&args[n + 1..])?;
+            let o = Options::parse(&args[n + 1..], false)?;
             if o.location && command != "export" {
                 return Err("Use --location only when exporting a KMZ.".into());
             }

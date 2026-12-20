@@ -16,6 +16,8 @@ Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp -
 
 The [opt-in provider test](../src/chat/live_test.rs) ran against OpenAI’s `gpt-6-astra` on a generated Alder home. Across two turns, the model used seven tool calls to inspect the design, rename the bedroom, add a palm and revise the room name. The test checked the original furniture and the palm position, then approved the draft in memory and undid the entire change. Tool choices and wording may vary between runs.
 
+A second test replayed the French approval “Oui” after a furnished T3 brief. GPT-6 Astra used two tools and produced four checked stages, ending with 64 edits, six spaces, 65.00 m² and 34 furnishings. The image test sent a synthetic two-room drawing at 10 mm per pixel. The resulting proposal had two rooms, two openings and 20.87 m² of usable area. The source image stayed out of the project.
+
 The OpenAI-compatible Chat Completions path also worked with `gpt-4.1-mini` and an external Ollama server. A small Qwen2.5 1.5B model answered a room query and handled a rename with an explicit ID. It guessed an invalid ID in a combined request. The editor rejected that proposal. Model quality and tool support affect the results.
 
 The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
@@ -227,11 +229,18 @@ The [chat test](../scripts/test-assistant.py) runs a private loopback provider w
 ```sh
 app=open-home3d-1.0.0-x86_64/bin/open-home3d
 python3 scripts/test-assistant.py "$app"
-python3 scripts/test-desktop.py "$app" --test provider --test profiles --test chat --test commands --test layouts --test locale --test agent --test live
+python3 scripts/test-desktop.py "$app" --test provider --test profiles --test chat --test chat_live --test chat_continue --test attachments --test commands --test layouts --test locale --test agent --test live
 python3 scripts/test-examples.py dist --binary "$app"
 ```
 
-The optional [live model check](../src/chat/live_test.rs) uses a generated example and two prompts. It verifies the room name, palm placement, revision, explicit approval and one-step undo. It can incur provider charges. Set `OH3D_AI_BASE_URL`, `OH3D_AI_MODEL` and, if required, `OH3D_AI_API_KEY` for a trusted test provider. Then run `OH3D_TEST_PROVIDER=1 cargo test --locked -p open-home3d --bin open-home3d live_provider_revision -- --ignored`. Without explicit opt-in, the test makes no requests.
+The `chat_live` desktop case holds the provider response open while checking both viewports, switching **Live** off and on, stopping revisions and undoing the approved apartment. The `chat_continue` case recovers a checked draft from repeated calls. The `attachments` case checks the file picker, removal, follow-up context, approval and undo. With `xclip` installed it also pastes a PNG from the private X11 clipboard. The loopback CLI suite tests both image request formats and a turn that needs 18 calls.
+
+The optional [live model check](../src/chat/live_test.rs) uses a generated example and two prompts. It verifies the room name, palm placement, revision, explicit approval and one-step undo. It can incur provider charges. Set `OH3D_AI_BASE_URL`, `OH3D_AI_MODEL` and, if required, `OH3D_AI_API_KEY` for a trusted test provider. Then run `OH3D_TEST_PROVIDER=1 cargo test --locked -p open-home3d --bin open-home3d live_provider_revision -- --ignored`. To run the apartment or vision checks separately, use the same provider settings and the corresponding command below. Without explicit opt-in, these tests make no requests.
+
+```sh
+OH3D_TEST_PROVIDER=1 cargo test --locked -p open-home3d --bin open-home3d live_provider_floor_plan -- --ignored
+OH3D_TEST_VISION=1 cargo test --locked -p open-home3d --bin open-home3d live_provider_image_plan -- --ignored
+```
 
 [The scale check](../scripts/test-print.py) measures the four consecutive 10 mm blocks of the two-metre bar directly from the PDF paths after applying the page transform. On both A4 sheets the full bar should span 40 mm. The [drawing-set check](../scripts/test-drawings.py) reads portrait A3 and landscape A4 and Letter PDFs with a separate parser, then checks the SVG views. The desktop `sheets` case pages through Rowan’s plans, elevations and sections. It saves a nine-page PDF and compares its bytes with a separate CLI export. [Geometry tests](../crates/home/tests/sheets.rs) measure the apparent thickness of an oblique cut, the lintel above a door and the effect of rotating project north.
 
