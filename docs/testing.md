@@ -176,6 +176,8 @@ The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and poll
 
 The automatic software trial met the walkthrough's 60 FPS goal and 30 FPS minimum at 200 items. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
 
+The JSON reports include the logical CPU count, requested vertical sync and host activity. The test samples the aggregate [Linux CPU counters](https://man7.org/linux/man-pages/man5/proc_stat.5.html) for half a second before starting the editor and again through process exit. The first figure helps identify competing workloads. The second includes the benchmark itself. Both exclude idle, I/O wait and stolen cycles. Missing or invalid counters produce a null value. All frame intervals still count toward the performance target.
+
 To repeat the isolated measurements, install a C compiler and X11 and Xtst development headers for the latency probe. Avoid running builds or another test at the same time.
 
 ```sh

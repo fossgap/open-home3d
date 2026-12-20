@@ -10,7 +10,7 @@ import tempfile
 import time
 
 import benchmark_display
-from graphics import check_log, physical
+from graphics import busy_percent, check_log, cpu_ticks, physical
 
 parser = argparse.ArgumentParser()
 parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release/open-home3d"))
@@ -50,6 +50,10 @@ def measure(count, quality, client):
     if quality != "auto":
         env["OH3D_DRAFT"] = "1" if quality == "draft" else "0"
     with name.with_suffix(".log").open("w") as log:
+        baseline = cpu_ticks()
+        if baseline is not None:
+            time.sleep(.5)
+        idle_sample = cpu_ticks()
         start = time.monotonic()
         proc = sp.Popen([args.binary, "--benchmark", str(count), str(args.frames)],
                         env=env, stdout=sp.PIPE, stderr=log, text=True)
@@ -72,6 +76,10 @@ def measure(count, quality, client):
     if proc.returncode:
         raise RuntimeError(name.with_suffix(".log").read_text()[-1600:])
     result = json.loads(output)
+    result["cpu_count"] = os.cpu_count()
+    result["host_busy_before_pct"] = busy_percent(baseline, idle_sample)
+    result["host_busy_during_pct"] = busy_percent(idle_sample, cpu_ticks())
+    result["vsync_requested"] = env.get("OH3D_VSYNC") != "0"
     result["observed_first_image_ms"] = visible
     result["session"] = os.environ.get("XDG_SESSION_TYPE") if args.hardware else "private"
     result["environment"] = ("desktop" if args.hardware else

@@ -8,6 +8,30 @@ from pathlib import Path
 VENDORS = {0x1002: "AMD", 0x10de: "NVIDIA", 0x8086: "Intel"}
 
 
+def cpu_ticks():
+    """Aggregate counters only. No process names, paths or desktop contents."""
+    try:
+        with Path("/proc/stat").open() as counters:
+            row = counters.readline().split()
+        if len(row) < 9 or row[0] != "cpu":
+            return None
+        # Guest time is already counted in user time. Leave iowait separate
+        # from busy work and skip intervals with invalid counter deltas.
+        ticks = [int(value) for value in row[1:9]]
+        return sum(ticks), sum(ticks[:3]) + ticks[5] + ticks[6]
+    except (OSError, ValueError):
+        return None
+
+
+def busy_percent(before, after):
+    if before is None or after is None:
+        return None
+    total, used = after[0] - before[0], after[1] - before[1]
+    if total < 1 or not 0 <= used <= total:
+        return None
+    return round(100 * used / total, 2)
+
+
 def physical(result):
     """Report wgpu hardware types. GL may require matching kernel evidence."""
     renderer = result["adapter"].lower()

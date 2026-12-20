@@ -6,9 +6,17 @@ import runpy
 import tempfile
 import unittest
 
-from graphics import VENDORS, physical
+from graphics import VENDORS, busy_percent, physical
 
 suite = runpy.run_path(str(Path(__file__).with_name("test-hardware.py")))
+
+
+class LoadTests(unittest.TestCase):
+    def test_measurement_handles_unavailable_or_reset_kernel_counters(self):
+        self.assertEqual(busy_percent((1100, 620), (1500, 720)), 25.0)
+        for end in (None, (1100, 620), (960, 450), (1200, 800), (1500, 530)):
+            self.assertIsNone(busy_percent((1100, 620), end))
+        self.assertIsNone(busy_percent(None, (1100, 620)))
 
 
 def fixture():
