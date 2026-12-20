@@ -103,6 +103,8 @@ fn offline_page_is_self_contained_and_does_not_inject_names() {
     assert!(page.contains("WebAssembly.instantiate") && page.contains("getContext('webgl2'"));
     assert!(!page.contains("@MODEL@") && !page.contains("@SKY@") && !page.contains("https://"));
     assert!(!page.contains("@IMMERSIVE@") && page.contains("XRWebGLLayer"));
+    assert!(!page.contains("@LOCALES@") && page.contains("navigator.languages"));
+    assert!(page.contains("Gespeicherte Ansichten") && page.contains("Vistas guardadas"));
     assert!(!page.contains("xrTest") && page.contains("gl.scissor("));
     assert!(!page.contains("@RASTER@") && !page.contains("@SOFTWARE@"));
     assert!(page.contains("raster.prepare("));

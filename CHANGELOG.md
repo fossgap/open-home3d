@@ -27,7 +27,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 - The renderer supports CPU and Vulkan compute, directional sky lighting, two diffuse bounces, normal maps, soft lamp shadows, glass and reflections. Choose a [landscape or your own HDR panorama](docs/editing.md#set-the-view-through-the-windows) to see through the windows.
 - [Adjust a saved viewpoint](docs/editing.md#edit-a-camera-path) by position, lens and direction. Reorder a tour, then preview stills, panoramas and individual video frames before exporting at full resolution.
-- Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Capable secure browser contexts can enter WebXR.
+- Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Change the tour language in **ⓘ** and use J, L, I and K to look around without a mouse. Capable secure browser contexts can enter WebXR.
 - Prepare [drawing sets](docs/editing.md#print-plans-elevations-and-sections) with plans, four elevations, two sections and a graduated scale bar. Check estimated material quantities, pack sizes, edge cuts, labour and tax before exporting a CSV.
 - Larger homes keep the lights in every room. Renders and tours find nearby lamps by position, including individual bulbs in imported fixtures.
 - Dense walkthroughs can use a native-resolution path with simplified lighting. [Performance results](docs/testing.md#performance) identify backend, resolution, quality and adapter.
@@ -35,6 +35,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 ### Automate, access and recover
 
 - The [assistant](docs/automation.md) checks working space and access routes when placing furniture. Use English, French, German or Spanish. Optional free-form interpretation and advice run on a local language model. The Linux packages provide a CPU runner and a verified offline installer for the separate Qwen model.
+- Ask follow-up questions about furniture, materials and costs. The editor keeps two recent exchanges in memory and clears them when the home, floor or selection changes.
 - Preview commands from a JSON template, a restricted Rhai script or an MCP client. An opt-in local socket exposes the editor’s unsaved revision for review. Only the editor approves live proposals.
 - Navigate individual objects with **F6**, reach the inspector with **F7** and insert measured geometry with **Ctrl+K**. The Linux accessibility tree exposes names, measurements and actions.
 - Browse session edits and saved versions with **Ctrl+H**. Recovery saves run in the background with a local fallback for disconnected or read-only project destinations.

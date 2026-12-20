@@ -43,7 +43,7 @@ Follow the [two-room exercise](docs/editing.md#draw-two-rooms-with-a-shared-door
 
 ## Share a home
 
-Choose **Export → Save walkthrough**. Send the resulting HTML file to a recipient who can open it directly in Firefox or Chromium. It embeds the model, materials, viewer, navigation module and credits. There is no server to run. The default shares one floor. Choose **Include all levels** to share the building, switch floors or use connecting stairs. See [tour controls and privacy](docs/editing.md#walk-between-floors-and-share-a-tour).
+Choose **Export → Save walkthrough**. Send the resulting HTML file to a recipient who can open it directly in Firefox or Chromium. It embeds the model, materials, viewer, navigation module and credits. Recipients can use **ⓘ** to choose English, French, German or Spanish. There is no server to run. The default shares one floor. Choose **Include all levels** to share the building, switch floors or use connecting stairs. See [tour controls and privacy](docs/editing.md#walk-between-floors-and-share-a-tour).
 
 For a still, panorama or MP4, open **Export → Still image / Panorama / Video**. Turn on **Include all levels** to see through connecting stairwells. A saved viewpoint keeps its position on its own floor. Render with automatic device selection, Vulkan compute or the CPU. The [lighting controls](docs/editing.md#set-the-view-through-the-windows) include your own 360° panorama, date, location and time.
 

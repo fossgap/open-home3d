@@ -3,8 +3,9 @@
 function enableImmersive(gl){
   const button=byId('vr'),message=byId('vrMessage');
   message.querySelector('button').onclick=()=>message.hidden=true;
-  function notify(text){
-    message.querySelector('span').textContent=text;
+  function notify(id){
+    const label=message.querySelector('span');
+    label.dataset.text=id;label.textContent=text(id);
     message.hidden=false;
   }
   // An XR-compatible context can be backed by a different adapter. Recreate
@@ -15,7 +16,7 @@ function enableImmersive(gl){
     drawing=null;
     rebuilding=new Promise(resolve=>{resume=resolve});
     view.dataset.renderer='Restoring';
-    notify('Restoring the 3D view…');
+    notify('restoring');
   });
   view.addEventListener('webglcontextrestored',async()=>{
     const done=resume;
@@ -25,7 +26,7 @@ function enableImmersive(gl){
       drawing=renderer;message.hidden=true;
       view.dataset.renderer='WebGL 2';request();
     }catch{
-      notify('Could not restore 3D graphics. Reopen this file to try again.');
+      notify('restoreFailed');
       if(immersive)immersive.end().catch(()=>{});
     }finally{
       if(done===resume)rebuilding=null;
@@ -47,7 +48,7 @@ function enableImmersive(gl){
   button.onclick=async()=>{
     if(starting)return;
     if(immersive){
-      try{await immersive.end()}catch{notify('Use the headset controls to exit VR.')}
+      try{await immersive.end()}catch{notify('exitHelp')}
       return;
     }
     message.hidden=true;
@@ -62,7 +63,7 @@ function enableImmersive(gl){
       session.addEventListener('end',()=>{
         if(immersive!==session)return;
         immersive=null;
-        button.textContent='Enter VR';button.setAttribute('aria-pressed','false');
+        button.textContent=text('enter');button.title=text('startVR');button.setAttribute('aria-pressed','false');
         button.disabled=starting=false;
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
         gl.disable(gl.SCISSOR_TEST);keys.clear();request();
@@ -78,13 +79,13 @@ function enableImmersive(gl){
       catch{space=await session.requestReferenceSpace('local');floor=false}
       if(immersive!==session)return;
       setMode(true);feet=ground();
-      button.textContent='Exit VR';button.setAttribute('aria-pressed','true');
+      button.textContent=text('exit');button.title=text('exitHelp');button.setAttribute('aria-pressed','true');
       play(session,space,floor);
     }catch{
       if(session&&immersive===session){
         try{await session.end()}catch{immersive=null;request()}
       }
-      notify('VR could not start. Check your headset and browser permissions. You can still explore in Walk.');
+      notify('vrFailed');
     }finally{
       button.disabled=starting=false;
     }
@@ -155,7 +156,7 @@ function enableImmersive(gl){
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
       }catch{
         stopped=true;
-        notify('VR rendering stopped. Return to Walk to continue exploring.');
+        notify('stopped');
         session.end().catch(()=>{});
         return;
       }finally{

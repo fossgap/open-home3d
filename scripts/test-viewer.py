@@ -74,9 +74,50 @@ if args.binary:
     subprocess.run([args.binary, "export", root / "panel.oh3d", root / "panel.html", "--force"], check=True)
 
 
+def test_languages(page, root, kind):
+    """Change tour language without leaving a saved camera or losing focus."""
+    assert page.locator("html").get_attribute("lang") == "fr"
+    assert "Z Q S D" in page.locator("#view").get_attribute("aria-label")
+    assert page.locator("#walk").inner_text() == "Visite"
+    assert page.evaluate("Object.values(labels).every(row=>row.length===4 && row.every(Boolean))")
+    initial = page.evaluate("[meta.index, shot, position, heading, look, document.title]")
+    for code, name, menu, direction in [
+        ("de", "Gehen", "Gespeicherte Ansichten", "Vorwärts"),
+        ("es", "Paseo", "Vistas guardadas", "Avanzar"),
+        ("en", "Walk", "Saved views", "Walk forward"),
+        ("fr", "Visite", "Vues enregistrées", "Avancer"),
+    ]:
+        page.locator("#info").click()
+        assert page.locator("#info").get_attribute("aria-expanded") == "true"
+        assert page.evaluate("document.activeElement.id") == "language"
+        page.locator("#language").select_option(code)
+        assert page.locator("html").get_attribute("lang") == code
+        assert page.locator("#walk").inner_text() == name
+        assert page.locator("#shots option").first.text_content() == menu
+        assert page.locator("[data-key=w]").get_attribute("aria-label") == direction
+        assert page.locator("#shots").input_value() == "0"
+        if code == "de":
+            page.screenshot(path=root / f"{kind}-help.png")
+        page.keyboard.press("Escape")
+        assert page.locator("#about").is_hidden()
+        assert page.evaluate("document.activeElement.id") == "info"
+        assert page.evaluate("[meta.index, shot, position, heading, look, document.title]") == initial
+        for width in (320, 390, 550, 940, 941, 1024, 1240):
+            page.set_viewport_size({"width": width, "height": 780})
+            assert page.evaluate("document.body.scrollWidth <= innerWidth"), (code, width)
+            assert page.evaluate("""() => {
+                const controls=document.querySelectorAll('header button:not([hidden]), #browse select:not([hidden])');
+                return [...controls].every(node=>{
+                    const rect=node.getBoundingClientRect();
+                    return rect.left>=0 && rect.right<=innerWidth && rect.height>=29;
+                });
+            }"""), (code, width)
+    print("French browser, all four translations, keyboard focus and camera state passed", flush=True)
+
+
 def test(browser, kind):
     errors, requests = [], []
-    context = browser.new_context(offline=True, viewport={"width": 1240, "height": 780})
+    context = browser.new_context(offline=True, locale="fr-FR", viewport={"width": 1240, "height": 780})
     page = context.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
@@ -109,6 +150,14 @@ def test(browser, kind):
             def x():
                 return float(canvas.get_attribute("data-position").split(",")[0])
             assert 0.2 < x() < 3.9
+            assert page.locator("#place").get_attribute("role") == "status"
+            assert page.locator("#room").inner_text() == "Living room"
+            before = x()
+            page.locator("[data-key=w]").press("Enter")
+            deadline = time.monotonic() + 5
+            while x() == before and time.monotonic() < deadline:
+                page.wait_for_timeout(70)
+            assert abs(x()-before-.25) < .002, (before, x())
             page.keyboard.down("w")
             # With a collision radius of 160 mm the far wall stops the user near x=7.02.
             deadline = time.monotonic() + 18
@@ -117,10 +166,12 @@ def test(browser, kind):
             page.wait_for_timeout(350)
             page.keyboard.up("w")
             assert 6.95 < x() <= 7.03
+            assert page.locator("#room").inner_text() == "Bedroom"
             print("Passed the shared doorway and stopped at", x(), flush=True)
             page.locator("#reset").click()
             page.wait_for_timeout(400)
             assert x() < 3.9
+            assert page.locator("#room").inner_text() == "Living room"
         if name == "townhouse":
             floor = page.locator("#floors")
             shots = page.locator("#shots")
@@ -181,10 +232,29 @@ def test(browser, kind):
             page.wait_for_timeout(300)
             page.screenshot(path=root / f"{name}-{kind}-view.png")
             assert shots.input_value() == "0"
+            test_languages(page, root, kind)
             page.locator("#walk").click()
             assert shots.input_value() == ""
             assert floor.input_value() == "1"
             floor.select_option("0")
+            page.locator("#view").focus()
+            def press_until_changed(key, measure):
+                old = page.evaluate(measure)
+                page.keyboard.down(key)
+                try:
+                    deadline = time.monotonic() + 6
+                    while abs(page.evaluate(measure)-old) < .09:
+                        if time.monotonic() > deadline:
+                            raise AssertionError((key, measure, old))
+                        page.wait_for_timeout(70)
+                finally:
+                    page.keyboard.up(key)
+
+            press_until_changed("j", "heading")
+            press_until_changed("i", "look")
+            page.locator("#reset").click()
+            press_until_changed("z", "position[1]")
+            page.locator("#reset").click()
         else:
             assert page.locator("#floors").is_hidden()
         page.screenshot(path=root / f"{name}-{kind}-walk.png")

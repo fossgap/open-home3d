@@ -14,10 +14,12 @@ header{min-width:0;background:#172b44;color:white;padding:11px 20px;gap:13px}
 h1{font-size:17px;font-weight:600;line-height:1.35;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{color:#c7d4e5;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header svg,nav{flex-shrink:0}
+header svg{flex-basis:26px}
 #browse{min-width:min(100%,190px)}
+#browse select{flex:1 1 auto}
 select{color:white;background:#243f60;border:1px solid #71869f;border-radius:5px;font:inherit;padding:7px;min-width:92px;max-width:210px;cursor:pointer}
 select:hover{border-color:white}
-nav{margin-left:auto}
+nav{margin-left:auto;max-width:100%;flex-wrap:wrap}
 button{color:inherit;line-height:20px;font:inherit;border:0;border-radius:5px;background:none;padding:8px 14px;cursor:pointer}
 button:hover{background:#3964a6;color:#fff}
 button[aria-pressed=true]{color:#173963;background:#fff;font-weight:600}
@@ -25,43 +27,84 @@ select:focus-visible,button:focus-visible,canvas:focus-visible{outline:3px solid
 main{position:relative;min-height:0;overflow:hidden}
 #view{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #view:active{cursor:grabbing}
-footer,#map,aside,.controls{position:absolute;background:#fff;border-radius:7px;box-shadow:0 2px 6px #142b411c}
-footer{bottom:14px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;padding:4px 12px;color:#425875}
-#map{left:16px;top:16px;cursor:crosshair;width:186px;height:126px}
+footer,#location,aside,.controls{position:absolute;background:#fff;border-radius:7px;box-shadow:0 2px 6px #142b411c}
+footer{bottom:14px;left:50%;transform:translateX(-50%);text-align:center;max-width:calc(100% - 460px);width:max-content;font-size:13px;padding:4px 12px;color:#425875}
+#location{left:16px;top:16px;width:186px;overflow:hidden}
+#map{display:block;width:100%;height:auto;cursor:crosshair}
+#place{border-top:1px solid #d2dbe5;text-align:center;padding:5px 8px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#storey{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(max-height:400px){#location{width:112px}#place{padding:3px 5px}}
 .controls{bottom:16px;right:16px;padding:4px}
 .controls button{touch-action:none;font-size:21px;padding:8px 13px}
 aside{top:16px;right:16px;padding:18px;width:min(380px,92%);max-height:85%;overflow:auto}
 aside h2{margin:0 0 8px;font-size:17px}
 aside button{float:right}
+aside label{display:flex;align-items:center;gap:12px;padding:8px 0}
+#language{font:inherit;background:#f7f9fc;color:#1c2c3f;border:1px solid #8799af;max-width:65%;flex:1;padding:7px}
+#language:hover{border-color:#1e5dc4}
 #credits{white-space:pre-line;overflow-wrap:anywhere}
 #vr{background:#345579;border:1px solid #7894b4;padding:6px 10px}
 #vr:hover{background:#3964a6}
 #vr:disabled{opacity:.65}
 #vrMessage{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#fff;color:#172b44;width:min(410px,90%);padding:10px 13px;border-radius:6px;box-shadow:0 2px 6px #142b411c}
 #vrMessage button{float:right;padding:0 4px}
-@media(max-width:980px){header.xr{flex-wrap:wrap}header.xr #browse{order:1;width:100%}header.xr #sub{display:none}}
-@media(max-width:558px){header.xr nav{width:100%;justify-content:space-between}header.xr h1{max-width:100%}}
+@media(max-width:1120px){header.xr{flex-wrap:wrap}header.xr #browse{order:1;width:100%}header.xr #sub{display:none}}
+@media(max-width:640px){header.xr nav{width:100%;justify-content:space-between}header.xr h1{max-width:100%}}
 [hidden]{display:none}
-@media(max-width:850px){footer,#sub,header svg{display:none}header{gap:4px;padding:8px}h1{font-size:15px}button{padding:7px 9px}#map{left:10px;top:10px;width:134px;height:91px}.controls{bottom:10px;right:10px}}
-@media(max-width:710px){header{flex-wrap:wrap}h1{max-width:calc(100% - 234px)}#browse{order:1;width:100%;margin-top:3px}select{flex:1;max-width:none;padding:9px}}
-@media(max-width:340px){button{padding:7px}h1{max-width:calc(100% - 200px)}}
+@media(max-width:850px){footer,#sub,header svg{display:none}header{gap:4px;padding:8px}h1{font-size:15px}button{padding:7px 9px}#location{left:10px;top:10px;width:134px}#place{font-size:12px}.controls{bottom:10px;right:10px}}
+@media(max-width:940px){header{flex-wrap:wrap}h1{max-width:calc(100% - 234px)}#browse{order:1;width:100%;margin-top:3px}select{flex:1;max-width:none;padding:9px}}
+@media(max-width:480px){button{padding:7px}header h1{max-width:100%}nav{width:100%;justify-content:space-between}#browse select{font-size:14px}}
+@media(max-width:380px){header.xr nav{gap:2px;font-size:13px}header.xr button,header.xr #vr{padding:6px 5px}}
 </style>
 </head>
 <body>
 <header>
 <svg width="26" height="27" viewBox="0 0 26 27" aria-hidden="true"><path d="M1 11 13 2l12 9v14h-9v-9h-6v9H1ZM1 11l12 4 12-4M13 2v8" stroke="white" fill="none" stroke-width="1.8"/></svg>
 <h1>Open Home 3D</h1><span id="sub"></span>
-<div id="browse" hidden><select id="floors" aria-label="Floor" hidden></select><select id="shots" aria-label="Saved viewpoints" hidden></select></div>
-<nav aria-label="View"><button id="orbit" aria-pressed="true">Orbit</button><button id="walk" aria-pressed="false">Walk</button><button id="reset">Reset</button><button id="vr" hidden aria-pressed="false" title="Enter virtual reality from the current walking position">Enter VR</button><button id="info" aria-label="About this view" aria-expanded="false">ⓘ</button></nav>
+<div id="browse" hidden>
+  <select id="floors" data-label="floor" hidden></select>
+  <select id="shots" data-label="camera" hidden></select>
+</div>
+<nav data-label="view">
+  <button id="orbit" aria-pressed="true" data-text="orbit"></button>
+  <button id="walk" aria-pressed="false" data-text="walk"></button>
+  <button id="reset" data-text="reset"></button>
+  <button id="vr" hidden aria-pressed="false"></button>
+  <button id="info" data-label="info" aria-controls="about" aria-expanded="false">ⓘ</button>
+</nav>
 </header>
 <main>
-<canvas id="view" aria-label="Interactive home model. Drag to turn. Walk with W A S D or arrow keys." tabindex="0"></canvas>
-<canvas id="map" aria-label="Floor plan. Click a clear spot to move there." width="372" height="252" hidden></canvas>
+<canvas id="view" data-label="model" tabindex="0"></canvas>
+<div id="location" hidden>
+  <canvas id="map" data-label="map" width="372" height="252"></canvas>
+  <div id="place" role="status"><span id="storey"></span><span id="room"></span></div>
+</div>
 <footer id="hint" role="status">Opening the model…</footer>
-<div class="controls" id="zoom"><button aria-label="Zoom out" id="out">−</button><button aria-label="Zoom in" id="in">+</button></div>
-<div class="controls" id="move" hidden><button data-key="a" aria-label="Step left">←</button><button data-key="w" aria-label="Walk forward">↑</button><button data-key="s" aria-label="Walk back">↓</button><button data-key="d" aria-label="Step right">→</button></div>
-<aside id="about" hidden><button id="close" aria-label="Close">✕</button><h2>Open Home 3D</h2><p>This read-only copy works offline. Drag to turn. In Walk, use the arrows or W A S D to move. Click an open space on the plan to jump there.</p><p id="stairsHint" hidden>Walk along the stairs to change floors, or use the floor menu to jump to a landing.</p><p id="vrHint" hidden>Choose a starting point in Walk, then press Enter VR. Use the left stick to walk and the right stick to turn. A trigger press takes a short step. Use your headset’s exit control to return.</p><div id="credits"></div></aside>
-<div id="vrMessage" hidden role="status"><button type="button" aria-label="Dismiss message">✕</button><span></span></div>
+<div class="controls" id="zoom"><button data-label="out" id="out">−</button><button data-label="in" id="in">+</button></div>
+<div class="controls" id="move" hidden>
+  <button data-key="a" data-label="left">←</button>
+  <button data-key="w" data-label="forward">↑</button>
+  <button data-key="s" data-label="back">↓</button>
+  <button data-key="d" data-label="right">→</button>
+</div>
+<aside id="about" hidden data-label="info">
+  <button id="close" data-label="close">✕</button>
+  <h2>Open Home 3D</h2>
+  <label for="language"><span data-text="language"></span>
+    <select id="language">
+      <option lang="en" value="en">English</option>
+      <option lang="fr" value="fr">Français</option>
+      <option lang="de" value="de">Deutsch</option>
+      <option lang="es" value="es">Español</option>
+    </select>
+  </label>
+  <p data-text="intro"></p>
+  <p data-text="keyboard"></p>
+  <p data-text="stairs" id="stairsHint" hidden></p>
+  <p data-text="headset" id="vrHint" hidden></p>
+  <div id="credits"></div>
+</aside>
+<div id="vrMessage" hidden role="status"><button type="button" data-label="dismiss">✕</button><span></span></div>
 </main>
 <script>
 'use strict';
@@ -105,6 +148,7 @@ let drawing,nav,walking=false,turn=.46,tilt=.93,zoom=1,heading=meta.heading,look
 const keys=new Set();
 let frame=0,previous=0,interacting=false,settle=0;
 let immersive=null;
+@LOCALES@
 function request(){if(!frame&&!immersive) frame=requestAnimationFrame(draw)}
 function interactive(){
   if(view.dataset.renderer==='Canvas'){
@@ -128,11 +172,10 @@ function activate(floor){
   links=tour.flights.filter(f=>f.lower===meta.index||f.upper===meta.index);
   neighbours=new Set([meta.index,...links.flatMap(f=>[f.lower,f.upper])]);
   floorMenu.value=String(meta.index);
-  shotMenu.replaceChildren(new Option('Saved views',''));
-  meta.shots.forEach((s,i)=>shotMenu.add(new Option('View '+(i+1),String(i))));
+  shotMenu.value='';
+  updateFloorText();
   shotMenu.hidden=!meta.shots.length;
   byId('browse').hidden=shotMenu.hidden&&floorMenu.hidden;
-  byId('sub').textContent=(floorMenu.hidden?meta.level+'   ·   ':'')+meta.area.toFixed(2)+' m²';
   view.dataset.floor=String(meta.index);
   putBarriers(meta);
 }
@@ -237,14 +280,27 @@ function drawMap(){
   const g=map.getContext('2d');
   g.clearRect(0,0,372,252);
   g.lineWidth=3;g.strokeStyle='#324861';g.fillStyle='#f0eee7';
-  for(const [,points,voids] of meta.rooms){
+  const marker=plan(...position);
+  let name=abs(feet-meta.y)>.005?text('stairsName'):'';
+  for(const [room,points,voids] of meta.rooms){
     g.beginPath();
     for(const ring of [points,...voids]){
       g.moveTo(...plan(...ring[0]));
       for(const p of ring.slice(1))g.lineTo(...plan(...p));
       g.closePath();
     }
+    if(!name&&g.isPointInPath(...marker,'evenodd'))name=room;
     g.fill("evenodd");g.stroke();
+  }
+  // Update the live status only when the room or storey changes. The same
+  // cut-out rings as the drawing exclude stairwells and open courtyards.
+  const room=byId('room'),storey=byId('storey');
+  const prefix=name&&name!==meta.level?meta.level+' · ':'';
+  const label=name||meta.level;
+  if(room.textContent!==label||storey.textContent!==prefix){
+    room.textContent=label;
+    storey.textContent=prefix;
+    byId('place').title=prefix+label;
   }
   for(const f of links){
     g.strokeStyle='#4476bc';g.lineWidth=2;g.beginPath();
@@ -269,6 +325,14 @@ function drawMap(){
   g.beginPath();g.moveTo(-10,10);g.lineTo(0,-16);g.lineTo(10,10);g.lineTo(0,6);g.closePath();
   g.lineWidth=4;g.strokeStyle='white';g.stroke();g.fillStyle='#1759cf';g.fill();g.restore();
 }
+function walkBy(f,r,distance){
+  const steps=max(1,Math.ceil(distance*hypot(f,r)/.045));
+  const dx=(f*sin(heading)+r*cos(heading))*distance/steps;
+  const dz=(-f*cos(heading)+r*sin(heading))*distance/steps;
+  for(let i=0;i<steps;i++){
+    step(dx,0);step(0,dz);
+  }
+}
 function draw(t){
   frame=0;
   if(!drawing||immersive)return;
@@ -278,22 +342,20 @@ function draw(t){
   if(view.width!==w||view.height!==h){view.width=w;view.height=h}
   const down=(...k)=>Number(k.some(a=>keys.has(a)));
   if(walking){
-    const f=down('w','arrowup')-down('s','arrowdown');
-    const r=down('d','arrowright')-down('a','arrowleft');
+    const f=down('w','z','arrowup')-down('s','arrowdown');
+    const r=down('d','arrowright')-down('a','q','arrowleft');
+    const turnKeys=down('l')-down('j'),lookKeys=down('i')-down('k');
+    if(turnKeys)heading+=turnKeys*dt*1.6;
+    if(lookKeys)look=limit(look+lookKeys*dt,-1.45,1.45);
     const speed=(down('shift')?3.5:2.1)*dt/max(1,hypot(f,r));
-    const steps=max(1,Math.ceil(speed*hypot(f,r)/.045));
-    const dx=(f*sin(heading)+r*cos(heading))*speed/steps;
-    const dz=(-f*cos(heading)+r*sin(heading))*speed/steps;
-    for(let i=0;i<steps;i++){
-      step(dx,0);step(0,dz);
-    }
+    walkBy(f,r,speed);
     feet=ground();
     view.dataset.elevation=feet.toFixed(3);
     drawMap();
     view.dataset.position=position.map(v=>v.toFixed(3)).join(',');
-    if(f||r) request();
+    if(f||r||turnKeys||lookKeys) request();
   }else if(keys.size){
-    const dx=(down('arrowright')-down('arrowleft'))*dt*1.4,dy=(down('arrowup')-down('arrowdown'))*dt;
+    const dx=(down('arrowright','l')-down('arrowleft','j'))*dt*1.4,dy=(down('arrowup','i')-down('arrowdown','k'))*dt;
     if(shot){heading+=dx;look=limit(look+dy,-1.55,1.55)}
     else{turn+=dx;tilt=limit(tilt+dy,.045,1.545)}
     request();
@@ -311,9 +373,9 @@ function setMode(walk,saved=null){
   }
   shot=saved;
   if(!shot)shotMenu.value='';
-  walking=walk;keys.clear();map.hidden=!walk;byId('move').hidden=!walk;byId('zoom').hidden=walk;
+  walking=walk;keys.clear();byId('location').hidden=!walk;byId('move').hidden=!walk;byId('zoom').hidden=walk;
   byId('walk').setAttribute('aria-pressed',String(walk));byId('orbit').setAttribute('aria-pressed',String(!walk&&!shot));
-  hint.textContent=shot?'Drag to look around   ·   Scroll to zoom   ·   Choose Orbit to return':walk?'Drag to look around   ·   W A S D to move   ·   Click the plan to jump':'Drag to orbit   ·   Scroll to zoom   ·   Choose Walk to go inside';
+  updateHint();
   request();
 }
 function changeZoom(factor){zoom=limit(zoom*factor,.3,5);interactive()}
@@ -324,8 +386,11 @@ function bind(){
   shotMenu.onchange=()=>savedView(shotMenu.value);
   byId('in').onclick=()=>changeZoom(1.2);byId('out').onclick=()=>changeZoom(1/1.2);
   byId('info').onclick=byId('close').onclick=()=>{
-    byId('about').hidden=!byId('about').hidden;
-    byId('info').setAttribute('aria-expanded',String(!byId('about').hidden));
+    const about=byId('about');
+    about.hidden=!about.hidden;
+    byId('info').setAttribute('aria-expanded',String(!about.hidden));
+    keys.clear();
+    (about.hidden?byId('info'):languageMenu).focus();
   };
   let at;
   view.onpointerdown=e=>{at=[e.clientX,e.clientY];view.setPointerCapture(e.pointerId)};
@@ -347,16 +412,27 @@ function bind(){
   for(const btn of document.querySelectorAll('[data-key]')){
     btn.onpointerdown=e=>{btn.setPointerCapture(e.pointerId);keys.add(btn.dataset.key);request()};
     btn.onlostpointercapture=()=>{keys.delete(btn.dataset.key);request()};
+    // Keyboard and assistive activation fire a click without a pointer hold.
+    btn.onclick=e=>{
+      if(e.detail!==0||!walking||immersive)return;
+      const [f,r]={w:[1,0],s:[-1,0],a:[0,-1],d:[0,1]}[btn.dataset.key];
+      walkBy(f,r,.25);request();
+    };
   }
   window.onkeydown=e=>{
     if(immersive){
       if(e.key==='Escape')immersive.end().catch(()=>{});
       return;
     }
-    if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return;
+    if(!byId('about').hidden&&e.key==='Escape'){
+      byId('close').click();
+      return;
+    }
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'||byId('about').contains(e.target))return;
     const k=e.key.toLowerCase();
     if(k==='escape')setMode(false);
-    if(['w','a','s','d','arrowup','arrowdown','arrowright','arrowleft','shift'].includes(k)){
+    if(['j','k','l','i','arrowup','arrowdown','arrowright','arrowleft'].includes(k)||
+       (walking&&['w','a','s','d','q','z','shift'].includes(k))){
       if(k!=='shift')e.preventDefault();keys.add(k);request();
     }
   };
@@ -649,6 +725,7 @@ async function createRenderer(gl){
 }
 
 async function start(){
+  translate();
   document.title=tour.name+' · Open Home 3D';
   document.querySelector('h1').textContent=tour.name;
   for(const floor of tour.floors)floorMenu.add(new Option(floor.level,String(floor.index)));
@@ -663,7 +740,7 @@ async function start(){
   bind();setMode(false);
   if(gl)enableImmersive(gl);
 }
-start().catch(e=>{console.error(e);hint.style.display='block';hint.textContent='Cannot open the tour. '+e.message});
+start().catch(e=>{console.error(e);hint.style.display='block';hint.textContent=text('cannot')+' '+e.message});
 </script>
 </body>
 </html>

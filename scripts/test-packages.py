@@ -47,7 +47,7 @@ def check(prefix, name, root):
                    "crates/home/src/render/trace/ray.wgsl", "crates/home/examples/learn_plan/main.rs",
                    "crates/home/tests/fixtures/willow-v1.oh3d", "viewer/navigation.rs",
                    "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
-                   "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js",
+                   "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
                    "docs/images/catalogue.png", "docs/images/photo-modelling.png",
                    "packaging/linux/LICENSE-Qwen.txt", "scripts/setup-assistant.py",
@@ -75,7 +75,8 @@ def check(prefix, name, root):
     run(binary, "export", docs / "examples/Two rooms.oh3d", tour)
     assert "WebAssembly.instantiate" in tour.read_text()
     assert "raster.prepare(" in tour.read_text() and "immersive-vr" in tour.read_text()
-    assert "@RASTER@" not in tour.read_text()
+    assert "navigator.languages" in tour.read_text() and "Vues enregistrées" in tour.read_text()
+    assert "@RASTER@" not in tour.read_text() and "@LOCALES@" not in tour.read_text()
     assert (docs / "examples/mcp_client.py").is_file()
     house = docs / "examples/Willow.oh3d"
     assert len(json.loads(run(binary, "check", house))["levels"]) == 2
