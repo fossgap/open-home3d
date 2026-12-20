@@ -20,7 +20,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 ### Bring in a drawing, photograph or model
 
-- [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images, SVGs and PDF pages. Linux packages include an offline plan reader. Light lines on dark paper and transparent CAD drawings are detected automatically. Correct perspective, set the scale and review the inferred rooms and openings.
+- [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images, SVGs and PDF pages. Linux packages include an offline plan reader. Light lines on dark paper and transparent CAD drawings are detected automatically. Correct perspective, set the scale and review the inferred rooms and openings. If a first pass leaves aligned gaps, try **Find doors and windows** directly from the preview. The recognizer can exclude graduated scale bars.
 - Use [photo modelling](docs/editing.md#model-recesses-and-curved-surfaces) with front, side and top masks, stereo photographs, a depth image or manual depth strokes. Original source images stay in the project.
 - Import and export OBJ, DAE, 3DS, KMZ, glTF and GLB. Inspect a model in 3D, set its units and up axis and preserve measured proportions. Open Sweet Home 3D XML and legacy projects, and import local furniture and texture libraries. Export textured OBJ, DAE and 3DS bundles and multi-part KMZ files with optional location sharing.
 

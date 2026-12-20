@@ -119,6 +119,8 @@ def check_pack(root, app):
             pages.add(stream)
     assert sheets.pop("Rowan-drawings") == 9
     assert list(sheets.values()) == [1]*6
+    sp.run([sys.executable, Path(__file__).with_name("test-recognition.py"), app,
+            "--examples", preview], check=True)
     for plan in ["Two-rooms", "Two-rooms-moved"]:
         sp.run([sys.executable, Path(__file__).with_name("test-print.py"), preview / (plan+".pdf")], check=True)
     with (preview / "Willow-shopping.csv").open(newline="", encoding="utf-8-sig") as file:

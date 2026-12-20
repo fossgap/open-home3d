@@ -122,9 +122,13 @@ def check(prefix, name, root):
         vector.write_text(vector.read_text().replace('stroke="black"', 'stroke="white"'))
         light = json.loads(run(binary, "trace", vector, "6000", "--min", "700", env=offline))
         assert light == walls, (light, walls)
-        args = [binary, "trace", sheet, "14850", "--page"]
-        assert json.loads(run(*args, "2", "--project", plan, env=offline))
-        assert json.loads(run(binary, "check", plan))["levels"][0]["walls"] > 0
+        # A4 landscape at 1:75, including the three-block scale bar.
+        args = [binary, "trace", sheet, str(297 * 75), "--page"]
+        rows = json.loads(run(*args, "2", "--project", plan, "--openings", env=offline))
+        assert len(rows) == 4, rows
+        studio = json.loads(run(binary, "check", plan))["levels"][0]
+        assert (studio["walls"], studio["openings"], studio["rooms"]) == (4, 6, 1), studio
+        assert abs(studio["area_m2"] - 61.0944) < .3, studio
         bad = sp.run([*args, "10"], capture_output=True, timeout=30, env=offline)
         assert bad.returncode and b"1 and 9" in bad.stderr, bad
         malformed = sp.run([reader, "--page", "1"], input=b"%PDF-1.6\n", capture_output=True, timeout=30)

@@ -21,6 +21,8 @@ struct Candidate {
 pub(super) struct Review {
     candidates: Vec<Candidate>,
     highlight: Option<(Point, Point, usize)>,
+    offer_openings: bool,
+    corrected: bool,
 }
 impl Candidate {
     fn command(&self) -> Command {
@@ -181,12 +183,16 @@ impl Editor {
         self.tools.design.trace.as_ref()?.highlight
     }
     pub(in crate::editor) fn trace_controls(&mut self, ui: &mut Ui) {
-        let options = self.tools.trace;
-        let level = self.level;
-        let revision = self.history.revision();
         if let Some(task) = self.tools.design.tracing.take() {
-            if task.revision != revision || task.level != level || task.options != options {
+            let retry = self.tools.design.trace.is_some();
+            if task.revision != self.history.revision()
+                || task.level != self.level
+                || (!retry && task.options != self.tools.trace)
+            {
                 self.message(tr("Plan or settings changed. Preview the scan again."));
+                return;
+            }
+            if retry && ui.input(|i| i.key_pressed(Key::Escape)) {
                 return;
             }
             if task.worker.is_finished() {
@@ -194,6 +200,9 @@ impl Editor {
                     .worker
                     .join()
                     .unwrap_or_else(|_| Err(tr("The scan stopped.").to_owned()));
+                if found.is_ok() {
+                    self.tools.trace = task.options;
+                }
                 self.propose_trace(found);
             } else {
                 let mut cancel = false;
@@ -208,54 +217,65 @@ impl Editor {
                 }
             }
         } else if ui.button(tr("Preview traced walls")).clicked() {
-            let p = self.history.project().clone();
-            match std::thread::Builder::new()
-                .name("trace-plan".into())
-                .spawn(move || exchange::trace_candidates(&p, level, options))
-            {
-                Ok(worker) => {
-                    self.tools.design.tracing = Some(Task {
-                        revision,
-                        level,
-                        options,
-                        worker,
-                    });
-                    ui.ctx().request_repaint();
-                }
-                Err(e) => self.fail(e.to_string()),
+            self.start_trace(ui, self.tools.trace);
+        }
+    }
+    fn start_trace(&mut self, ui: &Ui, options: exchange::TraceOptions) {
+        let level = self.level;
+        let revision = self.history.revision();
+        let p = self.history.project().clone();
+        match std::thread::Builder::new()
+            .name("trace-plan".into())
+            .spawn(move || exchange::trace_candidates(&p, level, options))
+        {
+            Ok(worker) => {
+                self.tools.design.tracing = Some(Task {
+                    revision,
+                    level,
+                    options,
+                    worker,
+                });
+                ui.ctx().request_repaint();
             }
+            Err(e) => self.fail(e.to_string()),
         }
     }
     fn propose_trace(&mut self, result: Result<Vec<exchange::TraceCandidate>>) {
+        // A second pass replaces the first preview. Only walls already in
+        // the committed home count as existing when filtering duplicates.
+        let floor = &self.history.project().levels[self.level];
+        let offer_openings = !self.tools.trace.openings
+            && result
+                .as_ref()
+                .is_ok_and(|cmds| exchange::has_opening_gaps(cmds));
         let candidates = match result {
-            Ok(cmds) => {
-                cmds.into_iter()
-                    .filter_map(|candidate| {
-                        let Command::AddWall {
-                            a,
-                            b,
-                            thickness,
-                            openings,
-                        } = candidate.command
-                        else {
-                            return None;
-                        };
-                        let covered =
-                            self.floor().walls.iter().any(|w| {
-                                w.arc == 0. && w.project(a).1 < JOIN && w.project(b).1 < JOIN
-                            });
-                        Some(Candidate {
-                            details: false,
-                            a,
-                            b,
-                            enabled: !covered && candidate.enabled,
-                            recognition: candidate.recognition,
-                            thickness: thickness.unwrap_or(THICKNESS),
-                            openings: openings.into_iter().map(|o| (true, o)).collect(),
-                        })
+            Ok(cmds) => cmds
+                .into_iter()
+                .filter_map(|candidate| {
+                    let Command::AddWall {
+                        a,
+                        b,
+                        thickness,
+                        openings,
+                    } = candidate.command
+                    else {
+                        return None;
+                    };
+                    let covered = floor
+                        .walls
+                        .iter()
+                        .any(|w| w.arc == 0. && w.project(a).1 < JOIN && w.project(b).1 < JOIN);
+                    Some(Candidate {
+                        details: false,
+                        a,
+                        b,
+                        enabled: !covered && candidate.enabled,
+                        recognition: candidate.recognition,
+                        thickness: thickness.unwrap_or(THICKNESS),
+                        openings: openings.into_iter().map(|o| (true, o)).collect(),
                     })
-                    .collect()
-            }
+                })
+                .collect(),
             Err(problem) => {
                 self.fail(problem);
                 return;
@@ -264,10 +284,14 @@ impl Editor {
         self.set_tool(Tool::Select);
         self.sidebar = true;
         let panel = &mut self.tools.design;
-        panel.previous_fit = Some(std::mem::take(&mut self.plan));
+        if panel.trace.is_none() {
+            panel.previous_fit = Some(std::mem::take(&mut self.plan));
+        }
         panel.trace = Some(Review {
             candidates,
             highlight: None,
+            offer_openings,
+            corrected: false,
         });
         panel.review = true;
         panel.source = Source::Trace;
@@ -308,6 +332,15 @@ impl Editor {
             return;
         };
         review.highlight = None;
+        if review.offer_openings
+            && ui.add_enabled(!review.corrected, egui::Button::new(tr("Find doors and windows")))
+                .on_hover_text(tr("Look for gaps between aligned wall strokes. Check the opening types in the preview."))
+                .on_disabled_hover_text(tr("Your edits are in this preview. Cancel to start a new scan."))
+                .clicked()
+        {
+            self.start_trace(ui, exchange::TraceOptions { openings: true, ..self.tools.trace });
+            return;
+        }
         ui.separator();
         let mut changed = false;
         let mut advanced = false;
@@ -351,6 +384,8 @@ impl Editor {
                 ));
             });
         if changed {
+            // Never replace a hand-corrected proposal with a new scan.
+            review.corrected = true;
             self.update_trace();
         }
         if advanced {

@@ -377,6 +377,10 @@ impl Editor {
             Source::Plugin => "Review plugin changes",
             Source::Trace => "Review traced walls",
         }));
+        if self.tools.design.trace.is_some() && self.tools.design.tracing.is_some() {
+            self.trace_controls(ui);
+            return;
+        }
         if source == Source::Suggestion {
             ui.add(egui::Label::new(sub(&self.tools.design.request)).truncate());
         }

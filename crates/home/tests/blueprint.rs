@@ -105,10 +105,16 @@ fn blueprint_ink_on_blue_stock_and_transparent_layers_matches_black_ink() {
 #[test]
 fn calibrated_window_and_door_produce_two_editable_rooms() {
     let p = two_rooms();
+    assert!(has_opening_gaps(
+        &trace_candidates(&p, 0, TraceOptions::default()).unwrap()
+    ));
     let options = TraceOptions {
         openings: true,
         ..Default::default()
     };
+    assert!(!has_opening_gaps(
+        &trace_candidates(&p, 0, options).unwrap()
+    ));
     let commands = trace_plan(&p, 0, options).unwrap();
     assert_eq!(commands.len(), 5, "{commands:?}");
     let mut draft = p.preview(0, &commands).unwrap();
@@ -189,6 +195,101 @@ fn tracing_can_keep_gaps_and_estimate_double_outlines_or_solid_thickness() {
             .all(|w| w.thickness == THICKNESS)
     );
 }
+
+#[test]
+fn isolated_scale_bars_stay_available_for_review_without_adding_a_wall() {
+    for (steps, reverse, vertical) in [
+        (3, false, false),
+        (4, true, false),
+        (5, true, true),
+        (8, false, true),
+    ] {
+        let mut img = paper();
+        ink(&mut img, 50, 40, 350, 12);
+        ink(&mut img, 50, 40, 12, 300);
+        ink(&mut img, 388, 40, 12, 300);
+        ink(&mut img, 50, 328, 350, 12);
+        let mut bar = |t: u32, n: u32, len, width| {
+            if vertical {
+                ink(&mut img, 583 + n, 60 + t, width, len);
+            } else {
+                ink(&mut img, 453 + t, 191 + n, len, width);
+            }
+        };
+        bar(0, 0, 32 * steps, 2);
+        bar(0, 10, 32 * steps, 2);
+        for i in 0..steps {
+            if (i % 2 == 0) != reverse {
+                bar(i * 32, 0, 32, 12);
+            }
+        }
+        let p = home(img);
+        let review = trace_candidates(&p, 0, TraceOptions::default()).unwrap();
+        let walls = review
+            .iter()
+            .filter(|c| c.enabled)
+            .map(|c| c.command.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(walls.len(), 4, "{review:?}");
+        assert_eq!(p.preview(0, &walls).unwrap().levels[0].rooms.len(), 1);
+        assert!(
+            review.iter().any(|c| !c.enabled
+                && matches!(c.recognition.as_ref().unwrap().mark, ScanMark::Dimension))
+        );
+        let raw = trace_plan(
+            &p,
+            0,
+            TraceOptions {
+                recognize: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(raw.len() > walls.len());
+    }
+}
+
+#[test]
+fn a_framed_scale_gap_is_not_a_door_or_a_reason_to_drop_a_real_gap() {
+    let mut img = paper();
+    ink(&mut img, 50, 40, 650, 12);
+    ink(&mut img, 50, 40, 12, 190);
+    ink(&mut img, 688, 40, 12, 190);
+    ink(&mut img, 50, 218, 650, 12);
+    // Both have equally spaced 720 mm blocks in the bottom margin.
+    // Only the second gap has thin lines across its two outer edges.
+    for (x, y) in [(65, 354), (492, 370)] {
+        ink(&mut img, x, y, 72, 12);
+        ink(&mut img, x + 144, y, 72, 12);
+    }
+    ink(&mut img, 564, 370, 72, 1);
+    ink(&mut img, 564, 381, 72, 1);
+    let review = trace_candidates(
+        &home(img),
+        0,
+        TraceOptions {
+            openings: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let gaps = review
+        .iter()
+        .filter_map(|c| {
+            let Command::AddWall {
+                a, ref openings, ..
+            } = c.command
+            else {
+                return None;
+            };
+            (!openings.is_empty()).then_some((a.x, c.enabled))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(gaps.len(), 2, "{review:?}");
+    assert!(gaps.iter().any(|&(x, on)| x < 1000. && on));
+    assert!(gaps.iter().any(|&(x, on)| x > 4000. && !on));
+}
+
 #[test]
 fn drawing_does_not_bridge_corner_gaps_and_legacy_commands_still_work() {
     let mut img = paper();

@@ -2279,14 +2279,38 @@ def exercise_ink(root):
 
 def exercise_blueprint(root):
     """Trace the calibration fixture from raster ink, then undo and reopen it."""
+    guarded = root / "manual"
+    guarded.mkdir()
+    path, image = scan_fixture(guarded, False)
+    with editor("corrected-scan", path) as window:
+        load_scan(window, image)
+        window.click(92, 553)
+        time.sleep(.8)
+        window.click(19, 304)  # Correct a candidate before opening inference.
+        window.move(1, 150)
+        time.sleep(.45)
+        corrected = window.shot("gaps-corrected")
+        window.click(106, 250)  # Rescanning would discard the correction.
+        window.move(1, 150)
+        time.sleep(.8)
+        kept = window.shot("gaps-protected")
+        assert not ImageChops.difference(corrected, kept).crop((0, 115, 290, 440)).getbbox()
+        window.click(115, 218)
+        window.key("ctrl+s")
+        assert read(path)["blueprint"] and not read(path)["walls"]
+
     path, image = scan_fixture(root, False)
     with editor("blueprint", path) as window:
         load_scan(window, image)
         window.shot("scan-loaded")
-        window.click(19, 482)
         window.click(92, 553)
         time.sleep(.8)
+        first = window.shot("gaps-open")
+        window.click(106, 250)  # Find doors and windows from the first review
+        time.sleep(.8)
         initial = window.shot("traced")
+        assert not read(path)["walls"]
+        assert ImageChops.difference(first, initial).crop((878, 210, 1400, 770)).getbbox()
         window.click(19, 317)  # Temporarily omit the partition
         removed = window.shot("traced-removed")
         region = (578, 420, 645, 585)

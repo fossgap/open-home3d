@@ -74,6 +74,9 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
         exchange::rectify_blueprint(&mut p, 0, corners, pt(width, height))?;
     }
     let candidates = exchange::trace_candidates(&p, 0, options)?;
+    if !options.openings && exchange::has_opening_gaps(&candidates) {
+        eprintln!("Aligned gaps were left open. Use --openings to look for doors and windows.");
+    }
     let commands = candidates
         .iter()
         .filter(|c| c.enabled)
