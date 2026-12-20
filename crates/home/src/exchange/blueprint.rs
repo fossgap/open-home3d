@@ -7,6 +7,7 @@ use image::{DynamicImage, GrayImage};
 mod angled;
 mod features;
 mod paper;
+pub use paper::{TraceInk, blueprint_image};
 mod recognition;
 mod rectify;
 pub use rectify::*;
@@ -16,6 +17,8 @@ pub use recognition::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TraceOptions {
+    /// Line colour on the source, before alpha compositing or shadow correction.
+    pub ink: TraceInk,
     pub threshold: u8,
     pub min_mm: f64,
     pub thickness: bool,
@@ -33,6 +36,7 @@ pub struct TraceOptions {
 impl Default for TraceOptions {
     fn default() -> Self {
         Self {
+            ink: TraceInk::Auto,
             threshold: 100,
             min_mm: 700.,
             thickness: true,
@@ -348,7 +352,7 @@ pub fn trace_plan(p: &Project, level: usize, options: TraceOptions) -> Result<Ve
 pub fn trace_candidates(
     p: &Project,
     level: usize,
-    options: TraceOptions,
+    mut options: TraceOptions,
 ) -> Result<Vec<TraceCandidate>> {
     let b = p
         .levels
@@ -364,6 +368,7 @@ pub fn trace_candidates(
         &p.assets.get(&b.asset).ok_or("Missing blueprint")?.bytes,
         8192,
     )?;
+    paper::dark_lines(&mut image, options.ink);
     for pixel in image.pixels_mut() {
         let alpha = pixel.0[3] as u16;
         for value in &mut pixel.0[..3] {
@@ -371,7 +376,7 @@ pub fn trace_candidates(
         }
     }
     let mut gray = DynamicImage::ImageRgba8(image).to_luma8();
-    paper::prepare(&mut gray, options);
+    paper::prepare(&mut gray, &mut options);
     let scale = b.width / gray.width() as f64;
     let scan = Scan {
         gray,
@@ -393,7 +398,7 @@ pub fn trace_candidates(
         return Err(TOO_MANY.into());
     }
     if commands.is_empty() {
-        Err("No long, dark wall strokes found".into())
+        Err("No long wall strokes found. Check the line colour, threshold and scale.".into())
     } else {
         Ok(scan.recognize(commands, b.origin))
     }

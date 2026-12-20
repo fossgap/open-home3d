@@ -1437,3 +1437,8 @@ Ctrl+G / Ctrl+Shift+G	Strg+G / Strg+Umschalt+G
 Arrows / Shift	Pfeile / Umschalt
 R / Shift+R	R / Umschalt+R
 Esc / F	Esc / F
+Line colour	Linienfarbe
+Dark lines	Dunkle Linien
+Light lines	Helle Linien
+Choose the colour of the walls on the source drawing.	Wählen Sie die Wandfarbe in der Originalzeichnung.
+No long wall strokes found. Check the line colour, threshold and scale.	Keine langen Wandlinien gefunden. Prüfen Sie Linienfarbe, Schwellenwert und Maßstab.

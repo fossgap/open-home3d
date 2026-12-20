@@ -48,6 +48,61 @@ fn two_rooms() -> Project {
 }
 
 #[test]
+fn blueprint_ink_on_blue_stock_and_transparent_layers_matches_black_ink() {
+    let source = two_rooms();
+    let options = TraceOptions {
+        openings: true,
+        ..Default::default()
+    };
+    let expected = source
+        .preview(0, &trace_plan(&source, 0, options).unwrap())
+        .unwrap();
+    let original = &source.levels[0].blueprint.as_ref().unwrap().asset;
+    let reference = decode_image(&source.assets[original].bytes).unwrap();
+    for (paper, stroke, ink, shadows) in [
+        (
+            [14, 51, 125, 255],
+            [233, 247, 254, 255],
+            TraceInk::Light,
+            false,
+        ),
+        ([0, 0, 0, 255], [255; 4], TraceInk::Light, false),
+        ([0; 4], [255, 255, 255, 230], TraceInk::Light, true),
+        ([255, 255, 255, 0], [4, 20, 33, 248], TraceInk::Dark, false),
+        ([58, 58, 58, 255], [12, 12, 12, 255], TraceInk::Dark, true),
+    ] {
+        let mut photo = reference.clone();
+        for p in photo.pixels_mut() {
+            p.0 = if p[0] == 255 { paper } else { stroke };
+        }
+        let bytes = png(&photo).unwrap();
+        let p = home(photo);
+        let id = &p.levels[0].blueprint.as_ref().unwrap().asset;
+        for ink in [TraceInk::Auto, ink] {
+            let display = blueprint_image(&bytes, ink).unwrap();
+            assert_eq!(display[(0, 0)][3], paper[3]);
+            assert_eq!(display[(23, 23)][3], stroke[3]);
+            assert!(display[(23, 23)][0] < 48);
+            let commands = trace_plan(
+                &p,
+                0,
+                TraceOptions {
+                    ink,
+                    shadows,
+                    ..options
+                },
+            )
+            .unwrap();
+            let draft = p.preview(0, &commands).unwrap();
+            let l = &draft.levels[0];
+            assert_eq!(l.walls, expected.levels[0].walls, "{ink:?} on {paper:?}");
+            assert_eq!(l.rooms, expected.levels[0].rooms);
+            assert_eq!(draft.assets[id].bytes.as_slice(), bytes);
+        }
+    }
+}
+
+#[test]
 fn calibrated_window_and_door_produce_two_editable_rooms() {
     let p = two_rooms();
     let options = TraceOptions {

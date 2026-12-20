@@ -56,6 +56,41 @@ def test(binary, root, angles):
         assert project.read_bytes() == before
 
 
+def line_colours(binary, root):
+    """Trace negative prints, pale stock, transparent CAD exports and normal paper."""
+    path = root / "ink.png"
+    project = root / "ink.oh3d"
+    commands = [binary, "trace", path, "8560", "--openings", "--project", project, "--force"]
+    series = [
+        ((15, 45, 115, 255), (230, 240, 255, 255), "auto", 100),
+        ((0, 0, 0, 255), (220, 220, 220, 255), "auto", 100),
+        ((0, 0, 0, 0), (255, 255, 255, 255), "auto", 100),
+        ((255, 255, 255, 0), (20, 20, 20, 255), "auto", 100),
+        ((182, 182, 182, 255), (249, 249, 249, 255), "light", 45),
+        ((75, 75, 75, 255), (30, 30, 30, 255), "dark", 50),
+    ]
+    for paper, ink, mode, threshold in series:
+        original = plan()
+        photo = Image.new("RGBA", original.size, paper)
+        photo.paste(ink, mask=original.point(lambda value: 255 if value < 128 else 0))
+        for angle in [0, 17, 45, 83]:
+            photo.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=paper).save(path)
+            args = [*commands, "--ink", mode, "--threshold", str(threshold)]
+            result = json.loads(sp.check_output(args, timeout=30))
+            with zipfile.ZipFile(project) as archive:
+                level, = json.loads(archive.read("project.json"))["levels"]
+                assert archive.read("assets/" + level["blueprint"]["asset"]) == path.read_bytes()
+            walls = level["walls"]
+            assert len(result) == len(walls) == 5 and len(level["rooms"]) == 2, (paper, angle, walls)
+            widths = {o["kind"]: o["width"] for w in walls for o in w["openings"]}
+            assert abs(widths["door"]-900) < 30 and abs(widths["window"]-1500) < 30, widths
+    before = project.read_bytes()
+    for flags in [["--ink", "red"], ["--ink"]]:
+        assert sp.run([*commands, *flags], capture_output=True, timeout=30).returncode
+        assert project.read_bytes() == before
+    print("24 line-colour and rotation cases passed. Original layers preserved.")
+
+
 def perspective(binary, root):
     # Project an 856 px square into a trapezoid. A strip t of the way
     # down the photo is 700+400*t pixels wide. Use Pillow for the fixture.
@@ -96,3 +131,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         test(args.binary.resolve(), Path(tmp), range(91))
         perspective(args.binary.resolve(), Path(tmp))
+        line_colours(args.binary.resolve(), Path(tmp))

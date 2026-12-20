@@ -13,7 +13,7 @@ const HELP:&str="Open Home 3D
   open-home3d convert IN.sh3d OUT.oh3d   (also older .oh3d, .sh3f or .sh3t libraries)
   open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
                        [--page N] [--corners x0,y0,x1,y1,x2,y2,x3,y3 --height MM]
-                       [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
+                       [--ink auto|dark|light] [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
   open-home3d model MODEL OUT.oh3d [--unit m|cm|mm|in|ft | --size WIDTH,DEPTH,HEIGHT] [--up y|z|x] [--force]
   open-home3d photo FRONT OUT.oh3d --width MM [--height MM] [--depth MM] [--side FILE]
                        [--top FILE] [--reverse-side] [--reverse-top] [--tolerance N] [--masks JSON]

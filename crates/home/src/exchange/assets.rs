@@ -146,7 +146,8 @@ fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
         return Err(format!("Choose a page between 1 and {pages}."));
     }
     let run = Process::new("mutool")
-        .args(["draw", "-q", "-w", "2048", "-h", "2048", "-o"])
+        .args(["draw", "-q", "-c", if svg { "rgba" } else { "rgb" }])
+        .args(["-w", "2048", "-h", "2048", "-o"])
         .arg(&out)
         .arg(&input)
         .arg(page.to_string())

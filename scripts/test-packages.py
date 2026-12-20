@@ -119,6 +119,9 @@ def check(prefix, name, root):
                           '<text x="210" y="210">Living room</text></svg>')
         walls = json.loads(run(binary, "trace", vector, "6000", "--min", "700", env=offline))
         assert len(walls) >= 4, walls
+        vector.write_text(vector.read_text().replace('stroke="black"', 'stroke="white"'))
+        light = json.loads(run(binary, "trace", vector, "6000", "--min", "700", env=offline))
+        assert light == walls, (light, walls)
         args = [binary, "trace", sheet, "14850", "--page"]
         assert json.loads(run(*args, "2", "--project", plan, env=offline))
         assert json.loads(run(binary, "check", plan))["levels"][0]["walls"] > 0

@@ -1437,3 +1437,8 @@ Ctrl+G / Ctrl+Shift+G	Ctrl+G / Ctrl+Maj+G
 Arrows / Shift	Flèches / Maj
 R / Shift+R	R / Maj+R
 Esc / F	Échap / F
+Line colour	Couleur du trait
+Dark lines	Traits foncés
+Light lines	Traits clairs
+Choose the colour of the walls on the source drawing.	Choisissez la couleur des murs sur le dessin d’origine.
+No long wall strokes found. Check the line colour, threshold and scale.	Aucun trait de mur assez long. Vérifiez la couleur du trait, le seuil et l’échelle.

@@ -1027,7 +1027,26 @@ impl Editor {
                 ui.checkbox(&mut self.tools.trace.thickness, tr("Estimate wall thickness"));
                 ui.checkbox(&mut self.tools.trace.openings, tr("Find doors and windows"))
                     .on_hover_text(tr("Look for gaps between aligned wall strokes. Check the opening types in the preview."));
-                ui.collapsing(tr("Scan settings"),|ui| {
+                ui.collapsing(tr("Scan settings"), |ui| {
+                    use exchange::TraceInk;
+                    let label = |ink| tr(match ink {
+                        TraceInk::Auto => "Automatic",
+                        TraceInk::Dark => "Dark lines",
+                        TraceInk::Light => "Light lines",
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        let description = ui.label(tr("Line colour"));
+                        egui::ComboBox::from_id_salt("drawing-ink")
+                            .selected_text(label(self.tools.trace.ink))
+                            .show_ui(ui, |ui| {
+                                for ink in [TraceInk::Auto, TraceInk::Dark, TraceInk::Light] {
+                                    ui.selectable_value(&mut self.tools.trace.ink, ink, label(ink));
+                                }
+                            })
+                            .response
+                            .labelled_by(description.id)
+                            .on_hover_text(tr("Choose the colour of the walls on the source drawing."));
+                    });
                     ui.checkbox(&mut self.tools.trace.angles,tr("Find angled walls"))
                         .on_hover_text(tr("Keep the rotation of the original page."));
                     ui.checkbox(&mut self.tools.trace.clean,tr("Clean up speckles"));

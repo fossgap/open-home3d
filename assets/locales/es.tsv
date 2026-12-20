@@ -1437,3 +1437,8 @@ Ctrl+G / Ctrl+Shift+G	Ctrl+G / Ctrl+Mayús+G
 Arrows / Shift	Flechas / Mayús
 R / Shift+R	R / Mayús+R
 Esc / F	Esc / F
+Line colour	Color de línea
+Dark lines	Líneas oscuras
+Light lines	Líneas claras
+Choose the colour of the walls on the source drawing.	Elige el color de los muros en el dibujo original.
+No long wall strokes found. Check the line colour, threshold and scale.	No se han encontrado trazos de muro largos. Comprueba el color de línea, el umbral y la escala.

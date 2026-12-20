@@ -29,6 +29,14 @@ pub(super) fn trace(path: &Path, width: &str, args: &[String]) -> Result<()> {
                 }
                 corners = Some(std::array::from_fn(|i| pt(raw[i * 2], raw[i * 2 + 1])));
             }
+            "--ink" => {
+                options.ink = match next()?.as_str() {
+                    "auto" => exchange::TraceInk::Auto,
+                    "dark" => exchange::TraceInk::Dark,
+                    "light" => exchange::TraceInk::Light,
+                    _ => return Err("Choose --ink auto, dark or light.".into()),
+                }
+            }
             "--threshold" => {
                 options.threshold = next()?
                     .parse::<u8>()

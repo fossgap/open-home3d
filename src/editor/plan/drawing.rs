@@ -300,8 +300,10 @@ impl Editor {
             && let Some(b) = &l.blueprint
             && let Some(asset) = home.assets.get(&b.asset)
         {
-            let h = self.cache.entry(b.asset.clone()).or_insert_with(|| {
-                let image = exchange::decode_image(&asset.bytes).unwrap_or_default();
+            let ink = self.tools.trace.ink;
+            let key = format!("plan-{ink:?}-{}", b.asset);
+            let h = self.cache.entry(key).or_insert_with(|| {
+                let image = exchange::blueprint_image(&asset.bytes, ink).unwrap_or_default();
                 if image.is_empty() {
                     return p.ctx().load_texture(
                         "missing",

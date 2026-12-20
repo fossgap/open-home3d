@@ -72,7 +72,8 @@ fn svg(data: &[u8]) -> Option<Vec<u8>> {
     let factor = scale(w, h)?;
     let mut image =
         tiny_skia::Pixmap::new((w * factor).round() as u32, (h * factor).round() as u32)?;
-    image.fill(tiny_skia::Color::WHITE);
+    // Keep a transparent SVG canvas. The editor needs the original line
+    // colour to distinguish white CAD strokes from an empty page.
     let transform = tiny_skia::Transform::from_scale(factor, factor);
     resvg::render(&tree, transform, &mut image.as_mut());
     image.encode_png().ok()

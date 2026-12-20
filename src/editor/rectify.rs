@@ -26,7 +26,7 @@ impl Correction {
             .assets
             .get(b.uncorrected())
             .ok_or("Missing blueprint image")?;
-        let pixels = exchange::decode_image(&source.bytes)?;
+        let pixels = exchange::blueprint_image(&source.bytes, e.tools.trace.ink)?;
         let (w, h) = (pixels.width() as usize, pixels.height() as usize);
         let image = ctx.load_texture(
             "Source drawing",

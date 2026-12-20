@@ -305,6 +305,13 @@ fn pdf_svg_blueprints_keep_the_original_and_a_traceable_page() {
         .preview(0, &trace_blueprint(&p, 0, 110, 700.).unwrap())
         .unwrap();
     assert_eq!(draft.levels[0].rooms.len(), 1);
+    let white = std::str::from_utf8(data).unwrap().replace("black", "white");
+    std::fs::write(&svg, &white).unwrap();
+    set_blueprint(&mut p, 0, &svg, 6000.).unwrap();
+    let light = p
+        .preview(0, &trace_blueprint(&p, 0, 110, 700.).unwrap())
+        .unwrap();
+    assert_eq!(light.levels[0].walls, draft.levels[0].walls);
     let drawing = Drawing::new(&Project::prototype(), 0, Paper::default())
         .unwrap()
         .pdf();

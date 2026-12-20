@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", choices=["all", "language", *tests], default="all")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
@@ -1243,6 +1243,19 @@ def exercise_navigation(root):
         region = (870, 170, 1400, 815)
         return sum(ImageStat.Stat(ImageChops.difference(a.crop(region), b.crop(region))).mean)
 
+    # A cold Mesa cache can leave the hover frame on screen while the
+    # camera compiles. Send the action once and wait for its rendered result.
+    def changed(label, previous, minimum):
+        deadline = time.monotonic() + 5
+        while True:
+            frame = window.shot(label)
+            delta = difference(previous, frame)
+            if delta > minimum:
+                return frame
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"{label} did not update. Image difference {delta:.2f} <= {minimum}")
+            time.sleep(.15)
+
     with editor("navigation") as window:
         initial = window.shot("orbit-idle")
         for _ in range(3):
@@ -1250,20 +1263,17 @@ def exercise_navigation(root):
             window.click(1330, 77)  # Split
         time.sleep(2.4)
         window.click(1008, 124)  # Walk
-        walk = window.shot("walk")
-        assert difference(initial, walk) > 24
+        walk = changed("walk", initial, 24)
         xdo("keydown", "w")
         time.sleep(.55)
         xdo("keyup", "w")
         time.sleep(.35)
-        moved = window.shot("walk-forward")
-        assert difference(walk, moved) > 4
+        moved = changed("walk-forward", walk, 4)
         window.click(1069, 124)  # Follow
-        follow = window.shot("follow")
-        assert difference(moved, follow) > 4
+        changed("follow", moved, 4)
         window.click(953, 124)  # Orbit
         window.click(1301, 123)  # Switch cutaway off
-        assert difference(initial, window.shot("exterior")) > 6
+        changed("exterior", initial, 6)
 
 
 def exercise_dense(root):
@@ -2204,29 +2214,74 @@ def exercise_layouts(root):
     verify_project(path, 0)
 
 
-def exercise_blueprint(root):
-    """Trace the calibration fixture from raster ink, then undo and reopen it."""
+def scan_fixture(root, light):
     from PIL import ImageDraw
     path = root / "traced.oh3d"
     sp.run([binary, "example", path, "--blank"], check=True)
-    sheet = Image.new("RGB", (1000, 500), "white")
+    sheet = Image.new("RGBA", (1000, 500), (0, 0, 0, 0) if light else "white")
     ink = ImageDraw.Draw(sheet)
     # 10 mm per pixel, an unmarked 900 mm gap and a 1500 mm window rail.
     for x, y, w, h in [(20,20,70,12), (240,20,516,12), (90,25,150,2),
                        (20,332,736,12), (20,20,12,324), (744,20,12,324),
                        (432,20,12,117), (432,227,12,117), (440,137,2,68)]:
-        ink.rectangle((x+110, y+60, x+w+109, y+h+59), fill="#161616")
+        ink.rectangle((x+110, y+60, x+w+109, y+h+59), fill="white" if light else "#161616")
     image = root / "scan.png"
     sheet.save(image)
-    with editor("blueprint", path) as window:
-        window.click(210, 26)
-        window.click(309, 380)
-        window.click(618, 574)
-        xdo("type", "--delay", "20", str(image))
-        window.key("Return")
-        window.move(130, 777)
-        xdo("click", "--repeat", 14, "--delay", 75, 5)
+    return path, image
+
+
+def load_scan(window, image):
+    window.click(210, 26)
+    window.click(309, 380)
+    window.click(618, 574)
+    xdo("type", "--delay", "20", str(image))
+    window.key("Return")
+    window.move(130, 777)
+    xdo("click", "--repeat", 14, "--delay", 75, 5)
+    time.sleep(.8)
+
+
+def exercise_ink(root):
+    """Check that the line-colour override affects preview and preserves white CAD lines."""
+    path, image = scan_fixture(root, True)
+    with editor("ink", path) as window:
+        load_scan(window, image)
+        window.click(19, 482)
+        window.click(54, 519)
+        window.move(119, 750)
+        xdo("click", "--repeat", 14, "--delay", 80, 5)
+        time.sleep(.9)
+        region = (286, 192, 800, 809)
+        automatic = window.shot("ink-automatic").crop(region)
+        window.click(190, 375)
+        window.click(148, 443)  # Dark lines
+        dark = window.shot("ink-dark").crop(region)
+        window.click(190, 375)
+        window.click(145, 477)  # Light lines
+        light = window.shot("ink-light").crop(region)
+        # Count wall pixels darker than the grid. Blank space occupies
+        # most of the canvas and would dilute a whole-image average.
+        assert ImageChops.difference(automatic, light).getbbox() is None
+        assert sum(light.convert("L").histogram()[:190]) > 4000
+        assert sum(dark.convert("L").histogram()[:190]) == 0
+        window.click(69, 551)
         time.sleep(.8)
+        window.shot("ink-review")
+        window.click(46, 218)
+        window.key("ctrl+s")
+        level = read(path)
+        assert len(level["walls"]) == 5 and len(level["rooms"]) == 2
+        cuts = {o["kind"]: o["width"] for w in level["walls"] for o in w["openings"]}
+        assert cuts == {"door": 900, "window": 1500}, cuts
+        with zipfile.ZipFile(path) as data:
+            assert data.read("assets/" + level["blueprint"]["asset"]) == image.read_bytes()
+
+
+def exercise_blueprint(root):
+    """Trace the calibration fixture from raster ink, then undo and reopen it."""
+    path, image = scan_fixture(root, False)
+    with editor("blueprint", path) as window:
+        load_scan(window, image)
         window.shot("scan-loaded")
         window.click(19, 482)
         window.click(92, 553)
