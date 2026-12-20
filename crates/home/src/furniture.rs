@@ -289,7 +289,7 @@ impl Design {
         angle: f64,
         catalogue: bool,
     ) -> Result<Id> {
-        let old = if let Some(id) = id {
+        let previous = if let Some(id) = id {
             let item = p.levels[level]
                 .items
                 .iter()
@@ -298,26 +298,37 @@ impl Design {
             if !Self::is_assembly(item) {
                 return Err("Only an assembled piece can be revised by parts.".into());
             }
-            Some(item.clone())
+            Some((item, Self::read(p, item)?))
         } else {
             None
         };
-        let (mut item, assets) = self.compile()?;
         let mut staged = p.clone();
-        for (hash, asset) in assets {
-            staged.assets.entry(hash).or_insert(asset);
-        }
-        if let Some(old) = &old {
-            // Keep the user's scale if the instance has since been resized.
-            let previous = Self::read(p, old)?.metrics()?.size;
-            item.width *= old.width / previous[0];
-            item.depth *= old.depth / previous[1];
-            item.height *= old.height / previous[2];
-            item.price = old.price;
-            item.elevation = old.elevation;
-            item.group = old.group;
-            item.surface.color = old.surface.color;
-        }
+        let mut item = if let Some((old, design)) = &previous
+            && design == self
+            && old.name == self.name
+        {
+            // Moving a piece or saving a preset does not require remeshing
+            // and must keep the user's instance-specific appearance.
+            (*old).clone()
+        } else {
+            let (mut item, assets) = self.compile()?;
+            for (hash, asset) in assets {
+                staged.assets.entry(hash).or_insert(asset);
+            }
+            if let Some((old, design)) = &previous {
+                // Keep the user's scale if the instance has since been resized.
+                let size = design.metrics()?.size;
+                item.width *= old.width / size[0];
+                item.depth *= old.depth / size[1];
+                item.height *= old.height / size[2];
+                item.price = old.price;
+                item.elevation = old.elevation;
+                item.group = old.group;
+                item.surface.color = old.surface.color;
+                item.surface.optics = old.surface.optics;
+            }
+            item
+        };
         if catalogue {
             item.preset = Some(staged.remember(&item)?);
         }
@@ -326,7 +337,7 @@ impl Design {
         item.pos = at;
         item.angle = angle;
         let floor = &mut staged.levels[level];
-        if let Some(old) = &old {
+        if let Some((old, _)) = previous {
             *floor.items.iter_mut().find(|i| i.id == id).unwrap() = item;
             // A revised one-off model may no longer need its old GLB or
             // sampled map. Preserve other imports, presets and layout copies.

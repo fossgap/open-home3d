@@ -44,6 +44,8 @@ Use the model menu to switch profiles or **Add provider**. **Settings → More s
 
 After reopening the home, select the piece and ask for another change. The assistant can read its named components even in a fresh chat. Editing a placed instance leaves existing copies and presets alone. Ask to save the revision as a new catalogue variant to reuse it. Drawer positions are part of the design. To change one, request a new position in chat.
 
+New custom pieces start at €0. Enter a price in **Inspect** if you want to include the piece in your cost estimate.
+
 The provider chooses the geometry. The editor builds it locally from the returned dimensions and checks the placement. For a fully offline workflow that uses outlines, side views and depth maps, use **File → Furniture from photo**.
 
 ### Watch the assistant work

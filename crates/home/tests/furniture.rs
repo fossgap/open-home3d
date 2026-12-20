@@ -246,3 +246,31 @@ fn orbit_centres_a_standalone_piece_and_keeps_normal_framing_inside_rooms() {
     room.apply(&mut study, 0).unwrap();
     assert_eq!(orbit(&study), orbit(&source.preview(0, &[room]).unwrap()));
 }
+#[test]
+fn placement_only_updates_preserve_the_link_to_the_preset_and_instance_edits() {
+    let d = cabinet();
+    let mut p = Project::blank().preview(0, &[build(d.clone())]).unwrap();
+    let item = &mut p.levels[0].items[0];
+    assert!(item.preset.is_some());
+    item.width = 380.;
+    item.surface.optics = Some(Optics::new(0.65, 0.1));
+    let mut expected = item.clone();
+    expected.angle = 90.;
+    expected.pos = pt(700., 220.);
+    let moved = p
+        .preview(
+            0,
+            &[Command::BuildFurniture {
+                id: Some(expected.id),
+                at: expected.pos,
+                angle: expected.angle,
+                catalogue: false,
+                design: d.into(),
+            }],
+        )
+        .unwrap();
+    assert_eq!(moved.levels[0].items[0].preset, expected.preset);
+    assert_eq!(moved.levels[0].items[0], expected);
+    assert_eq!(moved.assets, p.assets);
+    assert_eq!(moved.custom, p.custom);
+}
