@@ -30,14 +30,16 @@ parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
 tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
-parser.add_argument("--test", choices=["all", "language", *tests], default="all")
+parser.add_argument("--test", action="append", choices=["all", "language", *tests],
+                    help="Run a case. Repeat for a group, or omit to run the full suite.")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
+selected = set(args.test or ["all"])
 if args.model_pack:
-    if args.test not in ("all", "language"):
+    if not selected.intersection(("all", "language")):
         parser.error("--model-pack requires --test language or --test all")
     tests.append("language")
-elif args.test == "language":
+elif "language" in selected:
     parser.error("Pass --model-pack and use a build with the optional CPU runtime")
 binary = args.binary.resolve()
 out = args.out.resolve()
@@ -2549,21 +2551,23 @@ def exercise_locale(root):
 
 
 with tempfile.TemporaryDirectory() as tmp:
-    root = Path(tmp)
-    os.environ["XDG_RUNTIME_DIR"] = tmp
-    os.environ["XDG_STATE_HOME"] = str(root / "state")
-    # Keep test controls independent of an optional per-account model.
-    # scripts/test-assistant.py exercises the actual inference runtime.
-    os.environ["OH3D_MODEL"] = str(root / "no-assistant-model.gguf")
-    os.environ["XDG_CONFIG_HOME"] = str(root / "config")
     if args.cold:
-        os.environ["XDG_CACHE_HOME"] = str(root / "cache")
+        os.environ["XDG_CACHE_HOME"] = str(Path(tmp) / "cache")
         os.environ.setdefault("OH3D_SETTLE", "7")
     for test in tests:
-        if args.test not in ["all",test]:
+        if "all" not in selected and test not in selected:
             continue
-        if test == "example":
-            exercise_example()
-        else:
-            globals()["exercise_"+test](root)
+        # A combined run must have the same inputs as --test NAME. In
+        # particular, two different scans both create a new traced.oh3d.
+        with tempfile.TemporaryDirectory() as case:
+            root = Path(case)
+            os.environ["XDG_RUNTIME_DIR"] = case
+            os.environ["XDG_STATE_HOME"] = str(root / "state")
+            os.environ["XDG_CONFIG_HOME"] = str(root / "config")
+            os.environ["XDG_DATA_HOME"] = str(root / "data")
+            os.environ["OH3D_MODEL"] = str(root / "no-assistant-model.gguf")
+            if test == "example":
+                exercise_example()
+            else:
+                globals()["exercise_"+test](root)
         print(test, "passed", flush=True)
