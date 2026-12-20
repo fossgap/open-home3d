@@ -28,11 +28,15 @@ impl Editor {
         self.plugin_options(spec);
         Ok(())
     }
-    pub(super) fn plugin_menu(&mut self, ui: &mut Ui) {
+    pub(in crate::editor) fn plugin_menu(&mut self, ui: &mut Ui) {
         ui.menu_button(tr("Design plugins"), |ui| {
             if ui.button(tr("Open design plugin…")).clicked() {
                 ui.close();
                 self.file(FileOp::Plugin)
+            }
+            if ui.button(tr("Review JSON commands…")).clicked() {
+                ui.close();
+                self.command_list();
             }
             ui.separator();
             for bytes in [

@@ -1,6 +1,6 @@
 use super::*;
-mod coach;
 mod comparison;
+mod conversation;
 mod saved;
 mod scheme;
 mod trace;
@@ -8,7 +8,7 @@ use home_model::assistant::{self, Proposal};
 #[derive(Default)]
 pub(super) struct Panel {
     pub review: bool,
-    coach: coach::Coach,
+    chat: conversation::Chat,
     pub inbox: Option<Proposal>,
     pub(super) live: Option<crate::mcp::live::Session>,
     issue: String,
@@ -32,6 +32,8 @@ enum Source {
     Trace,
     Agent,
     Suggestion,
+    Commands,
+    Chat,
 }
 impl Editor {
     pub(in crate::editor) fn poll_proposal(&mut self) {
@@ -67,7 +69,6 @@ impl Editor {
         }
     }
     fn show_ready(&mut self, ready: assistant::Suggestion, source: Source) {
-        self.tools.design.coach = Default::default();
         if !self.tools.reviewing() {
             self.set_tool(Tool::Select);
         }
@@ -103,19 +104,67 @@ impl Editor {
             }
         }
     }
+    pub(super) fn command_list(&mut self) {
+        self.set_tool(Tool::Select);
+        self.sidebar = true;
+        let panel = &mut self.tools.design;
+        panel.review = true;
+        panel.previous_fit = Some(std::mem::take(&mut self.plan));
+        panel.proposal.clear();
+        panel.commands.clear();
+        panel.problem.clear();
+        panel.warnings.clear();
+        panel.source = Source::Commands;
+    }
+    fn enter_commands(&mut self, ui: &mut Ui) {
+        ui.label(title("Review commands"));
+        ui.label(sub(
+            "Paste a JSON command list for this floor. It stays on this device.",
+        ));
+        ui.horizontal(|ui| {
+            if primary(ui, "Preview changes").clicked() {
+                let proposal =
+                    serde_json::from_str(&self.tools.design.proposal).map_err(storage::err);
+                self.show_proposal(proposal, Source::Commands);
+            }
+            if ui.button(tr("Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                self.end_preview(false);
+            }
+        });
+        if !self.tools.reviewing() || self.draft.is_some() {
+            return;
+        }
+        let panel = &mut self.tools.design;
+        if !panel.problem.is_empty() {
+            ui.colored_label(RED, locale::notice(&panel.problem));
+        }
+        egui::ScrollArea::vertical()
+            .id_salt("commands-input")
+            .show(ui, |ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut panel.proposal)
+                        .char_limit(1024 * 1024)
+                        .code_editor()
+                        .desired_rows(12)
+                        .desired_width(f32::INFINITY),
+                );
+            });
+    }
     pub(in crate::editor) fn propose(&mut self, result: Result<Vec<Command>>) {
         self.show_proposal(result, Source::Plugin)
     }
-    fn receive_request(&mut self, ready: assistant::Suggestion, target: Option<Id>) {
-        self.tools.design.comparison = comparison::Comparison::start(
-            self.history.project(),
-            &ready.draft,
-            self.level,
-            &self.tools.design.request,
-            &ready.commands,
-            target,
-        );
-        self.show_ready(ready, Source::Suggestion);
+    fn preview_chat_edits(&mut self, draft: crate::chat::Draft) {
+        let ready = draft.ready;
+        self.tools.design.comparison = draft.plan.and_then(|plan| {
+            comparison::Comparison::start(
+                self.history.project(),
+                &ready.draft,
+                self.level,
+                &ready.commands,
+                plan,
+            )
+        });
+        self.show_ready(ready, Source::Chat);
     }
     fn dismiss_agent(&mut self) -> Result<()> {
         let proposal = self
@@ -181,23 +230,42 @@ impl Editor {
             }
         }
         let panel = &mut self.tools.design;
+        if apply {
+            let Some(draft) = self.draft.take() else {
+                return;
+            };
+            if let Err(message) = self.history.commit("Apply design proposal", draft) {
+                // A history size limit can reject even valid geometry. Keep
+                // the review and never report a failed commit as approved.
+                panel.problem = message;
+                self.draft = self
+                    .history
+                    .project()
+                    .preview(self.level, &panel.commands)
+                    .ok();
+                self.refresh();
+                return;
+            }
+        }
+        if panel.source == Source::Chat {
+            panel.chat.reviewed(apply, panel.commands.len());
+        }
         panel.review = false;
         panel.trace = None;
         panel.comparison = None;
         panel.problem.clear();
         panel.proposal.clear();
         panel.commands.clear();
-        if apply && let Some(p) = self.draft.take() {
-            let r = self.history.commit("Apply design proposal", p);
-            if self.edited(r).is_some() {
-                if saved > 0 {
-                    self.message(locale::with_value(
-                        "Saved {value} layouts. Compare with Ctrl+L.",
-                        saved,
-                    ));
-                } else {
-                    self.message("Changes applied. Undo with Ctrl+Z.")
-                }
+        if apply {
+            panel.previous_fit = None;
+            self.refresh();
+            if saved > 0 {
+                self.message(locale::with_value(
+                    "Saved {value} layouts. Compare with Ctrl+L.",
+                    saved,
+                ));
+            } else {
+                self.message("Changes applied. Undo with Ctrl+Z.");
             }
         } else {
             self.plan = panel.previous_fit.take().unwrap_or_default();
@@ -222,60 +290,42 @@ impl Editor {
         }
         ctx.request_repaint_after(Duration::from_millis(150));
     }
-    fn connection_panel(&mut self, ui: &mut Ui) {
-        ui.separator();
-        ui.label(title("Live MCP"));
-        if let Some(session) = &self.tools.design.live {
-            ui.label(sub(
-                "Sharing this window’s edits. Changing homes disconnects the session.",
-            ));
-            let path = session.path.clone();
-            ui.horizontal_wrapped(|ui|{
-                if ui.button(tr("Copy settings")).clicked(){
-                    let exe=std::env::current_exe().unwrap_or_else(|_|"open-home3d".into());
-                    let config=serde_json::json!({"mcpServers":{"home":{"command":exe,"args":["mcp","--live",path]}}});
+    // Only external processes need a bridge. The in-app assistant calls the
+    // same editor directly and never opens a listening socket.
+    pub(in crate::editor) fn external_tools_menu(&mut self, ui: &mut Ui) {
+        ui.menu_button(tr("External tools"), |ui| {
+            ui.set_max_width(265.);
+            ui.label(sub("Share unsaved geometry, names and prices with a trusted local client. Edits require your review."));
+            if ui.add_enabled(!self.tools.waiting(), egui::Button::new(tr("Copy MCP connection settings"))).clicked() {
+                ui.close();
+                let panel = &mut self.tools.design;
+                if panel.live.is_none() {
+                    match crate::mcp::live::Session::start(self.history.project(), self.history.revision()) {
+                        Ok(session) => panel.live = Some(session),
+                        Err(error) => { self.fail(error); return; }
+                    }
+                }
+                if let Some(session) = &panel.live {
+                    let exe = std::env::current_exe().unwrap_or_else(|_| "open-home3d".into());
+                    let config = serde_json::json!({"mcpServers":{"home":{"command":exe,"args":["mcp","--live",session.path]}}});
                     ui.ctx().copy_text(config.to_string());
                     self.message("Live MCP settings copied.");
                 }
-                if ui.button(tr("Disconnect")).clicked(){
-                    self.tools.design.live=None;
-                    self.tools.design.inbox=None;
+            }
+            if self.tools.design.live.is_some() {
+                ui.label(sub("Sharing this window’s edits. Changing homes disconnects the session."));
+                if ui.button(tr("Disconnect")).clicked() {
+                    ui.close();
+                    self.tools.design.live = None;
+                    self.tools.design.inbox = None;
                     self.poll_proposal();
                     self.message("Live MCP disconnected.");
                 }
-            });
-            if let Some(live) = &self.tools.design.live {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(live.path.display().to_string())
-                            .monospace()
-                            .size(11.),
-                    )
-                    .selectable(true)
-                    .wrap(),
-                );
             }
-        } else {
-            ui.label(sub("Share unsaved geometry, names and prices with a trusted local client. Edits require your review."));
-            if ui
-                .add_enabled(
-                    !self.tools.waiting(),
-                    egui::Button::new(tr("Start live session")),
-                )
-                .clicked()
-            {
-                match crate::mcp::live::Session::start(
-                    self.history.project(),
-                    self.history.revision(),
-                ) {
-                    Ok(session) => self.tools.design.live = Some(session),
-                    Err(e) => self.fail(e),
-                }
-            }
-        }
+        });
     }
+
     pub(in crate::editor) fn assistant(&mut self, ui: &mut Ui) {
-        ui.label(title("Design assistant"));
         if let Some(q) = &self.tools.design.inbox {
             note_box(
                 ui,
@@ -302,64 +352,9 @@ impl Editor {
         if !self.tools.design.issue.is_empty() {
             ui.colored_label(RED, locale::notice(&self.tools.design.issue));
         }
-        if self.tools.design.live.is_some() {
-            self.connection_panel(ui);
+        if !self.tools.reviewing() {
+            self.chat_panel(ui, false);
         }
-        ui.label(sub(
-            "Describe an edit for this floor or paste a JSON command list.",
-        ));
-        if let Some(&id) = self.selection.first() {
-            ui.label(sub(locale::with_value("Selected object   #{value}", id)));
-        }
-        let panel = &mut self.tools.design;
-        let continuing = panel.coach.continuing(
-            self.history.revision(),
-            self.level,
-            self.selection.first().copied(),
-        );
-        ui.add(
-            egui::TextEdit::multiline(&mut panel.request)
-                .hint_text(tr(if continuing {
-                    "Ask a follow-up or describe a new edit"
-                } else {
-                    "Add a plant to the bedroom"
-                }))
-                .desired_rows(3)
-                .desired_width(f32::INFINITY),
-        );
-        let enabled = !panel.request.trim().is_empty();
-        let launch = ui
-            .add_enabled_ui(enabled, |ui| primary(ui, "Preview changes"))
-            .inner
-            .clicked();
-        if launch {
-            self.suggest()
-        }
-        self.model_controls(ui);
-        if !self.tools.design.problem.is_empty() {
-            ui.colored_label(RED, locale::notice(&self.tools.design.problem));
-        }
-        ui.separator();
-        ui.label(title("Try a request"));
-        for &request in assistant::EXAMPLES {
-            let s = tr(request);
-            if ui.button(s).clicked() {
-                self.tools.design.request = s.into();
-                self.suggest()
-            }
-        }
-        ui.separator();
-        self.plugin_menu(ui);
-        if self.tools.design.live.is_none() {
-            self.connection_panel(ui);
-        }
-        if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
-            self.open_style();
-        }
-        ui.separator();
-        ui.label(sub(
-            "Select a piece before using “it”. Each accepted proposal is a single undo step.",
-        ));
     }
     pub(in crate::editor) fn review_panel(&mut self, ui: &mut Ui) {
         if self.tools.design.scheme.is_some() {
@@ -371,8 +366,17 @@ impl Editor {
             return;
         }
         let source = self.tools.design.source;
+        if source == Source::Commands && self.tools.design.commands.is_empty() {
+            self.enter_commands(ui);
+            return;
+        }
+        if source == Source::Chat {
+            self.chat_panel(ui, true);
+            return;
+        }
         ui.label(title(match source {
-            Source::Suggestion => "Preview changes",
+            Source::Chat | Source::Suggestion => "Preview changes",
+            Source::Commands => "Review commands",
             Source::Agent => "Review agent edits",
             Source::Plugin => "Review plugin changes",
             Source::Trace => "Review traced walls",

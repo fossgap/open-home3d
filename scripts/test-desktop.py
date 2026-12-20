@@ -22,6 +22,7 @@ import zipfile
 from PIL import Image, ImageChops, ImageStat
 
 from graphics import check_log
+from chat_fixture import Provider, KEY, MODEL, READ, clear_provider
 
 
 parser = argparse.ArgumentParser()
@@ -29,18 +30,13 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
-parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
 selected = set(args.test or ["all"])
-if args.model_pack:
-    if not selected.intersection(("all", "language")):
-        parser.error("--model-pack requires --test language or --test all")
-    tests.append("language")
-elif "language" in selected:
-    parser.error("Pass --model-pack and use a build with the optional CPU runtime")
+if "language" in selected:
+    selected.add("chat")
 binary = args.binary.resolve()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -697,91 +693,249 @@ def exercise_migration(root):
         sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
 
 
-def exercise_language(root):
-    """Use a real local runner and GGUF with private storage and no prior setup."""
-    if (binary.parent.parent / "libexec/open-home3d/assistant").is_dir():
-        os.environ.pop("OH3D_LLM", None)
-    os.environ.pop("OH3D_MODEL", None)
-    os.environ["XDG_DATA_HOME"] = str(root / "test-data")
-    initial = json.loads(sp.check_output([binary, "local-ai"]))
-    assert initial["engine"] and not initial["available"], initial
-    path = root / "Language.oh3d"
+def submit_chat(window, query):
+    window.click(135, 780)
+    for n, line in enumerate(query.splitlines()):
+        if n:
+            window.key("shift+Return")
+        xdo("type", "--delay", "22", line)
+    time.sleep(0.25)
+    window.key("Return")
+
+
+def chat_preview(image):
+    return (
+        sum(
+            image.getpixel((x, y))[2] > image.getpixel((x, y))[0] + 90
+            for y in range(146, 177, 3)
+            for x in range(12, 80, 3)
+        )
+        > 95
+    )
+
+
+def exercise_chat(root):
+    """Ask, stage, refine, compare, discard, approve, undo, stop and start again."""
+    path = root / "chat.oh3d"
     sp.run([binary, "example", path], check=True)
-    original = read(path)
-    with editor("language", path) as window:
+    before = read(path)
+    original = path.read_bytes()
+    with Provider() as provider, provider.configured(), editor("chat", path) as window:
         window.click(1171, 26)
-        window.click(86, 345)
-        window.click(69, 490)
-        window.key("ctrl+a")
-        xdo("type", "--delay", "15", str(args.model_pack.resolve()))
-        window.key("Return")
-        window.shot("language-copy")
-        dest = root / "test-data/open-home3d/assistant/model.gguf"
-        deadline = time.monotonic() + 100
-        while not dest.is_file() and time.monotonic() < deadline:
-            time.sleep(.25)
-        assert dest.is_file() and dest.stat().st_size == initial["pack_bytes"]
-        time.sleep(1)
-        window.shot("language-ready")
-
-        def ask(text, x):
-            window.click(55, 259)
-            window.key("ctrl+a")
-            xdo("type", "--delay", "21", text)
-            window.click(x, 343)
-            tasks = Path(f"/proc/{window.process.pid}/task")
-            start = time.monotonic()
-            deadline = start + 130
-            started = False
-            while time.monotonic() < deadline:
-                running = False
-                for file in tasks.glob("*/children"):
-                    with contextlib.suppress(FileNotFoundError, ProcessLookupError):
-                        if file.read_text().strip():
-                            running = True
-                            break
-                if running:
-                    started = True
-                elif started:
-                    break
-                elif time.monotonic() - start > 10:
-                    raise RuntimeError("The local runner did not start")
-                time.sleep(.2)
-            else:
-                raise TimeoutError("The local runner did not exit")
-            time.sleep(1)
-            window.move(1, 150)
-            assert read(path) == original
-
-        ask("What room is the lounge sofa in? Answer in one sentence.", 129)
-        answer = window.shot("language-advice")
-        # Follow up leaves the original file alone. The most recent question
-        # and a blue answer box occupy the place above the example requests.
-        def answer_pixels(image):
-            note = image.crop((14, 415, 241, 531))
-            return sum(n for n, rgb in note.getcolors(65536) if rgb == (231, 241, 255))
-
-        assert answer_pixels(answer) > 1600
-        ask("How wide is it and how much does it cost? Answer in one sentence.", 129)
-        reply = window.shot("language-followup")
-        assert answer_pixels(reply) > 1600
-        assert sum(ImageStat.Stat(ImageChops.difference(
-            answer, reply).crop((14, 425, 241, 531))).mean) > 2
-        window.click(54, 380)
-        window.move(1, 150)
-        assert answer_pixels(window.shot("language-cleared")) < 100
-        ask("Je voudrais rendre la chambre plus verte avec une plante", 47)
-        proposal = window.shot("language-preview")
-        area = (300, 235, 1190, 770)
-        assert sum(ImageStat.Stat(ImageChops.difference(answer, proposal).crop(area)).mean) > .05
-        window.click(39, 224)
+        window.shot("chat-welcome")
+        assert not provider.requests and not provider.listed
+        assert not list(root.glob("home3d-*/live.sock"))
+        window.click(19, 842)  # Read only
+        submit_chat(window, "advice")
+        window.shot("chat-advice")
+        assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ
+        window.click(19, 842)
+        submit_chat(window, "move\nsofa")
+        window.wait_for("chat-preview", chat_preview)
+        assert provider.requests[-1]["messages"][3]["content"] == "move\nsofa"
+        assert path.read_bytes() == original
+        window.click(216, 162)
+        old = window.shot("chat-original")
+        assert not chat_preview(old)
+        window.click(220, 162)
+        window.wait_for("chat-restored-preview", chat_preview)
+        submit_chat(window, "bad edit")
+        assert chat_preview(window.shot("chat-rejected-revision"))
+        assert provider.requests[-1]["messages"][-1]["role"] == "tool"
+        submit_chat(window, "paint it")
+        time.sleep(0.3)
+        revised = window.shot("chat-revised")
+        assert chat_preview(revised)
+        assert len(provider.requests[-1]["messages"]) >= 10
+        assert path.read_bytes() == original
+        window.click(344, 125)
+        window.shot("chat-details")
+        window.click(349, 125)
+        window.click(114, 160)
         window.key("ctrl+s")
-        items = read(path)["items"]
-        assert len(items) == len(original["items"]) + 1
-        assert items[-1]["kind"] == "plant" and items[-1]["pos"][0] > 4900, items[-1]
+        assert read(path) == before
+        submit_chat(window, "Move the sofa 10 cm east.")
+        window.wait_for("chat-approve-first", chat_preview)
+        submit_chat(window, "Keep that move and make it teal.")
+        time.sleep(0.3)
+        window.shot("chat-approve-both")
+        assert read(path) == before
+        window.click(44, 160)
+        window.key("ctrl+s")
+        after = read(path)
+        (edited,) = [(a, b) for a, b in zip(before["items"], after["items"]) if a != b]
+        a, b = edited
+        assert a["id"] == 23 and b["pos"][0] == a["pos"][0] + 100 and b["surface"]["color"] == [60, 110, 120]
         window.key("ctrl+z")
         window.key("ctrl+s")
-        assert read(path) == original
+        assert read(path) == before
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path) == after
+        submit_chat(window, "check outcome")
+        assert "approved" in provider.requests[-1]["messages"][-2]["content"]
+        window.click(339, 213)
+        submit_chat(window, "fresh")
+        assert len(provider.requests[-1]["messages"]) == 2
+        submit_chat(window, "slow")
+        window.shot("chat-streaming")
+        window.click(348, 842)
+        provider.unblock.set()
+        time.sleep(0.5)
+        window.shot("chat-stopped")
+        submit_chat(window, "fresh again")
+        assert len(provider.requests[-1]["messages"]) == 4
+        assert all(m.get("content") != "slow" for m in provider.requests[-1]["messages"])
+        assert not list(root.glob("home3d-*/live.sock"))
+        assert read(path) == after
+    assert not list(root.rglob("*.gguf"))
+
+
+def exercise_provider(root):
+    """Set up a previously unknown server, discover a model and store only its settings."""
+    path = root / "setup.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original = path.read_bytes()
+    config = root / "config" / "open-home3d" / "providers.json"
+    with Provider() as provider, editor("provider", path) as window:
+        window.click(1171, 26)
+        window.shot("provider-first")
+        window.click(111, 210)
+        window.shot("provider-ollama")
+        window.click(185, 210)
+        window.shot("provider-custom")
+        window.click(103, 316)
+        xdo("type", "--delay", "28", provider.base)
+        window.click(79, 386)
+        xdo("type", "--delay", "27", KEY)
+        time.sleep(0.25)
+        window.shot("provider-masked")
+        assert not provider.requests and not provider.listed
+        window.click(341, 481)
+        time.sleep(0.6)
+        window.shot("provider-models")
+        assert provider.listed == 1
+        window.click(94, 510)
+        window.shot("provider-selected")
+        window.click(53, 829)
+        time.sleep(0.6)
+        window.shot("provider-ready")
+        assert config.is_file() and config.stat().st_mode & 0o077 == 0
+        data = json.loads(config.read_text())
+        profile = data["profiles"][data["active"]]
+        assert profile["model"] == MODEL and profile["auth"] == "session"
+        assert KEY not in config.read_text()
+        submit_chat(window, "read")
+        assert provider.requests and provider.requests[-1]["messages"][-1]["role"] == "tool"
+        assert path.read_bytes() == original
+        window.shot("provider-chat")
+    with editor("provider-restart", path) as window:
+        window.click(1171, 26)
+        window.shot("provider-reconnect")
+        assert KEY not in config.read_text()
+    assert all(KEY.encode() not in p.read_bytes() for p in (root / "config").rglob("*") if p.is_file())
+
+
+def exercise_profiles(root):
+    """Two servers with the same model ID cannot share keys, history or editor access."""
+    path = root / "profiles.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original = path.read_bytes()
+    config = root / "config" / "open-home3d" / "providers.json"
+    config.parent.mkdir(parents=True)
+    with Provider() as first, Provider(key=None) as second, first.configured():
+        profiles = [
+            {"name": "Studio", "base_url": first.base, "model": MODEL, "auth": "environment"},
+            {"name": "Workshop", "base_url": second.base, "model": MODEL, "tools": False},
+        ]
+        config.write_text(json.dumps({"active": 0, "profiles": profiles}))
+        with editor("profiles", path) as window:
+            window.click(1171, 26)
+            submit_chat(window, "advice")
+            assert first.requests and not second.requests
+            window.click(146, 167)
+            window.click(141, 250)
+            window.shot("profiles-chat-only")
+            assert json.loads(config.read_text())["active"] == 1
+            submit_chat(window, "fresh")
+            single, = second.requests
+            assert len(single["messages"]) == 2 and "tools" not in single
+            assert "advice" not in [m.get("content") for m in single["messages"]]
+            window.click(146, 167)
+            window.click(141, 214)
+            window.shot("profiles-restored")
+            assert json.loads(config.read_text())["active"] == 0
+            submit_chat(window, "back")
+            restored = first.requests[-1]["messages"]
+            assert len(restored) == 4 and restored[1]["content"] == "advice"
+            assert restored[-1]["content"] == "back" and len(second.requests) == 1
+            assert KEY not in config.read_text() and path.read_bytes() == original
+
+        # A desktop launcher may not inherit the original shell's API key.
+        # Let the user reconnect without changing their URL or model.
+        clear_provider()
+        count = len(first.requests)
+        with editor("profiles-restart", path) as window:
+            window.click(1171, 26)
+            window.shot("profiles-missing-environment")
+            assert json.loads(config.read_text())["profiles"][0]["auth"] == "environment"
+            assert len(first.requests) == count
+            window.click(79, 386)
+            xdo("type", "--delay", "40", KEY)
+            time.sleep(.3)
+            window.shot("profiles-reentered")
+            window.click(53, 829)
+            window.wait_for("profiles-reconnected", lambda _: (
+                json.loads(config.read_text())["profiles"][0]["auth"] == "session"
+            ))
+            submit_chat(window, "fresh")
+            window.wait_for("profiles-after-restart", lambda _: len(first.requests) > count)
+            assert len(first.requests) == count + 1 and len(first.requests[-1]["messages"]) == 2
+            assert KEY not in config.read_text() and path.read_bytes() == original
+
+
+def exercise_commands(root):
+    """Review pasted commands without configuring a provider or starting MCP."""
+    path = root / "commands.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = read(path)
+    original = path.read_bytes()
+    with editor("commands", path) as window:
+        for apply in (False, True):
+            window.click(258, 26)
+            window.move(340, 580)  # Edit > Design plugins
+            time.sleep(.8)
+            window.move(452, 580)
+            time.sleep(.3)
+            window.click(560, 618)  # Review JSON commands
+            window.click(124, 328)
+            if not apply:
+                xdo("type", "--delay", "25", "[]")
+                window.click(70, 193)
+                rejected = window.shot("commands-empty")
+                assert any(
+                    rejected.getpixel((x, y))[0] > rejected.getpixel((x, y))[1] + 60
+                    for y in range(209, 250) for x in range(12, 294)
+                )
+                window.click(124, 328)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "25", '[{"op":"rename","id":20,"name":"Studio"}]')
+            window.click(70, 193)
+            window.shot("commands-preview")
+            assert path.read_bytes() == original
+            window.click(46 if apply else 110, 201)
+            window.key("ctrl+s")
+            if not apply:
+                assert read(path) == before
+                original = path.read_bytes()
+        after = read(path)
+        room, = [r for r in after["rooms"] if r["id"] == 20]
+        assert room["name"] == "Studio" and after["items"] == before["items"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
+    assert not list(root.glob("home3d-*/live.sock"))
+    assert not (root / "config" / "open-home3d" / "providers.json").exists()
 
 
 def exercise_agent(root):
@@ -802,7 +956,7 @@ def exercise_agent(root):
         time.sleep(2.8)
         window.click(1174, 26)
         window.shot("inbox")
-        window.click(47, 265)
+        window.click(47, 229)
         window.shot("preview")
         verify_project(path, 0)
         window.click(52, 230)
@@ -819,9 +973,13 @@ def exercise_live(root):
     path = prototype(root, "live")
     original = path.read_bytes()
     with editor("live", path) as window:
-        window.click(1171, 26)
+        window.click(258, 26)
+        window.move(340,616)
+        time.sleep(.8)
         window.shot("live-start")
-        window.click(67, 817)
+        window.click(560,670)
+        window.key("Escape")
+        window.click(1170,26)
         window.shot("live-enabled")
         sock, = root.glob("home3d-*/live.sock")
 
@@ -845,7 +1003,7 @@ def exercise_live(root):
              message="Move the partition 25 cm east.")
         time.sleep(.65)
         window.shot("live-inbox")
-        window.click(47, 261)
+        window.click(47, 229)
         window.shot("live-preview")
         assert call("get_project")["revision"] == start["revision"]
         window.click(52, 230)
@@ -859,7 +1017,10 @@ def exercise_live(root):
         window.key("ctrl+z")
         assert call("get_project")["revision"] == start["revision"]
         window.shot("live-undone")
-        window.click(158, 290)
+        window.click(258,26)
+        window.move(340,616)
+        time.sleep(.8)
+        window.click(521,746)
         assert not sock.exists()
         assert path.read_bytes() == original
 
@@ -2207,23 +2368,25 @@ def exercise_layouts(root):
     path = prototype(root, "layouts")
     original = read(path)
     plan = (355, 390, 630, 620)
-    with editor("layouts", path) as window:
+    with Provider() as provider, provider.configured(), editor("layouts", path) as window:
         window.click(1171, 26)
-        window.click(92, 565)  # Furnish the living room
-        time.sleep(1)
+        submit_chat(window, "layout")
+        window.wait_for("layout-ready",chat_preview)
+        window.click(341,125)
+        time.sleep(.6)
         window.move(1, 150)
         first = window.shot("layout-choices")
-        window.click(81, 368)  # Current
+        window.click(81, 314)  # Current
         window.move(1, 150)
         current = window.shot("layout-current")
         assert sum(ImageStat.Stat(ImageChops.difference(first, current).crop(plan)).mean) > 10
-        window.click(43, 220)  # Disabled while viewing the original
-        window.click(225, 604)  # Option 5
+        window.click(43, 186)  # Disabled while viewing the original
+        window.click(298, 587)  # Option 5
         window.move(1, 150)
         fifth = window.shot("layout-chosen")
         assert sum(ImageStat.Stat(ImageChops.difference(first, fifth).crop(plan)).mean) > 10
         assert read(path) == original
-        window.click(43, 222)
+        window.click(43, 161)
         window.key("ctrl+s")
         chosen = read(path)
         assert len(chosen["items"]) >= 3
@@ -2564,14 +2727,14 @@ def exercise_locale(root):
             sp.run([binary, "example", path], check=True)
             before = read(path)
             os.environ["OH3D_LANG"] = code
-            with editor("locale-" + name, path) as window:
+            with Provider() as provider, provider.configured(), editor("locale-" + name, path) as window:
                 window.shot(name + "-home")
                 window.click(1140, 26)
                 window.shot(name + "-assistant")
-                window.click(73, 508 if name == "german" else 492)
-                window.shot(name + "-proposal")
+                submit_chat(window,"move sofa")
+                window.wait_for(name + "-proposal",chat_preview)
                 assert read(path) == before
-                window.click(52, 222)
+                window.click(52, 160)
                 window.key("ctrl+s")
                 changed = read(path)
                 edit, = [(a,b) for a,b in zip(before["items"],changed["items"]) if a != b]
@@ -2619,7 +2782,7 @@ with tempfile.TemporaryDirectory() as tmp:
             os.environ["XDG_STATE_HOME"] = str(root / "state")
             os.environ["XDG_CONFIG_HOME"] = str(root / "config")
             os.environ["XDG_DATA_HOME"] = str(root / "data")
-            os.environ["OH3D_MODEL"] = str(root / "no-assistant-model.gguf")
+            clear_provider()
             if test == "example":
                 exercise_example()
             else:

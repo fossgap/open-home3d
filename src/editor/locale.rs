@@ -71,6 +71,10 @@ impl Language {
         LANGUAGE.store(self as u8, Ordering::Relaxed)
     }
 }
+pub(super) fn language_name() -> &'static str {
+    Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize].1
+}
+
 pub(super) fn tr(s: &str) -> &str {
     Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize]
         .0
@@ -216,6 +220,19 @@ fn describe(language: Language, message: &str) -> String {
     let tr = |s: &'static str| language.translate(s);
     if language == Language::English {
         return message.into();
+    }
+    if let Some(reason) = message.strip_prefix("The proposed edit failed validation. ") {
+        return tr("The proposed edit failed validation. {value}")
+            .replace("{value}", &describe(language, reason));
+    }
+    if let Some((number, reason)) = message
+        .strip_prefix("Edit ")
+        .and_then(|s| s.split_once(" failed. "))
+        && number.parse::<usize>().is_ok()
+    {
+        return tr("Edit {number} failed. {value}")
+            .replace("{number}", number)
+            .replace("{value}", &describe(language, reason));
     }
     for key in [
         "Select one of the {value} matching furnishings first.",

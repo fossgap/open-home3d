@@ -255,7 +255,6 @@ impl Editor {
         };
         self.set_tool(Tool::Select);
         self.sidebar = true;
-        self.tools.design.coach = Default::default();
         self.tools.design.review = true;
         self.tools.design.previous_fit = Some(std::mem::take(&mut self.plan));
         d.preview(self);

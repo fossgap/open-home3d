@@ -1,3 +1,4 @@
+mod chat;
 mod cli;
 #[cfg(feature = "desktop")]
 mod editor;

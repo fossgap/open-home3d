@@ -11,7 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path)
     parser.add_argument("--live", action="store_true", help="Use a live session socket as the project argument")
-    parser.add_argument("request", help="English request to the built-in assistant")
+    parser.add_argument("request", help="Layout request for the offline placement solver")
     parser.add_argument("--binary", default="open-home3d")
     parser.add_argument("--level-id", type=int, help="Defaults to the first saved floor")
     parser.add_argument("--variant", type=int, choices=range(1, 6), default=1)

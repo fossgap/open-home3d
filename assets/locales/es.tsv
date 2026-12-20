@@ -340,10 +340,6 @@ Illustrative prices in euros. Edit each furnishing in Inspect.	Precios orientati
 Floor / m²	Suelo / m²
 Paint / m²	Pintura / m²
 Export CSV	Exportar CSV
-Design assistant	Asistente de diseño
-Try a request	Probar una petición
-Describe an edit for this floor or paste a JSON command list.	Describe un cambio en esta planta o pega una lista de comandos JSON.
-Select a piece before using “it”. Each accepted proposal is a single undo step.	Selecciona un mueble antes de usar «it». Cada propuesta aceptada se deshace en un solo paso.
 Save this home to receive proposals from an MCP client.	Guarda la vivienda para recibir propuestas de un cliente MCP.
 Preview changes	Ver cambios
 The plan and model show your preview.	El plano y el modelo muestran la vista previa.
@@ -875,24 +871,16 @@ Alt+1–9 switches tools. Enter inserts. Esc cancels.	Alt+1–9 cambia de herram
 Added a copy of the first floor. Set its elevation under Project.	Se copió la primera planta. Ajusta la elevación en Proyecto.
 Agent proposal declined.	Propuesta del agente rechazada.
 An agent proposal is ready in Assistant.	Hay una propuesta de agente en Asistente.
-Ask the model a question without editing.	Pregunta al modelo sin modificar el proyecto.
 Changes applied. Undo with Ctrl+Z.	Cambios aplicados. Deshazlos con Ctrl+Z.
 Choose a different endpoint	Elige otro extremo
-Clear answer	Borrar respuesta
 Copy furniture first	Primero copia un mueble
-Copy settings	Copiar ajustes
 Disconnect	Desconectar
 Drop a home, 3D model, picture, SVG or PDF	Suelta una vivienda, un modelo 3D, una imagen, un SVG o un PDF
 Enter the known distance under Blueprint	Indica la distancia real en Plano de referencia
 Fit	Encajar
-For free-form requests and advice, install the optional offline model. See Assistant in the user guide.	Para consultas abiertas y consejos, instala el modelo local opcional. Consulta el apartado Asistente de la guía.
 Furniture copied	Mueble copiado
-Get advice	Pedir consejo
-Interpret	Interpretar
-Live MCP	MCP en vivo
 Live MCP disconnected.	MCP en vivo desconectado.
 Live MCP settings copied.	Ajustes de MCP en vivo copiados.
-Local language model	Modelo de lenguaje local
 Locked	Bloqueado
 Minus	Reducir
 Next	Siguiente
@@ -904,11 +892,8 @@ Previous	Anterior
 Select furniture to duplicate	Selecciona un mueble para duplicarlo
 Share unsaved geometry, names and prices with a trusted local client. Edits require your review.	Comparte geometría, nombres y precios sin guardar con un cliente local de confianza. Los cambios requieren tu revisión.
 Sharing this window’s edits. Changing homes disconnects the session.	Se comparten los cambios de esta ventana. Cambiar de vivienda desconecta la sesión.
-Start live session	Iniciar sesión local
 Stop	Detener
 Sun	Sol
-Thinking locally…	Procesando en local…
-Use the local language model to propose edits.	Usa el modelo de lenguaje local para proponer cambios.
 Search	Buscar
 Undo {value}  Ctrl+Z	Deshacer {value}  Ctrl+Z
 Redo  Ctrl+Y	Rehacer  Ctrl+Y
@@ -993,7 +978,6 @@ Select furniture first	Primero selecciona un mueble
 Select furniture first.	Primero selecciona un mueble.
 The drawing could not be generated.	No se pudo crear el dibujo.
 The export stopped unexpectedly.	La exportación se detuvo de forma inesperada.
-The local model stopped.	Se detuvo el modelo local.
 This wall is shorter than the opening	La pared es más corta que el hueco
 Trace at least three points without crossing the outline.	Marca al menos tres puntos sin cruzar el contorno.
 Unknown furniture	Mueble desconocido
@@ -1182,8 +1166,7 @@ Furnish the living room	Amuebla el salón
 Apply Scandinavian style	Aplica el estilo escandinavo
 Draw a room 4 × 3 m	Dibuja una habitación de 4 × 3 m
 Use an action such as add, move, rotate, paint or furnish.	Prueba «añade», «mueve», «gira», «pinta» o «amuebla».
-Describe just the change to make. This small model cannot interpret negation.	Describe solo el cambio que quieres hacer, sin negaciones.
-Describe just what to change. Use Get advice for requests with exceptions.	Describe el cambio. Para consultas con excepciones, pide consejo.
+Describe just the change to make. The suggest command cannot interpret negation.	Describe solo el cambio que quieres hacer, sin negaciones.
 Give one action per sentence, or separate actions with “and”.	Escribe una acción por frase o separa las acciones con «y».
 Give a distance, for example “Move it 50 cm east”.	Indica una distancia, como «Mueve el sofá 50 cm al este».
 Give clear inside dimensions, for example “Draw a room 4 x 3 m”.	Indica las medidas interiores, como «Dibuja una habitación de 4 x 3 m».
@@ -1323,19 +1306,8 @@ Load ORM map	Cargar mapa ORM
 Load emissive map	Cargar mapa de emisión
 Enable this baseboard first.	Activa antes este rodapié.
 Select a surface first.	Selecciona primero una superficie.
-Choose the Qwen language model	Elegir el modelo de lenguaje Qwen
-Install from GGUF…	Instalar desde GGUF…
-Qwen2.5 1.5B Instruct Q4_K_M · 1.12 GB. The verified model is copied to your local data folder.	Qwen2.5 1.5B Instruct Q4_K_M · 1,12 GB. El modelo verificado se copiará a tu carpeta de datos local.
-Checking and installing the language model…	Verificando e instalando el modelo de lenguaje…
-Choose the original Qwen2.5 1.5B Instruct Q4_K_M GGUF file.	Elige el archivo GGUF original de Qwen2.5 1.5B Instruct Q4_K_M.
-OH3D_MODEL is set. Check the configured model path.	OH3D_MODEL está definido. Comprueba la ruta del modelo.
-A local model already exists. The existing file was kept.	Ya existe un modelo local. Se ha conservado el archivo.
 No local data directory is available.	No hay una carpeta de datos local disponible.
-Install a package with the local assistant runtime or install llama-completion.	Instala un paquete con el motor del asistente local o instala llama-completion.
-Local language model ready.	Modelo de lenguaje local listo.
-Model installation stopped.	Instalación del modelo detenida.
 Add 1 to 24 matching pieces at a time.	Añade entre 1 y 24 muebles iguales a la vez.
-The model changed the list of actions. Try one request at a time.	El modelo ha cambiado la lista de acciones. Prueba con una petición cada vez.
 More…	Más…
 Model and textures	Modelo y texturas
 Material colours only	Solo colores de los materiales
@@ -1374,10 +1346,6 @@ Adjust…	Ajustar…
 Move viewpoint earlier	Adelantar el punto de vista
 Move viewpoint later	Retrasar el punto de vista
 Reorder viewpoints	Reordenar puntos de vista
-Ask a follow-up or describe a new edit	Haz otra pregunta o describe un cambio
-Follow up	Continuar
-Ask about the last two replies. Edits use only your new request.	Pregunta sobre las dos últimas respuestas. Solo se usa tu nueva petición para hacer cambios.
-Forget this conversation.	Borrar esta conversación.
 Reused frames   {value}	Fotogramas reutilizados   {value}
 Recovery   {value}	Reanudar   {value}
 Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success.	Guarda los fotogramas terminados junto al vídeo si se interrumpe la exportación. Usa el mismo proyecto, nombre y ajustes para reanudarla. Los datos se borran al finalizar.
@@ -1404,7 +1372,6 @@ Choose File → Blueprint from image, SVG or PDF. Pick a page. In Project, calib
 Add a storey	Añadir una planta
 Add a level in Project. Place stairs on the lower floor from Structure. In Inspect choose Fit height to next floor. Leave both landings clear.	Añada un nivel en Proyecto. Coloque una escalera de Estructura en la planta inferior. En Detalles, elija Ajustar a la planta superior. Deje libres ambos descansillos.
 Try a layout	Probar una distribución
-Select a room and press Ctrl+L to compare arrangements. Ctrl+Shift+L changes its style. In Assistant, describe an edit and choose Interpret. Review the proposal before applying it.	Seleccione una sala y pulse Ctrl+L para comparar distribuciones. Ctrl+Mayús+L cambia el estilo. En Asistente, describa un cambio y elija Interpretar. Revise la propuesta antes de aplicarla.
 Model a piece from photos	Modelar un mueble con fotos
 Choose File → Furniture from photo. Mark the front outline and set the real width. Add a side view or a depth map to shape recesses.	Elija Archivo → Mueble desde foto. Trace el contorno frontal e indique la anchura real. Añada una vista lateral o un mapa de profundidad para crear huecos.
 Estimate costs	Estimar los costes
@@ -1443,3 +1410,150 @@ Light lines	Líneas claras
 Choose the colour of the walls on the source drawing.	Elige el color de los muros en el dibujo original.
 No long wall strokes found. Check the line colour, threshold and scale.	No se han encontrado trazos de muro largos. Comprueba el color de línea, el umbral y la escala.
 Your edits are in this preview. Cancel to start a new scan.	Esta vista previa contiene tus cambios. Cancélala para iniciar otra detección.
+Use Ctrl+L for layouts and Ctrl+Shift+L for styles. In Assistant, connect a model and describe a change. Refine the preview in chat, then apply or discard it.	Usa Ctrl+L para las distribuciones y Ctrl+Mayús+L para los estilos. En Asistente, conecta un modelo y describe un cambio. Ajusta la vista previa en el chat y aplícala o descártala.
+External tools	Herramientas externas
+Copy MCP connection settings	Copiar configuración de MCP
+Connect a model	Conectar un modelo
+Provider settings	Ajustes del proveedor
+Settings	Ajustes
+Add provider…	Añadir proveedor…
+Provider name	Nombre del proveedor
+API base URL	URL base de la API
+OpenAI-compatible Chat Completions. Use HTTPS or localhost.	Chat Completions compatible con OpenAI. Usa HTTPS o localhost.
+API key	Clave de API
+Use key from environment	Usar clave del entorno
+Enter API key	Escribe la clave de API
+Leave blank to keep this key	Deja en blanco para conservar la clave
+Saved in keyring	Guardada en el llavero
+In memory this session	Durante esta sesión
+Remember in Linux keyring	Guardar en el llavero de Linux
+Otherwise the key is kept only until you close the app.	De lo contrario, la clave se olvida al cerrar la aplicación.
+Forget key	Olvidar clave
+Optional	Opcional
+Model ID	ID del modelo
+List models	Ver modelos
+Search models	Buscar modelos
+Use model	Usar modelo
+Choose a model already installed in Ollama. Use a model with tool support to edit.	Elige un modelo instalado en Ollama. Para editar debe admitir herramientas.
+Enable editor tools	Activar herramientas de edición
+The model can read design details and prices. You approve each preview. Photos and files stay here.	El modelo puede consultar el diseño y los precios. Tú apruebas cada vista previa. Las fotos y los archivos se quedan aquí.
+Only your chat and preferences are shared. The model cannot see the design.	Solo se comparten el chat y las preferencias. El modelo no ve el diseño.
+More settings	Más ajustes
+Stream responses	Mostrar respuestas en tiempo real
+Instructions for this model	Instrucciones para este modelo
+Preferred styles, budget or units	Estilos, presupuesto o unidades preferidas
+Saving settings…	Guardando ajustes…
+Save settings	Guardar ajustes
+Remove…	Quitar…
+Remove provider	Quitar proveedor
+Remove this provider and its saved key?	¿Quitar este proveedor y su clave guardada?
+Chat	Chat
+Chats	Chats
+Chat only	Solo chat
+Chats stay in memory for this home.	Los chats solo se conservan en memoria mientras este proyecto esté abierto.
+Copy chat	Copiar chat
+Delete chat	Eliminar chat
+New chat	Nuevo chat
+You	Tú
+What would you like to change?	¿Qué quieres cambiar?
+Ask a design question	Pregunta sobre diseño
+Ask about this floor or describe a change. You can refine a preview before applying it.	Pregunta por esta planta o describe un cambio. Puedes ajustar la vista previa antes de aplicarlo.
+What can I change about this selection?	¿Qué puedo cambiar en esta selección?
+Which room has the most space?	¿Qué habitación tiene más espacio?
+Suggest a new living room layout	Sugiere otra distribución para el salón
+How can I make a room feel larger?	¿Cómo puedo hacer que una habitación parezca más grande?
+Suggest a palette for a sunny room	Sugiere colores para una habitación soleada
+How much space does a dining table need?	¿Cuánto espacio necesita una mesa de comedor?
+Sending shares this chat and the design details the model requests, including prices.	Al enviar, se comparten el chat y los datos del diseño que solicite el modelo, incluidos los precios.
+Selection	Selección
+Ask about your home…	Pregunta sobre tu casa…
+Ask for a revision…	Pide un ajuste…
+Message this model…	Escribe al modelo…
+Enter to send. Shift+Enter for a new line.	Intro para enviar. Mayús+Intro para una nueva línea.
+Read only	Solo lectura
+Ask for advice without allowing edits.	Pide consejo sin permitir cambios.
+Editor tools off	Herramientas desactivadas
+Preview only	Solo vista previa
+Send	Enviar
+Edit prompt	Editar mensaje
+Copy	Copiar
+Retry	Reintentar
+Details	Detalles
+Commands	Comandos
+Pending edits	Cambios pendientes
+See all {value} edits in Details.	Consulta los {value} cambios en Detalles.
+Marked for deletion   {value}	Para eliminar   {value}
+Show original	Ver original
+Show preview	Ver vista previa
+Check the warnings in Details before applying.	Revisa los avisos en Detalles antes de aplicar.
+Finding other layouts…	Buscando otras distribuciones…
+Layouts	Distribuciones
+Waiting for the model…	Esperando al modelo…
+Waiting for your approval	Pendiente de tu aprobación
+No changes proposed	Sin cambios propuestos
+Changes applied	Cambios aplicados
+Preview discarded	Vista previa descartada
+Revised in a later preview	Modificado en otra vista previa
+Stopped. No edits were applied.	Detenido. No se aplicaron cambios.
+Request failed	Error en la solicitud
+{value} tokens	{value} tokens
+Read floor plan	Plano consultado
+Inspected objects	Objetos examinados
+Checked estimate	Presupuesto revisado
+Searched library	Biblioteca consultada
+Planned layout	Distribución preparada
+Checked editing options	Opciones de edición revisadas
+Checked proposed changes	Cambios revisados
+Unavailable tool	Herramienta no disponible
+Choose a model or enter its ID.	Elige un modelo o escribe su ID.
+Choose one of up to 16 providers.	Elige uno de hasta 16 proveedores.
+Give each provider a different name.	Usa un nombre distinto para cada proveedor.
+Enter a short provider name.	Escribe un nombre de proveedor corto.
+Use a shorter model ID or instructions.	Acorta el ID del modelo o las instrucciones.
+Shorten the provider settings.	Acorta los ajustes del proveedor.
+Could not read the provider settings. Check providers.json.	No se pudieron leer los ajustes. Revisa providers.json.
+Enter an API base URL without a password, query or fragment.	Escribe una URL base sin contraseña, parámetros ni fragmento.
+Use HTTPS for remote providers. HTTP is available on localhost.	Usa HTTPS con proveedores remotos. HTTP se admite en localhost.
+Check the API key for spaces or missing characters.	Revisa si hay espacios o faltan caracteres en la clave.
+Enter an API key for this session in provider settings.	Escribe una clave para esta sesión en los ajustes del proveedor.
+Enter a key for the new provider.	Escribe la clave del nuevo proveedor.
+Enter your OpenAI API key.	Escribe tu clave de API de OpenAI.
+No environment key matches this provider address.	No hay clave de entorno para esta dirección.
+No saved key for this provider. Enter the key in provider settings.	No hay clave guardada. Escríbela en los ajustes del proveedor.
+Could not access the Linux keyring. Unlock it or use a session key.	No se pudo acceder al llavero de Linux. Desbloquéalo o usa una clave de sesión.
+Could not list models. Enter a model ID manually.	No se pudo obtener la lista. Escribe el ID del modelo.
+No models were listed. Enter a model ID manually.	No se encontraron modelos. Escribe el ID del modelo.
+The assistant stopped unexpectedly. Try again.	El asistente se detuvo. Vuelve a intentarlo.
+The design or selection changed. Retry with the current view.	El diseño o la selección ha cambiado. Repite con la vista actual.
+Access denied. Check the API key and model permissions.	Acceso denegado. Revisa la clave y los permisos del modelo.
+Could not connect. Check the URL, certificate and server. For Ollama, check that it is running.	Error de conexión. Revisa la URL, el certificado y el servidor. Si usas Ollama, comprueba que esté activo.
+Could not start the HTTPS client.	No se pudo iniciar el cliente HTTPS.
+Model or endpoint not found. Check the API base URL and model ID.	No se encontró el modelo o el servicio. Revisa la URL base y el ID del modelo.
+Rate or usage limit reached. Wait before retrying or check your provider quota.	Se alcanzó el límite de uso. Espera para reintentar o consulta tu cuota.
+Redirect blocked. Enter the final API base URL in provider settings.	Redirección bloqueada. Introduce la URL base definitiva en los ajustes del proveedor.
+The connection was interrupted. Check your provider and try again.	Se interrumpió la conexión. Comprueba el proveedor y vuelve a intentarlo.
+The provider could not complete the request.	El proveedor no pudo completar la solicitud.
+The provider is unavailable. Try again later.	El proveedor no está disponible. Inténtalo más tarde.
+The provider rejected the request. Check the model, tool support and streaming settings.	Solicitud rechazada. Revisa el modelo, la compatibilidad con herramientas y la transmisión de respuestas.
+The provider requires credit for this request.	El proveedor requiere saldo para esta solicitud.
+The provider timed out. Try again or choose a faster model.	Tiempo de espera agotado. Vuelve a intentarlo o elige un modelo más rápido.
+This chat is too large for the provider. Start a new chat.	El chat es demasiado largo. Inicia uno nuevo.
+This endpoint does not accept that request. Check the API base URL.	Este servicio no admite esa solicitud. Revisa la URL base de la API.
+Review JSON commands…	Revisar comandos JSON…
+Review commands	Revisar comandos
+Paste a JSON command list for this floor. It stays on this device.	Pega una lista de comandos JSON para esta planta. Se quedará en este dispositivo.
+Edit · Sharing	Editar · Compartiendo
+Enter a question of up to 16 KiB.	Escribe una pregunta de hasta 16 KiB.
+The assistant timed out. Try a smaller request.	Se agotó el tiempo. Prueba con una solicitud más corta.
+Too many tool calls. No changes were made. Try a smaller request.	Demasiadas llamadas a herramientas. No se hicieron cambios. Prueba con una solicitud más sencilla.
+The provider returned an invalid chat response. Check the API base URL and model.	Respuesta no válida. Revisa la URL base de la API y el modelo.
+The response stopped early. No changes were made.	La respuesta se interrumpió. No se hizo ningún cambio.
+The response was too large. Try a smaller request.	La respuesta era demasiado larga. Prueba con una solicitud más corta.
+The model ran out of space. Try a shorter request or a new chat.	Se alcanzó el límite del modelo. Acorta la solicitud o inicia otro chat.
+The provider declined this request.	El proveedor rechazó la solicitud.
+The proposed edit failed validation. {value}	El cambio no superó la validación. {value}
+Edit {number} failed. {value}	Falló el cambio {number}. {value}
+This provider uses legacy function calls. Choose a model with tool calling.	Este proveedor usa el protocolo antiguo. Elige un modelo compatible con herramientas.
+The provider reported an error while replying. Check the model and tool support.	El proveedor indicó un error. Revisa el modelo y su compatibilidad con herramientas.
+Editor tools are disabled for this chat.	Las herramientas están desactivadas en este chat.
+That tool is unavailable. Use only the listed editor tools.	Herramienta no disponible. Usa solo las herramientas de edición de la lista.

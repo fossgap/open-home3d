@@ -72,7 +72,13 @@ impl Editor {
                         },
                     );
                     ui.menu_button(
-                        RichText::new(tr("Edit")).font(bold(14.)).color(NAVY),
+                        RichText::new(tr(if self.tools.live() {
+                            "Edit · Sharing"
+                        } else {
+                            "Edit"
+                        }))
+                        .font(bold(14.))
+                        .color(NAVY),
                         |ui| {
                             for (label, n) in [
                                 ("Undo    Ctrl+Z", 0),
@@ -119,6 +125,8 @@ impl Editor {
                                 ui.close();
                                 self.open_style();
                             }
+                            self.plugin_menu(ui);
+                            self.external_tools_menu(ui);
                             if ui.button(tr("Preferences…")).clicked() {
                                 ui.close();
                                 self.preferences = Some(self.settings)
@@ -187,8 +195,6 @@ impl Editor {
                             "Assistant",
                             if self.tools.waiting() {
                                 "Assistant  •"
-                            } else if self.tools.live() {
-                                "Assistant · Live"
                             } else {
                                 "Assistant"
                             },
@@ -379,7 +385,9 @@ impl Editor {
             });
     }
     pub(super) fn sidebar(&mut self, ctx: &egui::Context) {
-        let width = if self.previewing() {
+        let width = if self.chat_visible() {
+            (ctx.content_rect().width() * 0.275).clamp(298., 396.)
+        } else if self.previewing() {
             310.
         } else if ctx.content_rect().width() > 1200. {
             258.
@@ -438,12 +446,7 @@ impl Editor {
                             .show(ui, |ui| self.house(ui))
                             .inner
                     }
-                    Side::Assistant => {
-                        ScrollArea::vertical()
-                            .id_salt("assistant")
-                            .show(ui, |ui| self.assistant(ui))
-                            .inner
-                    }
+                    Side::Assistant => self.assistant(ui),
                 }
             });
     }

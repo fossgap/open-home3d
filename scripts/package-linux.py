@@ -15,7 +15,6 @@ import tempfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
-import assistant_runtime
 import nvidia_wayland
 from notices import collect_notices
 
@@ -68,7 +67,7 @@ def install_metainfo(prefix, version, homepage):
         run("appstreamcli", "validate", "--no-net", *local, path)
 
 
-def stage(binary, prefix, version, homepage, runtime=None, sheet_reader=None):
+def stage(binary, prefix, version, homepage, sheet_reader=None):
     app = prefix / "bin/open-home3d"
     copy(binary, app, 0o755)
     run("strip", "--strip-unneeded", app)
@@ -124,15 +123,6 @@ def stage(binary, prefix, version, homepage, runtime=None, sheet_reader=None):
         reader = prefix / "libexec/open-home3d/oh3d-sheets"
         copy(sheet_reader, reader, 0o755)
         binaries.append(reader)
-    if runtime:
-        assistant_runtime.verify(runtime)
-        folder = prefix / "libexec/open-home3d/assistant"
-        for name in assistant_runtime.FILES:
-            copy(runtime / name, folder / name, 0o755)
-            binaries.append(folder / name)
-        for name in [assistant_runtime.MANIFEST, assistant_runtime.NOTICE]:
-            copy(runtime / name, folder / name)
-        notices += "\n" + (folder / assistant_runtime.NOTICE).read_text(encoding="utf-8")
     (doc / "copyright").write_text(
         (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
         + (ROOT / "assets/environments/NOTICE.md").read_text() + "\n\n"
@@ -166,7 +156,6 @@ def make_deb(prefix, path, version, glibc):
     control = prefix.parent / "DEBIAN/control"
     control.parent.mkdir()
     size = sum(f.stat().st_size for f in prefix.rglob("*") if f.is_file()) // 1024
-    assistant_deps = ", libstdc++6 (>= 12)" if (prefix / "libexec/open-home3d/assistant").is_dir() else ""
     reader_installed = (prefix / "libexec/open-home3d/oh3d-sheets").is_file()
     control.write_text(f"""Package: open-home3d
 Version: {version}
@@ -175,7 +164,7 @@ Section: graphics
 Priority: optional
 Installed-Size: {size}
 Maintainer: Open Home 3D contributors <noreply@localhost>
-Depends: libc6 (>= {glibc}), libgcc-s1{assistant_deps}, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
+Depends: libc6 (>= {glibc}), libgcc-s1, ca-certificates, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
 Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libdrm2, libgbm1, shared-mime-info
 Suggests: {'ffmpeg' if reader_installed else 'mupdf-tools, ffmpeg'}
 Description: Draw, furnish and visit a home in 3D
@@ -216,8 +205,8 @@ runtime=org.freedesktop.Platform/{HOST}/25.08
 sdk=org.freedesktop.Sdk/{HOST}/25.08
 command=open-home3d
 """)
-    # Keep projects in Documents. Import images and models read-only. No network.
-    run(flatpak, "build-finish", "--share=ipc", "--socket=wayland", "--socket=fallback-x11",
+    # HTTP(S) for user-initiated chat. No keyring or broad filesystem grant.
+    run(flatpak, "build-finish", "--share=ipc", "--share=network", "--socket=wayland", "--socket=fallback-x11",
         "--device=dri", "--filesystem=xdg-documents", "--filesystem=xdg-pictures:ro",
         "--filesystem=xdg-download:ro", bundle)
     repo = work / "repo"
@@ -229,7 +218,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, help="Prebuilt native release binary")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
-    parser.add_argument("--assistant-runtime", type=Path, help="Include the verified runner pair built by assistant_runtime.py")
     parser.add_argument("--sheet-reader", type=Path, help="Include the offline oh3d-sheets worker from crates/page-reader")
     parser.add_argument("--homepage", help="Verified public HTTPS project URL for AppStream")
     parser.add_argument("--deb", action="store_true", help="Also build a Debian package")
@@ -256,7 +244,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out, prefix=".package-") as directory:
         work = Path(directory)
         prefix = work / "debian/usr"
-        glibc = stage(binary, prefix, version, args.homepage, args.assistant_runtime, args.sheet_reader)
+        glibc = stage(binary, prefix, version, args.homepage, args.sheet_reader)
         print(f"Required glibc {glibc}", flush=True)
         artifacts = [work / f"{stamp}.tar.gz"]
         make_tar(prefix, artifacts[0])

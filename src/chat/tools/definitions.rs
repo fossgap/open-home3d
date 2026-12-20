@@ -1,0 +1,80 @@
+use serde_json::{Value, json};
+
+fn function(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
+    json!({"type":"function","function":{
+        "name":name,"description":description,
+        "parameters":{"type":"object","properties":properties,"required":required,"additionalProperties":false}
+    }})
+}
+
+pub fn schema(editable: bool) -> Value {
+    let id = json!({"type":"integer","minimum":1});
+    let text = json!({"type":"string"});
+    let page = json!({"type":"integer","minimum":0,"description":"Zero-based result offset for another page."});
+    let limit = json!({"type":"integer","minimum":1,"maximum":32});
+    let number = json!({"type":"number"});
+    let point = json!({"type":"array","items":number,"minItems":2,"maxItems":2});
+    let mut list = vec![
+        function(
+            "get_project",
+            "Get a live summary, floor and room IDs, selected objects, furniture and pending review state. Measurements in millimetres. Reads include any staged changes. Use next_offset to page through rooms, items and selected IDs.",
+            json!({"level":id,"offset":page}),
+            &[],
+        ),
+        function(
+            "inspect_objects",
+            "Get geometry, finishes, prices and IDs. Filter by IDs, room, type or name. Defaults to active level.",
+            json!({"level":id,"ids":{"type":"array","items":id,"maxItems":32},"room":id,"query":text,"offset":page,"limit":limit,
+                "category":{"type":"string","enum":["furniture","room","wall","opening","note"]}}),
+            &[],
+        ),
+        function(
+            "list_catalog",
+            "Find furniture by name, category or kind. Use the exact returned kind to place it.",
+            json!({"query":text,"offset":page,"limit":limit}),
+            &[],
+        ),
+        function(
+            "get_estimate",
+            "Get project-wide costs in EUR, area and material breakdown. Use inspect_objects for an item's price.",
+            json!({"offset":page,"limit":limit}),
+            &[],
+        ),
+    ];
+    if editable {
+        // Keep the advertised schema small enough for local context windows.
+        // Exact per-operation schemas come from the same source as MCP.
+        let commands = crate::mcp::command_schema();
+        let names = commands["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|choice| choice["properties"]["op"]["const"].clone())
+            .collect::<Vec<_>>();
+        let op = json!({"type":"string","enum":names});
+        let replace = json!({"type":"boolean","description":"Replace the pending proposal and start from the real design. Defaults to false (append)."});
+        list.push(function("describe_edit","Get the exact required fields and allowed values for a command before using it. Especially useful for fittings, materials, walls and construction.",json!({"op":op}),&["op"]));
+        list.push(function("plan_layout","Stage a collision-checked layout on the active floor. place needs a catalogue kind. kitchen aligns cabinets to direction and can add an island. furnish needs a room purpose. style changes finishes. Use this instead of guessing placement coordinates.",
+            json!({
+                "task":{"type":"string","enum":["place","kitchen","furnish","style"]},"room":id,
+                "kind":text,"support":id,"direction":{"type":"string","enum":["north","south","east","west"]},
+                "island":{"type":"boolean"},"purpose":{"type":"string","enum":["living","bedroom","dining","office","bathroom","kitchen"]},
+                "existing_only":{"type":"boolean"},"colors_only":{"type":"boolean"},
+                "style":{"type":"string","enum":home_model::assistant::Style::ALL.map(|s|s.label())},
+                "variant":{"type":"integer","minimum":1,"maximum":5},"replace":replace
+            }),&["task","room"]));
+        let fields = json!({
+            "op":op,"id":id,"wall":id,"kind":text,"name":text,"text":text,"settings":{"type":"object"},
+            "a":point,"b":point,"clear":point,"at":point,"delta":point,"end":point,"degrees":number,"angle":number,"width":number,"depth":number,"height":number,
+            "thickness":number,"sill":number,"offset":number,"flip":{"type":"boolean"},"finishes":{"type":"boolean"},
+            "color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3},
+            "part":{"anyOf":[{"type":"string"},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},"finish":text,"side":text,
+            "openings":{"type":"array","items":{"type":"object"}},"points":{"type":"array","items":point}
+        });
+        list.push(function("propose_edits","Stage ordered edits together for approval on the active floor. Use op, e.g. move(id,delta:[dx,dy]), rotate(id,degrees), paint(id,color:[r,g,b]), place(kind,at:[x,y],angle), rename(id,name) or add_measured_room(a:[x,y],clear:[width,depth]). Use describe_edit for exact fields. Deletes require an explicit request. Nothing is applied automatically.",
+            json!({"replace":replace,"commands":{"type":"array","minItems":1,"maxItems":512,"items":{
+                "type":"object","required":["op"],"properties":fields
+            }}}),&["commands"]));
+    }
+    Value::Array(list)
+}

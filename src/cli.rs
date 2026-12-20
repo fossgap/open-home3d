@@ -23,7 +23,8 @@ const HELP:&str="Open Home 3D
   open-home3d check PROJECT [--walk]
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
-  open-home3d local-ai [MODEL.gguf]
+  open-home3d models
+  open-home3d chat PROJECT \"message\" [--level N]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--resume] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
   open-home3d consult PROJECT \"design question\" [--level N]
@@ -291,26 +292,14 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             );
         }
         "local-ai" => {
-            use assistant::LocalModel;
-            use std::sync::atomic::{AtomicBool, AtomicU64};
-            match args.len() {
-                1 => {}
-                2 => LocalModel::install_pack(
-                    Path::new(arg(1)?),
-                    &AtomicU64::new(0),
-                    &AtomicBool::new(false),
-                )?,
-                _ => return Err("Use local-ai [MODEL.gguf]".into()),
-            }
-            println!(
-                "{}",
-                serde_json::json!({
-                    "available":LocalModel::discover().is_some(),
-                    "engine":LocalModel::engine_path(),
-                    "model":LocalModel::model_path().filter(|p|p.is_file()),
-                    "pack_bytes":LocalModel::PACK_BYTES
-                })
-            );
+            return Err("The embedded model has been retired. Choose a provider in Assistant, including Ollama for local models.".into());
+        }
+        "models" => {
+            use crate::chat::config::{Profile, Providers};
+            let profile = Profile::from_cli_for_models(Providers::load()?);
+            let stop = std::sync::atomic::AtomicBool::new(false);
+            let names = crate::chat::models(&profile, None, &stop)?;
+            println!("{}", serde_json::to_string(&names).map_err(storage::err)?)
         }
         "render-devices" => println!(
             "{}",
@@ -370,7 +359,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             )
         }
         "style" => style::run(&load_home(Path::new(arg(1)?))?, &args[2..])?,
-        "suggest" | "consult" | "interpret" => {
+        "suggest" | "consult" | "interpret" | "chat" => {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;
             let o = Options::parse(&args[3..])?;
@@ -388,24 +377,49 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 )?;
                 (ready.commands, ready.warnings)
             } else {
-                let model = assistant::LocalModel::resolve()?;
-                match model.infer(
-                    &p,
-                    o.level,
-                    text,
-                    None,
-                    command == "consult",
-                    &std::sync::atomic::AtomicBool::new(false),
-                )? {
-                    assistant::Answer::Changes(edits) => {
-                        let draft = p.preview(o.level, &edits)?;
-                        (edits, assistant::warnings(&p, &draft, o.level))
+                use crate::chat::{self, Progress};
+                let profile = chat::config::Profile::from_cli()?;
+                let stop = std::sync::atomic::AtomicBool::new(false);
+                let mut activity = Vec::new();
+                let request = chat::Request {
+                    profile: &profile,
+                    key: None,
+                    project: &p,
+                    level: o.level,
+                    selection: &[],
+                    history: &[],
+                    question: text,
+                    pending: &[],
+                    read_only: command == "consult",
+                    language: "",
+                };
+                let reply = chat::ask(request, &stop, |event| match event {
+                    Progress::BeginReply => (),
+                    Progress::Text(_text) => (),
+                    Progress::Tool { name, error } => {
+                        activity.push(serde_json::json!({"name": name, "ok": error.is_none()}))
                     }
-                    assistant::Answer::Advice(text) => {
-                        println!("{text}");
-                        return Ok(true);
-                    }
+                })?;
+                let (commands, layout, warnings) = match reply.draft {
+                    Some(draft) => (Some(draft.ready.commands), draft.plan, draft.ready.warnings),
+                    None => (None, None, vec![]),
+                };
+                if command == "consult" {
+                    println!("{}", reply.text);
+                    return Ok(true);
                 }
+                if command == "chat" {
+                    let result = serde_json::json!({
+                        "text": reply.text, "commands": commands, "layout": layout,
+                        "warnings": warnings, "applied": false, "tools": activity,
+                        "calls": reply.calls, "tokens": reply.tokens
+                    });
+                    println!("{result}");
+                    return Ok(true);
+                }
+                let commands = commands
+                    .ok_or("The provider returned no proposed edits. Use chat for advice.")?;
+                (commands, warnings)
             };
             for w in warnings {
                 eprintln!("{w}")

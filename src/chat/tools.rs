@@ -1,0 +1,363 @@
+//! A chat turn owns its snapshot. The only possible output is a checked
+//! proposal. This module has no handle to an editor, file, socket or history.
+mod definitions;
+mod inspect;
+pub use definitions::schema;
+use home_model::{
+    assistant::{self, Layout, Suggestion},
+    *,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::atomic::AtomicBool;
+
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Plan {
+    pub room: Id,
+    pub layout: Layout,
+    pub variant: usize,
+}
+#[cfg(any(feature = "desktop", test))]
+impl Plan {
+    pub fn preview(
+        &self,
+        p: &Project,
+        level: usize,
+        variant: usize,
+        stop: &AtomicBool,
+    ) -> Result<Suggestion> {
+        let edits = self.layout.commands(p, level, self.room, variant, stop)?;
+        assistant::checked_preview(p, level, edits, stop)
+    }
+}
+
+pub struct Draft {
+    pub ready: Suggestion,
+    pub plan: Option<Plan>,
+}
+
+pub struct Workspace<'a> {
+    pub project: &'a Project,
+    pub level: usize,
+    pub selection: &'a [Id],
+    pub editable: bool,
+    pub stop: &'a AtomicBool,
+    pub proposal: Option<Draft>,
+    pub changed: bool,
+    // Any later failed write needs a successful correction before we can
+    // show a proposal. Never silently submit a prefix of a compound edit.
+    pub rejected: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    commands: Vec<Command>,
+    #[serde(default)]
+    replace: bool,
+}
+impl Workspace<'_> {
+    pub fn call(&mut self, name: &str, args: &str) -> Result<Value> {
+        let result = self.execute(name, args);
+        if matches!(name, "propose_edits" | "plan_layout") {
+            self.rejected = result.as_ref().err().cloned();
+        }
+        result
+    }
+    fn execute(&mut self, name: &str, arguments: &str) -> Result<Value> {
+        let mut args: Value =
+            serde_json::from_str(arguments).map_err(|_| "Use a valid JSON arguments object.")?;
+        if !args.is_object() {
+            return Err("Use an arguments object.".into());
+        }
+        let current = self
+            .proposal
+            .as_ref()
+            .map(|q| &q.ready.draft)
+            .unwrap_or(self.project);
+        let previous = self
+            .proposal
+            .as_ref()
+            .map(|q| q.ready.commands.as_slice())
+            .unwrap_or_default();
+        match name {
+            "get_project" | "inspect_objects" | "list_catalog" | "get_estimate" => {
+                return inspect::call(
+                    current,
+                    self.level,
+                    self.selection,
+                    name,
+                    args,
+                    previous.len(),
+                );
+            }
+            "describe_edit" if self.editable => {
+                let op = args["op"].as_str().ok_or("Pass an op.")?;
+                let schemas = crate::mcp::command_schema();
+                return schemas["oneOf"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|def| def["properties"]["op"]["const"] == op)
+                    .cloned()
+                    .ok_or("Unknown edit operation.".into());
+            }
+            "propose_edits" | "plan_layout" if self.editable => (),
+            _ => return Err("That tool is unavailable. Use only the listed editor tools.".into()),
+        }
+        let (replace, edits, plan) = if name == "propose_edits" {
+            let batch: Batch = serde_json::from_value(args).map_err(storage::err)?;
+            (batch.replace, batch.commands, None)
+        } else {
+            let obj = args.as_object_mut().unwrap();
+            let replace: bool =
+                serde_json::from_value(obj.remove("replace").unwrap_or(Value::Bool(false)))
+                    .map_err(storage::err)?;
+            let room = obj
+                .remove("room")
+                .and_then(|v| v.as_u64())
+                .ok_or("Specify a room ID from get_project.")?;
+            let variant: usize = serde_json::from_value(obj.remove("variant").unwrap_or(json!(1)))
+                .map_err(storage::err)?;
+            let layout: Layout = serde_json::from_value(args).map_err(storage::err)?;
+            let base = if replace { self.project } else { current };
+            let edits = layout.commands(base, self.level, room, variant, self.stop)?;
+            (
+                replace,
+                edits,
+                Some(Plan {
+                    room,
+                    layout,
+                    variant,
+                }),
+            )
+        };
+        if edits.is_empty() {
+            return Err("There are no new edits to review.".into());
+        }
+        let append = !replace && !previous.is_empty();
+        let initial = if append {
+            current.next_id
+        } else {
+            self.project.next_id
+        };
+        let mut combined = if append {
+            previous.to_vec()
+        } else {
+            Vec::new()
+        };
+        combined.extend(edits);
+        let ready = assistant::checked_preview(self.project, self.level, combined, self.stop)?;
+        if ready.draft == *self.project {
+            return Err("These edits have no effect.".into());
+        }
+        let floor = &ready.draft.levels[self.level];
+        let created: Vec<_> = floor
+            .items
+            .iter()
+            .map(|i| (i.id, i.kind.as_str()))
+            .chain(floor.rooms.iter().map(|r| (r.id, "room")))
+            .chain(floor.walls.iter().map(|w| (w.id, "wall")))
+            .chain(
+                floor
+                    .walls
+                    .iter()
+                    .flat_map(|w| w.openings.iter().map(|o| (o.id, "opening"))),
+            )
+            .chain(floor.notes.iter().map(|n| (n.id, "note")))
+            .filter(|(id, _)| *id >= initial)
+            .take(64)
+            .collect();
+        let result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
+            "edits":ready.commands.len(),"created_ids_and_types":created,"estimate_eur":ready.draft.estimate().total(),
+            "details":"Success. Do not send these edits again. Summarize the pending preview and wait for the user."});
+        self.proposal = Some(Draft {
+            ready,
+            plan: plan.filter(|_| !append),
+        });
+        self.changed = true;
+        Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn workspace(p: &Project) -> Workspace<'_> {
+        static STOP: AtomicBool = AtomicBool::new(false);
+        Workspace {
+            project: p,
+            level: 0,
+            selection: &[23],
+            editable: true,
+            stop: &STOP,
+            proposal: None,
+            changed: false,
+            rejected: None,
+        }
+    }
+
+    #[test]
+    fn tools_use_current_snapshot_and_report_only_their_own_draft() {
+        let mut p = Project::example();
+        p.levels[0]
+            .items
+            .iter_mut()
+            .find(|i| i.id == 23)
+            .unwrap()
+            .name = "Unsaved sofa".into();
+        let mut ws = workspace(&p);
+        assert_eq!(
+            ws.call("get_project", "{}").unwrap()["selected"],
+            json!([23])
+        );
+        let before = ws.call("inspect_objects", r#"{"ids":[23]}"#).unwrap();
+        assert_eq!(before["entries"][0]["name"], "Unsaved sofa");
+        assert!(
+            !ws.call("list_catalog", r#"{"query":"plant"}"#).unwrap()["entries"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        ws.call(
+            "propose_edits",
+            r#"{"commands":[{"op":"move","id":23,"delta":[100,0]}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            ws.call("inspect_objects", r#"{"ids":[23]}"#).unwrap()["entries"][0]["center"][0],
+            755.0
+        );
+        assert_eq!(p.levels[0].item(23).unwrap().pos.x, 655.);
+        assert!(ws.call("propose_edits",r#"{"commands":[{"op":"paint","id":23,"color":[1,2,3]},{"op":"delete","id":999999}]}"#).is_err());
+        assert!(ws.rejected.is_some());
+        assert_eq!(ws.proposal.as_ref().unwrap().ready.commands.len(), 1);
+        ws.call(
+            "propose_edits",
+            r#"{"replace":true,"commands":[{"op":"rename","id":23,"name":"My sofa"}]}"#,
+        )
+        .unwrap();
+        assert!(ws.rejected.is_none());
+        let next = ws.proposal.unwrap().ready;
+        assert_eq!(next.draft.levels[0].item(23).unwrap().pos.x, 655.);
+        assert_eq!(next.draft.levels[0].item(23).unwrap().name, "My sofa");
+        assert_eq!(p.levels[0].item(23).unwrap().name, "Unsaved sofa");
+    }
+    #[test]
+    fn inspect_filters_by_room_and_category_and_uses_stable_offsets() {
+        let p = Project::example();
+        let mut ws = workspace(&p);
+        let rooms = ws
+            .call("inspect_objects", r#"{"category":"room","limit":1}"#)
+            .unwrap();
+        assert_eq!(rooms["entries"][0]["id"], 19);
+        assert_eq!(rooms["next_offset"], 1);
+        let second = ws
+            .call(
+                "inspect_objects",
+                r#"{"category":"room","offset":1,"limit":1}"#,
+            )
+            .unwrap();
+        assert_eq!(second["entries"][0]["id"], 20);
+        for category in ["wall", "opening", "furniture"] {
+            let query = json!({"category":category,"room":20});
+            let result = ws.call("inspect_objects", &query.to_string()).unwrap();
+            let entries = result["entries"].as_array().unwrap();
+            assert!(!entries.is_empty(), "{category}");
+            for entry in entries {
+                assert_eq!(entry["type"], category);
+                if category == "furniture" {
+                    assert_eq!(entry["room"], 20);
+                } else {
+                    let wall = if category == "wall" {
+                        &entry["id"]
+                    } else {
+                        &entry["wall"]
+                    };
+                    assert!(
+                        p.levels[0]
+                            .room(20)
+                            .unwrap()
+                            .boundary
+                            .contains(&wall.as_u64().unwrap())
+                    );
+                }
+            }
+        }
+        assert!(ws.call("inspect_objects", r#"{"limit":0}"#).is_err());
+    }
+
+    #[test]
+    fn large_selections_still_return_a_bounded_project_summary() {
+        let p = Project::example();
+        let selection = (1..=20_000).collect::<Vec<_>>();
+        let mut ws = workspace(&p);
+        ws.selection = &selection;
+        let summary = ws.call("get_project", "{}").unwrap();
+        assert_eq!(summary["selection_count"], 20_000);
+        assert_eq!(summary["selected"], json!(&selection[..32]));
+        assert_eq!(summary["next_offset"], 32);
+        let page = ws.call("get_project", r#"{"offset":32}"#).unwrap();
+        assert_eq!(page["selected"], json!(&selection[32..64]));
+        assert!(summary.to_string().len() < 48 * 1024);
+    }
+
+    #[test]
+    fn forbidden_calls_cannot_read_assets_approve_or_persist() {
+        let mut p = Project::example();
+        let item = &mut p.levels[0].items[0];
+        item.model = Some("asset-secret".into());
+        item.surface.texture = Some("photo-secret".into());
+        let mut ws = workspace(&p);
+        for name in [
+            "get_project",
+            "inspect_objects",
+            "list_catalog",
+            "get_estimate",
+        ] {
+            let text = ws.call(name, "{}").unwrap().to_string();
+            assert!(!text.contains("secret"), "{name}");
+        }
+        for name in [
+            "approve",
+            "commit",
+            "save",
+            "run_plugin",
+            "get_asset",
+            "read_file",
+            "start_session",
+            "fetch",
+        ] {
+            assert!(ws.call(name, "{}").is_err());
+        }
+        ws.editable = false;
+        assert!(
+            ws.call("propose_edits", r#"{"commands":[{"op":"delete","id":23}]}"#)
+                .is_err()
+        );
+        assert!(ws.proposal.is_none());
+    }
+    #[test]
+    fn planner_checks_the_real_kitchen_and_can_find_a_second_layout() {
+        let p = Project::example();
+        let mut ws = workspace(&p);
+        ws.call(
+            "plan_layout",
+            r#"{"task":"kitchen","room":19,"direction":"north","island":true}"#,
+        )
+        .unwrap();
+        let kitchen = ws.proposal.as_ref().unwrap();
+        assert!(assistant::warnings(&p, &kitchen.ready.draft, 0).is_empty());
+        assert_eq!(kitchen.ready.draft.levels[0].items.len(), 30);
+        ws.call(
+            "plan_layout",
+            r#"{"replace":true,"task":"place","kind":"plant","room":20}"#,
+        )
+        .unwrap();
+        let placed = ws.proposal.unwrap();
+        assert_eq!(placed.ready.commands.len(), 1);
+        let plan = placed.plan.unwrap();
+        assert_eq!(plan.variant, 1);
+        assert!(plan.preview(&p, 0, 2, ws.stop).is_ok());
+    }
+}

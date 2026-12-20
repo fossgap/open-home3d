@@ -50,20 +50,17 @@ impl Comparison {
         p: &Project,
         after: &Project,
         idx: usize,
-        request: &str,
         commands: &[Command],
-        target: Option<Id>,
+        plan: crate::chat::Plan,
     ) -> Option<Self> {
-        if request.trim_start().starts_with('[')
-            || !commands.iter().all(|c| {
-                matches!(
-                    c,
-                    Command::Place { .. } | Command::Move { .. } | Command::Rotate { .. }
-                )
-            })
-            || !commands
-                .iter()
-                .any(|c| matches!(c, Command::Place { .. } | Command::Move { .. }))
+        if !commands.iter().all(|c| {
+            matches!(
+                c,
+                Command::Place { .. } | Command::Move { .. } | Command::Rotate { .. }
+            )
+        }) || !commands
+            .iter()
+            .any(|c| matches!(c, Command::Place { .. } | Command::Move { .. }))
         {
             return None;
         }
@@ -82,21 +79,22 @@ impl Comparison {
             return None;
         }
         let room = first.rooms.iter().find(|room| {
-            touched.iter().all(|i| {
-                room.contains(i.pos)
-                    && old
-                        .get(&i.id)
-                        .is_none_or(|previous| room.contains(previous.pos))
-            })
+            room.id == plan.room
+                && touched.iter().all(|i| {
+                    room.contains(i.pos)
+                        && old
+                            .get(&i.id)
+                            .is_none_or(|previous| room.contains(previous.pos))
+                })
         })?;
         Some(Self {
             room: room.id,
             choices: vec![
                 Choice::new(first, room, vec![], 0),
-                Choice::new(last, room, commands.to_owned(), 1),
+                Choice::new(last, room, commands.to_owned(), plan.variant),
             ],
             selected: 1,
-            pending: Alternatives::start(p, idx, request, room.id, target),
+            pending: Alternatives::start(p, idx, plan),
             keep: commands.len() > 1
                 && !first.layers[0].locked
                 && room.layouts.len() + 6 <= Room::MAX_LAYOUTS,
@@ -131,7 +129,7 @@ impl Comparison {
         Ok(count)
     }
 
-    fn collect(&mut self) -> bool {
+    pub(super) fn collect(&mut self) -> bool {
         let Some(pending) = self.pending.as_mut() else {
             return false;
         };
@@ -170,24 +168,24 @@ impl Drop for Alternatives {
     }
 }
 impl Alternatives {
-    fn start(p: &Project, idx: usize, request: &str, room: Id, target: Option<Id>) -> Option<Self> {
+    fn start(p: &Project, idx: usize, plan: crate::chat::Plan) -> Option<Self> {
         let (send, inbox) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let running = stop.clone();
         let p = p.clone();
-        let request = request.to_owned();
         std::thread::Builder::new()
             .name("layout-options".into())
             .spawn(move || {
                 let first = &p.levels[idx];
-                let Some(room) = first.room(room) else { return };
+                let Some(room) = first.room(plan.room) else {
+                    return;
+                };
                 let old: HashMap<_, _> = first.items.iter().map(|i| (i.id, i)).collect();
-                for next in 1..5 {
+                for next in (1..=5).filter(|v| *v != plan.variant) {
                     if running.load(Ordering::Relaxed) {
                         break;
                     }
-                    let Ok(ready) = assistant::prepare(&p, idx, &request, next, target, &running)
-                    else {
+                    let Ok(ready) = plan.preview(&p, idx, next, &running) else {
                         continue;
                     };
                     let level = &ready.draft.levels[idx];
@@ -201,7 +199,7 @@ impl Alternatives {
                     }) {
                         continue;
                     }
-                    let choice = Choice::new(level, room, ready.commands, next + 1);
+                    let choice = Choice::new(level, room, ready.commands, next);
                     if send.send(choice).is_err() {
                         break;
                     }
@@ -283,7 +281,7 @@ impl Editor {
                 self.refresh();
             } else {
                 let cmd = compare.choices[selected].commands.clone();
-                self.show_proposal(Ok(cmd), Source::Suggestion)
+                self.show_proposal(Ok(cmd), Source::Chat)
             }
         }
     }
@@ -360,10 +358,22 @@ mod tests {
     #[test]
     fn background_layouts_are_ordered_complete_and_cancelled_on_close() {
         let p = Project::prototype();
-        let request = "Furnish the living room";
-        let ready = assistant::prepare(&p, 0, request, 0, None, &AtomicBool::new(false)).unwrap();
+        let plan = crate::chat::Plan {
+            room: p.levels[0]
+                .rooms
+                .iter()
+                .find(|r| r.name == "Living room")
+                .unwrap()
+                .id,
+            layout: assistant::Layout::Furnish {
+                purpose: assistant::LayoutPurpose::Living,
+                existing_only: false,
+            },
+            variant: 1,
+        };
+        let ready = plan.preview(&p, 0, 1, &AtomicBool::new(false)).unwrap();
         let start =
-            || Comparison::start(&p, &ready.draft, 0, request, &ready.commands, None).unwrap();
+            || Comparison::start(&p, &ready.draft, 0, &ready.commands, plan.clone()).unwrap();
         let mut closed = start();
         let signal = closed.pending.as_ref().unwrap().stop.clone();
         assert!(closed.waiting_to_save());

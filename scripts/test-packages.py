@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check only local packages, using a disposable prefix and Flatpak user installation."""
 import argparse
-import assistant_runtime
+import hashlib
 import nvidia_wayland
 import json
 import os
@@ -14,6 +14,11 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 ID = "org.openhome3d.OpenHome3D"
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
 def run(*args, **kwargs):
@@ -29,7 +34,7 @@ def payload(prefix):
             # Only the AppImage needs the wrapper runtime's own licence.
             if not path.is_file() or key == "share/doc/open-home3d/LICENSE-AppImage.txt":
                 continue
-            inventory[key] = (assistant_runtime.digest(path), bool(path.stat().st_mode & 0o111))
+            inventory[key] = (digest(path), bool(path.stat().st_mode & 0o111))
     return inventory
 
 
@@ -80,23 +85,17 @@ def check(prefix, name, root):
                    "crates/page-reader/src/main.rs", "crates/page-reader/Cargo.toml", "crates/page-reader/Cargo.lock",
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
-                   "docs/images/catalogue.png", "docs/images/photo-modelling.png",
-                   "packaging/linux/LICENSE-Qwen.txt", "scripts/setup-assistant.py",
+                   "docs/images/catalogue.png", "docs/images/photo-modelling.png", "docs/images/assistant-preview.png",
+                   "src/chat.rs", "src/chat/tools/inspect.rs", "scripts/chat_fixture.py",
                    "assets/fonts/Lato-Regular.ttf", "src/main.rs", "src/world/composite.wgsl"):
         assert (docs / member).is_file()
     assert "Copyright (c) 2024 iShape-Rust" in (docs / "copyright").read_text()
-    runtime = prefix / "libexec/open-home3d/assistant"
-    if runtime.exists():
-        assistant_runtime.verify(runtime)
-        env = {**os.environ, "XDG_DATA_HOME": str(root / "assistant test"),
-               "PATH": "/usr/bin:/bin"}
-        for key in ("OH3D_LLM", "OH3D_MODEL"):
-            env.pop(key, None)
-        status = json.loads(run(binary, "local-ai", env=env))
-        assert not status["available"] and status["model"] is None
-        assert Path(status["engine"]).parent.resolve() == runtime.resolve(), status
-        assert status["pack_bytes"] == 1117320736
-        assert assistant_runtime.COMMIT in (docs / "copyright").read_text()
+    assert not (prefix / "libexec/open-home3d/assistant").exists()
+    assert not list(prefix.rglob("*.gguf"))
+    assert not list(prefix.rglob("providers.json"))
+    assert not list(prefix.rglob("codex-session-*.md"))
+    assert not (docs / "scripts/setup-assistant.py").exists()
+    assert "chat PROJECT" in run(binary, "--help")
     home = root / (name + " example.oh3d")
     run(binary, "example", home)
     info = json.loads(run(binary, "check", home))
@@ -162,7 +161,7 @@ def check_flatpak(package, root):
     location = Path(run(flatpak, "--user", "info", "--show-location", ID, env=env))
     assert location.resolve().is_relative_to(root.resolve())
     metadata = run(flatpak, "--user", "info", "--show-metadata", ID, env=env)
-    assert "network;" not in metadata and "host;" not in metadata
+    assert "network;" in metadata and "host;" not in metadata and "org.freedesktop.secrets" not in metadata
     for permission in ["dri", "xdg-documents", "wayland", "fallback-x11"]:
         assert permission in metadata
     return check(location / "files", "flatpak", root)

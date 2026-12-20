@@ -12,6 +12,16 @@ Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp -
 
 ## Verified build
 
+### Provider chat
+
+The [opt-in provider test](../src/chat/live_test.rs) ran against OpenAI’s `gpt-6-astra` on a generated Alder home. Across two turns, the model used seven tool calls to inspect the design, rename the bedroom, add a palm and revise the room name. The test checked the original furniture and the palm position, then approved the draft in memory and undid the entire change. Tool choices and wording may vary between runs.
+
+The OpenAI-compatible Chat Completions path also worked with `gpt-4.1-mini` and an external Ollama server. A small Qwen2.5 1.5B model answered a room query and handled a rename with an explicit ID. It guessed an invalid ID in a combined request. The editor rejected that proposal. Model quality and tool support affect the results.
+
+The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
+
+### Linux OpenGL rebuild
+
 The [Linux OpenGL rebuild](rtx-5070.md) passed 330 desktop Rust tests, 289 headless tests and the separate drawing-reader test. The additional desktop tests cover system graphics selection, a failed presentation trial and the OpenGL shadow shader. Both graphics backends passed all 46 editing scenarios on the RTX 5070. The Vulkan-only desktop configuration also passed its build check.
 
 ### Original 1.0.0 baseline
@@ -34,13 +44,13 @@ The [example pack check](../scripts/test-examples.py) asks for the kitchen again
 
 [Furniture arrangement tests](../crates/home/tests/arrangements.rs) verify five dining alternatives in two homes. They check office, kitchen and bedroom combinations at four wall headings, including the direction a seated user faces, the working aisle and the clearance from the headboard. They also move a counter carrying a kettle and keep a locked table or a table with a vase in place while arranging chairs.
 
-[Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for every assistant example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the 204 catalogue items and 16 palette colours.
+[Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for each offline `suggest` example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the 204 catalogue items and 16 palette colours.
 
 ## Keyboard help and text input
 
 The `help` desktop case opens a German 860 × 550 window, pages through the guide, finds **Möbel** by typing `mobel`, looks up PDF, checks the empty state, clears the query and scrolls through shortcuts. Escape and F1 both return to the project, whose bytes are checked at the end. [Language tests](../src/editor/locale.rs) check every guide entry and action in all three translation tables.
 
-The [Linux accessibility test](../scripts/test-a11y.py) reads the guide, searches for an action and dismisses help with a sofa selected. It then moves the sofa by 10 mm and undoes the change. To check cursor movement in a fresh text field, it types `Bedroxm`, moves left, deletes the extra letter and types `o` to find Bedroom. In a separate Xvfb session the US international layout composed **café** and **étage** using the acute accent key. The left arrow followed by Backspace changed **étage** to **étae**. Ctrl+A and Backspace cleared the field. The [input tests](../src/world/shortcuts.rs) also exercise composition updates, commit and cancellation in real egui text fields. A fast Alt+5 previously failed to switch from furniture to window placement during the measured insertion exercise. The [insertion test](../src/editor/insert.rs) now checks the modifier state recorded on each key press. On X11 both Alt+5 and Shift+F6 passed with 1 ms between synthetic key events.
+The [Linux accessibility test](../scripts/test-a11y.py) verifies the provider setup controls, switches to Ollama without connecting, reads the guide, searches for an action and dismisses help with a sofa selected. It then moves the sofa by 10 mm and undoes the change. To check cursor movement in a fresh text field, it types `Bedroxm`, moves left, deletes the extra letter and types `o` to find Bedroom. In a separate Xvfb session the US international layout composed **café** and **étage** using the acute accent key. The left arrow followed by Backspace changed **étage** to **étae**. Ctrl+A and Backspace cleared the field. The [input tests](../src/world/shortcuts.rs) also exercise composition updates, commit and cancellation in real egui text fields. A fast Alt+5 previously failed to switch from furniture to window placement during the measured insertion exercise. The [insertion test](../src/editor/insert.rs) now checks the modifier state recorded on each key press. On X11 both Alt+5 and Shift+F6 passed with 1 ms between synthetic key events.
 
 ### First-use session
 
@@ -123,7 +133,7 @@ For the calibrated test both scenes use the same near and far shifts of 55 and 1
 | Copying across projects | [Clipboard tests](../crates/home/tests/clipboard.rs), desktop `clipboard` | Copy disconnected rooms on a continuous sloped facade. Check clipped windows, interior finishes, group membership and ID remapping. Paste and cut a fitted door, duplicate a room, nudge, rotate, undo, redo, delete and reopen. |
 | Catalogue, templates and assets | A copy of Alder, [library](../crates/home/tests/library.rs), [meshes](../crates/home/tests/mesh.rs) and [exports](../crates/home/tests/exports.rs) | Remapped IDs, grouped items, custom finishes, embedded atlas, licences and imported geometry. The source survives mesh reduction. No references to neighbouring files are required. |
 | Saved room layouts | [Detached and grouped furniture](../crates/home/tests/layouts.rs) and desktop `layouts` | Keep all five options and the starting room, reopen, cancel a removal, rename and apply a different layout, then undo and redo. Copy, resize and rotate rooms without resizing furniture or losing hidden textures. |
-| Background proposals | [Arrangement tests](../crates/home/tests/arrangements.rs), [comparison](../src/editor/tools/design/comparison.rs), [request handling](../src/editor/tools/design/coach.rs) and desktop `layouts` | Check cancellation, changes to the request, selection, floor and design revision. A 50 m move that would jump the outside wall triggers an advisory for manual JSON and rejection for automatic placement. Compare each saved arrangement with a replay from the original project. Verify five options, cancellation on close, deduplication and one undo for the entire edit. |
+| Background proposals | [Arrangement tests](../crates/home/tests/arrangements.rs), [comparison](../src/editor/tools/design/comparison.rs), [request handling](../src/editor/tools/design/conversation.rs) and desktop `layouts` | Check cancellation, changes to the request, selection, floor and design revision. A 50 m move that would jump the outside wall triggers an advisory for manual JSON and rejection for automatic placement. Compare each saved arrangement with a replay from the original project. Verify five options, cancellation on close, deduplication and one undo for the entire edit. |
 | Interior layouts, styling and estimates | Empty and furnished living rooms, desktop `layouts`, [assistant](../crates/home/tests/assistant.rs) and [CLI](../tests/cli.rs) | Five distinct layouts for the two-room fixture. Test a route around a bookcase, preview a style and inspect the CSV. Paint covers both wall faces minus openings. Prices are user estimates in euros. |
 | Levels and visiting | Willow house and Alder, [stairs](../crates/home/tests/stairs.rs), desktop `duplex` and `navigation` | The plan follows ascent and descent. A flight requires both landings. A rotated 1 × 3.5 m stair produces 15 tread lines and opposite arrows on the two sheets. Its opening reduces estimated flooring by 3.5 m². Five layout variants keep the opening clear. The test decodes the desktop's HTML export and checks both floors, four viewpoints and their connecting flight. The image comparisons check that Orbit restores the original floor and its shadows and that an all-levels still is identical to the CLI output. The file dialog receives Ctrl+A with a 1 ms key delay, rejects an invalid folder and accepts the corrected path without an extra mouse click. Follow uses an articulated figure. |
 | Imported joinery | [Fittings](../crates/home/tests/fittings.rs), [reference projects](reference.md), desktop `architecture` and `fittings` | Place and slide a window on a wall in Orbit, move a partition, undo and rotate the camera. Import a library, drag a door into the 3D view, open, mirror and reopen it. The cutout, cost, hinge, source and pane follow the same ID. |
@@ -212,13 +222,16 @@ python3 scripts/test-drawings.py "$app"
 python3 scripts/test-model-exports.py "$app"
 ```
 
-With the extracted 1.0 tarball, example files and [optional language pack](linux.md#include-local-language-support), the following commands include the local model workflow. Adjust the first path to the unpacked editor.
+The [chat test](../scripts/test-assistant.py) runs a private loopback provider without a paid account. It checks discovery, streaming and ordinary JSON, interleaved calls, rejected commands, read-only and chat-only access, address-bound keys, error handling and unchanged source files. The desktop tests use the same fixture for setup, follow-ups, comparison, cancellation, discard, approval, undo and the interface languages.
 
 ```sh
 app=open-home3d-1.0.0-x86_64/bin/open-home3d
-python3 scripts/test-desktop.py "$app" --model-pack dist/optional/Qwen2.5-1.5B-Instruct-Q4_K_M/*.gguf
+python3 scripts/test-assistant.py "$app"
+python3 scripts/test-desktop.py "$app" --test provider --test profiles --test chat --test commands --test layouts --test locale --test agent --test live
 python3 scripts/test-examples.py dist --binary "$app"
 ```
+
+The optional [live model check](../src/chat/live_test.rs) uses a generated example and two prompts. It verifies the room name, palm placement, revision, explicit approval and one-step undo. It can incur provider charges. Set `OH3D_AI_BASE_URL`, `OH3D_AI_MODEL` and, if required, `OH3D_AI_API_KEY` for a trusted test provider. Then run `OH3D_TEST_PROVIDER=1 cargo test --locked -p open-home3d --bin open-home3d live_provider_revision -- --ignored`. Without explicit opt-in, the test makes no requests.
 
 [The scale check](../scripts/test-print.py) measures the four consecutive 10 mm blocks of the two-metre bar directly from the PDF paths after applying the page transform. On both A4 sheets the full bar should span 40 mm. The [drawing-set check](../scripts/test-drawings.py) reads portrait A3 and landscape A4 and Letter PDFs with a separate parser, then checks the SVG views. The desktop `sheets` case pages through Rowan’s plans, elevations and sections. It saves a nine-page PDF and compares its bytes with a separate CLI export. [Geometry tests](../crates/home/tests/sheets.rs) measure the apparent thickness of an oblique cut, the lintel above a door and the effect of rotating project north.
 

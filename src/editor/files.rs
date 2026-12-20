@@ -17,7 +17,6 @@ pub(super) enum FileOp {
     Template,
     Blueprint,
     Texture(Id, SurfacePart, MapChannel),
-    AssistantModel,
     Photo,
     PhotoSource(PhotoInput),
     Scheme,
@@ -30,7 +29,6 @@ pub(super) enum FileOp {
 impl FileOp {
     fn title(self) -> &'static str {
         match self {
-            Self::AssistantModel => "Choose the Qwen language model",
             Self::Plugin => "Open a design plugin",
             Self::Open => "Open a home",
             Self::LoadLibrary => "Import furniture and materials",
@@ -56,7 +54,6 @@ impl FileOp {
     }
     fn extensions(self) -> &'static [&'static str] {
         match self {
-            Self::AssistantModel => &["gguf"],
             Self::Plugin => &["json", "rhai"],
             Self::Open | Self::Template => &["oh3d", "sh3d"],
             Self::LoadLibrary => &["oh3d", "sh3d", "sh3f", "sh3t"],
@@ -392,7 +389,6 @@ impl Editor {
     fn perform_file(&mut self, op: FileOp, path: PathBuf) -> Result<()> {
         let idx = self.level;
         match op {
-            FileOp::AssistantModel => self.install_language_model(path)?,
             FileOp::Plugin => self.load_plugin(&path)?,
             FileOp::Open => {
                 if !path.is_file() {

@@ -1,10 +1,10 @@
-//! Offline intent inference and constrained layout search. Nothing is submitted
-//! on a network. All results pass through the same review path as agent tools.
+//! Window-independent layout search, placement checks and the offline command
+//! grammar used by scripts. No network or provider dependency lives here.
 use crate::*;
 use std::sync::atomic::{AtomicBool, Ordering};
-mod inference;
 mod language;
-pub use inference::{AdviceTurn, Answer, LocalModel};
+mod planner;
+pub use planner::{Direction, Layout, LayoutPurpose};
 mod placement;
 mod proposals;
 mod scheme;
@@ -236,6 +236,25 @@ pub struct Suggestion {
     pub draft: Project,
     pub warnings: Vec<String>,
 }
+/// Interactive tools validate the whole cumulative draft against the untouched
+/// document. Do not lose clearance checks when a provider makes several calls.
+pub fn checked_preview(
+    p: &Project,
+    level: usize,
+    commands: Vec<Command>,
+    stop: &AtomicBool,
+) -> Result<Suggestion> {
+    if level >= p.levels.len() {
+        return Err("Unknown level".into());
+    }
+    let draft = p.preview_while(level, &commands, || !stop.load(Ordering::Relaxed))?;
+    check_placement(p, &draft, level)?;
+    Ok(Suggestion {
+        commands,
+        draft,
+        warnings: vec![],
+    })
+}
 
 pub fn prepare(
     p: &Project,
@@ -267,7 +286,8 @@ pub fn prepare(
     }
     if language::local::negated(prompt) {
         return Err(
-            "Describe just the change to make. This small model cannot interpret negation.".into(),
+            "Describe just the change to make. The suggest command cannot interpret negation."
+                .into(),
         );
     }
     let clauses = language::instructions(prompt)?;

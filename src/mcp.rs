@@ -99,7 +99,7 @@ fn construction_schema() -> Value {
     }).collect();
     json!({"oneOf":variants})
 }
-fn command_schema() -> Value {
+pub(crate) fn command_schema() -> Value {
     let id = json!({"type":"integer","minimum":1});
     let point = json!({"type":"array","minItems":2,"maxItems":2,"items":{"type":"number"}});
     let length = json!({"type":"number","exclusiveMinimum":0});

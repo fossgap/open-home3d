@@ -493,7 +493,7 @@ impl Editor {
                 }
             }
         }
-        if !self.selection.is_empty() {
+        if !self.selection.is_empty() && self.side != Side::Assistant {
             self.side = Side::Inspect;
             self.sidebar = true
         } else if self.side == Side::Inspect {
@@ -658,7 +658,7 @@ impl Editor {
         self.autosaved = None;
         self.all_levels = false;
         self.side = Side::Catalog;
-        self.tools = Tools::default();
+        self.reset_project_tools();
         self.files = Files::default();
         self.choose_level(0);
         self.check_recovery()

@@ -31,7 +31,7 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     ),
     (
         "Try a layout",
-        "Select a room and press Ctrl+L to compare arrangements. Ctrl+Shift+L changes its style. In Assistant, describe an edit and choose Interpret. Review the proposal before applying it.",
+        "Use Ctrl+L for layouts and Ctrl+Shift+L for styles. In Assistant, connect a model and describe a change. Refine the preview in chat, then apply or discard it.",
     ),
     (
         "Model a piece from photos",

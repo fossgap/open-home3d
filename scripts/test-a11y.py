@@ -120,7 +120,9 @@ def enable():
 binary = args.binary.resolve()
 enable()
 Atspi.init()
-app = sp.Popen([binary])
+# Isolate discovery from any provider variables in the user's shell.
+env = {k: v for k, v in os.environ.items() if not k.startswith(("OPENAI_", "OH3D_AI_"))}
+app = sp.Popen([binary], env=env)
 try:
     window = sp.check_output(["xdotool", "search", "--onlyvisible", "--all", "--sync",
                               "--pid", str(app.pid), "--name", "^Open Home 3D"], text=True, timeout=25).splitlines()[0]
@@ -184,6 +186,13 @@ try:
     key("Return")
     expect(["Furniture name", "Price", "Stool"])
     print("Selected canvas controls, undid a measured edit, renamed a room and added a stool.")
+    activate(find_node(tr("Assistant")))
+    expect(["Connect a model", "OpenAI", "Ollama", "API key", "Model ID", "List models",
+            "Enable editor tools", "Use model"])
+    activate(find_node("Ollama"))
+    expect(["http://localhost:11434/v1", "Model ID", "List models", "Use model"])
+    assert tr("API key") not in names()
+    print("Selected Ollama and verified the provider setup controls without connecting.")
 finally:
     app.terminate()
     app.wait(timeout=10)

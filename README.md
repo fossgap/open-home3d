@@ -1,6 +1,6 @@
 # Open Home 3D
 
-Draw a measured plan, furnish it and walk through the result on Linux. Open Home 3D starts with **Alder apartment**, a furnished home you can edit immediately. The plan and live 3D view share the same walls, openings and furniture. The editor, local assistant, project files and exported tours work offline without an account.
+Draw a measured plan, furnish it and walk through the result on Linux. Open Home 3D starts with **Alder apartment**, a furnished home you can edit immediately. The plan and live 3D view share the same walls, openings and furniture. Design, save and share tours offline without an account. Optional chat connects to the model provider you choose.
 
 ![Open Home 3D showing the furniture library, measured plan and matching live cutaway of Alder apartment](docs/images/alder.png)
 
@@ -73,11 +73,17 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 ## Assistant and automation
 
-In Alder, open **Assistant** and try “Move the kitchen against the north wall and add an island”. The placement search considers door swings, usable aisles and access to chairs, stairs and counters. Inspect both views before applying the proposal. Use **Ctrl+L** to return to a saved arrangement or **Ctrl+Shift+L** to try a style or reference photo.
+Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a model that supports tools. The editor connects directly to the provider you choose. To keep inference local, use a local model served by Ollama. The app does not download weights or run an inference process.
 
-The built-in assistant understands common requests in all four interface languages. For broader questions and instructions, the Linux packages include a CPU runner. Install the [optional 1.12 GB language model](docs/automation.md#local-language-model) from a local file in **Assistant**. Its output goes through the same review process. Keep a copy of the original project when experimenting with significant changes.
+In Alder, try “Move the kitchen against the north wall and add an island”. The model can inspect the floor and use the placement solver to check door swings, aisles and access. Ask for a revision in the same chat. Check **Details** and both views, then choose **Apply** or **Discard**. **Ctrl+Z** undoes the accepted batch.
 
-Use `open-home3d mcp PATH.oh3d` for one saved design, or **Assistant → Start live session** for changes still in the open editor. The [automation guide](docs/automation.md) includes a [sample client](examples/mcp_client.py), [JSON and Rhai plugins](examples/plugins/) and the privacy boundary for connected clients.
+![Alder apartment with the chat, floor plan and 3D preview showing a revised sofa placement and colour](docs/images/assistant-preview.png)
+
+*The [desktop test](scripts/test-desktop.py) uses a local test provider to move the sofa and change its colour. Both edits are waiting for approval.*
+
+Sending shares your conversation and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
+
+Editor tools are ready when you start chatting. For a separate MCP client, choose **Edit → External tools → Copy MCP connection settings** or run `open-home3d mcp PATH.oh3d` for one saved design. See [external clients](docs/automation.md#connect-to-a-live-window) and the [example client](examples/mcp_client.py).
 
 ## What you can do in 1.0
 

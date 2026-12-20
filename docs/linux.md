@@ -11,7 +11,7 @@ Choose a package in `dist/`. Run `sha256sum --check SHA256SUMS` in that director
 | `.tar.gz` | Extract it and run `bin/open-home3d` from the extracted directory | The host's files and graphics drivers. No system installation needed. |
 | `.deb` | Run `sudo apt install ./open-home3d_1.0.0_amd64.deb` on a compatible Debian system | Installs the binary, desktop entry, MIME type and documentation under `/usr`. |
 | `.AppImage` | Mark executable with `chmod +x` and run the file directly. Add `--appimage-extract-and-run` when FUSE is unavailable. | Uses the host's Linux libraries and drivers. See [the AppImage runtime](https://github.com/AppImage/type2-runtime). |
-| `.flatpak` | Install the Freedesktop Platform 25.08 runtime and matching GL extension, then run `flatpak install --user ./open-home3d-1.0.0-x86_64.flatpak` and `flatpak run org.openhome3d.OpenHome3D`. | Read and write in Documents, read-only Pictures and Downloads. Includes the DRI, Wayland and fallback X11 permissions. Network access is disabled. |
+| `.flatpak` | Install the Freedesktop Platform 25.08 runtime and matching GL extension, then run `flatpak install --user ./open-home3d-1.0.0-x86_64.flatpak` and `flatpak run org.openhome3d.OpenHome3D`. | Read and write in Documents, read-only Pictures and Downloads. Includes the DRI, Wayland and fallback X11 permissions. Network access is available for chat. |
 
 The desktop entry and [AppStream description](https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html) include English, French, German and Spanish. The application ID is `org.openhome3d.OpenHome3D` across [desktop exports](https://docs.flatpak.org/en/latest/conventions.html). Open an `.oh3d` home, convert a Sweet Home 3D `.sh3d` project, or open a `.sh3f` or `.sh3t` catalogue from the file manager.
 
@@ -23,7 +23,7 @@ The 1.0 packages include an offline reader for PDF and self-contained SVG floor 
 
 MP4 export uses `ffmpeg` on the application's own PATH. The exporter checks for libx264 first, then [libaom-av1](https://ffmpeg.org/ffmpeg-codecs.html#libaom_002dav1). The tested Freedesktop runtime supplied AV1. Host programs are generally unavailable to Flatpak. You can preview the tour and individual frames without installing FFmpeg.
 
-The 1.0 packages also contain the [local assistant runner](automation.md#local-language-model). Its model is optional and available separately. All standard editing tools work without it. For a disconnected installation, bring the GGUF file from `dist/optional/` along with your chosen package.
+The optional [chat assistant](automation.md#connect-a-model) uses an external provider over HTTPS or a separate local server such as Ollama. All packages include the client. The Flatpak allows network access for user-initiated provider calls. It does not request access to the host keyring. Use a session key or an endpoint-matched environment key in that build. The editor works offline without an AI account.
 
 ## Graphics
 
@@ -87,18 +87,6 @@ python3 scripts/test-packages.py dist
 ```
 
 The editor locates the worker at `libexec/open-home3d/oh3d-sheets` within the installed prefix. It passes document bytes on standard input and receives a page count and a PNG up to 2,048 pixels on the long side. A new process handles each request with [Linux resource limits](https://man7.org/linux/man-pages/man2/getrlimit.2.html) of 20 CPU seconds, 1.5 GiB of address space and 48 MiB of file output. The original document stays in the project for future page changes. Input files are limited to 48 MiB. On failure, the editor keeps the previous tracing layer.
-
-### Include local language support
-
-The [runner build script](../scripts/assistant_runtime.py) targets x86-64 Linux. Install CMake, Ninja, a C/C++ toolchain and binutils. The local packages use the Debian 12 C++ runtime baseline. Build the runner on the oldest supported system or with a matching sysroot. The [upstream build](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/docs/build.md) uses [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/tree/7b923e60af99239b876f33c192b736623ab573cf) under the [MIT licence](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/LICENSE). The script checks the pinned archive before unpacking it. Use `--source /path/to/archive.tar.gz` for a local copy. Only `--download` fetches it.
-
-```sh
-python3 scripts/assistant_runtime.py --download
-python3 scripts/package-linux.py --deb --assistant-runtime target/assistant/runtime
-python3 scripts/test-packages.py dist
-```
-
-The CPU runners, component notices and hashes go in `libexec/open-home3d/assistant`, relative to the installation prefix. One runner uses baseline instructions. The editor selects the AVX2 build only if all required CPU features are present. The packaging script checks the version, checksums and runtime dependencies. Add `--assistant-runtime target/assistant/runtime` to any of the package commands below to include them. Model weights stay separate. See [offline setup](automation.md#local-language-model).
 
 ### Link against older system libraries
 

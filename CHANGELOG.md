@@ -1,5 +1,11 @@
 # Open Home 3D release notes
 
+## Unreleased
+
+- [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.
+- Use session credentials or the Linux keyring. The editor no longer runs local inference or installs a model. Existing model files are left untouched. Flatpak now permits network access for provider requests.
+- Design plugins and external MCP sharing are under **Edit**. Chat has direct access to checked editor tools. The offline `suggest` command remains available for scripts.
+
 ## 1.0.0
 
 ### Before you open an existing home
