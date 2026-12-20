@@ -69,8 +69,14 @@ def main():
         assert any(c.get("id") == 20 for c in style) and all(c.get("id") != 23 for c in style)
         advice = run("consult", path, "Can you recommend a reading corner? Keep it to two sentences.")
         assert len(advice.strip()) > 32
+        sofa = run("consult", path, "What room is the lounge sofa in? What does it cost and how wide is it? Answer in one sentence.")
+        assert ("920" in sofa and "2200" in sofa.replace(",", "") and "living" in sofa.lower()
+                and "1850" not in sofa and "$" not in sofa), sofa
+        bedroom = run("consult", path,
+                      "Quelle est la superficie de la chambre et combien y a-t-il de meubles dans cette pièce ? Réponds en une phrase.")
+        assert "12.44" in bedroom.replace(",", ".") and "7" in bedroom, bedroom
         assert hashlib.sha256(path.read_bytes()).digest() == digest
-        print("French, Spanish, English style, advice and unchanged project passed.")
+        print("French, Spanish, English style, design advice, measurements, prices and unchanged project passed.")
 
 
 if __name__ == "__main__":

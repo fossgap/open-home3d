@@ -262,7 +262,7 @@ impl Estimate {
 fn ceil(n: f64) -> u64 {
     (n - 1e-9).ceil().max(0.) as u64
 }
-fn cents(n: f64) -> f64 {
+pub(crate) fn cents(n: f64) -> f64 {
     (n * 100.).round() / 100.
 }
 

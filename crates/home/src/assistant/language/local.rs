@@ -73,7 +73,7 @@ impl Vocabulary {
         v
     }
 
-    fn translate(&self, tokens: &[&str]) -> Option<(usize, String)> {
+    fn translate(&self, tokens: &[&str], question: bool) -> Option<(usize, String)> {
         let mut parts = Vec::new();
         let mut actions = 0;
         let mut has_action = false;
@@ -108,7 +108,7 @@ impl Vocabulary {
                 i += 1;
             }
         }
-        (actions > 0).then(|| {
+        (actions > 0 || question && matches > 0).then(|| {
             (
                 actions * (tokens.len() + 1) + matches,
                 parts.join(" ").to_lowercase(),
@@ -157,6 +157,15 @@ pub(in crate::assistant) fn negated(text: &str) -> bool {
 }
 
 pub(in crate::assistant) fn request(s: &str) -> String {
+    localize(s, false)
+}
+
+/// Questions can refer to an object without an action verb. This is only
+/// for looking up facts and never expands the command grammar.
+pub(in crate::assistant) fn topic(s: &str) -> String {
+    localize(s, true)
+}
+fn localize(s: &str, question: bool) -> String {
     let mut t = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     let mut digit = false;
@@ -172,7 +181,7 @@ pub(in crate::assistant) fn request(s: &str) -> String {
     let words = text.split_whitespace().collect::<Vec<_>>();
     vocabularies()
         .iter()
-        .filter_map(|v| v.translate(&words))
+        .filter_map(|v| v.translate(&words, question))
         .max_by_key(|(score, _)| *score)
         .map_or_else(|| normalize(s), |(_, t)| t)
 }
