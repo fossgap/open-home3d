@@ -18,6 +18,7 @@ pub use environment::{EnvironmentMap, environment, load_panorama};
 mod frames;
 mod furnishings;
 mod imports;
+pub(crate) use imports::cluster;
 mod lamps;
 mod materials;
 mod primitives;

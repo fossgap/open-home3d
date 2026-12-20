@@ -4,6 +4,12 @@ To regenerate the [catalogue gallery](images/catalogue.png), run `OH3D_GALLERY="
 
 These checks use the [original prototype criteria](../document.md#prototype-checks), the [reference application workflows](reference.md) and real exports from the editor. Each generated fixture can be opened as an editable home. Use the same binary for the examples, desktop tests and exports.
 
+## Model exchange
+
+Alder contains 22,875 triangles and spans 8,840 × 6,866 × 2,750 mm. Independent Assimp 6.0 reads agreed on triangle count and bounds for GLB, COLLADA, 3DS and both unzipped model bundles. The KMZ divided them into 21,845 and 1,030 triangles. All six imported at the same measured size. The textured 3DS had 87 external images, and the DAE and KMZ had 56 each. The check compares all image references in the independent reader against files in each archive.
+
+Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp --schemas DIRECTORY` to repeat the independent reads and [offline XML checks](https://lxml.de/validation.html). Both switches are optional. The schema directory needs [collada_schema_1_4_1.xsd](https://www.khronos.org/files/collada_schema_1_4_1.xsd), [ogckml22.xsd](https://schemas.opengis.net/kml/2.2.0/ogckml22.xsd), [atom-author-link.xsd](https://schemas.opengis.net/kml/2.2.0/atom-author-link.xsd), [xml.xsd](https://www.w3.org/2001/xml.xsd) and [xAL.xsd](https://docs.oasis-open.org/election/external/xAL.xsd).
+
 ## Verified build
 
 The version 0.1.0 x86-64 build passed 85 Rust tests, including the optional reference project and FFmpeg tests. The headless configuration passed all 77 applicable tests. The desktop suite passed all 15 scenarios on an isolated X11 server with Vulkan. A nested Wayland session opened the same split editor and print preview. The expanded [AT-SPI test](../scripts/test-a11y.py) reads the furnished plan, checks object names, dimensions, positions and screen bounds, activates the sofa and a door, moves the sofa by 10 mm, undoes the edit and cycles and renames rooms with the keyboard. Testing the interaction with screen reader users remains a separate usability check.
@@ -80,6 +86,7 @@ The [furnished scan test](../scripts/test-recognition.py) takes four rendered pl
 | Lamps | [Fixtures and exports](../crates/home/tests/lamps.rs) | Check the emitting faces of every light at both detail levels, dim a dark shade, compare warm and cool bulbs on Vulkan and CPU, and read the material and elevated point light back from a model export. |
 | Render preview | [Frame checks](../crates/home/tests/preview.rs), desktop `preview` | Compare stills, the first and last video frames, and a 360° panorama in the editor against independent 704 px CLI renders. Check frame changes, cancellation, invalid indices and a 1280 × 640 export from the preview. |
 | Light and rendering | Alder and Willow, [render tests](../crates/home/tests/render.rs) | Solar direction, night, lamp intensity and colour, glass, indirect daylight reaching a shaded wall, reflection paths, views through a stair opening in both directions, basement camera height, panorama, saved viewpoint interpolation, cancellation and FFmpeg output. Interactive PBR and offline ray tracing have different lighting models. |
+| Model exchange | [Static model round trips](../crates/home/tests/interchange.rs), [CLI comparison](../scripts/test-model-exports.py) and desktop `exchange` | Open textured archives, inspect the shape, choose units and orientation, remove the source file, place, undo, redo, save and reopen. Check separate material colours, aliases, light and normals. |
 | Paper and model exports | Two-room fixture, [export tests](../crates/home/tests/exports.rs) and [print probe](../scripts/test-print.py) | Vector scale, image and model round trips, floor scope, labels and credits. The print checks keep room names and measurements clear of the Willow coffee table, stairs and Alder bedroom door swing. Section and elevation are projections. GLB retains the most material detail. |
 | Migration | [Public guide home](reference.md), `official_example_when_available` | Check wall, opening, furniture, dimension and camera counts, then save and reopen. Compare the XML import with the binary-only `Home` stream from the same file. Check all seven original doors and windows, positions, sash angles, asset hashes and the round-trip printed plan. |
 | Local automation | Two-room fixture, [plugins](../crates/home/tests/plugin.rs), [stdio client tests](../tests/cli.rs) and desktop `agent` | A client can request an edit but cannot approve it. A changed revision invalidates a queued proposal. Plugin data stays inside the same command model. |
@@ -133,6 +140,7 @@ xvfb-run -a python3 scripts/test-viewer-render.py target/browser
 "$app" export target/browser/rooms.oh3d target/browser/rooms.pdf --scale 50 --force
 python3 scripts/test-print.py target/browser/rooms.pdf
 python3 scripts/test-drawings.py "$app"
+python3 scripts/test-model-exports.py "$app"
 ```
 
 The [drawing-set check](../scripts/test-drawings.py) reads portrait A3 and landscape A4 and Letter PDFs with a separate parser, then checks the SVG views. The desktop `sheets` case pages through Rowan’s plans, elevations and sections. It saves a nine-page PDF and compares its bytes with a separate CLI export. [Geometry tests](../crates/home/tests/sheets.rs) measure the apparent thickness of an oblique cut, the lintel above a door and the effect of rotating project north.

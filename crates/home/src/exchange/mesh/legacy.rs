@@ -7,6 +7,8 @@ use std::io::{Cursor, Write};
 use wavefront::Material;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 mod collada;
+mod kml;
+const TEXTURES: usize = 256;
 mod studio;
 pub(in crate::exchange) const DAE: &str = "model/vnd.collada+xml";
 pub(in crate::exchange) const STUDIO: &str = "model/3ds";
@@ -85,7 +87,7 @@ pub(in crate::exchange) fn bundle(
                             .text()
                     })
                     .filter_map(|s| local(name, s))
-                    .take(64)
+                    .take(TEXTURES)
                     .collect()
             })
             .unwrap_or_default(),
@@ -93,7 +95,7 @@ pub(in crate::exchange) fn bundle(
             .unwrap_or_default()
             .into_iter()
             .filter_map(|s| local(name, &s))
-            .take(64)
+            .take(TEXTURES)
             .collect::<Vec<_>>(),
         _ => return Ok((mime, bytes)),
     };
@@ -162,8 +164,8 @@ impl SceneData {
         }) else {
             return Ok(None);
         };
-        if self.images.len() >= 64 {
-            return Err("Use up to 64 texture maps.".into());
+        if self.images.len() >= TEXTURES {
+            return Err("Use up to 256 colour maps.".into());
         }
         let img = decode_image(bytes)?;
         self.pixels += img.width() as usize * img.height() as usize;
@@ -211,8 +213,8 @@ impl SceneData {
             _ => Err("Unsupported scene in archive".into()),
         }
     }
-    fn finish(self) -> Imported {
-        pack(self.out, self.spans, self.images)
+    fn finish(self, layout: Layout) -> Result<Imported> {
+        layout.pack(self.out, self.spans, self.images)
     }
 }
 pub(super) fn read(
@@ -228,9 +230,10 @@ pub(super) fn read(
         pixels: decor.pixels,
         ..SceneData::default()
     };
+    let layout = Layout::new(bake, style.map_tile);
     if !matches!(mime, KMZ | ARCHIVE) {
         scene.read(mime, bytes, Mat4::IDENTITY)?;
-        return Ok(scene.finish());
+        return scene.finish(layout);
     }
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(err)?;
     if archive.len() > 1024 {
@@ -261,9 +264,8 @@ pub(super) fn read(
             )
         })
         .collect();
-    let mut transform = Mat4::IDENTITY;
     let mut remaining = ASSET_LIMIT;
-    let mut chosen = None;
+    let mut instances = Vec::new();
     if let Some(main) = names
         .iter()
         .find(|n| n.eq_ignore_ascii_case("doc.kml"))
@@ -271,76 +273,37 @@ pub(super) fn read(
     {
         let bytes = storage::member(&mut archive, main, 2 * 1024 * 1024)?;
         remaining -= bytes.len();
-        let kml = xml(&bytes)?;
-        let mut models = kml.descendants().filter(|n| n.has_tag_name("Model"));
-        if let Some(model) = models.next() {
-            if models.next().is_some() {
-                return Err("Use one KML model per imported item.".into());
-            }
-            let text = |tag: &str| {
-                model
-                    .descendants()
-                    .find(|n| n.has_tag_name(tag))
-                    .and_then(|n| n.text())
-            };
-            let file = local(main, text("href").ok_or("KML has no model link.")?)
-                .ok_or("KML model links must be local.")?;
-            chosen = Some(file);
-            for alias in model.descendants().filter(|n| n.has_tag_name("Alias")) {
-                let field = |tag: &str| {
-                    alias
-                        .children()
-                        .find(|n| n.has_tag_name(tag))
-                        .and_then(|n| n.text())
-                };
-                if let (Some(source), Some(target)) = (field("sourceHref"), field("targetHref"))
-                    && let Some(src) = local(main, source)
-                {
-                    scene.aliases.insert(target.to_owned(), src);
-                }
-            }
-            let number = |tag: &str, default: f32| {
-                text(tag)
-                    .and_then(|s| s.trim().parse::<f32>().ok())
-                    .filter(|v| v.is_finite())
-                    .unwrap_or(default)
-            };
-            transform = Mat4::from_rotation_y(-number("heading", 0.).to_radians())
-                * Mat4::from_rotation_x(number("tilt", 0.).to_radians())
-                * Mat4::from_rotation_z(-number("roll", 0.).to_radians())
-                * Mat4::from_scale(Vec3::new(number("x", 1.), number("z", 1.), number("y", 1.)));
-        }
+        instances = kml::instances(main, &bytes)?;
     }
-    let file = match (chosen, models.as_slice()) {
-        (Some(path), _) => path,
-        (None, [one]) => (*one).clone(),
-        _ => {
+    if instances.is_empty() {
+        let [one] = models.as_slice() else {
             return Err(
                 "Include exactly one OBJ, DAE, 3DS or embedded glTF model in the ZIP.".into(),
             );
+        };
+        let file = (*one).clone();
+        if file.to_lowercase().ends_with(".obj") {
+            return wavefront::read(
+                bytes,
+                Decor {
+                    paint: scene.overrides,
+                    images: scene.images,
+                    pixels: scene.pixels,
+                },
+                &style.poses,
+                layout,
+            );
         }
-    };
-    if file.to_lowercase().ends_with(".obj") {
-        return wavefront::read(
-            bytes,
-            Decor {
-                paint: scene.overrides,
-                images: scene.images,
-                pixels: scene.pixels,
-            },
-            &style.poses,
-        );
+        if file.to_lowercase().ends_with(".glb") || file.to_lowercase().ends_with(".gltf") {
+            let data = storage::member(&mut archive, &file, remaining)?;
+            return gltf_vertices(&data, bake, style.map_tile);
+        }
+        instances.push(kml::Instance {
+            file,
+            placement: Mat4::IDENTITY,
+            ..Default::default()
+        });
     }
-    let data = storage::member(&mut archive, &file, remaining)?;
-    remaining -= data.len();
-    let mime = kind(&file, &data).ok_or("Unknown archived model.")?;
-    if matches!(mime, "model/gltf-binary" | "model/gltf+json") {
-        return gltf_vertices(&data, bake, style.map_tile);
-    }
-    if !matches!(mime, STUDIO | DAE) {
-        return Err("Nested model archives are unsupported.".into());
-    }
-    scene.origin = file;
     for key in names {
         if matches!(
             key.rsplit('.').next().unwrap_or("").to_lowercase().as_str(),
@@ -351,6 +314,17 @@ pub(super) fn read(
             scene.files.insert(key, bytes);
         }
     }
-    scene.read(mime, &data, transform)?;
-    Ok(scene.finish())
+    for instance in instances {
+        // Charge every instance, even when the same geometry is reused.
+        let data = storage::member(&mut archive, &instance.file, remaining)?;
+        remaining -= data.len();
+        let kind = kind(&instance.file, &data).ok_or("Unknown archived model.")?;
+        if !matches!(kind, STUDIO | DAE) {
+            return Err("Use a local DAE or 3DS model in KML.".into());
+        }
+        scene.origin = instance.file;
+        scene.aliases = instance.aliases;
+        scene.read(kind, &data, instance.placement)?;
+    }
+    scene.finish(layout)
 }

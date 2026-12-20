@@ -494,7 +494,21 @@ pub(super) fn read(scene: &mut SceneData, bytes: &[u8], transform: Mat4) -> Resu
         .and_then(|n| n.text())
         .unwrap_or("Y_UP")
         .trim();
+    // Honour each model's own metre scale before placing multiple models.
+    let scale = doc
+        .root_element()
+        .children()
+        .find(|n| n.has_tag_name("asset"))
+        .and_then(|n| n.children().find(|n| n.has_tag_name("unit")))
+        .and_then(|n| n.attribute("meter"))
+        .unwrap_or("1")
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v > 0.)
+        .ok_or("Invalid COLLADA unit.")?;
     let transform = transform
+        * Mat4::from_scale(Vec3::splat(scale))
         * match up {
             "Z_UP" => Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
             "X_UP" => Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2),

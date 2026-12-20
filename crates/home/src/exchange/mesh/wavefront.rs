@@ -203,7 +203,12 @@ pub(in crate::exchange) fn bundle(
     Ok((BUNDLE, out.finish().map_err(err)?.into_inner()))
 }
 
-pub(super) fn read(bytes: &[u8], decor: Decor, poses: &pose::Poses) -> Result<Imported> {
+pub(super) fn read(
+    bytes: &[u8],
+    decor: Decor,
+    poses: &pose::Poses,
+    layout: Layout,
+) -> Result<Imported> {
     let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(err)?;
     if archive.len() > 1024 {
         return Err("Use a ZIP with one OBJ and at most 1,024 entries.".into());
@@ -316,5 +321,5 @@ pub(super) fn read(bytes: &[u8], decor: Decor, poses: &pose::Poses) -> Result<Im
         }
     }
     Material::merge(&mut materials, &decor.paint);
-    obj_vertices(&obj, &materials, images, poses)
+    obj_vertices(&obj, &materials, images, poses, layout)
 }

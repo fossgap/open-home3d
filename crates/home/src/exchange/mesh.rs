@@ -78,7 +78,8 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
             Decor::default(),
             &ModelStyle::default(),
             false,
-        );
+        )
+        .map(|(model, _)| model);
     };
     if !style.valid() {
         return Err("Invalid model style".into());
@@ -133,9 +134,12 @@ pub(crate) fn item_geometry(p: &Project, i: &Item) -> Result<Imported> {
         mat.diffuser = style.diffusers.contains(name);
         mat.optics = style.optics.get(name).copied().or(mat.optics);
     }
-    read_styled(&a.media, &a.bytes, decor, style, false)
+    read_styled(&a.media, &a.bytes, decor, style, false).map(|(model, _)| model)
 }
 pub(super) fn read_model(media: &str, bytes: &[u8]) -> Result<Imported> {
+    measured_model(media, bytes).map(|(model, _)| model)
+}
+pub(super) fn measured_model(media: &str, bytes: &[u8]) -> Result<(Imported, Vec3)> {
     read_styled(media, bytes, Decor::default(), &ModelStyle::default(), true)
 }
 fn read_styled(
@@ -144,17 +148,18 @@ fn read_styled(
     decor: Decor,
     style: &ModelStyle,
     bake: bool,
-) -> Result<Imported> {
+) -> Result<(Imported, Vec3)> {
     if bytes.len() > ASSET_LIMIT {
         return Err("Model is larger than 48 MiB".into());
     }
+    let layout = Layout::new(bake, style.map_tile);
     let Imported {
         mut vertices,
         mut texture,
         layers,
     } = match media {
-        "model/obj" => obj_vertices(bytes, &decor.paint, decor.images, &style.poses)?,
-        wavefront::BUNDLE => wavefront::read(bytes, decor, &style.poses)?,
+        "model/obj" => obj_vertices(bytes, &decor.paint, decor.images, &style.poses, layout)?,
+        wavefront::BUNDLE => wavefront::read(bytes, decor, &style.poses, layout)?,
         legacy::ARCHIVE | legacy::KMZ | legacy::DAE | legacy::STUDIO => {
             legacy::read(media, bytes, decor, style, bake)?
         }
@@ -213,11 +218,14 @@ fn read_styled(
     // Invisible parts still define the author's reference box. Remove them
     // after normalisation so a hidden frame cannot stretch an inset panel.
     vertices.retain(|v| !v.hidden);
-    Ok(Imported {
-        vertices,
-        texture,
-        layers,
-    })
+    Ok((
+        Imported {
+            vertices,
+            texture,
+            layers,
+        },
+        size,
+    ))
 }
 
 /// A fan triangulation fills the empty centre of a U-shaped door frame.
@@ -278,6 +286,7 @@ fn obj_vertices(
     materials: &BTreeMap<String, wavefront::Material>,
     images: BTreeMap<usize, RgbaImage>,
     poses: &pose::Poses,
+    layout: Layout,
 ) -> Result<Imported> {
     let mut material = wavefront::Material::default();
     let mut pane = false;
@@ -498,7 +507,7 @@ fn obj_vertices(
     for (index, key) in corners {
         out[index].normal = averaged[&key].normalize_or_zero();
     }
-    Ok(pack(out, spans, images))
+    layout.pack(out, spans, images)
 }
 
 fn embedded_image(source: gltf::image::Source<'_>, buffers: &[Vec<u8>]) -> Result<RgbaImage> {
@@ -519,7 +528,7 @@ fn embedded_image(source: gltf::image::Source<'_>, buffers: &[Vec<u8>]) -> Resul
     };
     decode_image(data)
 }
-fn srgb(value: f32) -> u8 {
+pub(super) fn srgb(value: f32) -> u8 {
     let value = value.clamp(0., 1.);
     let s = if value <= 0.0031308 {
         12.92 * value
@@ -801,6 +810,52 @@ fn gltf_vertices(data: &[u8], bake: bool, recorded: Option<u16>) -> Result<Impor
         return channels.pack(out, spans, recorded);
     }
     Ok(pack(out, spans, images))
+}
+/// Existing projects store an atlas made with their original registration.
+/// Rebuild that mapping exactly. New imports can sample the entire pattern
+/// across faces that span more than one texture repeat, like glTF.
+#[derive(Clone, Copy)]
+enum Layout {
+    Original,
+    Repeating(Option<u16>),
+}
+impl Layout {
+    fn new(bake: bool, tile: Option<u16>) -> Self {
+        if bake || tile.is_some() {
+            Self::Repeating(tile)
+        } else {
+            Self::Original
+        }
+    }
+    fn pack(
+        self,
+        mut vertices: Vec<ModelVertex>,
+        mut spans: Vec<(std::ops::Range<usize>, Option<usize>)>,
+        images: BTreeMap<usize, RgbaImage>,
+    ) -> Result<Imported> {
+        let Self::Repeating(tile) = self else {
+            return Ok(pack(vertices, spans, images));
+        };
+        if images.is_empty()
+            || images.len() == 1 && spans.iter().all(|(_, key)| key.is_some()) && tile.is_none()
+        {
+            return Ok(pack(vertices, spans, images));
+        }
+        let slots = images
+            .keys()
+            .enumerate()
+            .map(|(i, &key)| (key, i))
+            .collect::<BTreeMap<_, _>>();
+        for (range, key) in &mut spans {
+            if let Some(id) = key {
+                *id = *slots.get(id).ok_or("Missing surface image.")?;
+                for v in &mut vertices[range.clone()] {
+                    v.uv.get_or_insert(Vec2::ZERO);
+                }
+            }
+        }
+        channels::Table::diffuse(images).pack(vertices, spans, tile)
+    }
 }
 fn pack(
     mut out: Vec<ModelVertex>,

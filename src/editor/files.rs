@@ -1,6 +1,7 @@
 use super::photo::PhotoInput;
 use super::*;
 mod browser;
+mod model;
 mod recovery;
 mod report;
 use recovery::{Journal, Recovery};
@@ -71,6 +72,14 @@ impl FileOp {
             Self::Capture(_) => &["png"],
         }
     }
+    fn accepts(self, path: &Path) -> bool {
+        if let Self::Output(output) = self {
+            // A plain .zip is a Wavefront bundle. Do not write one over
+            // a .dae.zip or .3ds.zip simply because its suffix ends in ZIP.
+            return Output::from_path(path).is_ok_and(|kind| kind.ext() == output.ext());
+        }
+        self.extensions().contains(&extension(path).as_str())
+    }
     fn writing(self) -> bool {
         matches!(
             self,
@@ -80,6 +89,7 @@ impl FileOp {
 }
 pub(super) struct Files {
     op: Option<FileOp>,
+    model: Option<model::Import>,
     report: Option<report::Report>,
     dir: PathBuf,
     directory: Option<browser::Directory>,
@@ -103,6 +113,7 @@ impl Default for Files {
     fn default() -> Self {
         Self {
             op: None,
+            model: None,
             report: None,
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             name: String::new(),
@@ -130,7 +141,7 @@ impl Files {
             op,
             FileOp::Photo | FileOp::PhotoSource(_) | FileOp::Model | FileOp::Blueprint
         ) {
-            if !matches!(op, FileOp::PhotoSource(_)) {
+            if !matches!(op, FileOp::PhotoSource(_) | FileOp::Model) {
                 ui.horizontal(|ui| {
                     ui.label(tr("Width"));
                     ui.add(
@@ -154,7 +165,7 @@ impl Files {
                         );
                         ui.label(tr("Height"));
                         ui.add_enabled(
-                            op == FileOp::Model || !self.auto_height,
+                            !self.auto_height,
                             egui::DragValue::new(&mut self.height)
                                 .speed(10.)
                                 .range(1.0..=100_000.)
@@ -269,6 +280,7 @@ impl Editor {
     }
     pub(super) fn modal(&self) -> bool {
         self.files.op.is_some()
+            || self.files.model.is_some()
             || self.files.report.as_ref().is_some_and(|r| r.open)
             || self.job.as_ref().is_some_and(media::Job::closing)
             || self.pending.is_some()
@@ -504,20 +516,16 @@ impl Editor {
                     .ok_or("Choose a front photo first.")?
                     .add_source(view, &path, &self.files.credit, &self.files.license)?;
             }
-            FileOp::Photo | FileOp::Model => {
+            FileOp::Model => self.read_model(path)?,
+            FileOp::Photo => {
                 let (w, h, d) = (self.files.width, self.files.height, self.files.depth);
                 let auto = self.files.auto_height;
                 let license = self.files.license.clone();
                 let credit = self.files.credit.clone();
                 let mut p = self.history.project().clone();
-                let key = if op == FileOp::Photo {
-                    exchange::import_photo(&mut p, &path, w, d, (!auto).then_some(h))?
-                } else {
-                    exchange::import_mesh(&mut p, &path, [w, d, h])?
-                };
+                exchange::import_photo(&mut p, &path, w, d, (!auto).then_some(h))?;
                 let mut item = p.custom.last().ok_or("Missing catalogue piece")?.clone();
-                if op == FileOp::Photo
-                    && auto
+                if auto
                     && let Ok(ratio) = exchange::photo_ratio(&p, &item, PhotoView::Front)
                     && (1.0..=100_000.).contains(&(w / ratio))
                 {
@@ -529,17 +537,7 @@ impl Editor {
                         asset.license.clone_from(&license);
                     }
                 }
-                if op == FileOp::Photo {
-                    self.photo = Some(photo::Photo::new(p, item));
-                    return Ok(());
-                }
-                self.history.commit("Add to custom catalogue", p)?;
-                self.side = Side::Catalog;
-                self.category = "Custom".into();
-                self.search.clear();
-                self.sidebar = true;
-                self.refresh();
-                self.set_tool(Tool::Place(key));
+                self.photo = Some(photo::Photo::new(p, item));
             }
             FileOp::Output(kind) => self.export(kind, path, self.files.overwrite)?,
             FileOp::Capture(kind) => self.start_render(kind, path, self.files.overwrite)?,
@@ -633,6 +631,10 @@ impl Editor {
         }
     }
     pub(super) fn dialogs(&mut self, ctx: &egui::Context) {
+        if self.files.model.is_some() {
+            self.review_model(ctx);
+            return;
+        }
         if let Some(op) = self.files.op {
             self.file_dialog(ctx, op);
             return;

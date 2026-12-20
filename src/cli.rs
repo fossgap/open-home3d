@@ -14,6 +14,7 @@ const HELP:&str="Open Home 3D
   open-home3d trace PLAN WIDTH_MM [--project OUT.oh3d] [--openings] [--threshold N] [--min MM]
                        [--page N] [--corners x0,y0,x1,y1,x2,y2,x3,y3 --height MM]
                        [--shadows] [--orthogonal] [--keep-noise] [--fixed-thickness] [--strokes-only] [--review]
+  open-home3d model MODEL OUT.oh3d [--unit m|cm|mm|in|ft | --size WIDTH,DEPTH,HEIGHT] [--up y|z|x] [--force]
   open-home3d photo FRONT OUT.oh3d --width MM [--height MM] [--depth MM] [--side FILE]
                        [--top FILE] [--reverse-side] [--reverse-top] [--tolerance N] [--masks JSON]
                        [--stereo RIGHT [--disparity NEAR_PX,FAR_PX[,Y_PX]]] [--depth-map FRONT]
@@ -40,6 +41,9 @@ Export by extension
   .pdf .png .svg   Paper drawing
   .obj .glb .gltf  3D model
   .zip             Wavefront OBJ, MTL and textures
+  .dae .3ds         Standalone COLLADA or 3D Studio with material colours
+  .dae.zip .3ds.zip Model and PNG textures
+  .kmz              Textured map model at 0°, 0°. Add --location to share Sun coordinates
   .csv    Shopping list and estimates
   .json   Editable design data without binary assets
 
@@ -64,6 +68,7 @@ struct Options {
     fit: bool,
     width: u32,
     all: bool,
+    location: bool,
     force: bool,
 }
 impl Options {
@@ -75,6 +80,7 @@ impl Options {
             fit: false,
             width: 2400,
             all: false,
+            location: false,
             force: false,
         };
         let mut it = args.iter();
@@ -100,6 +106,7 @@ impl Options {
                         .and_then(|i| i.checked_sub(1))
                         .ok_or("Levels start at 1")?
                 }
+                "--location" => o.location = true,
                 "--fit" => o.fit = true,
                 "--scale" => o.paper.scale = value()?.parse().map_err(storage::err)?,
                 "--angle" => {
@@ -216,6 +223,72 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             };
             storage::create_project(out, &p, force)?;
         }
+        "model" => {
+            use exchange::ModelSize;
+            let source = Path::new(arg(1)?);
+            let dest = arg(2)?;
+            let mut size = None;
+            let mut up = None;
+            let mut force = false;
+            let mut args = args[3..].iter();
+            while let Some(key) = args.next() {
+                match key.as_str() {
+                    "--force" => force = true,
+                    "--up" if up.is_none() => {
+                        up = Some(
+                            match args.next().map(|s| s.to_ascii_lowercase()).as_deref() {
+                                Some("x") => exchange::ModelUp::X,
+                                Some("y") => exchange::ModelUp::Y,
+                                Some("z") => exchange::ModelUp::Z,
+                                _ => return Err("Use --up x, y or z.".into()),
+                            },
+                        )
+                    }
+                    "--unit" if size.is_none() => {
+                        let unit = match args.next().map(String::as_str) {
+                            Some("m") => 1000.,
+                            Some("cm") => 10.,
+                            Some("mm") => 1.,
+                            Some("in") => 25.4,
+                            Some("ft") => 304.8,
+                            _ => return Err("Use --unit m, cm, mm, in or ft.".into()),
+                        };
+                        size = Some(ModelSize::MillimetresPerUnit(unit));
+                    }
+                    "--size" if size.is_none() => {
+                        let values = args
+                            .next()
+                            .ok_or("Give width, depth and height in millimetres.")?
+                            .split(',')
+                            .map(|s| s.trim().parse::<f64>().map_err(storage::err))
+                            .collect::<Result<Vec<_>>>()?;
+                        size =
+                            Some(ModelSize::Exact(values.try_into().map_err(
+                                |_| "Give width, depth and height in millimetres.",
+                            )?));
+                    }
+                    _ => return Err("Use --unit or --size once, with optional --force.".into()),
+                }
+            }
+            let out = output(dest, force, true)?;
+            let mut project = Project::blank();
+            let kind = exchange::ModelImport::read(source)?.insert(
+                &mut project,
+                size.unwrap_or(ModelSize::MillimetresPerUnit(1000.)),
+                up.unwrap_or_default(),
+            )?;
+            let id = project.add_item(0, &kind, Point::ZERO)?;
+            let item = project.levels[0]
+                .item(id)
+                .ok_or("Missing catalogue piece")?;
+            let dims = [item.width, item.depth, item.height];
+            project.name = item.name.clone();
+            storage::create_project(out, &project, force)?;
+            println!(
+                "{}",
+                serde_json::json!({"id":id,"size_mm":dims,"assets":project.assets.len()})
+            );
+        }
         "local-ai" => {
             use assistant::LocalModel;
             use std::sync::atomic::{AtomicBool, AtomicU64};
@@ -300,6 +373,9 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let p = load_home(Path::new(arg(1)?))?;
             let text = arg(2)?;
             let o = Options::parse(&args[3..])?;
+            if o.location {
+                return Err("Use --location only when exporting a KMZ.".into());
+            }
             let (edits, warnings) = if command == "suggest" {
                 let ready = assistant::prepare(
                     &p,
@@ -362,6 +438,9 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let n = if command == "apply" { 3 } else { 2 };
             let dest = arg(n)?;
             let o = Options::parse(&args[n + 1..])?;
+            if o.location && command != "export" {
+                return Err("Use --location only when exporting a KMZ.".into());
+            }
             let out = output(dest, o.force, command != "export")?;
             if o.level >= p.levels.len() {
                 return Err("Unknown floor".into());
@@ -376,7 +455,13 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     storage::create_project(out, &q, o.force)?;
                 }
                 _ => {
-                    let kind = Output::from_extension(extension(out))?;
+                    let mut kind = Output::from_path(out)?;
+                    if o.location {
+                        if kind != Output::Kmz {
+                            return Err("Use --location only when exporting a KMZ.".into());
+                        }
+                        kind = Output::KmzLocated;
+                    }
                     let mut paper = o.paper;
                     if o.fit {
                         paper.scale = paper.fit_scale(&p, o.level, o.all)?;

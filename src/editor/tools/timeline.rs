@@ -1,7 +1,9 @@
 //! Browse in-memory edits and verified prior saves using the actual plan
 //! and 3D views. Selection only changes the draft, never the active revision.
 use super::*;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
+#[cfg(test)]
+use std::time::UNIX_EPOCH;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Choice {
@@ -31,28 +33,7 @@ pub(super) struct Timeline {
 }
 
 fn timestamp(time: SystemTime) -> Option<String> {
-    let s = time.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    let mut days = s / 86400;
-    let mut date = Sun {
-        year: 1970,
-        ..Sun::default()
-    };
-    while days >= date.days() as u64 {
-        if date.year >= 9999 {
-            return None;
-        }
-        days -= date.days() as u64;
-        date.year += 1;
-    }
-    date.day = days as u16 + 1;
-    let (month, day) = date.date();
-    Some(format!(
-        "{}-{month:02}-{day:02}   {:02}:{:02}:{:02} UTC",
-        date.year,
-        s / 3600 % 24,
-        s / 60 % 60,
-        s % 60
-    ))
+    storage::utc_timestamp(time).map(|s| s.replace('T', "   ").replace('Z', " UTC"))
 }
 
 impl Timeline {

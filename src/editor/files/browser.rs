@@ -18,7 +18,7 @@ impl Entry {
                 continue;
             }
             let folder = path.is_dir();
-            if folder || op.extensions().contains(&extension(&path).as_str()) {
+            if folder || op.accepts(&path) {
                 entries.push(Self { path, name, folder });
             }
         }
@@ -161,7 +161,7 @@ impl Files {
             if !storage::parent(&path).is_dir() {
                 return Err(tr("Folder unavailable. Choose an existing folder.").into());
             }
-            if !op.extensions().contains(&extension(&path).as_str()) {
+            if !op.accepts(&path) {
                 path = storage::sidecar(&path, &format!(".{}", op.extensions()[0]));
             }
             if path.exists() && !self.overwrite {

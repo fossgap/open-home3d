@@ -1336,3 +1336,27 @@ Local language model ready.	Lokales Sprachmodell ist bereit.
 Model installation stopped.	Modellinstallation angehalten.
 Add 1 to 24 matching pieces at a time.	Fügen Sie 1 bis 24 gleiche Möbelstücke auf einmal ein.
 The model changed the list of actions. Try one request at a time.	Das Modell hat die Aktionsliste geändert. Versuchen Sie es mit einer Anweisung nach der anderen.
+More…	Mehr…
+Model and textures	Modell und Texturen
+Material colours only	Nur Materialfarben
+Map model with textures	Kartenmodell mit Texturen
+KMZ at 0°, 0°	KMZ bei 0°, 0°
+KMZ at {value}	KMZ bei {value}
+Share the exact coordinates and north direction from Sun settings.	Genaue Koordinaten und Nordrichtung aus den Sonneneinstellungen weitergeben.
+Too many colour maps. Export a GLB or one floor at a time.	Zu viele Texturen. Exportieren Sie als GLB oder je ein Geschoss.
+Too many materials. Export a GLB or one floor at a time.	Zu viele Materialien. Exportieren Sie als GLB oder je ein Geschoss.
+3DS file too large. Export one floor at a time.	Die 3DS-Datei ist zu groß. Exportieren Sie je ein Geschoss.
+Missing surface image.	Oberflächenbild fehlt.
+Check the model units or enter dimensions between 0.1 mm and 100 m.	Prüfen Sie die Einheiten oder geben Sie Maße zwischen 0,1 mm und 100 m ein.
+Review model	Modell prüfen
+Up axis	Hochachse
+Units	Einheiten
+Enter dimensions instead	Maße manuell eingeben
+{value} triangles	{value} Dreiecke
+The model could not be loaded.	Das Modell konnte nicht geladen werden.
+Reading geometry and textures…	Geometrie und Texturen werden geladen…
+Use up to 256 colour maps.	Verwenden Sie höchstens 256 Farbtexturen.
+Invalid KML model coordinates.	Ungültige Koordinaten im KML-Modell.
+Invalid KML model scale.	Ungültiger Maßstab im KML-Modell.
+Invalid COLLADA unit.	Ungültige COLLADA-Einheit.
+Use a local DAE or 3DS model in KML.	Verwenden Sie ein lokales DAE- oder 3DS-Modell in KML.

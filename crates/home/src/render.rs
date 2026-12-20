@@ -56,6 +56,59 @@ impl PhotoPreview {
         )
     }
 }
+/// Reorient a small in-memory mesh while reviewing the import. The
+/// original triangles are used when the user confirms the dimensions.
+pub struct ModelPreview {
+    vertices: Vec<crate::exchange::ModelVertex>,
+    part: Part,
+}
+impl ModelPreview {
+    pub fn new(source: &crate::exchange::ModelImport) -> Self {
+        Self {
+            vertices: cluster(source.vertices.clone(), 20_000),
+            part: Part::new(0, &crate::Surface::new([255; 3], crate::Finish::Matte)),
+        }
+    }
+    pub fn picture(
+        &mut self,
+        source: &crate::exchange::ModelImport,
+        size: [f64; 3],
+        up: crate::exchange::ModelUp,
+        yaw: f32,
+        pitch: f32,
+    ) -> RgbaImage {
+        let d = Vec3::new(size[0] as f32, size[2] as f32, size[1] as f32);
+        let unit = d / d.max_element().max(0.1);
+        let axes = up.axes();
+        self.part.vertices.clear();
+        for tri in self.vertices.chunks_exact(3) {
+            let face = (tri[1].point - tri[0].point).cross(tri[2].point - tri[0].point);
+            for v in tri {
+                let n = if v.normal == Vec3::ZERO {
+                    face
+                } else {
+                    v.normal
+                };
+                self.part.vertices.push(Vertex {
+                    position: (axes * (v.point - Vec3::Y * 0.5)) * unit,
+                    normal: ((axes * n) / unit).normalize_or_zero(),
+                    color: v.color,
+                    uv: v.uv.unwrap_or(Vec2::ZERO),
+                    diffuser: false,
+                });
+            }
+        }
+        let (sy, cy) = yaw.sin_cos();
+        let (sp, cp) = pitch.clamp(-1.54, 1.54).sin_cos();
+        raster(
+            &self.part,
+            448,
+            244,
+            source.texture.as_ref(),
+            Some(Vec3::new(sy * cp, sp, cy * cp)),
+        )
+    }
+}
 fn raster(
     part: &Part,
     w: u32,

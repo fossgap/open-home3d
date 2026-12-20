@@ -79,6 +79,27 @@ impl Editor {
                             self.export_file(output)
                         }
                     }
+                    ui.menu_button(tr("More…"),|ui| {
+                        ui.label(sub("Model and textures"));
+                        for (name,kind) in [("COLLADA   DAE + PNG · ZIP",Output::DaeBundle),("3D Studio   3DS + PNG · ZIP",Output::StudioBundle)] {
+                            if ui.button(name).clicked(){ui.close(); self.export_file(kind)}
+                        }
+                        ui.separator();
+                        ui.label(sub("Material colours only"));
+                        for (name,kind) in [("COLLADA   DAE",Output::Dae),("3D Studio   3DS",Output::Studio)]{
+                            if ui.button(name).clicked(){ui.close(); self.export_file(kind)}
+                        }
+                        ui.separator();
+                        ui.label(sub("Map model with textures"));
+                        if ui.button(tr("KMZ at 0°, 0°")).clicked(){ui.close();self.export_file(Output::Kmz)}
+                        let sun=&self.project().sun;
+                        let coordinates=format!("{:.5}°, {:.5}°",sun.latitude,sun.longitude);
+                        if ui.button(locale::with_value("KMZ at {value}",coordinates))
+                            .on_hover_text(tr("Share the exact coordinates and north direction from Sun settings.")).clicked(){
+                            ui.close();
+                            self.export_file(Output::KmzLocated)
+                        }
+                    }).response.on_hover_text("COLLADA · 3DS · KMZ");
                 });
                 ui.separator();
                 ui.label(title("Project details"));

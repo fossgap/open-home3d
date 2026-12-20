@@ -61,7 +61,7 @@ pub(super) fn load(p: &Project, item: &Item, budget: usize) -> Result<Vec<ModelV
 // Quantise positions, never colours or UVs. Use the cell centroid
 // for coincident corners and remove zero-area or duplicate faces. Coarsen only dense
 // meshes. The original source remains available for a higher-detail project.
-fn cluster(data: Vec<ModelVertex>, budget: usize) -> Vec<ModelVertex> {
+pub(crate) fn cluster(data: Vec<ModelVertex>, budget: usize) -> Vec<ModelVertex> {
     if data.len() <= budget * 3 {
         return data;
     }

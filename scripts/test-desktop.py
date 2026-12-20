@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", "language", *tests], default="all")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
@@ -914,6 +914,76 @@ def exercise_concurrent(root):
         assert not first.exists() and not second.exists()
         backups = list(Path(str(path)+".history").glob("*.oh3d"))
         assert len(backups) == 2, backups
+
+
+def exercise_exchange(root):
+    """Use the desktop export menu, measured file review and catalogue transaction."""
+    house = root / "Scene.oh3d"
+    sp.run([binary, "example", house, "--duplex"], check=True)
+    with editor("exchange-menu", house) as window:
+        window.click(1347, 27)
+        window.click(837, 632)
+        window.shot("exchange-formats")
+        window.click(880, 343)
+        window.shot("exchange-file")
+        window.key("Return")
+        with zipfile.ZipFile(house) as z:
+            dest = root / (json.loads(z.read("project.json"))["name"] + ".dae.zip")
+        for _ in range(120):
+            if dest.is_file():
+                break
+            time.sleep(.25)
+        assert dest.is_file(), list(root.iterdir())
+        with zipfile.ZipFile(dest) as z:
+            assert "scene.dae" in z.namelist()
+            assert any(n.endswith(".PNG") for n in z.namelist())
+
+    path = prototype(root, "scene-import")
+    piece = root / "Read me in cm.obj"
+    piece.write_text("v 0 0 0 1 0 0\nv 120 0 0 1 1 0\nv 0 33 0 0 1 0\nv 0 0 84 0 0 1\n"
+                     "f 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n")
+    with editor("exchange-review", path) as window:
+        def choose(source):
+            window.click(207, 179)
+            window.click(248, 248)
+            xdo("key", "ctrl+a")
+            xdo("type", "--delay", "10", str(source))
+            window.key("Return")
+            time.sleep(2)
+
+        choose(dest)
+        home = window.shot("exchange-review")
+        window.drag(715, 401, 112, 55)
+        turn = window.shot("exchange-turned")
+        area = (506, 300, 922, 520)
+        assert sum(ImageStat.Stat(ImageChops.difference(home, turn).crop(area)).mean) > 4
+        window.key("Escape")
+        choose(piece)
+        window.shot("exchange-units")
+        window.click(759, 552)
+        window.click(596, 552)
+        window.shot("exchange-size")
+        piece.rename(piece.with_suffix(".hidden"))
+        window.click(695, 675)
+        window.shot("exchange-library")
+        window.click(458, 514)
+        window.key("ctrl+s")
+        item, = read(path)["items"]
+        assert [item[k] for k in ("width", "depth", "height")] == [1200, 330, 840], item
+        with zipfile.ZipFile(path) as z:
+            doc = json.loads(z.read("project.json"))
+            entry, = doc["custom"]
+            assert entry["model"] == item["model"]
+            assert len(doc["assets"]) == 1
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert not read(path)["items"]
+        window.key("ctrl+shift+z")
+        window.key("ctrl+s")
+        assert read(path)["items"] == [item]
+    with editor("exchange-open", path) as window:
+        window.shot("exchange-placed")
+        sp.run([binary, "check", path], stdout=sp.DEVNULL, check=True)
 
 
 def exercise_model(root):

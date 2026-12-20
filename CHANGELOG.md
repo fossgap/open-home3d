@@ -21,7 +21,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 - [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images and PDF pages. Correct perspective, set the scale and review the inferred rooms and openings.
 - Use [photo modelling](docs/editing.md#model-recesses-and-curved-surfaces) with front, side and top masks, stereo photographs, a depth image or manual depth strokes. Original source images stay in the project.
-- Import OBJ, DAE, 3DS, KMZ, glTF and GLB. Open Sweet Home 3D XML and legacy projects, and import local furniture and texture libraries. Export complete OBJ, MTL and texture bundles.
+- Import and export OBJ, DAE, 3DS, KMZ, glTF and GLB. Inspect a model in 3D, set its units and up axis and preserve measured proportions. Open Sweet Home 3D XML and legacy projects, and import local furniture and texture libraries. Export textured OBJ, DAE and 3DS bundles and multi-part KMZ files with optional location sharing.
 
 ### Visualise, estimate and share
 

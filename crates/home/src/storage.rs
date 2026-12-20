@@ -28,6 +28,32 @@ pub fn sidecar(path: &Path, suffix: &str) -> PathBuf {
     name.push(suffix);
     PathBuf::from(name)
 }
+/// UTC wall clock for file metadata and the recovery list.
+pub fn utc_timestamp(time: std::time::SystemTime) -> Option<String> {
+    let s = time.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    let mut days = s / 86400;
+    let mut date = Sun {
+        year: 1970,
+        ..Sun::default()
+    };
+    while days >= date.days() as u64 {
+        if date.year >= 9999 {
+            return None;
+        }
+        days -= date.days() as u64;
+        date.year += 1;
+    }
+    date.day = days as u16 + 1;
+    let (month, day) = date.date();
+    Some(format!(
+        "{}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        date.year,
+        s / 3600 % 24,
+        s / 60 % 60,
+        s % 60
+    ))
+}
+
 pub fn read_bytes(path: &Path, max: usize) -> Result<Vec<u8>> {
     let file = File::open(path).map_err(|e| format!("{} · {e}", path.display()))?;
     if !file.metadata().map_err(err)?.is_file() {

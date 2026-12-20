@@ -179,6 +179,31 @@ struct Bounds {
 }
 
 impl Table {
+    pub(super) fn diffuse(images: BTreeMap<usize, RgbaImage>) -> Self {
+        let slots = images
+            .keys()
+            .map(|&index| {
+                let mut layers = [None; MAPS];
+                layers[COLOUR] = Some(Source {
+                    index,
+                    uv: 0,
+                    wrap: [Wrap::Repeat; 2],
+                    nearest: false,
+                });
+                Maps {
+                    layers,
+                    scale: 1.,
+                    strength: 1.,
+                }
+            })
+            .collect();
+        Self {
+            images,
+            slots,
+            ..Default::default()
+        }
+    }
+
     pub fn register(
         &mut self,
         maps: Maps,

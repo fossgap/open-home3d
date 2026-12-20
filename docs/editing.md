@@ -201,9 +201,36 @@ open-home3d photo front.jpg display.oh3d --width 1200 --depth 600 --depth-map fr
 
 ### Import and export models
 
-For a detailed model import GLB, self-contained glTF, OBJ, 3DS or DAE. ZIP a single model together with its MTL libraries and diffuse image files, keeping the relative paths intact. A KMZ can contain one KML model with a local DAE file, orientation, scale and resource aliases. Standalone files never read neighbouring files. Use a dedicated archive because its original bytes are embedded. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
+Choose **Library → Import → Import a 3D model…** or drop a model onto the editor. Open a self-contained GLB, glTF, OBJ, DAE or 3DS file. To include separate diffuse images or Wavefront material libraries, ZIP a single model with its dependencies and keep the relative paths intact. A KMZ can contain several placed models. The editor never looks up neighbouring files or downloads missing textures.
 
-Choose **Export → OBJ + MTL · ZIP** to send a Wavefront model with named materials and PNG maps. Extract the whole ZIP before opening `scene.obj` in a modelling program. The command-line `export` accepts `.zip` for the same result. A plain `.obj` uses vertex colours and has no companion files.
+1. Choose the file and enter the creator and licence. The original file is embedded, including the full contents of a ZIP or KMZ. Use a dedicated archive.
+2. In **Review model**, drag the preview to see the back and underside. The reader accounts for COLLADA units and up direction. Keep **Y** for a correctly oriented piece. Try **Z** or **X** if the piece is lying on its side.
+3. Check width, depth and height. Leave **m** for glTF, COLLADA and these exports. For a unitless OBJ or 3DS, choose the source unit. For example, an OBJ measuring 120 by 33 by 84 in centimetres becomes 1,200 × 330 × 840 mm. **Enter dimensions instead** fits a known size independently along each axis.
+4. Choose **Add to library and place**. Click the plan or 3D view to place a copy. Cancel during review to leave the library unchanged.
+
+Open **Export** and choose the current level or all levels. The **3D model** row offers GLB, glTF, vertex-coloured OBJ and an OBJ bundle with PNG textures. **More…** opens additional choices. Extract an entire ZIP before opening the model inside it.
+
+| Format | CLI suffix | Contents |
+| --- | --- | --- |
+| glTF | `.glb` or `.gltf` | Embedded textures, surface detail, lights and materials |
+| Wavefront | `.zip` | `scene.obj`, `scene.mtl` and colour maps |
+| COLLADA | `.dae.zip` | `scene.dae`, material groups, smooth normals and colour maps |
+| 3D Studio | `.3ds.zip` | `SCENE.3DS` with smoothing groups and short texture filenames |
+| Standalone | `.obj`, `.dae` or `.3ds` | Geometry and colours without companion images |
+| KMZ | `.kmz` | `doc.kml`, local COLLADA models and textures. Open the whole file in a map viewer. |
+
+By default KMZ places the home at 0°, 0°. To share a real location, verify latitude, longitude and north in **Sun**, then choose the KMZ entry showing those coordinates or pass `--location`. This places the drawing origin at the supplied position. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
+
+These commands create a measured library piece from a Z-up OBJ authored in centimetres and export the result with its colour maps.
+
+```sh
+open-home3d model stool.obj stool.oh3d --unit cm --up z
+open-home3d export stool.oh3d stool.dae.zip
+```
+
+Use `--size 1200,330,840` in place of `--unit` to fit exact millimetres. A model import creates one catalogue piece. Keep the `.oh3d` design for individual edits to rooms, walls and furniture.
+
+### Working with storeys
 
 Use **Project** to add a storey, copy a floor or create a basement. Set elevation in millimetres. A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
 
