@@ -24,6 +24,7 @@ mod primitives;
 mod roofs;
 mod scenery;
 mod structure;
+mod upholstery;
 pub(crate) use architecture::wall_span;
 pub use architecture::{Cell, wall_cells};
 pub(crate) use furnishings::preview_with_depth;
@@ -32,6 +33,7 @@ pub(crate) use materials::tangent_frame;
 pub use materials::{finish_preview, image_for, map_image, map_key, normal_map, pattern, tangent};
 use primitives::*;
 pub use scenery::{scenery, sky_color, sky_tint};
+use upholstery::Pad;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vertex {

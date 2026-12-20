@@ -228,6 +228,8 @@ Select a wall, scroll below **Wall finish** and expand **Baseboards**. Looking f
 
 Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.
 
+On the lounge sofa, **Material** changes the upholstery. Its walnut feet and two throw pillows keep their own finishes. Similar details include the metal fittings on cabinets, worktops, taps, books and ceramic pots. Each piece moves, appears in the estimate and takes part in Undo as one object. Seat pads and loose pillows have different profiles, with curved faces and sewn edges visible at close range.
+
 Grazing light brings out the grain of oak, the weave of linen and the joints between tiles. These details travel with the material in a GLB or HTML walkthrough. They affect how light falls across the surface and leave the measured geometry unchanged. In a rendered still or movie, the plated face of a mirror reflects the room. Its frame and back keep their own finish.
 
 In **Inspect → Surface settings**, increase **Roughness** to broaden reflections or decrease it to sharpen highlights. Increase **Metallic** for a metal surface. A setting on an entire imported piece overrides the responses of its individual parts. **Reset surface settings** restores the original response and pattern alignment.

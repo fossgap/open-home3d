@@ -108,6 +108,15 @@ impl Piece<'_, '_> {
         let s = self.p(size);
         self.b.soft(self.p(at), s, s.min_element() * 0.225, c)
     }
+    fn pad(&mut self, kind: Pad, at: P, size: P, angles: [f32; 2], c: Paint) {
+        self.b.pad(
+            kind,
+            self.p(at),
+            self.p(size),
+            c,
+            angles.map(f32::to_radians),
+        )
+    }
     fn tilt(&mut self, at: P, size: P, angles: [f32; 2], c: Paint) {
         let s = self.p(size);
         self.b.cushion(

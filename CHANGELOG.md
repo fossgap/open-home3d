@@ -14,6 +14,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 - Edit fitted doors, windows, jambs, opening angles, wall finishes by room, baseboards, floor openings and sloping walls. Move a shared wall or duplicate connected rooms and their contents.
 - Draw straight, quarter-turn, return or spiral staircases. Walk on suitable imported treads and check access in both directions with `check PROJECT --walk`.
 - Browse [204 built-in pieces](docs/images/catalogue.png), configure a cabinet bay by bay and place objects on worktops. Choose from 29 materials or load colour, normal, occlusion/roughness/metallic and emissive maps. Adjust scale, offset, gloss and metal content.
+- Seat cushions, throw pillows and bedding have shaped edges. Repainting furniture preserves the finishes on feet, fittings, books and other details.
 - Try **Ctrl+L** to save alternative arrangements in a room and **Ctrl+Shift+L** to preview a style or reference palette. Choose which colours and materials to keep.
 
 ### Bring in a drawing, photograph or model

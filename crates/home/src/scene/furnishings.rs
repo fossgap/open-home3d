@@ -203,31 +203,30 @@ pub(super) fn build(
             let step = (1. - side * 2.) / n as f32;
             for k in 0..n {
                 let x = (k as f32 + 0.5 - n as f32 / 2.) * step;
-                b.soft(
+                b.pad(
+                    Pad::Seat,
                     at(x, 0.44, 0.085),
                     at(step * 0.991, 0.233, 0.81),
-                    0.058,
                     tint(c, LINEN, 0.08),
+                    [0., 0.],
                 );
-                b.cushion(
+                b.pad(
+                    Pad::Back,
                     at(x, 0.737, -0.215),
                     at(step * 0.995, 0.49, 0.22),
-                    0.088,
                     tint(c, LINEN, 0.07),
-                    -0.145,
-                    0.,
+                    [-0.145, 0.],
                 )
             }
             if n > 1 {
                 b.detail(Finish::Linen, |b| {
                     for s in [-1., 1.] {
-                        b.cushion(
-                            at(s * (0.5 - side - 0.10), 0.738, 0.033),
+                        b.pad(
+                            Pad::Throw,
+                            at(s * (0.5 - side - 0.113), 0.737, 0.024),
                             vec3(0.362_f32.min(w * 0.21), 0.435 * h, 0.184 * d),
-                            0.073,
                             if s < 0. { [198, 123, 72] } else { LINEN },
-                            -0.22,
-                            -s * 0.154,
+                            [-0.245, -s * 0.154],
                         )
                     }
                 });
@@ -276,17 +275,21 @@ pub(super) fn build(
             );
             for k in 0..n {
                 let x = (k as f32 + 0.5) / n as f32 - 0.5;
-                b.soft(
-                    at(x, 0.592, -0.313),
-                    at(0.88 / n as f32, 0.167, 0.207),
-                    0.073,
-                    [248, 244, 235],
-                );
-                b.soft(
+                b.detail(Finish::Linen, |b| {
+                    b.pad(
+                        Pad::Pillow,
+                        at(x, 0.592, -0.313),
+                        at(0.88 / n as f32, 0.167, 0.207),
+                        [248, 244, 235],
+                        [0.06, 0.],
+                    )
+                });
+                b.pad(
+                    Pad::Pillow,
                     at(x, 0.682, -0.255),
                     at(0.51 / n as f32, 0.14, 0.102),
-                    0.042,
                     c,
+                    [0.094, x * 0.06],
                 )
             }
         }
