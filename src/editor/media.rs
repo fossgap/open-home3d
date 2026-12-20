@@ -3,8 +3,12 @@ use home_model::render::{Media, Progress, RenderDevice, Settings};
 use scene::Shot;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+mod framing;
 mod preview;
+mod viewpoint;
+pub(super) use framing::Framing;
 pub(super) use preview::Preview;
+pub(super) use viewpoint::Viewpoint;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -35,6 +39,14 @@ impl Drop for Job {
 }
 impl Editor {
     fn capture_shot(&self, cfg: Settings) -> Shot {
+        if let Some(pose) = self.framed_pose()
+            && (cfg.media != Media::Panorama || self.view == View::Walk)
+        {
+            return Shot {
+                pose,
+                cutaway: self.view == View::Orbit && self.cutaway,
+            };
+        }
         if self.view == View::Orbit {
             if cfg.media == Media::Panorama {
                 return cfg.default_shot(self.project(), self.floor());
@@ -53,49 +65,13 @@ impl Editor {
         } else {
             // The navigation controller tracks absolute height on a flight
             // of stairs, but the renderer expects a level-relative camera.
-            let rise = if self.show_building() {
-                self.feet - self.floor().elevation
-            } else {
-                0.
-            };
+            let rise = self.floor_rise();
             Shot {
                 pose: CameraPose::walk(self.walker, self.heading, self.look, false, self.floor())
                     .raised(rise),
                 cutaway: false,
             }
         }
-    }
-    fn recall(&mut self, shot: Shot) {
-        let dir = (shot.pose.target - shot.pose.eye).normalize_or_zero();
-        if shot.pose.fov > 0.9 {
-            self.view = View::Walk;
-            self.walker = scene::on_plan(shot.pose.eye);
-            self.heading = dir.x.atan2(-dir.z);
-            self.look = dir.y.asin();
-        } else {
-            self.view = View::Orbit;
-            self.cutaway = shot.cutaway;
-            let (a, b) = self.floor().bounds();
-            self.shift = scene::on_plan(shot.pose.target) - (a + b) * 0.5;
-            self.yaw = (-dir.x).atan2(-dir.z);
-            self.pitch = (-dir.y).asin();
-            let base = CameraPose::orbit(
-                self.floor(),
-                self.tools.output.aspect(),
-                self.yaw,
-                self.pitch,
-                1.,
-                self.shift,
-            );
-            self.distance =
-                base.eye.distance(base.target) / shot.pose.eye.distance(shot.pose.target);
-        }
-        self.all_levels = false;
-        if self.layout == Layout::Plan {
-            self.layout = Layout::Split
-        }
-        self.refresh();
-        self.tools.capture = false
     }
     fn start_job(
         &mut self,
@@ -336,6 +312,16 @@ impl Editor {
         }
     }
 
+    fn current_viewpoint(&self) -> Shot {
+        let cfg = self.tools.output;
+        self.capture_shot(Settings {
+            media: Media::Still,
+            all_levels: false,
+            height: (cfg.width * 9 / 16) & !1,
+            ..cfg
+        })
+    }
+
     fn viewpoints(&mut self, ui: &mut Ui) {
         ui.label(title("Saved viewpoints"));
         let level = self.level;
@@ -345,15 +331,38 @@ impl Editor {
             egui::ScrollArea::vertical().max_height(max).show(ui, |ui| {
                 for (idx, shot) in shots.iter().enumerate() {
                     ui.horizontal(|ui| {
-                        let name = tr(if shot.pose.fov > 0.9 { "Walk" } else { "Orbit" });
-                        ui.label(format!(
-                            "{}    {name}    {:.1}, {:.1} m",
-                            idx + 1,
-                            shot.pose.eye.x,
-                            shot.pose.eye.z
-                        ));
+                        let name = tr(if framing::mode(*shot) == View::Walk {
+                            "Walk"
+                        } else {
+                            "Orbit"
+                        });
+                        let coordinates =
+                            format!("{:.1}, {:.1} m", shot.pose.eye.x, shot.pose.eye.z);
+                        let text = format!("{}   {name}   {coordinates}", idx + 1);
+                        ui.add_sized(vec2(141., 27.), egui::Label::new(&text).truncate())
+                            .on_hover_text(&text);
                         if ui.button(tr("Visit")).clicked() {
                             self.recall(*shot);
+                        }
+                        if ui.button(tr("Adjust…")).clicked() {
+                            self.tools.viewpoint = Some(Viewpoint::new(self, idx));
+                        }
+                        for (step, glyph, hint) in [
+                            (-1, "↑", "Move viewpoint earlier"),
+                            (1, "↓", "Move viewpoint later"),
+                        ] {
+                            let other = idx.checked_add_signed(step).filter(|&j| j < shots.len());
+                            let response =
+                                ui.add_enabled(other.is_some(), egui::Button::new(glyph));
+                            accessibility::field(&response, hint, false);
+                            if response.on_hover_text(tr(hint)).clicked()
+                                && let Some(j) = other
+                            {
+                                self.change("Reorder viewpoints", |p| {
+                                    p.levels[level].shots.swap(idx, j);
+                                    Ok(())
+                                });
+                            }
                         }
                         if ui.button(tr("Remove")).clicked() {
                             self.change("Remove view", |p| {
@@ -366,13 +375,7 @@ impl Editor {
             });
         }
         if ui.button(tr("Save current view")).clicked() {
-            let cfg = self.tools.output;
-            let shot = self.capture_shot(Settings {
-                media: Media::Still,
-                all_levels: false,
-                height: (cfg.width * 9 / 16) & !1,
-                ..cfg
-            });
+            let shot = self.current_viewpoint();
             if self
                 .change("Save viewpoint", |p| {
                     p.levels[level].shots.push(shot);
@@ -387,6 +390,12 @@ impl Editor {
     }
 
     pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
+        if let Some(mut draft) = self.tools.viewpoint.take() {
+            if draft.show(ctx, self) {
+                self.tools.viewpoint = Some(draft);
+            }
+            return;
+        }
         if let Some(mut preview) = self.tools.preview.take() {
             if preview.show(ctx, self) {
                 self.tools.preview = Some(preview);

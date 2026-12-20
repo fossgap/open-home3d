@@ -113,6 +113,7 @@ pub struct Editor {
     pub walker: Point,
     stairs: Vec<Stairway>,
     pub feet: f64,
+    framing: Option<media::Framing>,
     yaw: f32,
     pitch: f32,
     distance: f32,
@@ -208,6 +209,7 @@ impl Editor {
             walker,
             stairs,
             feet: 0.,
+            framing: None,
             yaw: 0.46,
             pitch: 0.93,
             distance: 1.,
@@ -329,6 +331,13 @@ impl Editor {
         if let Some(grab) = self.model_drag {
             return grab.pose;
         }
+        if let Some(pose) = self.framed_pose() {
+            return if self.show_building() {
+                pose.raised(self.floor().elevation)
+            } else {
+                pose
+            };
+        }
         let aspect = self.viewport.aspect_ratio().max(0.1);
         if self.view == View::Orbit {
             if self.all_levels {
@@ -429,6 +438,7 @@ impl Editor {
         self.status.clear();
     }
     fn reset_camera(&mut self) {
+        self.framing = None;
         self.return_to_orbit();
         self.yaw = 0.46;
         self.pitch = 0.93;

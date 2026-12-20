@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", "language", *tests], default="all")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
@@ -1313,6 +1313,68 @@ def exercise_dense(root):
         time.sleep(.8)
         again = window.shot("dense-resume")
         assert min(ImageStat.Stat(again.crop(viewport)).stddev) > 10
+
+
+def exercise_cameras(root):
+    """The final light must reach the top and bottom of the recorded panel."""
+    from math import radians
+    from tour_fixtures import lamp_panel
+    project = root / "Rail.oh3d"
+    reference = root / "lamp-base.oh3d"
+    sp.run([binary, "example", reference], check=True)
+    lamp_panel(reference, project)
+    source, = read(project)["shots"]
+
+    def settings(window):
+        window.click(1357, 27)
+        window.click(600, 421)
+
+    def visit(window, y, name):
+        settings(window)
+        window.click(675, y)
+        time.sleep(1.1)
+        image = window.shot(name)
+        for x in (903, 1112, 1345):
+            for yy in (192, 442, 776):
+                r, g, b = image.getpixel((x, yy))
+                assert r > max(135, g*1.35, b*1.35), (x, yy, r, g, b)
+
+    with editor("cameras", project) as window:
+        visit(window, 520, "cameras-panel")
+        settings(window)
+        window.click(571, 555)  # Record that exact view as a second stop.
+        window.key("ctrl+s")
+        assert read(project)["shots"] == [source, source]
+        settings(window)
+        window.click(744, 502)
+        time.sleep(.8)
+        window.shot("cameras-draft")
+        window.click(1025, 518)
+        xdo("key", "ctrl+a", "6", "4", "Return")
+        time.sleep(.9)
+        window.shot("cameras-lens")
+        window.click(404, 608)
+        window.click(835, 502)  # Move the edited view to second place.
+        window.shot("cameras-reordered")
+        window.key("Escape")
+        window.key("ctrl+s")
+        first, second = read(project)["shots"]
+        assert first == source and first["pose"]["target"] == second["pose"]["target"]
+        assert first["pose"]["eye"] == second["pose"]["eye"]
+        assert abs(second["pose"]["fov"] - radians(64)) < 1e-6
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(project)["shots"] == [second, first]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(project)["shots"] == [first, first]
+        window.key("ctrl+shift+z")
+        window.key("ctrl+shift+z")
+        window.key("ctrl+s")
+        assert read(project)["shots"] == [first, second]
+    with editor("cameras-reopened", project) as window:
+        visit(window, 502, "cameras-restored")
+        assert read(project)["shots"] == [first, second]
 
 
 def exercise_preview(root):

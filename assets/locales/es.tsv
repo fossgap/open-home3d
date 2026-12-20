@@ -1360,3 +1360,17 @@ Invalid KML model coordinates.	Coordenadas del modelo KML no válidas.
 Invalid KML model scale.	Escala del modelo KML no válida.
 Invalid COLLADA unit.	Unidad COLLADA no válida.
 Use a local DAE or 3DS model in KML.	Usa un modelo DAE o 3DS local en el KML.
+Plan X	X del plano
+Plan Y	Y del plano
+Eye height	Altura de los ojos
+Heading	Orientación
+Tilt	Inclinación
+Vertical field of view	Campo de visión vertical
+Edit viewpoint	Editar punto de vista
+Choose a valid lens and tilt the camera away from vertical.	Revisa el campo de visión y evita apuntar la cámara en vertical.
+Heading turns clockwise from the top of the plan. Height is measured from this floor.	La orientación se mide en sentido horario desde la parte superior del plano. La altura se mide desde el suelo de esta planta.
+Use current view	Usar vista actual
+Adjust…	Ajustar…
+Move viewpoint earlier	Adelantar el punto de vista
+Move viewpoint later	Retrasar el punto de vista
+Reorder viewpoints	Reordenar puntos de vista

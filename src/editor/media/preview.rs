@@ -89,6 +89,32 @@ impl Preview {
             Err(error) => self.picture = Some(Err(storage::err(error))),
         }
     }
+    pub(super) fn camera(&mut self, ui: &mut Ui, editor: &Editor, shot: Shot) {
+        let cfg = Settings {
+            width: 384,
+            height: 216,
+            samples: 1,
+            device: RenderDevice::Cpu,
+            media: Media::Still,
+            ..self.cfg
+        };
+        if self.shot != shot || self.cfg.width != cfg.width || self.cfg.media != cfg.media {
+            self.cfg = cfg;
+            self.shot = shot;
+            self.restart(ui);
+        }
+        self.update(ui.ctx(), editor);
+        self.image(ui, vec2(384., 216.));
+        if let Some(Err(error)) = &self.picture {
+            note_box(ui, error);
+        }
+    }
+    fn restart(&mut self, ui: &Ui) {
+        self.start_after = Instant::now() + Duration::from_millis(145);
+        self.picture = None;
+        self.progress.cancel();
+        ui.ctx().request_repaint();
+    }
     fn timeline(&mut self, ui: &mut Ui) {
         let count = self.cfg.seconds * self.cfg.fps;
         let before = self.frame;
@@ -110,10 +136,7 @@ impl Preview {
             ui.label(format!("/ {count}"));
         });
         if before != self.frame {
-            self.start_after = Instant::now() + Duration::from_millis(145);
-            self.picture = None;
-            self.progress.cancel();
-            ui.ctx().request_repaint();
+            self.restart(ui);
         }
     }
     fn image(&self, ui: &mut Ui, size: Vec2) {

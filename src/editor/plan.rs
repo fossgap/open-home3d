@@ -857,6 +857,7 @@ impl Editor {
                         .on_hover_text(tr(hint))
                         .clicked()
                 {
+                    self.framing = None;
                     let from_orbit = self.view == View::Orbit;
                     if mode == View::Orbit {
                         self.return_to_orbit();

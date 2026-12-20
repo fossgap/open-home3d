@@ -1360,3 +1360,17 @@ Invalid KML model coordinates.	Ungültige Koordinaten im KML-Modell.
 Invalid KML model scale.	Ungültiger Maßstab im KML-Modell.
 Invalid COLLADA unit.	Ungültige COLLADA-Einheit.
 Use a local DAE or 3DS model in KML.	Verwenden Sie ein lokales DAE- oder 3DS-Modell in KML.
+Plan X	Grundriss X
+Plan Y	Grundriss Y
+Eye height	Augenhöhe
+Heading	Blickrichtung
+Tilt	Neigung
+Vertical field of view	Vertikales Sichtfeld
+Edit viewpoint	Blickpunkt bearbeiten
+Choose a valid lens and tilt the camera away from vertical.	Prüfe das Sichtfeld und vermeide eine senkrechte Blickrichtung.
+Heading turns clockwise from the top of the plan. Height is measured from this floor.	Die Blickrichtung wird im Uhrzeigersinn ab der Planoberkante gemessen. Die Höhe bezieht sich auf den Boden dieser Etage.
+Use current view	Aktuelle Ansicht verwenden
+Adjust…	Anpassen…
+Move viewpoint earlier	Blickpunkt nach vorn
+Move viewpoint later	Blickpunkt nach hinten
+Reorder viewpoints	Blickpunkte neu ordnen

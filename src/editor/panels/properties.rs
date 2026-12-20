@@ -46,7 +46,7 @@ fn measured(
     }
     changed
 }
-fn number(
+pub(in crate::editor) fn number(
     ui: &mut Ui,
     label: &str,
     v: &mut f64,

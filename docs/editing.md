@@ -346,7 +346,13 @@ Use `open-home3d render-devices` for available Vulkan names, drivers and adapter
 
 By default, the output contains only the active floor. Select **Include all levels** to show the rest of the house and any connecting stairwells. In Orbit this frames the building. In Walk, the camera follows the height of the step where you are standing.
 
-Save two or more viewpoints in order to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. A video uses the selected floor’s viewpoints even when other floors are visible. With fewer than two viewpoints the camera orbits the whole model in the chosen scope. MP4 requires FFmpeg with libx264.
+### Edit a camera path
+
+Use **Save current view** in the render window to record a camera on the active floor. **Visit** recalls its position, eye height, tilt and lens. A narrow panel crops the sides of the view. Use **Preview** to check the full recording area. **Fit** returns to the default camera.
+
+Choose **Adjust…** beside a viewpoint to change its plan coordinates, height above this floor, heading, tilt or vertical field of view. A heading of 0° points up the plan, 90° points right. Negative tilt looks down. The preview updates as you edit. **Use current view** copies the desktop camera into the draft. **Reset** returns to the original values and **Save changes** updates the project. You can undo that edit.
+
+Use the up and down arrows to change the order for video, saved views in the HTML tour and the one-based `--shot` index on the command line. Save two or more viewpoints to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. A video uses the selected floor’s viewpoints even when other floors are visible. With fewer than two viewpoints the camera orbits the whole model in the chosen scope. MP4 requires FFmpeg with libx264.
 
 For example, these commands use an existing Willow project to render the first saved view upstairs as a panorama, then record a five-second video along the downstairs path. Both include the stair opening.
 

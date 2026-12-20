@@ -12,6 +12,7 @@ pub(super) struct Tools {
     pub capture: bool,
     pub output: render::Settings,
     pub preview: Option<media::Preview>,
+    pub viewpoint: Option<media::Viewpoint>,
     paper: exchange::Paper,
     sheet: Option<printing::Preview>,
     print_all: bool,
@@ -37,6 +38,7 @@ impl Default for Tools {
         Self {
             capture: false,
             preview: None,
+            viewpoint: None,
             wall_part: SurfacePart::Main,
             output: Default::default(),
             paper: Default::default(),

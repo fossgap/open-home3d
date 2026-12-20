@@ -24,7 +24,7 @@ pub(super) struct Timeline {
     side: Side,
     sidebar: bool,
     view: View,
-    camera: (f32, f32, f32, Point),
+    camera: (f32, f32, f32, Point, Option<media::Framing>),
     archived: Vec<Archive>,
     archive_tab: bool,
     active: Choice,
@@ -261,7 +261,13 @@ impl Editor {
             side: self.side,
             sidebar: self.sidebar,
             view: self.view,
-            camera: (self.yaw, self.pitch, self.distance, self.shift),
+            camera: (
+                self.yaw,
+                self.pitch,
+                self.distance,
+                self.shift,
+                self.framing,
+            ),
             archived,
             archive_tab: false,
             active: Choice::Now,
@@ -328,7 +334,13 @@ impl Editor {
                 self.level = history.floor;
                 self.plan = history.plan;
                 self.view = history.view;
-                (self.yaw, self.pitch, self.distance, self.shift) = history.camera;
+                (
+                    self.yaw,
+                    self.pitch,
+                    self.distance,
+                    self.shift,
+                    self.framing,
+                ) = history.camera;
             }
             self.selection = history.selection;
             self.side = history.side;
