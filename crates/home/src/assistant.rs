@@ -4,7 +4,7 @@ use crate::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 mod inference;
 mod language;
-pub use inference::{Answer, LocalModel};
+pub use inference::{AdviceTurn, Answer, LocalModel};
 mod placement;
 mod proposals;
 mod scheme;

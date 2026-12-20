@@ -1,5 +1,5 @@
 use super::*;
-use assistant::{Answer, LocalModel};
+use assistant::{AdviceTurn, Answer, LocalModel};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -9,8 +9,41 @@ use std::thread::JoinHandle;
 #[derive(Default)]
 pub(super) struct Coach {
     task: Option<Task>,
-    advice: String,
+    advice: Option<Discussion>,
     installation: Option<Pack>,
+}
+
+struct Discussion {
+    revision: u64,
+    level: usize,
+    selection: Option<Id>,
+    turns: Vec<AdviceTurn>,
+}
+impl Discussion {
+    fn push(&mut self, question: String, answer: String) {
+        self.turns.push(AdviceTurn { question, answer });
+        if self.turns.len() > AdviceTurn::HISTORY {
+            self.turns.remove(0);
+        }
+    }
+}
+
+impl Coach {
+    pub(super) fn continuing(
+        &mut self,
+        revision: u64,
+        level: usize,
+        selection: Option<Id>,
+    ) -> bool {
+        if self
+            .advice
+            .as_ref()
+            .is_some_and(|d| d.revision != revision || d.level != level || d.selection != selection)
+        {
+            self.advice = None;
+        }
+        self.advice.is_some()
+    }
 }
 
 struct Pack {
@@ -77,12 +110,22 @@ impl Editor {
         let query = panel.request.clone();
         let request = query.clone();
         panel.problem.clear();
-        panel.coach.advice.clear();
+        let history = if matches!(model, Some((_, true)))
+            && panel.coach.continuing(revision, level, selection)
+        {
+            panel.coach.advice.as_ref().unwrap().turns.clone()
+        } else {
+            panel.coach.advice = None;
+            Vec::new()
+        };
         match std::thread::Builder::new()
             .name("design-assistant".into())
             .spawn(move || match model {
-                Some((model, advice)) => model
-                    .infer(&project, level, &query, selection, advice, &cancel)
+                Some((model, true)) => model
+                    .advise(&project, level, &query, selection, &history, &cancel)
+                    .map(|s| Reply::Model(Answer::Advice(s))),
+                Some((model, false)) => model
+                    .infer(&project, level, &query, selection, false, &cancel)
                     .map(Reply::Model),
                 None => assistant::prepare(&project, level, &query, 0, selection, &cancel)
                     .map(Box::new)
@@ -197,7 +240,15 @@ impl Editor {
                     self.show_proposal(Ok(edits), Source::Suggestion);
                     return;
                 }
-                Ok(Reply::Model(Answer::Advice(text))) => panel.coach.advice = text,
+                Ok(Reply::Model(Answer::Advice(text))) => {
+                    let discussion = panel.coach.advice.get_or_insert_with(|| Discussion {
+                        revision: task.revision,
+                        level: task.level,
+                        selection: task.selection,
+                        turns: Vec::new(),
+                    });
+                    discussion.push(std::mem::take(&mut panel.request), text);
+                }
                 Err(e) => panel.problem = e,
             }
         }
@@ -217,6 +268,7 @@ impl Editor {
             });
             return;
         };
+        let recent = panel.coach.advice.as_ref().and_then(|d| d.turns.last());
         let mut launch = None;
         ui.add_enabled_ui(!panel.request.trim().is_empty(), |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -228,19 +280,34 @@ impl Editor {
                     launch = Some(false);
                 }
                 if ui
-                    .button(tr("Get advice"))
-                    .on_hover_text(tr("Ask the model a question without editing."))
+                    .button(tr(if recent.is_some() {
+                        "Follow up"
+                    } else {
+                        "Get advice"
+                    }))
+                    .on_hover_text(tr(if recent.is_some() {
+                        "Ask about the last two replies. Edits use only your new request."
+                    } else {
+                        "Ask the model a question without editing."
+                    }))
                     .clicked()
                 {
                     launch = Some(true);
                 }
             });
         });
-        if !panel.coach.advice.is_empty() {
-            note_box(ui, panel.coach.advice.clone());
-            if ui.button(tr("Clear answer")).clicked() {
-                panel.coach.advice.clear();
+        if let Some(turn) = recent {
+            if ui
+                .button(tr("Clear answer"))
+                .on_hover_text(tr("Forget this conversation."))
+                .clicked()
+            {
+                panel.coach.advice = None;
+                return;
             }
+            ui.add(egui::Label::new(sub(&turn.question)).truncate())
+                .on_hover_text(&turn.question);
+            note_box(ui, &turn.answer);
         }
         if let Some(advice) = launch {
             self.start_request(Some((model, advice)));
@@ -251,6 +318,35 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changing_the_home_floor_or_selection_forgets_the_discussion() {
+        for (revision, level, selection) in [
+            (7, 1, Some(4)),
+            (6, 0, Some(4)),
+            (6, 1, None),
+            (6, 1, Some(5)),
+        ] {
+            let mut discussion = Discussion {
+                revision: 6,
+                level: 1,
+                selection: Some(4),
+                turns: vec![],
+            };
+            for i in 0..4 {
+                discussion.push(format!("Question {i}"), format!("Answer {i}"));
+            }
+            assert_eq!(discussion.turns.len(), 2);
+            assert_eq!(discussion.turns[0].answer, "Answer 2");
+            let mut coach = Coach {
+                advice: Some(discussion),
+                ..Default::default()
+            };
+            assert!(coach.continuing(6, 1, Some(4)));
+            assert!(!coach.continuing(revision, level, selection));
+            assert!(!coach.continuing(6, 1, Some(4)));
+        }
+    }
 
     #[test]
     fn revised_requests_are_invalidated_and_workers_are_stopped() {

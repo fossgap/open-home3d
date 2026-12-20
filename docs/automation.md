@@ -65,6 +65,8 @@ In **Assistant**, type a request and choose **Interpret**. The built-in planner 
 
 **Get advice** answers questions from a summary of the active floor. Try “What room is the lounge sofa in? What does it cost and how wide is it?” in Alder. The editor supplies net floor areas, approximate positions on the plan, dimensions, finishes and prices in euros. Room furniture counts and subtotals use the centre of each item. Openings are priced separately. Up to 24 rooms, 64 items and 16 openings can be included. The selection, named objects and explicit IDs such as `#23` take priority in large homes. Partial lists are marked. The summary excludes asset bytes, file paths and notes. Advice is generated text and cannot change the design. Verify its measurements in the plan. The runner receives a private temporary prompt file and runs with `--offline`. No model is downloaded when interpreting or answering.
 
+For a follow-up, type “What about its depth?” in the same box and choose **Follow up**. The editor keeps up to two recent question and answer pairs in memory. Long messages are shortened to leave space for the actual measurements. **Clear answer** forgets the conversation. Changing the home, active floor or selected object also clears it. **Interpret** and **Preview changes** use the current request only. Advice never becomes part of a saved project or an edit command.
+
 ```sh
 open-home3d interpret home.oh3d "Je voudrais rendre la chambre plus verte avec une plante"
 open-home3d consult home.oh3d "How could I create a reading corner?"

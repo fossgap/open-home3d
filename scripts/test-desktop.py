@@ -725,12 +725,23 @@ def exercise_language(root):
             window.move(1, 150)
             assert read(path) == original
 
-        ask("Can you recommend a reading corner? Keep it to two sentences.", 129)
+        ask("What room is the lounge sofa in? Answer in one sentence.", 129)
         answer = window.shot("language-advice")
-        # A multi-line note occupies the space below the Interpret and Get
-        # advice buttons. An error would appear after the task controls.
-        note = answer.crop((18, 372, 225, 430))
-        assert sum(n for n, (r, _, b) in note.getcolors(65536) if b > r + 12 and b > 238) > 6000
+        # Follow up leaves the original file alone. The most recent question
+        # and a blue answer box occupy the place above the example requests.
+        def answer_pixels(image):
+            note = image.crop((14, 415, 241, 531))
+            return sum(n for n, rgb in note.getcolors(65536) if rgb == (231, 241, 255))
+
+        assert answer_pixels(answer) > 1600
+        ask("How wide is it and how much does it cost? Answer in one sentence.", 129)
+        reply = window.shot("language-followup")
+        assert answer_pixels(reply) > 1600
+        assert sum(ImageStat.Stat(ImageChops.difference(
+            answer, reply).crop((14, 425, 241, 531))).mean) > 2
+        window.click(54, 380)
+        window.move(1, 150)
+        assert answer_pixels(window.shot("language-cleared")) < 100
         ask("Je voudrais rendre la chambre plus verte avec une plante", 47)
         proposal = window.shot("language-preview")
         area = (300, 235, 1190, 770)

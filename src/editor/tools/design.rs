@@ -312,9 +312,18 @@ impl Editor {
             ui.label(sub(locale::with_value("Selected object   #{value}", id)));
         }
         let panel = &mut self.tools.design;
+        let continuing = panel.coach.continuing(
+            self.history.revision(),
+            self.level,
+            self.selection.first().copied(),
+        );
         ui.add(
             egui::TextEdit::multiline(&mut panel.request)
-                .hint_text(tr("Add a plant to the bedroom"))
+                .hint_text(tr(if continuing {
+                    "Ask a follow-up or describe a new edit"
+                } else {
+                    "Add a plant to the bedroom"
+                }))
                 .desired_rows(3)
                 .desired_width(f32::INFINITY),
         );

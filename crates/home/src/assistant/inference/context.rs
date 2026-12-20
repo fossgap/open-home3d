@@ -188,34 +188,45 @@ impl LocalModel {
     pub(super) fn context(
         p: &Project,
         idx: usize,
-        request: &str,
+        questions: &[&str],
+        reserved: usize,
         selected: Option<Id>,
         stop: &AtomicBool,
     ) -> Result<String> {
         let l = p.levels.get(idx).ok_or("Unknown level")?;
         check_cancel(stop)?;
-        let query = language::local::topic(request);
-        let explicit = query
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .windows(2)
-            .find_map(|s| {
-                if s[0] == "id" {
-                    s[1].parse::<Id>().ok()
-                } else {
-                    None
-                }
-            });
-        let key = product(p, &query);
-        let named_room = room(l, &query, None);
-        let words = format!(" {} ", language::normalize(request));
-        let named = |item: &Item| {
+        // A follow-up such as “How wide is it?” may identify the item
+        // only in an earlier question. Prefer matches in the newest turn.
+        // Generated answers never influence which records we retrieve.
+        let topics: Vec<_> = questions
+            .iter()
+            .map(|question| {
+                let query = language::local::topic(question);
+                let id = query
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .windows(2)
+                    .find_map(|s| (s[0] == "id").then(|| s[1].parse::<Id>().ok()).flatten());
+                let words = format!(" {} ", language::normalize(question));
+                (id, product(p, &query), room(l, &query, None), words)
+            })
+            .collect();
+        let explicit = topics.iter().find_map(|(id, ..)| *id);
+        let named_room = topics.iter().find_map(|(_, _, room, _)| *room);
+        let relevance = |item: &Item| {
             let name = language::normalize(&item.name);
-            !name.trim().is_empty() && words.contains(&format!(" {name} "))
+            let padded = format!(" {name} ");
+            topics
+                .iter()
+                .enumerate()
+                .find_map(|(index, (_, key, _, words))| {
+                    let named = !name.trim().is_empty() && words.contains(&padded);
+                    (named || key.is_some_and(|k| k == item.kind || k == item.library_key()))
+                        .then_some((index, !named))
+                })
+                .unwrap_or((usize::MAX, true))
         };
-        let matching = |item: &Item| {
-            named(item) || key.is_some_and(|k| k == item.kind || k == item.library_key())
-        };
+        let matching = |item: &Item| relevance(item).0 != usize::MAX;
         let rank = |id| {
             if Some(id) == explicit {
                 0
@@ -227,11 +238,12 @@ impl LocalModel {
         };
         let mut items: Vec<_> = l.items.iter().collect();
         items.sort_by_cached_key(|i| {
+            let (question, unnamed) = relevance(i);
             (
                 rank(i.id),
-                !matching(i),
+                question,
                 !named_room.is_some_and(|r| r.contains(i.pos)),
-                !named(i),
+                unnamed,
             )
         });
         let anchor = items
@@ -266,7 +278,7 @@ impl LocalModel {
         // of output. Never slice a record or UTF-8 code point.
         let mut brief = Brief {
             text: String::new(),
-            remaining: 6800usize.saturating_sub(request.len()),
+            remaining: 6800usize.saturating_sub(reserved),
             omitted: items.len() > ITEMS || rooms.len() > ROOMS || openings.len() > OPENINGS,
         };
         let cuts = p.construction_cuts(l);
@@ -348,7 +360,7 @@ impl LocalModel {
 mod tests {
     use super::*;
     fn ask(home: &Project, q: &str, id: Option<Id>) -> String {
-        LocalModel::context(home, 0, q, id, &AtomicBool::new(false)).unwrap()
+        LocalModel::context(home, 0, &[q], q.len(), id, &AtomicBool::new(false)).unwrap()
     }
     #[test]
     fn costs_have_units_and_are_independent_of_position() {
@@ -400,8 +412,15 @@ mod tests {
         i.height = 2450.;
         i.shaft = Some(ShaftProfile::default());
         i.name = "private lower floor label".into();
-        let context =
-            LocalModel::context(&p, 1, "What is the area?", None, &AtomicBool::new(false)).unwrap();
+        let context = LocalModel::context(
+            &p,
+            1,
+            &["What is the area?"],
+            17,
+            None,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         assert!(context.contains("44.00 m²"), "{context}");
         assert!(!context.contains("private lower floor label"));
     }
@@ -417,6 +436,6 @@ mod tests {
         let reply = ask(&p, &q, None);
         assert!(reply.lines().nth(1).unwrap().contains("会議用テーブル"));
         assert!(reply.len() + q.len() < 6900 && reply.contains("Partial list."));
-        assert!(LocalModel::context(&p, 0, "Who?", None, &AtomicBool::new(true)).is_err());
+        assert!(LocalModel::context(&p, 0, &["Who?"], 4, None, &AtomicBool::new(true)).is_err());
     }
 }
