@@ -19,6 +19,8 @@ pub struct PlanOpening {
     pub width: f64,
     /// An interior point on the desired swing side of a hinged door.
     pub toward: Option<Point>,
+    /// A point at the desired jamb, independent of the wall's drawing order.
+    pub hinge: Option<Point>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -49,7 +51,10 @@ impl Builder<'_> {
     }
 
     fn opening(&mut self, cut: &PlanOpening) -> Result<()> {
-        if !valid(cut.at) || cut.toward.is_some_and(|point| !valid(point)) {
+        if !valid(cut.at)
+            || cut.toward.is_some_and(|point| !valid(point))
+            || cut.hinge.is_some_and(|point| !valid(point))
+        {
             return Err("Invalid opening coordinates.".into());
         }
         let (wall, offset) = self.home.levels[self.level].walls.iter()
@@ -59,9 +64,19 @@ impl Builder<'_> {
                     .then_some((wall, offset))
             })
             .ok_or_else(|| format!("No wall at [{:.0}, {:.0}] can take this opening. Use its centre on the wall axis.", cut.at.x, cut.at.y))?;
+        let axis = (wall.b - wall.a).normalize();
+        let center = wall.point(offset);
         let flip = cut
             .toward
-            .is_some_and(|point| (wall.b - wall.a).perp_dot(point - cut.at) < 0.);
+            .is_some_and(|point| axis.perp_dot(point - center) < 0.);
+        let mut settings = Joinery::default();
+        if let Some(hinge) = cut.hinge {
+            let along = axis.dot(hinge - center);
+            if cut.kind != OpeningKind::Door || along.abs() < 1. {
+                return Err("Specify hinge only for a door, at one end of the opening.".into());
+            }
+            settings.right = along > 0.;
+        }
         let id = self
             .push(Command::Open {
                 wall: wall.id,
@@ -72,12 +87,8 @@ impl Builder<'_> {
                 sill: None,
             })?
             .ok_or("Could not place an opening.")?;
-        if cut.kind == OpeningKind::Door && flip {
-            self.push(Command::Fit {
-                id,
-                flip,
-                settings: Joinery::default(),
-            })?;
+        if cut.kind == OpeningKind::Door && (flip || settings.right) {
+            self.push(Command::Fit { id, flip, settings })?;
         }
         Ok(())
     }
@@ -236,6 +247,7 @@ impl Apartment {
                 at: pt(x, y),
                 width: (width * s.min(1.)).round(),
                 toward,
+                hinge: None,
             });
         };
         use OpeningKind::*;
@@ -459,6 +471,7 @@ mod tests {
                 width: 830.,
                 kind: OpeningKind::Door,
                 toward: Some(pt(4500., 1300.)),
+                hinge: None,
             }],
         };
         let edits = plan.commands(&home, 0, &stop).unwrap();

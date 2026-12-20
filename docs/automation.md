@@ -25,7 +25,7 @@ Use the model menu to switch profiles or **Add provider**. **Settings → More s
 1. Open a blank home with **Ctrl+N** or choose an empty level. Select a model that supports images and function calls. Leave **Read only** off to request an editable plan.
 2. Click the paperclip beside **Send**, drag an image onto the chat panel, or focus the message box and paste with **Ctrl+V**. Attach one PNG, JPEG or WebP of up to 20 MiB and 32 megapixels per message. Hover over the thumbnail for a larger view. Click the cross to remove it before sending.
 3. Include a measurement, for example “Build this plan. The top wall is 7.24 m between wall centres. Keep the two rooms unfurnished.” Sending just the image uses the prompt shown in the message box. A model can also ask for a measurement in a follow-up.
-4. Compare the preview against the drawing. Check scale, room shapes, doors, windows and their positions before approving. Dimensions inferred from a picture are approximate. For a precise reference or PDF, use [the calibrated blueprint workflow](editing.md#trace-a-blueprint).
+4. Compare the preview against the drawing. Check scale, room shapes, door swings and window positions before approving. Ask for a correction if needed, for example “Hinge the bedroom door on the west jamb and open it into the bedroom.” Dimensions inferred from a picture are approximate. For a precise reference or PDF, use [the calibrated blueprint workflow](editing.md#trace-a-blueprint).
 
 ![A plan attached in chat and the two editable rooms awaiting approval](images/assistant-plan.png)
 

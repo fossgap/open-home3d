@@ -24,11 +24,20 @@ PLAN = {
         {"name": "Bedroom", "a": [4120, 0], "b": [7240, 3120]},
     ],
     "openings": [
-        {"kind": "door", "at": [4120, 1560], "width": 830, "toward": [5000, 1560]},
+        {"kind": "door", "at": [4120, 1560], "width": 830, "toward": [5000, 1560], "hinge": [4120, 1145]},
         {"kind": "window", "at": [5800, 0], "width": 1200},
-        {"kind": "door", "at": [800, 3120], "width": 930},
+        {"kind": "door", "at": [800, 3120], "width": 930, "toward": [800, 2000], "hinge": [1265, 3120]},
     ],
 }
+
+
+def check_drawing(result):
+    assert result["floor"]["openings"] == 3 and not result["applied"]
+    openings = {tuple(o["at"]): o for o in result["floor"]["opening_positions_mm"]}
+    assert openings[5800, 0]["kind"] == "window" and "hinge" not in openings[5800, 0]
+    inner, entry = openings[4120, 1560], openings[800, 3120]
+    assert inner["hinge"][1] < 1560 and inner["toward"][0] > 4120
+    assert entry["hinge"][0] > 800 and entry["toward"][1] < 3120
 
 
 def user_text(message, responses=False):
@@ -186,6 +195,8 @@ class Handler(BaseHTTPRequestHandler):
             output = messages[3]
             assert output["type"] == "function_call_output" and output["call_id"] == "c_123"
             assert json.loads(output["output"])["applied"] is False
+            if vision:
+                check_drawing(json.loads(output["output"]))
             content = "The plan is ready." if vision else "The reading room is ready to preview."
             items = [
                 {
@@ -262,7 +273,7 @@ class Handler(BaseHTTPRequestHandler):
                 assert images[0] == messages[question - 2]
             if not results:
                 return self.calls(("draw_plan", PLAN))
-            assert results[0]["floor"]["openings"] == 3 and not results[0]["applied"]
+            check_drawing(results[0])
             return self.reply("Two rooms and three openings are ready to review.")
         if prompt == "use the picture":
             assert images

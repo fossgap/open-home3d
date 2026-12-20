@@ -906,7 +906,9 @@ def exercise_attachments(root):
     commands = root / "walls.json"
     commands.write_text(json.dumps([
         {"op": "add_wall", "a": a, "b": b, "openings": [
-            {"kind": kind, "offset": offset, "width": width} for kind, offset, width in openings
+            {"kind": kind, "offset": offset, "width": width,
+             "swing": {"flip": True, "right": a[1] == b[1]} if kind == "door" else None}
+            for kind, offset, width in openings
         ]} for a, b, openings in walls
     ]))
     sp.run([binary, "apply", path, commands, source], check=True)

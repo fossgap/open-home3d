@@ -238,8 +238,16 @@ impl Workspace<'_> {
                     .iter()
                     .flat_map(|w| w.openings.iter().map(move |o| (w, o)))
                     .take(48)
-                    .map(|(w, o)| json!({"id":o.id,"wall":w.id,"kind":o.kind,
-                    "at":point(w.point(o.offset)),"width":o.width}))
+                    .map(|(w, o)| {
+                        let mut opening = json!({"id":o.id,"wall":w.id,"kind":o.kind,
+                            "at":point(w.point(o.offset)),"width":o.width});
+                        if let Some(leaf) = o.leaves(w).first() {
+                            let [hinge, tip] = leaf.at(1.);
+                            opening["hinge"] = json!(point(hinge));
+                            opening["toward"] = json!(point(tip));
+                        }
+                        opening
+                    })
                     .collect::<Vec<_>>()
             );
         }
@@ -271,6 +279,41 @@ mod tests {
     }
 
     #[test]
+    fn drawn_door_pivots_and_swings_match_the_plan_on_both_wall_axes() {
+        let blank = Project::blank();
+        let mut ws = workspace(&blank);
+        for (center, axis) in [
+            (pt(2000., 0.), pt(1., 0.)),
+            (pt(2000., 4000.), pt(1., 0.)),
+            (pt(0., 2000.), pt(0., 1.)),
+            (pt(4000., 2000.), pt(0., 1.)),
+        ] {
+            for jamb in [-1., 1.] {
+                for swing in [-1., 1.] {
+                    let mut args = json!({
+                        "replace":true, "rooms":[{"name":"Room", "a":[0,0],"b":[4000,4000]}],
+                        "openings":[{"kind":"door","at":center,"width":900,
+                            "hinge":center + axis * jamb * 450.,
+                            "toward":center + axis.perp() * swing * 1000.}]
+                    });
+                    let result = ws.call("draw_plan", &args.to_string()).unwrap();
+                    let door = &result["floor"]["opening_positions_mm"][0];
+                    let hinge: Point = serde_json::from_value(door["hinge"].clone()).unwrap();
+                    let tip: Point = serde_json::from_value(door["toward"].clone()).unwrap();
+                    assert!((hinge - center).dot(axis) * jamb > 400.);
+                    assert!((tip - hinge).dot(axis.perp()) * swing > 800.);
+                    args["openings"][0]["hinge"] = json!(center);
+                    assert!(
+                        ws.call("draw_plan", &args.to_string())
+                            .unwrap_err()
+                            .contains("hinge")
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn plan_tools_report_geometry_and_require_a_writable_empty_floor() {
         let blank = Project::blank();
         let mut ws = workspace(&blank);
@@ -282,6 +325,7 @@ mod tests {
         assert_eq!(window["kind"], "window");
         assert_eq!(window["at"], json!([2000, 100]));
         assert_eq!(window["width"], 1300.);
+        assert!(window.get("hinge").is_none());
         assert!(ws.call("create_apartment", r#"{"bedrooms":2}"#).is_err());
         assert!(ws.call("trace_plan", r#"{"width_mm":4000}"#).is_err());
         let next = ws

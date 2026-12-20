@@ -61,13 +61,13 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
                 "names":{"type":"array","items":text,"description":"Localized names in this order: living/kitchen, one per bedroom, bathroom, WC, hall."},
                 "replace":replace
             }),&["bedrooms"]));
-        list.push(function("draw_plan","Draw a custom floor plan on an empty level using millimetres. Rooms are nonoverlapping rectangles with opposite corners a and b on wall centre lines. Reuse identical coordinates on shared walls. Each opening's at is its centre on an exact wall line. Optional toward is a point in the room the door swings into.",
+        list.push(function("draw_plan","Draw a custom floor plan on an empty level using millimetres. Rooms are nonoverlapping rectangles with opposite corners a and b on wall centre lines. Reuse identical coordinates on shared walls. Each opening's at is its centre on an exact wall line. For visible door swings, give hinge at the pivot end of the opening and toward anywhere inside the room the door swings into.",
             json!({
                 "rooms":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{
                     "name":text,"a":point,"b":point
                 },"required":["name","a","b"],"additionalProperties":false}},
                 "openings":{"type":"array","maxItems":128,"items":{"type":"object","properties":{
-                    "kind":{"type":"string","enum":["door","window","passage"]},"at":point,"width":number,"toward":point
+                    "kind":{"type":"string","enum":["door","window","passage"]},"at":point,"width":number,"toward":point,"hinge":point
                 },"required":["kind","at","width"],"additionalProperties":false}},
                 "replace":replace
             }),&["rooms"]));
