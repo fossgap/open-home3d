@@ -1,5 +1,6 @@
 //! Dense walk mode. Draw the scene into the 2D camera's native-size target
 //! before the editor overlays. There is no offscreen copy or enlarged image.
+mod submission;
 use super::{Editor, Vec2, Vec3, scene};
 use bevy::{
     core_pipeline::core_2d::graph::{Core2d, Node2d},
@@ -15,6 +16,7 @@ use bevy_egui::render::graph::NodeEgui;
 use home_model::{Id, Surface};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
+use submission::{Draw, Frustum, Stream};
 use wgpu::{self as w, util::DeviceExt};
 
 pub(super) struct WalkPreview;
@@ -237,6 +239,7 @@ fn vertex(point: Vec3, rgb: [u8; 3], alpha: u8, uv: Vec2) -> Packed {
 }
 struct Batch {
     middle: Vec3,
+    half: Vec3,
     radius: f32,
     texture: usize,
     contact: usize,
@@ -252,6 +255,7 @@ struct Geometry {
     horizon: home_model::Horizon,
     buffer: w::Buffer,
     indices: w::Buffer,
+    stream: Option<Stream>,
     maps: Vec<w::BindGroup>,
     batches: Vec<Batch>,
     dome: std::ops::Range<u32>,
@@ -394,9 +398,7 @@ impl Geometry {
             if part.vertices.is_empty() {
                 continue;
             }
-            let (lo, hi) = part.bounds();
-            let middle = (lo + hi) * 0.5;
-            let radius = middle.distance(lo);
+            let (mut lo, mut hi) = part.bounds();
             let texture = map(&part.surface);
             let glass = part.role.is_glass();
             let contact = if part.role == scene::Role::Solid {
@@ -419,13 +421,18 @@ impl Geometry {
                 } else {
                     Vec3::ZERO
                 };
+                let (a, b) = simple.bounds();
+                lo = lo.min(a + offset);
+                hi = hi.max(b + offset);
                 Some(light.append(&mut data, &simple.vertices, offset, glass, false))
             } else {
                 None
             };
+            let half = (hi - lo) * 0.5;
             batches.push(Batch {
-                middle,
-                radius,
+                middle: (lo + hi) * 0.5,
+                half,
+                radius: half.length(),
                 contact,
                 // Panels, imported meshes, plants and other open surfaces
                 // remain double sided. Only cull known solid primitives.
@@ -484,7 +491,7 @@ impl Geometry {
             indices.push(idx);
         }
         data.truncate(used);
-        let indices = device.create_buffer_init(&w::util::BufferInitDescriptor {
+        let index_buffer = device.create_buffer_init(&w::util::BufferInitDescriptor {
             label: Some("Walk indices"),
             contents: bytemuck::cast_slice(&indices),
             usage: w::BufferUsages::INDEX,
@@ -500,7 +507,8 @@ impl Geometry {
             horizon: e.project().sun.horizon.clone(),
             sun,
             buffer,
-            indices,
+            indices: index_buffer,
+            stream: Stream::new(device, indices),
             maps,
             batches,
             dome,
@@ -626,25 +634,16 @@ impl Node for WalkPass {
         pass.set_viewport(x as f32, y as f32, width as f32, height as f32, 0., 1.);
         pass.set_scissor_rect(x, y, width, height);
         pass.set_vertex_buffer(0, g.buffer.slice(..));
-        pass.set_index_buffer(g.indices.slice(..), w::IndexFormat::Uint32);
         pass.set_bind_group(0, &bindings.view, &[]);
         let tan = (pose.fov * 0.5).tan();
         let slope = Vec2::new(tan * aspect, tan);
-        let extent = (slope * slope + Vec2::ONE).powf(0.5);
+        let frustum = Frustum::new(camera, slope, 0.035);
         let focal = height as f32 / (2. * tan);
         let mut visible = Vec::with_capacity(g.batches.len() + 1);
         for b in &g.batches {
-            let point = camera.transform_point3(b.middle);
-            let z = -point.z;
-            if z + b.radius < 0.035
-                || point
-                    .truncate()
-                    .abs()
-                    .cmpgt(slope * z + extent * b.radius)
-                    .any()
-            {
+            let Some(z) = frustum.depth(b.middle - pose.eye, b.half) else {
                 continue;
-            }
+            };
             let mode = if b.contact != 0 {
                 3
             } else if b.glass {
@@ -657,27 +656,39 @@ impl Node for WalkPass {
             } else {
                 &b.full
             };
-            visible.push((
+            visible.push(Draw {
                 mode,
-                b.texture,
-                if b.glass { -z } else { z },
-                range,
-                b.contact,
-            ));
+                texture: b.texture,
+                depth: z,
+                range: range.clone(),
+                contact: b.contact,
+            });
         }
-        visible.push((1, g.maps.len() - 1, f32::MAX, &g.dome, 0));
-        visible.sort_unstable_by(|a, b| {
-            // Floor after solids, transparent objects after the floor.
-            let order = |m: usize| [2, 3, 5, 4, 0, 1][m];
-            order(a.0)
-                .cmp(&order(b.0))
-                .then_with(|| a.1.cmp(&b.1))
-                .then_with(|| a.2.total_cmp(&b.2))
+        visible.push(Draw {
+            mode: 1,
+            texture: g.maps.len() - 1,
+            depth: f32::MAX,
+            range: g.dome.clone(),
+            contact: 0,
         });
+        Draw::sort(&mut visible);
+        let indices = g
+            .stream
+            .as_ref()
+            .and_then(|stream| stream.submit(&mut visible, queue))
+            .unwrap_or(&g.indices);
+        pass.set_index_buffer(indices.slice(..), w::IndexFormat::Uint32);
         let mut mode = usize::MAX;
         let mut active = usize::MAX;
         let mut shadow = usize::MAX;
-        for (next, texture, _, range, contact) in visible {
+        for Draw {
+            mode: next,
+            texture,
+            range,
+            contact,
+            ..
+        } in visible
+        {
             if shadow != contact {
                 pass.set_bind_group(2, &g.maps[contact], &[]);
                 shadow = contact;
@@ -690,7 +701,7 @@ impl Node for WalkPass {
                 pass.set_bind_group(1, &g.maps[texture], &[]);
                 active = texture;
             }
-            pass.draw_indexed(range.clone(), 0, 0..1);
+            pass.draw_indexed(range, 0, 0..1);
         }
         Ok(())
     }
