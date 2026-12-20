@@ -35,7 +35,7 @@ pub(crate) use furnishings::preview_with_depth;
 pub use furnishings::{distant_furniture, furniture_mesh, photo_preview_mesh};
 pub(crate) use materials::tangent_frame;
 pub use materials::{finish_preview, image_for, map_image, map_key, normal_map, pattern, tangent};
-use primitives::*;
+pub(crate) use primitives::Builder;
 pub use scenery::{scenery, sky_color, sky_tint};
 use upholstery::Pad;
 
@@ -430,13 +430,45 @@ impl CameraPose {
     }
     pub fn orbit(l: &Level, aspect: f32, yaw: f32, pitch: f32, zoom: f32, shift: Point) -> Self {
         let (a, b) = l.bounds();
+        // A furniture study has no room or ceiling. Centre its actual
+        // volume so even a short piece is visible at the initial zoom.
+        if l.walls.is_empty()
+            && l.rooms.is_empty()
+            && l.blueprint.is_none()
+            && !l.items.is_empty()
+            && l.items.iter().all(furniture::Design::is_assembly)
+        {
+            let (bottom, top) = l
+                .items
+                .iter()
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), i| {
+                    (lo.min(i.elevation), hi.max(i.elevation + i.height))
+                });
+            return Self::orbit_volume(
+                [xyz(a, bottom), xyz(b, top)],
+                aspect,
+                yaw,
+                pitch,
+                zoom,
+                shift,
+                true,
+            );
+        }
         let top = l
             .items
             .iter()
             .map(|i| i.elevation + i.height)
             .chain(l.walls.iter().map(|w| w.height.max(w.end_height)))
             .fold(2700., f64::max);
-        Self::orbit_volume(xyz(a, -150.), xyz(b, top), aspect, yaw, pitch, zoom, shift)
+        Self::orbit_volume(
+            [xyz(a, -150.), xyz(b, top)],
+            aspect,
+            yaw,
+            pitch,
+            zoom,
+            shift,
+            false,
+        )
     }
     pub fn building(
         p: &Project,
@@ -446,6 +478,9 @@ impl CameraPose {
         zoom: f32,
         shift: Point,
     ) -> Self {
+        if let [l] = p.levels.as_slice() {
+            return Self::orbit(l, aspect, yaw, pitch, zoom, shift).raised(l.elevation);
+        }
         let mut low = Vec3::splat(f32::INFINITY);
         let mut high = Vec3::splat(f32::NEG_INFINITY);
         for l in &p.levels {
@@ -459,19 +494,19 @@ impl CameraPose {
             low = low.min(xyz(a, l.elevation - 150.));
             high = high.max(xyz(b, l.elevation + top));
         }
-        Self::orbit_volume(low, high, aspect, yaw, pitch, zoom, shift)
+        Self::orbit_volume([low, high], aspect, yaw, pitch, zoom, shift, false)
     }
     fn orbit_volume(
-        low: Vec3,
-        high: Vec3,
+        [low, high]: [Vec3; 2],
         aspect: f32,
         yaw: f32,
         pitch: f32,
         zoom: f32,
         shift: Point,
+        close: bool,
     ) -> Self {
-        let size = (high - low).max(Vec3::ONE);
-        let target = (low + high) * 0.5 + xyz(shift, -425.);
+        let size = (high - low).max(Vec3::splat(if close { 0.08 } else { 1. }));
+        let target = (low + high) * 0.5 + xyz(shift, if close { 0. } else { -425. });
         let dir = vec3(
             yaw.sin() * pitch.cos(),
             pitch.sin(),
@@ -481,7 +516,7 @@ impl CameraPose {
         let tan = (fov / 2.).tan();
         let right = Vec3::Y.cross(dir).normalize_or_zero();
         let up = dir.cross(right);
-        let mut distance = 2_f32;
+        let mut distance = if close { 0.25_f32 } else { 2. };
         for x in [-size.x / 2., size.x / 2.] {
             for z in [-size.z / 2., size.z / 2.] {
                 for y in [low.y - target.y, high.y - target.y] {

@@ -436,10 +436,13 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             for w in warnings {
                 eprintln!("{w}")
             }
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&edits).map_err(storage::err)?
-            )
+            let output = serde_json::to_string_pretty(&edits).map_err(storage::err)?;
+            // A dense mesh can fit the apply limit only in its compact form.
+            if output.len() >= 1024 * 1024 {
+                println!("{}", serde_json::to_string(&edits).map_err(storage::err)?)
+            } else {
+                println!("{output}")
+            }
         }
         "trace" => capture::trace(Path::new(arg(1)?), arg(2)?, &args[3..])?,
         "photo" => capture::photo(Path::new(arg(1)?), arg(2)?, &args[3..])?,

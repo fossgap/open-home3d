@@ -26,6 +26,7 @@ pub mod assistant;
 pub mod edit;
 pub mod estimate;
 pub mod exchange;
+pub mod furniture;
 pub mod plugin;
 pub mod render;
 pub mod scene;

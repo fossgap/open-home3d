@@ -22,6 +22,38 @@ impl Direction {
     }
 }
 
+/// Fit a custom piece using its real footprint before it is in the library.
+/// The final placement checks run on the compiled asset with the whole draft.
+pub fn fit_furniture(
+    p: &Project,
+    idx: usize,
+    room: Id,
+    size: [f64; 3],
+    against: Option<Direction>,
+) -> Result<(Point, f64)> {
+    let l = p.levels.get(idx).ok_or("Unknown level.")?;
+    if l.room(room).is_none() {
+        return Err("Use a room ID on the active level.".into());
+    }
+    let home = placement::planning_space(p, idx);
+    let l = &home.levels[idx];
+    let r = l.room(room).ok_or("Use a room ID on the active level.")?;
+    let mut item = make("block", 0, Point::ZERO).unwrap();
+    [item.width, item.depth, item.height] = size;
+    if !item.valid() {
+        return Err("Invalid furniture dimensions.".into());
+    }
+    placement::find_slot(
+        l,
+        r,
+        item,
+        0,
+        against.map(Direction::vector),
+        idx,
+        &home.stair_links(false),
+    )
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LayoutPurpose {

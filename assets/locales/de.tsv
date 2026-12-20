@@ -1589,3 +1589,19 @@ Ground floor	Erdgeschoss
 Untitled home	Unbenanntes Haus
 Build a plan in chat	Grundriss im Chat erstellen
 Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.	Im Assistenten ein Modell mit Bild- und Werkzeugunterstützung wählen. Mit der Büroklammer eine PNG-, JPEG- oder WebP-Datei anhängen und eine bekannte Länge angeben. Live zeigt Änderungen in beiden Ansichten. Stopp stellt die vorige Ansicht wieder her. Übernehmen behält die Änderungen.
+Build furniture	Möbel bauen
+Revise furniture	Möbel ändern
+Add to library	Zur Bibliothek hinzufügen
+{value} parts	{value} Bauteile
+Photo sample	Fotomuster
+Built furniture	Möbel gebaut
+Inspected furniture parts	Möbelteile geprüft
+Sampled material	Material erfasst
+Width × depth × height	Breite × Tiefe × Höhe
+Parts	Bauteile
+Photo textures included. Review them in Details.	Fototexturen enthalten. Unter Details prüfen.
+Build the floor plan or furniture shown in this image.	Erstelle den Grundriss oder das Möbelstück auf diesem Bild.
+Build furniture in chat	Möbel im Chat entwerfen
+Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.	Beschreiben Sie das Möbelstück im Assistenten oder hängen Sie ein Foto an. Geben Sie bekannte Maße an. Ziehen Sie die Vorschau zum Drehen. Prüfen Sie Teile und Fotomuster unter Details. Bitten Sie vor dem Anwenden um Änderungen. Wählen Sie das Möbelstück aus, um es später zu verfeinern.
+Recreate this piece with its finishes.	Baue dieses Möbelstück mit seinen Oberflächen nach.
+1 part	1 Teil

@@ -1,5 +1,8 @@
 //! A chat turn owns its snapshot. The only possible output is a checked
 //! proposal. This module has no handle to an editor, file, socket or history.
+mod assembly;
+#[cfg(test)]
+mod assembly_tests;
 mod definitions;
 mod inspect;
 pub use definitions::schema;
@@ -39,7 +42,12 @@ pub struct Draft {
 pub(super) fn writes(name: &str) -> bool {
     matches!(
         name,
-        "propose_edits" | "plan_layout" | "create_apartment" | "draw_plan" | "trace_plan"
+        "propose_edits"
+            | "plan_layout"
+            | "create_apartment"
+            | "draw_plan"
+            | "trace_plan"
+            | "build_furniture"
     )
 }
 
@@ -95,6 +103,8 @@ impl Workspace<'_> {
             .map(|q| q.ready.commands.as_slice())
             .unwrap_or_default();
         match name {
+            "sample_material" => return assembly::measure(self.image, args),
+            "inspect_furniture" => return assembly::inspect(current, self.level, args),
             "get_project" | "inspect_objects" | "list_catalog" | "get_estimate" => {
                 return inspect::call(
                     current,
@@ -125,11 +135,29 @@ impl Workspace<'_> {
                 .map_err(storage::err)?;
         let base = if replace { self.project } else { current };
         let mut plan = None;
+        let mut built = None;
+        let mut amend = None;
         let edits = match name {
             "propose_edits" => {
-                serde_json::from_value::<Batch>(args)
+                let edits = serde_json::from_value::<Batch>(args)
                     .map_err(storage::err)?
-                    .commands
+                    .commands;
+                if edits
+                    .iter()
+                    .any(|c| matches!(c, Command::BuildFurniture { .. }))
+                {
+                    return Err(
+                        "Use the dedicated build_furniture tool for custom geometry.".into(),
+                    );
+                }
+                edits
+            }
+            "build_furniture" => {
+                let prev = if replace { &[][..] } else { previous };
+                let build = assembly::prepare(base, self.level, self.image, prev, args)?;
+                amend = build.amend;
+                built = Some((build.id, build.metrics));
+                vec![build.command]
             }
             "create_apartment" => serde_json::from_value::<assistant::Apartment>(args)
                 .map_err(storage::err)?
@@ -181,7 +209,20 @@ impl Workspace<'_> {
         } else {
             Vec::new()
         };
-        combined.extend(edits);
+        if let Some(index) = amend {
+            combined.splice(index..=index, edits);
+        } else {
+            combined.extend(edits);
+        }
+        if combined
+            .iter()
+            .any(|c| matches!(c, Command::BuildFurniture { .. }))
+            && serde_json::to_vec(&combined).map_err(storage::err)?.len() >= 1024 * 1024
+        {
+            return Err(
+                "This preview exceeds 1 MiB. Use fewer photo samples or simplify the model.".into(),
+            );
+        }
         let ready = assistant::checked_preview(self.project, self.level, combined, self.stop)?;
         if ready.draft == *self.project {
             return Err("These edits have no effect.".into());
@@ -196,7 +237,7 @@ impl Workspace<'_> {
         let created: Vec<_> = floor
             .items
             .iter()
-            .map(|i| (i.id, i.kind.as_str()))
+            .map(|i| (i.id, inspect::item_kind(i)))
             .chain(floor.rooms.iter().map(|r| (r.id, "room")))
             .chain(floor.walls.iter().map(|w| (w.id, "wall")))
             .chain(
@@ -212,6 +253,15 @@ impl Workspace<'_> {
         let mut result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
             "edits":ready.commands.len(),"created_ids_and_types":created,"estimate_eur":ready.draft.estimate().total(),
             "details":"Success. Do not send these edits again. Complete remaining work or summarize the pending preview."});
+        if let Some((id, metrics)) = built {
+            let item = floor.item(id).ok_or("Missing assembled item.")?;
+            result["furniture"] = json!({
+                "id":id,"name":item.name,"center":item.pos,"angle":item.angle,
+                "size_mm":[item.width,item.depth,item.height],"parts":metrics.copies,
+                "triangles":metrics.triangles,"catalogue_kind":item.preset,
+                "revision":"For corrections call build_furniture with this id and only the named changes."
+            });
+        }
         if matches!(name, "draw_plan" | "trace_plan" | "create_apartment") {
             result["floor"] = json!({
                 "area_m2":(floor.area()*100.).round()/100.,
@@ -263,7 +313,7 @@ impl Workspace<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn workspace(p: &Project) -> Workspace<'_> {
+    pub(super) fn workspace(p: &Project) -> Workspace<'_> {
         static STOP: AtomicBool = AtomicBool::new(false);
         Workspace {
             image: None,

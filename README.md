@@ -77,6 +77,8 @@ Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a mo
 
 To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.” Check the inferred measurements before applying.
 
+To [build custom furniture](docs/automation.md#build-custom-furniture), describe it or attach a photo. Try “Recreate this cabinet. It’s 30 cm wide. Match the black frame, curved pulls and wood grain.” Drag the close-up to turn it. Check the dimensions, parts and sampled textures in **Details**. Ask for changes such as “Open just the bottom drawer by 15 cm.” New pieces go into the project catalogue on approval by default.
+
 Turn on **Live** to watch the plan and 3D view update together. **Stop** or **Esc** restores the previous design or preview. You can also start from a brief such as “Create a furnished two-bedroom apartment of 65 square metres”.
 
 In Alder, try “Move the kitchen against the north wall and add an island”. The model can inspect the floor and use the placement solver to check door swings, aisles and access. Ask for a revision in the same chat. Check **Details** and both views, then choose **Apply** or **Discard**. **Ctrl+Z** undoes the accepted batch.

@@ -121,6 +121,10 @@ impl Attachment {
         (self.0.width, self.0.height)
     }
 
+    pub(super) fn pixels(&self) -> Result<image::RgbaImage> {
+        exchange::decode_image(&self.0.bytes)
+    }
+
     #[cfg(feature = "desktop")]
     pub fn thumbnail(&self) -> &image::RgbaImage {
         &self.0.thumbnail

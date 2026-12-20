@@ -31,6 +31,21 @@ Use the model menu to switch profiles or **Add provider**. **Settings → More s
 
 *The file picker, clipboard and review steps in this example use a local test provider and a generated plan.*
 
+### Build custom furniture
+
+1. In **Assistant**, enable editor tools and leave **Read only** off. Describe the piece, or use a model with vision and attach a photo. You can start on a blank floor or specify a room in an existing home.
+2. Give any known measurements. For example, “Reproduce this four-drawer chest in the bedroom. It’s 30 cm wide. Match the black metal frame, wood grain and curved finger pulls. Leave the lower drawer open.” If you know the closed depth, include it. A single view leaves the scale, hidden faces and internal construction uncertain.
+3. Drag the close-up to rotate the model. In **Details**, switch to **Front** or **Side** and check the parts and material samples. A menu lets you inspect each piece in a set. Dimensions include projecting handles, feet and open drawers. **Live** can show the structure in stages while the model works.
+4. Ask for a revision, such as “Close the lower drawer and make the frame 12 mm thick.” **Apply** keeps the result as one piece and normally adds a reusable copy to the project catalogue. Ask for a one-off piece to skip that copy. **Discard** drops the pending changes. **Ctrl+Z** undoes an approval.
+
+![A pending drawer revision in the assistant with the changed footprint and open drawer visible in the two editor views](images/assistant-furniture.png)
+
+*The desktop test uses a local test provider and a plain colour sample. Extending the drawer increases the overall depth from 30 to 45 cm while the cabinet stays in place.*
+
+After reopening the home, select the piece and ask for another change. The assistant can read its named components even in a fresh chat. Editing a placed instance leaves existing copies and presets alone. Ask to save the revision as a new catalogue variant to reuse it. Drawer positions are part of the design. To change one, request a new position in chat.
+
+The provider chooses the geometry. The editor builds it locally from the returned dimensions and checks the placement. For a fully offline workflow that uses outlines, side views and depth maps, use **File → Furniture from photo**.
+
 ### Watch the assistant work
 
 **Live** is on by default. After a successful editing tool call, both views show the checked proposal while the assistant continues. A large apartment can show the walls, openings and furnishings in stages. Turn **Live** off to see the starting design and on again to see the latest stage. Changing the view makes no extra provider request. **Stop** or **Esc** during a request restores the previous preview or the original design. A fast reply can go straight to review.
@@ -49,11 +64,13 @@ Opening Assistant and editing settings do not contact a provider. Listing models
 
 The client sends selected fields from the in-memory design, including unsaved edits. It does not automatically attach project archives, file paths, coordinates from the sun-location settings, textures, blueprints or model geometry assets.
 
-Only images you attach are sent. The editor rotates the image according to its metadata, scales its longest side to at most 2048 pixels and re-encodes the pixels without the original metadata or filename. Text visible in the image remains visible to the provider. The latest attachment in the retained conversation is included with follow-ups and tool rounds. Send a new image to replace the reference, or use **New chat** to start without one. Chat attachments stay in memory and are excluded from project files.
+Only images you attach are sent. The editor rotates the image according to its metadata, scales its longest side to at most 2048 pixels and re-encodes the pixels without the original metadata or filename. Text visible in the image remains visible to the provider. The latest attachment in the retained conversation is included with follow-ups and tool rounds. Send a new image to replace the reference, or use **New chat** to start without one.
+
+Chat attachments stay in memory. An approved piece can include 128 × 128 RGB texture samples extracted from the attachment. Review those patches in **Details** before sharing a project, catalogue or export. CLI command lists with photo materials also contain the sampled pixels. When inspecting a saved piece, the provider can read component geometry and material settings, including which materials have photo textures. Inspection never returns the saved image data or GLB file.
 
 The provider also receives information that you type into chat. Its own retention and billing terms apply. Open Home 3D requests `store: false` on Responses and keeps conversation text only in memory. Up to 32 completed exchanges within a 48 KiB history window are reused. Tool results stay within the current turn. Profiles, endpoints, models and chats without tools have separate conversation histories. Removing a provider, changing credentials or switching homes clears the associated chats.
 
-Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan` and `propose_edits`. When an image is present the model can also call `trace_plan` to detect walls and openings on a scratch copy. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
+Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan`, `build_furniture`, `inspect_furniture` and `propose_edits`. With an attachment the model can also use `trace_plan` for walls and openings or `sample_material` to measure a colour. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
 
 ### Credentials and upgrades
 
@@ -136,6 +153,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `cut_floor` | `id`, `points` | Cut a closed polygon inside a room by ID. The opening passes through that room’s floor and ceiling. |
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |
 | `place` | `kind`, `at`, optional `angle` | Catalogue key, bottom centre, rotation defaulting to zero |
+| `build_furniture` | `design`, `at`, optional `id`, `angle`, `catalogue` | Assemble a [custom piece](#furniture-geometry) at its bottom centre. Supply an assembled item's ID to replace its design. Set `catalogue` to `true` for a reusable copy. |
 | `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). Set `original` to `true` to use an attached model. For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |
 | `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
@@ -162,6 +180,51 @@ For example, the following array moves the partition in the **Adjoining rooms** 
 “Add a laptop on the standing desk” checks the actual desk angle and dimensions and searches its free surface. A tabletop proposal requires a supporting piece. The raw `place` command uses the highest work surface that contains the full footprint and falls back to the floor. Overhead fixtures use the ceiling at their centre.
 
 For a measured unit, start with **File → Adjoining rooms** and try “Add a wardrobe 210 x 60 x 220 cm with three compartments, four shelves and 2 drawers in the bedroom”. The search uses the requested footprint. Shelf and drawer counts apply to each compartment. Preview the size and fittings before accepting the change. To vary the layout by compartment, select an existing wardrobe and load the [Fitted wardrobe plugin](../examples/plugins/fitted-cabinet.json).
+
+### Furniture geometry
+
+The chat tool `build_furniture` takes `name`, `materials` and `parts` at the top level. Use `room` with an optional wall `direction` for automatic placement, or provide a plan centre `at` and clockwise `angle`. On an empty floor the first piece can stand alone at the origin. A new chat build defaults to `catalogue: true`. The result includes a placement ID, the size including projections and a catalogue key for placing copies.
+
+Use `inspect_furniture` with that ID to read the current geometry, including pending changes. With more than 16 named parts, follow `next_offset` using `offset`. A follow-up `build_furniture` call can send just the changes, such as `{"id":42,"parts":[{"name":"Lower drawer","extension":150}]}`. Matching names update existing parts or materials. New names add entries. Use `remove_parts` or `remove_materials` with a list of names to remove them. A revision of an approved placement defaults to `catalogue: false`.
+
+With an active attachment, a chat material can include `"sample":[left,top,right,bottom]` in image fractions from 0 to 1. For a surface seen at an angle, supply four `[x,y]` corners clockwise from the top left. The editor corrects perspective and maps the patch onto the part. `sample_material` accepts the same coordinates and returns the average RGB for choosing a solid colour. An explicit replacement colour or different finish clears an old photo sample. The provider cannot pass raw pixels, a path or a URL.
+
+In a command array, `build_furniture` takes the **complete** `design`, a plan centre `at` and optionally an existing assembled item `id`. Set `catalogue` explicitly to keep a preset. Here is a small example for **Review commands** on a blank floor.
+
+```json
+[
+  {
+    "op": "build_furniture",
+    "at": [0, 0],
+    "catalogue": true,
+    "design": {
+      "name": "Side table",
+      "materials": [
+        {"name": "Steel", "finish": "metal", "color": [35, 40, 45]},
+        {"name": "Timber", "finish": "oak"}
+      ],
+      "parts": [
+        {"name": "Stand", "material": "Steel", "shape": "frame", "size": [400, 360, 480], "thickness": 14, "rail_height": 60},
+        {"name": "Top", "material": "Timber", "shape": "box", "at": [-10, -10, 480], "size": [420, 380, 20], "radius": 4}
+      ]
+    }
+  }
+]
+```
+
+Part coordinates are local millimetres in `[right,front,up]` order. A part's `at` defaults to the rear left bottom corner at `[0,0,0]`. Its `size` is `[width,depth,height]`. Use `rotate` for rotations in degrees about its centre in axis order. `count` includes the first copy and `step` offsets successive copies. Materials accept a finish, RGB colour, roughness and metallic factors from 0 to 1, and a glass flag. `vertical_grain` turns the texture on a part by 90 degrees.
+
+| Shape | Geometry |
+|---|---|
+| `box` | Rectangular solid with optional rounded edge `radius` |
+| `panel` | Extruded rectangle or custom `outline` with optional through `holes`. Use local `[right,up]` polygons. A rectangular panel can have a curved top `notch` given by width and drop. |
+| `frame` | Four posts and two sets of rails with square `thickness`. `rail_height` raises the lower rails above the feet. |
+| `drawer` | Hollow bottom, sides, back and front. Supports the panel cuts, board `thickness`, `body_height` and forward `extension` from zero to the closed depth. |
+| `cylinder`, `ellipsoid` | Round or elliptical sections. On cylinders, `top_scale` tapers the top down to a point at zero. |
+| `beam`, `rod` | A square or round member between `at` and `end`. Set `thickness` for the side or diameter and omit `size`. |
+| `mesh` | Free geometry. Give `vertices` as offsets from `at`, outward-facing `triangles` as zero-based index triples and optional `uv` pairs in the unit square. Omit `size`. |
+
+One piece allows 96 named parts, 64 copies per part, 256 total instances, 16 materials, eight photo samples and 32,000 triangles. A panel allows 16 holes and 512 points. Each free mesh can have up to 1,024 vertices and 2,048 triangles. Use the [shared tool schema](../src/furniture_schema.rs) and [geometry checks](../crates/home/src/furniture/geometry.rs) for the full input rules.
 
 ### Parameterised plugins
 

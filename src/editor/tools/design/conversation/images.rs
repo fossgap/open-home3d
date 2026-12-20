@@ -104,7 +104,7 @@ impl Thread {
 
     pub(super) fn image_prompt(&self, profile: &Profile, review: bool) -> &'static str {
         tr(if profile.tools && (review || !self.read_only) {
-            "Build this floor plan."
+            "Build the floor plan or furniture shown in this image."
         } else {
             "Describe this image."
         })

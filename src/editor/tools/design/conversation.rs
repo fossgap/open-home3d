@@ -12,6 +12,7 @@ use std::sync::{
 };
 mod images;
 mod live;
+mod piece;
 mod settings;
 use images::Picture;
 use std::collections::VecDeque;
@@ -136,6 +137,7 @@ pub(super) struct Chat {
     active: Option<Scope>,
     pending: Option<Pending>,
     frames: VecDeque<chat::Snapshot>,
+    piece: Option<piece::Piece>,
     hide_live: bool,
     details: bool,
     original: Option<Project>,
@@ -153,6 +155,7 @@ impl Chat {
     }
 
     pub(super) fn reviewed(&mut self, apply: bool, count: usize) {
+        self.piece = None;
         self.original = None;
         self.details = false;
         self.pending = None;

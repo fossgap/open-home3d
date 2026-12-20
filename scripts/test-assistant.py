@@ -53,7 +53,7 @@ def main():
         advice = chat("advice")
         assert "27.05 m²" in advice["text"] and advice["commands"] is None
         assert advice["calls"] == 4 and advice["tokens"] == 74
-        assert {t["name"] for t in advice["tools"]} == READ
+        assert {t["name"] for t in advice["tools"]} == READ - {"inspect_furniture"}
         assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | WRITE
         assert "27.05 m²" in cli("consult", home, "read")
         assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ
@@ -160,6 +160,31 @@ def main():
         cli("chat", blank, "invalid", "--image", home, error="PNG, JPEG or WebP")
         assert len(provider.requests) == count and blank.read_bytes() == untouched
         print("Both vision formats, metadata removal, image rejection and read-only input passed.", flush=True)
+
+        for i, settings in enumerate((env, responses_env)):
+            furniture = json.loads(cli("chat", blank, "build a chest", "--image", diagram, settings=settings))
+            assert not furniture["incomplete"] and not furniture["applied"]
+            assert all(t["ok"] for t in furniture["tools"]) and furniture["tools"][0]["name"] == "build_furniture"
+            command, = furniture["commands"]
+            assert command["op"] == "build_furniture" and command["catalogue"]
+            swatch = command["design"]["materials"][0]["swatch"]
+            assert swatch and all(swatch not in json.dumps(r) for r in provider.requests)
+            edit_file.write_text(json.dumps(furniture["commands"]))
+            cabinet = root / f"chest-{i}.oh3d"
+            cli("apply", blank, edit_file, cabinet)
+            assert blank.read_bytes() == untouched
+            summary = json.loads(cli("check", cabinet))
+            assert summary["levels"][0]["items"] == 1 and summary["assets"] == 2
+            revision = json.loads(cli("interpret", cabinet, "open the bottom drawer"))
+            assert len(revision) == 1 and revision[0]["id"] == 2
+            assert revision[0]["design"]["materials"][0]["swatch"] == swatch
+            assert revision[0]["design"]["parts"][-1]["extension"] == 152
+            edit_file.write_text(json.dumps(revision))
+            opened = root / f"opened-{i}.oh3d"
+            cli("apply", cabinet, edit_file, opened)
+            assert json.loads(cli("check", opened))["levels"][0]["items"] == 1
+            assert json.loads(cli("check", cabinet)) == summary
+        print("Custom furniture, texture privacy and saved component revisions passed.", flush=True)
 
         # A saved provider can be used without a process-wide API key. Even
         # when one exists, it must never be attached to a different base URL.

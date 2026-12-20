@@ -104,7 +104,12 @@ impl Chat {
         let mut live = !self.hide_live;
         let original = review && editor.draft.is_none();
         let profile = settings.profile();
-        let thread = self.session().current();
+        let piece = &mut self.piece;
+        let thread = self
+            .chats
+            .entry(self.active.clone().unwrap())
+            .or_default()
+            .current();
         thread.poll_image(ui.ctx());
         ui.separator();
         let mut send = false;
@@ -123,6 +128,9 @@ impl Chat {
                     thread.welcome(editor, ui, profile, h);
                 } else {
                     send = thread.turns(ui, busy, review);
+                    if let Some(piece) = piece::choose(piece, editor, ui) {
+                        piece.show(ui, false);
+                    }
                     if let Some(view) = &editor.tools.design.live_view {
                         ui.label(
                             RichText::new(locale::with_value(
@@ -299,6 +307,10 @@ impl Chat {
             .show(ui, |ui| {
                 ui.add_enabled_ui(self.pending.is_none(), |ui| editor.layout_options(ui));
                 let panel = &editor.tools.design;
+                if let Some(piece) = piece::choose(&mut self.piece, editor, ui) {
+                    piece.show(ui, true);
+                    ui.separator();
+                }
                 for warning in &panel.warnings {
                     ui.colored_label(RED, locale::notice(warning));
                 }
@@ -429,7 +441,13 @@ impl Thread {
         } else {
             "Which room has the most space?"
         };
-        let examples = if profile.tools {
+        let examples = if self.image.is_some() && profile.tools && !self.read_only {
+            [
+                "Recreate this piece with its finishes.",
+                "Build this floor plan.",
+                "Describe this image.",
+            ]
+        } else if profile.tools {
             [
                 example,
                 "Add a plant to the bedroom",
@@ -705,6 +723,9 @@ fn tool_name(name: &str) -> &'static str {
         "create_apartment" => "Designed apartment",
         "draw_plan" => "Drew floor plan",
         "trace_plan" => "Traced image",
+        "build_furniture" => "Built furniture",
+        "inspect_furniture" => "Inspected furniture parts",
+        "sample_material" => "Sampled material",
         "describe_edit" => "Checked editing options",
         "propose_edits" => "Checked proposed changes",
         _ => "Unavailable tool",

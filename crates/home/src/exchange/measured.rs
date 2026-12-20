@@ -65,14 +65,23 @@ impl ModelImport {
             "glb" => "model/gltf-binary",
             _ => return Err("Choose OBJ, DAE, 3DS, KMZ, model ZIP, GLB or embedded glTF".into()),
         };
-        let (data, extent) = super::mesh::measured_model(mime, &bytes)?;
-        let mut item = make("block", 0, Point::ZERO).unwrap();
-
-        item.name = path
+        let name = path
             .file_stem()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
+        Self::from_bytes(bytes, mime, name, asset_name(path))
+    }
+
+    pub(crate) fn from_bytes(
+        bytes: Vec<u8>,
+        mime: &str,
+        name: String,
+        source: String,
+    ) -> Result<Self> {
+        let (data, extent) = super::mesh::measured_model(mime, &bytes)?;
+        let mut item = make("block", 0, Point::ZERO).unwrap();
+        item.name = name;
 
         if !item.valid() {
             return Err("Invalid model dimensions".into());
@@ -82,14 +91,14 @@ impl ModelImport {
         // import in the user's library. Source bytes are shared, not copied.
         let mut staged = Project::blank();
 
-        let hash = staged.asset(bytes, asset_name(path), mime, "Owner", "Private")?;
+        let hash = staged.asset(bytes, source.clone(), mime, "Owner", "Private")?;
         item.kind = format!("model-{hash}");
         item.model = Some(hash);
 
         let colored = texture.is_some() || data.vertices.iter().any(|v| v.color != [255; 3]);
         item.surface = Surface::new(if colored { [255; 3] } else { [210; 3] }, Finish::Matte);
         if let Some(texture) = texture {
-            let name = format!("{} · embedded colour map", asset_name(path));
+            let name = format!("{source} · embedded colour map");
             item.surface.texture =
                 Some(staged.asset(texture, name, "image/png", "Owner", "Private")?);
         }
@@ -108,7 +117,7 @@ impl ModelImport {
                 (MapChannel::Emissive, "emissive", maps.emissive),
             ] {
                 if let Some(image) = image {
-                    let name = format!("{} · embedded {label} map", asset_name(path));
+                    let name = format!("{source} · embedded {label} map");
                     let key = staged.asset(png(&image)?, name, "image/png", "Owner", "Private")?;
                     item.surface.set_map(kind, Some(key));
                 }
@@ -159,7 +168,12 @@ impl ModelImport {
         }
         Ok(size)
     }
-    pub fn insert(mut self, p: &mut Project, scale: ModelSize, up: ModelUp) -> Result<String> {
+    /// Prepare a model for either a library import or a placed assembly.
+    pub(crate) fn fitted(
+        mut self,
+        scale: ModelSize,
+        up: ModelUp,
+    ) -> Result<(Item, BTreeMap<String, Asset>)> {
         let size = self.dimensions(scale, up)?;
         let mut item = self.item;
         [item.width, item.depth, item.height] = size;
@@ -173,11 +187,16 @@ impl ModelImport {
             item.model_style.get_or_insert_with(Default::default).axes = rotate.to_cols_array();
         }
         item.height_field = crate::HeightField::read(&item, &self.vertices);
+        Ok((item, self.assets))
+    }
+
+    pub fn insert(self, p: &mut Project, scale: ModelSize, up: ModelUp) -> Result<String> {
+        let (item, assets) = self.fitted(scale, up)?;
         let mut staged = p.clone();
         let key = item.kind.clone();
         staged.custom.retain(|i| i.library_key() != key);
         staged.custom.push(item);
-        for (hash, asset) in self.assets {
+        for (hash, asset) in assets {
             staged.assets.entry(hash).or_insert(asset);
         }
         staged.validate()?;

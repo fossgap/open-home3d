@@ -81,6 +81,17 @@ pub enum Command {
         #[serde(default)]
         angle: f64,
     },
+    /// An instance and its optional library entry form a single edit.
+    BuildFurniture {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<Id>,
+        design: std::sync::Arc<furniture::Design>,
+        at: Point,
+        #[serde(default)]
+        angle: f64,
+        #[serde(default)]
+        catalogue: bool,
+    },
     Move {
         id: Id,
         delta: Point,
@@ -151,6 +162,7 @@ impl Command {
     }
     pub fn target(&self) -> Option<Id> {
         match self {
+            Self::BuildFurniture { id, .. } => *id,
             Self::Open { wall, .. } => Some(*wall),
             Self::Move { id, .. }
             | Self::CutFloor { id, .. }
@@ -182,6 +194,7 @@ impl Command {
             }
         } else {
             let layer = match self {
+                Self::BuildFurniture { .. } => 1,
                 Self::Place { kind, .. } if p.fitting(kind).is_none() => 1,
                 Self::Note { .. } => 2,
                 _ => 0,
@@ -309,6 +322,15 @@ impl Command {
                 o.joinery = settings.clone();
                 o.flip = *flip;
                 selected = Some(*id);
+            }
+            Self::BuildFurniture {
+                id,
+                design,
+                at,
+                angle,
+                catalogue,
+            } => {
+                selected = Some(design.apply(p, level, *id, *at, *angle, *catalogue)?);
             }
             Self::Place { kind, at, angle } => {
                 if p.fitting(kind).is_some() {
@@ -770,6 +792,7 @@ impl History {
             Command::AddFloor { .. } => "Draw floor",
             Command::CutFloor { .. } => "Cut floor",
             Command::Place { .. } => "Add furniture",
+            Command::BuildFurniture { .. } => "Build furniture",
             Command::Open { .. } => "Cut opening",
             Command::Fit { .. } => "Change opening",
             Command::Move { .. } => "Move",

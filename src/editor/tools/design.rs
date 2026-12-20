@@ -88,7 +88,32 @@ impl Editor {
         }
         panel.review = true;
         panel.source = source;
-        panel.proposal = serde_json::to_string_pretty(&ready.commands).unwrap();
+        panel.proposal = if source == Source::Chat
+            && ready
+                .commands
+                .iter()
+                .any(|c| matches!(c, Command::BuildFurniture { .. }))
+        {
+            // Samples are visible in the material list. A base64 dump can
+            // be hundreds of kilobytes and is neither useful nor editable here.
+            let mut shown = serde_json::to_value(&ready.commands).unwrap();
+            for entry in shown.as_array_mut().unwrap() {
+                if let Some(materials) = entry
+                    .get_mut("design")
+                    .and_then(|d| d.get_mut("materials"))
+                    .and_then(|m| m.as_array_mut())
+                {
+                    for m in materials {
+                        if let Some(sample) = m.get_mut("swatch") {
+                            *sample = serde_json::Value::String(tr("Photo sample").to_owned());
+                        }
+                    }
+                }
+            }
+            serde_json::to_string_pretty(&shown).unwrap()
+        } else {
+            serde_json::to_string_pretty(&ready.commands).unwrap()
+        };
         panel.commands = ready.commands;
         panel.problem.clear();
         panel.warnings = ready.warnings;
@@ -562,6 +587,32 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
     };
     let paint = |color: &Paint| format!("#{:02X}{:02X}{:02X}", color[0], color[1], color[2]);
     match cmd {
+        Command::BuildFurniture {
+            id,
+            design,
+            catalogue,
+            ..
+        } => {
+            let count = design.parts.iter().map(|p| p.count).sum::<usize>();
+            let mut s = format!(
+                "{} {}   ·   {}",
+                tr(if id.is_some() {
+                    "Revise furniture"
+                } else {
+                    "Build furniture"
+                }),
+                design.name,
+                if count == 1 {
+                    tr("1 part").to_owned()
+                } else {
+                    locale::with_value("{value} parts", count)
+                }
+            );
+            if *catalogue {
+                s.push_str(&format!("   ·   {}", tr("Add to library")));
+            }
+            s
+        }
         Command::Place { kind, .. } => {
             let label = CATALOG
                 .iter()

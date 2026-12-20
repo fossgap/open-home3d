@@ -48,10 +48,20 @@ fn brief(name: &str) -> String {
     name.chars().take(128).collect()
 }
 
+// Assembly kinds include the embedded model's asset hash. A provider
+// placing a copy needs the catalogue key, if the piece has one.
+pub(super) fn item_kind(i: &Item) -> &str {
+    if furniture::Design::is_assembly(i) {
+        i.preset.as_deref().unwrap_or("assembled")
+    } else {
+        &i.kind
+    }
+}
+
 fn inspect(l: &Level, q: &Query) -> Result<Value> {
     let furniture = l.items.iter().filter_map(|i| {
         // Skip polygon tests for items outside an ID or category query.
-        if !q.accepts("furniture", i.id, &format!("{} {}", i.kind, i.name)) {
+        if !q.accepts("furniture", i.id, &format!("{} {}", item_kind(i), i.name)) {
             return None;
         }
         let room = l.rooms.iter().find(|r| r.contains(i.pos)).map(|r| r.id);
@@ -59,11 +69,12 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
             return None;
         }
         Some(json!({
-            "type": "furniture", "id": i.id, "kind": i.kind, "name": brief(&i.name),
+            "type": "furniture", "id": i.id, "kind": item_kind(i), "name": brief(&i.name),
             "center": i.pos, "room": room, "width": i.width, "depth": i.depth,
             "height": i.height, "elevation": i.elevation, "angle": i.angle,
             "surface": surface(&i.surface), "price_eur": i.price, "locked": i.locked,
-            "group": i.group, "construction": i.construction, "lamp": i.lamp
+            "group": i.group, "construction": i.construction, "lamp": i.lamp,
+            "assembled": furniture::Design::is_assembly(i)
         }))
     });
     let rooms = l.rooms.iter()
@@ -158,7 +169,7 @@ pub(super) fn call(
                 .iter()
                 .skip(offset)
                 .take(page)
-                .map(|i| json!({"id":i.id,"name":brief(&i.name),"kind":i.kind}))
+                .map(|i| json!({"id":i.id,"name":brief(&i.name),"kind":item_kind(i),"assembled":furniture::Design::is_assembly(i)}))
                 .collect::<Vec<_>>();
             Ok(json!({
                 "name":brief(&p.name),"active_level":p.levels[active].id,"selected":selected,

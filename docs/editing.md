@@ -167,6 +167,8 @@ To try a different background for one render, add `--sky hills`, `--sky meadow` 
 
 ### Model furniture from photographs
 
+For a piece with separate named parts, such as a steel frame and wooden drawers, [build custom furniture in Assistant](automation.md#build-custom-furniture). That workflow sends the attachment to your chosen vision model. The outline and depth tools below work offline and keep the original photographs in the project.
+
 1. Photograph the front straight on against a contrasting background. Keep the whole piece in frame. In **Library**, open the import menu, choose the photo option and give the real width. The height estimate uses the visible outline after removing the background.
 2. In **Furniture from photos**, click the background or adjust **Tolerance**. The blue tint marks the part kept. **Trace outline** replaces this automatic selection with a polygon. **Brush → Erase** cuts out unwanted regions and **Keep** restores missing material. Use **Undo stroke** to take back a correction.
 3. For a known distance, use **Measure**, click two points on one face, enter the distance in millimetres and click **Set scale**. Use **Width**, **Height** and **Depth** for exact measurements. With one photo, enter the depth yourself. The initial shape has uniform depth.

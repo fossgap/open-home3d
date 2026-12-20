@@ -29,6 +29,12 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             &[],
         ),
         function(
+            "inspect_furniture",
+            "Read named components, materials and sizes of a piece created with build_furniture. Use its placed item id on the active floor, including a pending preview.",
+            json!({"id":id,"offset":page,"limit":limit}),
+            &["id"],
+        ),
+        function(
             "list_catalog",
             "Find furniture by name, category or kind. Use the exact returned kind to place it.",
             json!({"query":text,"offset":page,"limit":limit}),
@@ -41,6 +47,10 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             &[],
         ),
     ];
+    if has_image {
+        list.push(function("sample_material","Measure RGB in a patch of the attached image. To use the actual texture pass the same sample directly on a build_furniture material.",
+            json!({"sample":crate::furniture_schema::sample()}),&["sample"]));
+    }
     if editable {
         // Keep the advertised schema small enough for local context windows.
         // Exact per-operation schemas come from the same source as MCP.
@@ -50,9 +60,21 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             .unwrap()
             .iter()
             .map(|choice| choice["properties"]["op"]["const"].clone())
+            .filter(|op| op != "build_furniture")
             .collect::<Vec<_>>();
         let op = json!({"type":"string","enum":names});
         let replace = json!({"type":"boolean","description":"Replace the pending proposal and start from the real design. Defaults to false (append)."});
+        list.push(function("build_furniture",
+            "Construct custom 3D furniture from named materials and parts, or revise it by placed id. For a new piece give name, materials, parts and room for automatic placement (or exact plan centre at). For revisions give id and only changed fields keyed by name, or new parts. One piece is one editable placement. All sizes in mm. Component at is its rear-left-bottom corner, +right,+front,+up. Use distinct named drawers to vary extension.",
+            json!({
+                "id":id,"name":text,"room":id,"at":point,"angle":number,
+                "direction":{"type":"string","enum":["north","south","east","west"],"description":"Preferred wall for automatic room placement."},
+                "catalogue":{"type":"boolean","description":"Also keep a reusable copy. Defaults to true for new furniture, false for revisions of approved furniture."},
+                "materials":crate::furniture_schema::materials(has_image),
+                "parts":crate::furniture_schema::parts(true),
+                "remove_parts":{"type":"array","items":text},"remove_materials":{"type":"array","items":text},
+                "replace":replace
+            }),&[]));
         list.push(function("create_apartment","Create a complete apartment on an empty level in one call. Includes an open kitchen/living room, bedrooms, bathroom, separate WC, hall, doors, windows, storage and furniture. T2/T3/T4/T5 have 1/2/3/4 bedrooms. Use draw_plan instead for reference drawings.",
             json!({
                 "bedrooms":{"type":"integer","minimum":1,"maximum":4},

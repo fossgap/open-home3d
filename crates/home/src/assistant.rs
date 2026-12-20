@@ -6,7 +6,7 @@ mod floor;
 mod language;
 mod planner;
 pub use floor::{Apartment, FloorPlan, PlanOpening, PlanRoom};
-pub use planner::{Direction, Layout, LayoutPurpose};
+pub use planner::{Direction, Layout, LayoutPurpose, fit_furniture};
 mod placement;
 mod proposals;
 mod scheme;

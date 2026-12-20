@@ -2,6 +2,7 @@ mod chat;
 mod cli;
 #[cfg(feature = "desktop")]
 mod editor;
+mod furniture_schema;
 mod mcp;
 #[cfg(feature = "desktop")]
 mod world;

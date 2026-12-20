@@ -10,8 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KEY = "test-key-not-a-real-credential"
 MODEL = "fixture-chat"
-READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog"}
-WRITE = {"draw_plan", "create_apartment", "plan_layout", "describe_edit", "propose_edits"}
+READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog", "inspect_furniture"}
+WRITE = {"draw_plan", "create_apartment", "plan_layout", "describe_edit", "propose_edits", "build_furniture"}
 
 
 def encode(value):
@@ -29,6 +29,27 @@ PLAN = {
         {"kind": "door", "at": [800, 3120], "width": 930, "toward": [800, 2000], "hinge": [1265, 3120]},
     ],
 }
+
+
+def chest(photo):
+    wood = {"name": "Oak", "finish": "oak"}
+    if photo:
+        wood["sample"] = [0.46, 0.34, 0.66, 0.43]
+    return {
+        "name": "Oak chest",
+        "materials": [wood, {"name": "Iron", "color": [29, 29, 32], "finish": "metal"}],
+        "parts": [
+            {"name": "Stand", "material": "Iron", "shape": "frame", "size": [300, 300, 800],
+             "thickness": 16, "rail_height": 74, "radius": 1},
+            {"name": "Sides", "material": "Oak", "shape": "box", "at": [16, 0, 90],
+             "size": [12, 300, 694], "count": 2, "step": [256, 0, 0], "vertical_grain": True},
+            {"name": "Top", "material": "Oak", "shape": "box", "at": [16, 16, 784], "size": [268, 268, 16]},
+            {"name": "Back", "material": "Oak", "shape": "box", "at": [28, 12, 90], "size": [244, 4, 694]},
+            {"name": "Base", "material": "Oak", "shape": "box", "at": [28, 16, 90], "size": [244, 268, 12]},
+            *[{"name": f"Drawer {i + 1}", "material": "Oak", "shape": "drawer", "at": [29, 18, 614 - i * 170],
+               "size": [242, 280, 167], "thickness": 12, "notch": [86, 28]} for i in range(4)],
+        ],
+    }
 
 
 def check_drawing(result):
@@ -171,11 +192,12 @@ class Handler(BaseHTTPRequestHandler):
         assert data["store"] is False
         assert data["instructions"] and "messages" not in data and "previous_response_id" not in data
         vision = isinstance(data["input"][0]["content"], list)
-        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan"} if vision else set())
+        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan", "sample_material"} if vision else set())
         assert all(tool["type"] == "function" and not tool["strict"] for tool in data["tools"])
         messages = data["input"]
         assert messages[0]["role"] == "user"
         prompt = user_text(messages[0], responses=True)
+        furniture = prompt == "build a chest"
         content = ""
         if len(messages) == 1:
             items = [
@@ -184,9 +206,9 @@ class Handler(BaseHTTPRequestHandler):
                     "type": "function_call",
                     "id": "fc_123",
                     "call_id": "c_123",
-                    "name": "draw_plan" if vision else "propose_edits",
+                    "name": "build_furniture" if furniture else "draw_plan" if vision else "propose_edits",
                     "arguments": json.dumps(
-                        PLAN if vision else {"commands": [{"op": "rename", "id": 20, "name": "Reading room"}]}
+                        chest(vision) if furniture else PLAN if vision else {"commands": [{"op": "rename", "id": 20, "name": "Reading room"}]}
                     ),
                 },
             ]
@@ -195,9 +217,11 @@ class Handler(BaseHTTPRequestHandler):
             output = messages[3]
             assert output["type"] == "function_call_output" and output["call_id"] == "c_123"
             assert json.loads(output["output"])["applied"] is False
-            if vision:
+            if furniture:
+                assert json.loads(output["output"])["furniture"]["size_mm"] == [300, 300, 800]
+            elif vision:
                 check_drawing(json.loads(output["output"]))
-            content = "The plan is ready." if vision else "The reading room is ready to preview."
+            content = "The chest is ready." if furniture else "The plan is ready." if vision else "The reading room is ready to preview."
             items = [
                 {
                     "type": "message",
@@ -243,7 +267,8 @@ class Handler(BaseHTTPRequestHandler):
         prompt = user_text(messages[question]).strip().lower()
         answers = messages[question + 1 :]
         names = {t["function"]["name"] for t in data.get("tools", [])}
-        assert names in (READ | WRITE | ({"trace_plan"} if images else set()), READ, set())
+        reads = READ | ({"sample_material"} if images else set())
+        assert names in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
         if not names:
             assert "tools" not in data and "Active level ID" not in messages[0]["content"]
             assert "Selected IDs" not in messages[0]["content"]
@@ -265,9 +290,9 @@ class Handler(BaseHTTPRequestHandler):
             assert images
             return self.respond(400, b'{"error":"private response text"}')
         if prompt == "describe this image.":
-            assert images and names in (READ, set())
+            assert images and names in (reads, set())
             return self.reply("An annotated floor plan.")
-        if prompt in ("build this floor plan.", "build the following plan", "use 7.24 metres"):
+        if prompt in ("build this floor plan.", "build the floor plan or furniture shown in this image.", "build the following plan", "use 7.24 metres"):
             assert len(images) == 1
             if prompt == "use 7.24 metres":
                 assert images[0] == messages[question - 2]
@@ -275,6 +300,50 @@ class Handler(BaseHTTPRequestHandler):
                 return self.calls(("draw_plan", PLAN))
             check_drawing(results[0])
             return self.reply("Two rooms and three openings are ready to review.")
+        if prompt == "build two pieces":
+            if not results:
+                # The two pieces exercise text-only construction, indexed
+                # geometry, tapered parts and separate library decisions.
+                return self.calls(
+                    ("build_furniture", {
+                        "name": "Wedge", "materials": [{"name": "Red", "color": [213, 59, 49]}],
+                        "parts": [{"name": "Base", "material": "Red", "shape": "mesh",
+                                   "vertices": [[0, 0, 0], [600, 0, 0], [0, 400, 0], [0, 0, 500]],
+                                   "triangles": [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]}],
+                    }),
+                    ("build_furniture", {
+                        "name": "Round table", "catalogue": False,
+                        "materials": [{"name": "Blue", "color": [40, 90, 196]}],
+                        "parts": [
+                            {"name": "Base", "material": "Blue", "shape": "cylinder",
+                             "size": [400, 400, 440], "top_scale": .35},
+                            {"name": "Top", "material": "Blue", "shape": "cylinder",
+                             "at": [-90, -90, 440], "size": [580, 580, 40]},
+                        ],
+                    }),
+                )
+            assert len(results) == 2 and results[0]["furniture"]["triangles"] == 4
+            assert results[1]["furniture"]["catalogue_kind"] is None
+            return self.reply("Both pieces are ready to review.")
+        if prompt in ("build a chest", "recreate this piece with its finishes."):
+            if not results:
+                return self.calls(("build_furniture", chest(bool(images))))
+            assembled = results[0]["furniture"]
+            assert assembled["size_mm"] == [300, 300, 800] and assembled["catalogue_kind"]
+            if len(results) == 1:
+                return self.calls(("inspect_furniture", {"id": assembled["id"]}))
+            assert len(results[1]["parts"]) == 9 and "swatch" not in json.dumps(results[1])
+            assert results[1]["materials"][0]["photo_texture"] == bool(images)
+            return self.reply("The four-drawer chest is ready to review. It measures **30 × 30 × 80 cm**.")
+        if prompt == "open the bottom drawer":
+            if not results:
+                return self.calls(("get_project", {}))
+            item = next(i for i in results[0]["items"] if i["assembled"])
+            if len(results) == 1:
+                return self.calls(("build_furniture", {"id": item["id"], "parts": [{"name": "Drawer 4", "extension": 152}]}))
+            assert results[1]["furniture"]["size_mm"] == [300, 450, 800]
+            assert results[1]["furniture"]["id"] == item["id"]
+            return self.reply("The bottom drawer is now open. Allow **45 cm** of depth.")
         if prompt == "use the picture":
             assert images
             return self.reply("What is the width of the plan?")

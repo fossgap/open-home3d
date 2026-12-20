@@ -1,7 +1,7 @@
 use super::*;
 
 /// A builder in local, metre-scale object coordinates. Every three vertices form one triangle.
-pub(super) struct Builder<'a> {
+pub(crate) struct Builder<'a> {
     pub part: &'a mut Part,
     pub center: Vec3,
     pub rotation: Mat3,

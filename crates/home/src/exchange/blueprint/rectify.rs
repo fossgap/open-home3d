@@ -90,25 +90,7 @@ pub fn rectify_blueprint(
         return Err("The selected area is too small to correct.".into());
     }
     let (width, height) = resolution(span, aspect);
-    // Homogeneous coefficients of the map from the unit square into the
-    // quadrilateral. Its denominator is strictly positive on a convex page.
-    let u = bx - c;
-    let v = d - c;
-    let w = a - bx + c - d;
-    let det = u.perp_dot(v);
-    let g = w.perp_dot(v) / det;
-    let h = u.perp_dot(w) / det;
-    let dx = (bx * (1. + g) - a) / width as f64;
-    let dy = (d * (1. + h) - a) / height as f64;
-    let result = RgbaImage::from_fn(width, height, |x, y| {
-        let x = x as f64 + 0.5;
-        let y = y as f64 + 0.5;
-        let point = (a + dx * x + dy * y) / (1. + g * x / width as f64 + h * y / height as f64);
-        bilinear(
-            &original,
-            (point - Point::splat(0.5)).clamp(Point::ZERO, pixels - Point::ONE),
-        )
-    });
+    let result = rectify_patch(&original, corners, width, height)?;
     let key = p.asset(
         super::super::png(&result)?,
         format!("{}.corrected.png", data.name),
@@ -127,6 +109,38 @@ pub fn rectify_blueprint(
     b.width = size.x;
     p.levels[index].blueprint = Some(b);
     Ok(())
+}
+
+/// Homogeneous map from the unit square into a convex quadrilateral.
+/// Used by measured drawings and by material samples from chat images.
+pub(crate) fn rectify_patch(
+    original: &RgbaImage,
+    corners: [Point; 4],
+    width: u32,
+    height: u32,
+) -> Result<RgbaImage> {
+    if !page_corners_valid(corners) || original.width() == 0 || original.height() == 0 {
+        return Err("Use four corners in [0,1] clockwise from top left.".into());
+    }
+    let pixels = pt(original.width() as f64, original.height() as f64);
+    let [a, bx, c, d] = corners.map(|p| p * pixels);
+    let u = bx - c;
+    let v = d - c;
+    let w = a - bx + c - d;
+    let det = u.perp_dot(v);
+    let g = w.perp_dot(v) / det;
+    let h = u.perp_dot(w) / det;
+    let dx = (bx * (1. + g) - a) / width as f64;
+    let dy = (d * (1. + h) - a) / height as f64;
+    Ok(RgbaImage::from_fn(width, height, |x, y| {
+        let x = x as f64 + 0.5;
+        let y = y as f64 + 0.5;
+        let point = (a + dx * x + dy * y) / (1. + g * x / width as f64 + h * y / height as f64);
+        bilinear(
+            original,
+            (point - Point::splat(0.5)).clamp(Point::ZERO, pixels - Point::ONE),
+        )
+    }))
 }
 
 // Choose a nearby integer pixel size with the requested physical aspect.

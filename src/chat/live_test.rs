@@ -346,3 +346,93 @@ fn creating_an_apartment_streams_valid_stages_only_on_initial_build() {
     }
     assert!(home.levels[0].rooms.is_empty());
 }
+#[test]
+#[ignore = "requires a vision and tool provider, may use billable tokens"]
+fn live_provider_furniture() {
+    if std::env::var("OH3D_TEST_FURNITURE").as_deref() != Ok("1") {
+        return;
+    }
+    // A synthetic studio view exercises the whole image path without
+    // transmitting any user photograph, saved design or other private data.
+    let reference: Command=serde_json::from_value(json!({
+        "op":"build_furniture","at":[0,0],"design":{
+            "name":"Test","materials":[{"name":"timber","finish":"oak"},{"name":"iron","finish":"metal","color":[30,30,30]}],
+            "parts":[
+                {"name":"Stand","shape":"frame","material":"iron","size":[300,300,800],"thickness":16,"rail_height":74},
+                {"name":"Sides","shape":"box","material":"timber","at":[16,0,90],"size":[12,300,694],"count":2,"step":[256,0,0]},
+                {"name":"Top","shape":"box","material":"timber","at":[16,16,784],"size":[268,268,16]},
+                {"name":"Back","shape":"box","material":"timber","at":[28,12,90],"size":[244,4,694]},
+                {"name":"Bottom","shape":"drawer","material":"timber","at":[29,17,100],"size":[242,281,168],"extension":148,"notch":[82,30]},
+                {"name":"Upper","shape":"drawer","material":"timber","at":[29,17,271],"size":[242,281,168],"count":3,"step":[0,0,171],"notch":[82,30]}
+            ]
+        }
+    })).unwrap();
+    let studio = Project::blank().preview(0, &[reference]).unwrap();
+    let raster = render::PhotoPreview::new(&studio, &studio.levels[0].items[0])
+        .unwrap()
+        .picture(-0.49, 0.22);
+    let image = Attachment::decode(&exchange::png(&raster).unwrap()).unwrap();
+    let mut home = Project::blank();
+    Command::AddRoom {
+        a: Point::ZERO,
+        b: pt(4100., 3300.),
+    }
+    .apply(&mut home, 0)
+    .unwrap();
+    let profile = test_profile();
+    let stop = AtomicBool::new(false);
+    let mut stages = 0;
+    let result=ask(Request{
+        profile:&profile,key:None,project:&home,level:0,selection:&[],history:&[],
+        question:"Reproduis le meuble de la photo dans la pièce, y compris les détails visibles et les textures. Dimensions fermé 30 × 30 × 80 cm. Respecte la pose de la photo et garde un exemplaire dans mon catalogue.",
+        image:Some(&image),live_preview:true,pending:&[],read_only:false,language:"French"
+    },&stop,|event| match event {
+        Progress::Preview(_)=>stages+=1,
+        Progress::Tool{name,error}=>println!("Tool {name} accepted {}",error.is_none()),
+        _=>()
+    }).expect("Furniture provider chat");
+    assert!(!result.incomplete);
+    let ready = result.draft.expect("Missing furniture preview").ready;
+    let items = &ready.draft.levels[0].items;
+    assert_eq!(items.len(), 1);
+    let item = &items[0];
+    let design = furniture::Design::read(&ready.draft, item).unwrap();
+    let drawers: usize = design
+        .parts
+        .iter()
+        .filter(|p| p.shape == furniture::Shape::Drawer)
+        .map(|p| p.count)
+        .sum();
+    let textures = design
+        .materials
+        .iter()
+        .filter(|m| m.swatch.is_some())
+        .count();
+    println!(
+        "Furniture: {} calls, {} tokens, {} stages, {} parts, {} drawers, {} materials, {} samples, {} × {} × {} mm",
+        result.calls,
+        result.tokens,
+        stages,
+        design.parts.len(),
+        drawers,
+        design.materials.len(),
+        textures,
+        item.width,
+        item.depth,
+        item.height
+    );
+    assert!(stages > 0 && design.materials.len() >= 2 && design.parts.len() >= 4);
+    assert!(textures >= 1 && drawers == 4);
+    assert!(
+        (item.width - 300.).abs() < 12. && (item.height - 800.).abs() < 12. && item.depth > 330.
+    );
+    assert!(
+        ready
+            .draft
+            .custom
+            .iter()
+            .any(|i| i.library_key() == item.library_key())
+    );
+    assert_eq!(home.preview(0, &ready.commands).unwrap(), ready.draft);
+    assert!(home.custom.is_empty() && home.assets.is_empty() && home.levels[0].items.is_empty());
+}

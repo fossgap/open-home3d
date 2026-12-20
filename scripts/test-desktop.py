@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -933,7 +933,7 @@ def exercise_attachments(root):
         assert not provider.requests and path.read_bytes() == original
         window.key("Return")  # The image-only prompt is shown before sending
         window.wait_for("chat-reference-review", chat_preview)
-        assert provider.requests[0]["messages"][1]["content"][0]["text"] == "Build this floor plan."
+        assert provider.requests[0]["messages"][1]["content"][0]["text"] == "Build the floor plan or furniture shown in this image."
         assert path.read_bytes() == original
         window.click(120, 160)
         window.click(339, 213)
@@ -972,6 +972,76 @@ def exercise_attachments(root):
         assert read(path) == before
 
 
+def exercise_furniture_chat(root):
+    """Review, turn, revise and approve an assembly with a sampled finish."""
+    path = root / "furniture.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    original = path.read_bytes()
+    photo = root / "private-diagram.png"
+    Image.new("RGB", (240, 180), (215, 184, 141)).save(photo)
+    with Provider() as provider, provider.configured(), editor("furniture-chat", path) as window:
+        window.click(1171, 26)
+        window.click(294, 842)
+        window.wait_file_field("furniture-image")
+        xdo("type", "--delay", "18", str(photo))
+        window.key("Return")
+        submit_chat(window, "build a chest")
+        window.wait_for("furniture-ready", chat_preview)
+        time.sleep(0.5)
+        window.shot("furniture-closed")
+        assert path.read_bytes() == original
+        submit_chat(window, "open the bottom drawer")
+        window.wait_for("furniture-revised", chat_preview)
+        time.sleep(0.5)
+        window.shot("furniture-open")
+        assert len(provider.requests) == 6 and path.read_bytes() == original
+        window.click(341, 124)
+        before = window.shot("furniture-details")
+        window.drag(175, 296, 78, -8)
+        after = window.shot("furniture-orbit")
+        assert ImageChops.difference(before, after).crop((10, 200, 360, 390)).getbbox()
+        assert len(provider.requests) == 6
+        window.click(344, 124)
+        window.click(42, 159)
+        window.key("ctrl+s")
+        with zipfile.ZipFile(path) as archive:
+            p = json.loads(archive.read("project.json"))
+            item, = p["levels"][0]["items"]
+            preset, = p["custom"]
+            assert item["model"] == preset["model"] and len(p["assets"]) == 2
+            assert [item[k] for k in ("width", "depth", "height")] == [300, 450, 800]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        with zipfile.ZipFile(path) as archive:
+            p = json.loads(archive.read("project.json"))
+            assert not p["levels"][0]["items"] and not p["assets"] and not p["custom"]
+
+
+def exercise_furniture_set(root):
+    """Review two text-built pieces, then discard the entire set."""
+    path = root / "set.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    original = path.read_bytes()
+
+    def coloured(image, channel):
+        pixels = (image.getpixel((x, y)) for y in range(259, 464, 3) for x in range(15, 362, 3))
+        return sum(p[channel] > p[2 - channel] + 45 for p in pixels) > 250
+
+    with Provider() as provider, provider.configured(), editor("furniture-set", path) as window:
+        window.click(1171, 26)
+        submit_chat(window, "build two pieces")
+        window.wait_for("set-ready", chat_preview)
+        window.click(341, 124)
+        window.wait_for("set-second", lambda view: coloured(view, 2))
+        window.click(185, 218)
+        window.shot("set-picker")
+        window.click(92, 250)
+        window.wait_for("set-first", lambda view: coloured(view, 0))
+        assert len(provider.requests) == 2
+        window.click(120, 159)
+        assert path.read_bytes() == original
+
+
 def exercise_provider(root):
     """Set up a previously unknown server, discover a model and store only its settings."""
     path = root / "setup.oh3d"
@@ -987,6 +1057,8 @@ def exercise_provider(root):
         window.shot("provider-custom")
         window.click(103, 316)
         xdo("type", "--delay", "28", provider.base)
+        # Allow the editor to consume the final key before changing focus.
+        time.sleep(0.25)
         window.click(79, 386)
         xdo("type", "--delay", "27", KEY)
         time.sleep(0.25)

@@ -7,7 +7,7 @@ mod measured;
 mod rings;
 pub use measured::measured_corner;
 pub use rings::Region;
-pub(crate) use rings::{disjoint, floor_regions};
+pub(crate) use rings::{disjoint, floor_regions, separate};
 pub const JOIN: f64 = 0.5;
 pub fn rotate(v: Point, radians: f64) -> Point {
     Point::from_angle(radians).rotate(v)

@@ -53,6 +53,10 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Build a plan in chat",
         "Choose a model with image and tool support in Assistant. Attach a PNG, JPEG or WebP with the paperclip. Include a known length. Live shows changes in both views. Stop restores the previous view. Apply keeps the edits.",
     ),
+    (
+        "Build furniture in chat",
+        "Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[

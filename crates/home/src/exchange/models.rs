@@ -61,6 +61,15 @@ fn chunk(result: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 /// glTF and GLB use a self-contained buffer. No paths or external model loaders.
 pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
+    gltf_with_extras(p, scene, binary, None)
+}
+
+pub(crate) fn gltf_with_extras(
+    p: &Project,
+    scene: &Scene,
+    binary: bool,
+    extras: Option<Value>,
+) -> Result<Vec<u8>> {
     if scene.parts.is_empty() {
         return Err("Add visible geometry before exporting".into());
     }
@@ -193,6 +202,9 @@ pub fn gltf(p: &Project, scene: &Scene, binary: bool) -> Result<Vec<u8>> {
     let mut root = json!({"asset":{"version":"2.0","generator":"Open Home 3D","copyright":credits(p,scene).join(" / ")},
         "scene":0,"scenes":[{"nodes":(0..nodes.len()).collect::<Vec<_>>()}],"nodes":nodes,"meshes":meshes,
         "materials":materials,"buffers":[{"byteLength":data.len()}],"bufferViews":views,"accessors":accessors});
+    if let Some(extras) = extras {
+        root["extras"] = extras;
+    }
     if !lights.is_empty() {
         extensions.push("KHR_lights_punctual");
         root["extensions"] = json!({"KHR_lights_punctual":{"lights":lights}});

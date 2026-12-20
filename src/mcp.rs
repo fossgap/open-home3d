@@ -151,6 +151,10 @@ pub(crate) fn command_schema() -> Value {
             }}),
         ),
         ("place", json!({"kind":text,"at":point,"angle":scalar})),
+        (
+            "build_furniture",
+            json!({"id":id,"design":crate::furniture_schema::design(),"at":point,"angle":scalar,"catalogue":{"type":"boolean"}}),
+        ),
         ("move", json!({"id":id,"delta":point})),
         (
             "configure",
@@ -190,7 +194,8 @@ pub(crate) fn command_schema() -> Value {
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
         let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
-            "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"=>false,
+            "id" if op=="build_furniture"=>false,
+            "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
             "sill"|"height"=>op!="open",
             _=>true,
         }).collect();
