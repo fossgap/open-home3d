@@ -1096,6 +1096,14 @@ impl Editor {
     }
 }
 
+fn opening_slider(ui: &mut Ui, open: &mut u8) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label(tr("Open by"));
+        ui.spacing_mut().slider_width = (ui.available_width() - 56.).clamp(66., 106.);
+        ui.add(egui::Slider::new(open, 0..=100).suffix(" %"));
+    });
+}
+
 fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Option<MapChannel> {
     let visible_columns = o.columns();
     let original = o
@@ -1121,10 +1129,7 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
         }
         if j.original {
             if rest.is_some() {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(tr("Open by"));
-                    ui.add(egui::Slider::new(&mut j.open, 0..=100).suffix(" %"));
-                });
+                opening_slider(ui, &mut j.open);
             } else if closed && o.kind == OpeningKind::Door {
                 ui.label(sub(
                     "This model is closed. Switch off the imported model to use an opening door.",
@@ -1158,10 +1163,7 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
                     }
                 });
         });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Open by"));
-            ui.add(egui::Slider::new(&mut j.open, 0..=100).suffix(" %"));
-        });
+        opening_slider(ui, &mut j.open);
         if j.style != DoorStyle::Double {
             ui.checkbox(
                 &mut j.right,

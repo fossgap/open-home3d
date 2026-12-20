@@ -36,7 +36,13 @@ pub(super) struct Drag {
     kind: DragKind,
 }
 #[derive(Clone, Copy)]
+pub(super) struct PlanDrag {
+    drag: Drag,
+    map: Map,
+}
+#[derive(Clone, Copy)]
 pub(super) struct ModelDrag {
+    viewport: Rect,
     drag: Drag,
     pub pose: CameraPose,
     height: f32,
@@ -57,7 +63,7 @@ impl Default for RoomDraft {
 }
 pub(super) struct PlanState {
     pub room: RoomDraft,
-    pub drag: Option<Drag>,
+    pub drag: Option<PlanDrag>,
     zoom: f32,
     pan: Vec2,
     fit: Option<(Point, Point)>,
@@ -83,6 +89,13 @@ impl Default for PlanState {
 }
 impl PlanState {
     fn map(&self, r: Rect) -> Map {
+        // Selecting an object during a drag may change the inspector's
+        // width. Keep a single projection from press through release.
+        if let Some(grab) = self.drag
+            && grab.drag.kind != DragKind::Pan
+        {
+            return grab.map;
+        }
         let (a, b) = self.fit.unwrap_or((Point::ZERO, pt(7500., 5500.)));
         let size = (b - a).as_vec2().max(glam_size(1000., 1000.));
         let k = ((r.width() - 114.).max(60.) / size.x).min((r.height() - 112.).max(60.) / size.y)
@@ -537,6 +550,7 @@ impl Editor {
             .plan
             .drag
             .take()
+            .map(|grab| grab.drag)
             .or_else(|| self.model_drag.take().map(|g| g.drag))
             && let Some(p) = self.draft.take()
         {
@@ -563,7 +577,7 @@ impl Editor {
             )
         });
         let Some(mouse) = pos else { return };
-        if r.hovered() && scroll != 0. {
+        if self.plan.drag.is_none() && r.hovered() && scroll != 0. {
             self.plan.zoom((scroll * 0.003).exp(), mouse, r.rect)
         }
         let raw = map.world(mouse);
@@ -619,10 +633,13 @@ impl Editor {
                 if kind != DragKind::Pan && !self.selection.contains(&id) {
                     self.select(Some(id), shift)
                 }
-                self.plan.drag = Some(Drag {
-                    start: origin,
-                    id,
-                    kind,
+                self.plan.drag = Some(PlanDrag {
+                    drag: Drag {
+                        start: origin,
+                        id,
+                        kind,
+                    },
+                    map,
                 });
             } else if matches!(
                 self.tool,
@@ -634,7 +651,7 @@ impl Editor {
         }
         if (r.dragged() && r.drag_delta() != Vec2::ZERO
             || r.drag_stopped_by(PointerButton::Primary))
-            && let Some(drag) = self.plan.drag
+            && let Some(PlanDrag { drag, .. }) = self.plan.drag
         {
             if drag.kind == DragKind::Pan {
                 self.plan.pan += r.drag_delta()
@@ -755,8 +772,9 @@ impl Editor {
         self.describe_plan(&mut panel, &response, map);
     }
     fn ray_at(&self, pose: CameraPose, pos: Pos2) -> bevy::math::Vec3 {
-        let ndc = (pos - self.viewport.center()) / self.viewport.size() * 2.;
-        pose.ray(glam_size(ndc.x, -ndc.y), self.viewport.aspect_ratio())
+        let view = self.model_drag.map_or(self.viewport, |grab| grab.viewport);
+        let ndc = (pos - view.center()) / view.size() * 2.;
+        pose.ray(glam_size(ndc.x, -ndc.y), view.aspect_ratio())
     }
     fn hit_model(&self, pose: CameraPose, ray: bevy::math::Vec3) -> Option<(Id, f32)> {
         let cut = self.view == View::Orbit && self.cutaway;
@@ -805,6 +823,7 @@ impl Editor {
                     kind: DragKind::Body,
                 };
                 self.model_drag = Some(ModelDrag {
+                    viewport: self.viewport,
                     drag,
                     pose,
                     height: hit.y,
@@ -1133,5 +1152,33 @@ impl Editor {
             );
             p.galley(origin - text.size() * 0.5, text, MUTED);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn drag_distance_is_independent_of_inspector_reflow() {
+        let mut plan = PlanState::default();
+        let mut panel = Rect::from_min_max(pos2(261., 146.), pos2(842., 864.));
+        let map = plan.map(panel);
+        let cursor = pos2(581., 441.);
+        let start = map.world(cursor);
+        plan.drag = Some(PlanDrag {
+            drag: Drag {
+                start,
+                id: 3,
+                kind: DragKind::Body,
+            },
+            map,
+        });
+        panel.min.x = 235.;
+        let motion = vec2(16., 0.);
+        let active = plan.map(panel);
+        assert_eq!(active.world(cursor), start);
+        assert_eq!(active.world(cursor + motion), map.world(cursor + motion));
+        plan.drag = None;
+        assert_ne!(plan.map(panel).world(cursor), start);
     }
 }
