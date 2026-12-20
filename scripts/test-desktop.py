@@ -86,6 +86,30 @@ class Window:
         sp.run(["import", "-window", self.id, path], check=True, timeout=15)
         return Image.open(path).convert("RGB")
 
+    def wait_for(self, label, ready):
+        deadline = time.monotonic() + 10
+        while True:
+            image = self.shot(label)
+            if ready(image):
+                return image
+            if time.monotonic() >= deadline:
+                raise AssertionError(f"Editor did not reach {label}")
+            time.sleep(.15)
+
+    def wait_file_field(self, label):
+        # The file chooser can take an extra frame to measure its contents
+        # and transfer focus. Type only when the field has its blue outline.
+        def focused(image):
+            def blue(x, y):
+                r, _, b = image.getpixel((x, y))
+                return b > r + 90
+
+            middle = image.width // 2
+            lines = [y for y in range(image.height // 2, image.height // 2 + 205)
+                     if all(blue(x, y) for x in range(middle - 230, middle + 231, 25))]
+            return len(lines) >= 2 and lines[-1] - lines[0] >= 16
+        self.wait_for(label, focused)
+
     def move(self, x, y):
         xdo("mousemove", "--window", self.id, x, y)
 
@@ -885,6 +909,7 @@ def exercise_readonly(root):
         with editor("readonly-recover", path) as window:
             window.click(648, 469)
             window.key("ctrl+shift+s")
+            window.wait_file_field("readonly-picker")
             xdo("type", "--delay", "28", str(dest))
             window.key("Return")
             window.shot("readonly-saved")
@@ -961,6 +986,7 @@ def exercise_exchange(root):
         def choose(source):
             window.click(207, 179)
             window.click(248, 248)
+            window.wait_file_field("exchange-picker")
             xdo("key", "ctrl+a")
             xdo("type", "--delay", "10", str(source))
             window.key("Return")
@@ -1061,6 +1087,7 @@ def exercise_multiview(root):
 
     def source(name, x, y):
         window.click(x, y)
+        window.wait_file_field("multiview-picker-"+name)
         xdo("type", "--delay", "19", str(root/(name+".png")))
         window.key("Return")
         time.sleep(.45)
@@ -1114,6 +1141,7 @@ def exercise_depth(root):
 
     def add_photo(name, x, y):
         window.click(x, y)
+        window.wait_file_field("depth-picker-"+name)
         xdo("type", "--delay", "12", str(root/(name+".png")))
         window.key("Return")
         time.sleep(.65)
@@ -1202,10 +1230,13 @@ def exercise_panorama(root):
         window.key("Return")
         window.shot("panorama-settings")
         window.click(1230, 517)
+        window.wait_file_field("panorama-picker")
         xdo("type", "--delay", "12", str(source))
         window.key("Return")
-        time.sleep(.8)
-        window.shot("panorama-custom")
+        # A custom panorama adds the filename row under the preset controls.
+        window.wait_for("panorama-custom", lambda im:
+                        im.crop((1077, 573, 1146, 590)).getextrema()[0][0] < 130 and
+                        min(im.getpixel((1100, 665))) > 240)
         window.click(1405, 174)
         window.key("ctrl+s")
         adjusted = sun()
@@ -2106,25 +2137,48 @@ def exercise_styles(root):
             "--photo", photo, "--project", reference], check=True)
     original = read(path)
     with editor("styles", path) as window:
+        # Each choice can trigger a scene rebuild. Wait for the visible
+        # result before sending the next click on a busy software adapter.
+        def can_apply(image):
+            r, _, b = image.getpixel((17, 229))
+            return b > r + 100
+
+        def swatches(image, x, spacing):
+            return len({image.getpixel((x + i*spacing, 350)) for i in range(7)})
+
         window.key("ctrl+shift+l")
+        window.wait_for("style-ready", can_apply)
         window.click(236, 153)
+        window.wait_for("style-rooms", lambda im: min(im.getpixel((17, 229))) > 240)
         window.click(102, 263)  # Bedroom only
+        window.wait_for("style-bedroom", lambda im: can_apply(im) and
+                        im.crop((120, 145, 190, 161)).getextrema()[0][0] < 130)
         window.click(236, 278)
-        window.click(151, 352)  # Industrial
+        # Industrial is the second row in the menu, with seven colour chips.
+        window.wait_for("style-presets", lambda im: swatches(im, 26, 13) == 7)
+        window.click(151, 352)
+        window.wait_for("style-industrial", lambda im: can_apply(im) and swatches(im, 26, 13) < 7 and
+                        im.getpixel((145, 398))[1] < 170)  # Brick wall sample
         window.click(98, 313)
+        window.wait_file_field("style-picker")
         window.key("Escape")  # Closing the image picker leaves the preview up
+        window.wait_for("style-dismissed", can_apply)
         window.click(98, 313)
+        window.wait_file_field("style-reopened")
         window.click(615, 591)
         xdo("type", "--delay", "19", str(photo))
         window.key("Return")
-        time.sleep(1.0)
+        window.wait_for("style-palette", lambda im: can_apply(im) and swatches(im, 26, 31) >= 5)
         window.click(17, 745)  # Keep both layouts
+        window.wait_for("style-keep", lambda im: im.crop((14, 739, 25, 753)).getextrema()[0][0] < 130)
         window.click(43, 189)  # Compare original
+        window.wait_for("style-original", lambda im: not can_apply(im))
         window.click(35, 229)  # Disabled while viewing original
         assert read(path) == original
         window.click(118, 189)
-        window.shot("style-compare")
+        window.wait_for("style-compare", can_apply)
         window.click(35, 229)
+        window.wait_for("style-applied", lambda im: not can_apply(im))
         window.key("ctrl+s")
         saved = read(path)
         edited = read(path)
