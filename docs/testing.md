@@ -208,9 +208,9 @@ For a complete graphics check, use [the hardware test](../scripts/test-hardware.
 
 ```sh
 python3 scripts/test-hardware.py "$app" --out target/hardware
-python3 scripts/test-hardware.py --verify target/hardware/*/hardware.json
+python3 scripts/test-hardware.py --against "$app" --verify target/hardware/*/hardware.json
 ```
 
-Verification requires one release binary, both project sizes, both graphics backends and all six combinations of Intel, AMD and NVIDIA with X11 and Wayland. The 60/30 FPS target applies to the automatic Vulkan walk with 200 items. GL and the 1,000-item scene record performance separately. XWayland does not count as a native X11 session. An OpenGL adapter reported as Other must have a matching open DRM device on a recognised driver. [Classifier tests](../scripts/test-graphics.py) check for missing runs, duplicates, fallback devices and mismatched builds. Run the separate drag probe on the isolated display. The physical test never takes control of the mouse.
+Verification matches the SHA-256 digest of one release executable, both project sizes, both graphics backends and all six combinations of Intel, AMD and NVIDIA with X11 and Wayland. At least one session must use integrated graphics for the [laptop target](../document.md#prototype-checks). The audit compares source triangle counts across the runs, checks frame timing consistency and requires all five CPU and Vulkan comparison images. `--against` checks the reports against the executable on disk. Use the same extracted package on all machines. The 60/30 FPS target applies to the automatic Vulkan walk with 200 items. GL and the 1,000-item scene record performance separately. XWayland does not count as a native X11 session. An OpenGL adapter reported as Other must have a matching open DRM device on a recognised driver. [Classifier tests](../scripts/test-graphics.py) check for missing runs, duplicates, fallback devices and mismatched builds. Run the separate drag probe on the isolated display. The physical test never takes control of the mouse.
 
 The benchmark reads per-client memory counters from DRM fdinfo when a driver supplies them. A null result means no comparable counter was available. These values are separate from Rust allocations and RSS.

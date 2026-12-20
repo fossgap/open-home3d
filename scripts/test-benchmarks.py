@@ -76,6 +76,7 @@ def measure(count, quality, client):
     if proc.returncode:
         raise RuntimeError(name.with_suffix(".log").read_text()[-1600:])
     result = json.loads(output)
+    result["quality"] = quality
     result["cpu_count"] = os.cpu_count()
     result["host_busy_before_pct"] = busy_percent(baseline, idle_sample)
     result["host_busy_during_pct"] = busy_percent(idle_sample, cpu_ticks())
