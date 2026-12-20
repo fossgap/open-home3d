@@ -6,6 +6,8 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+mod accents;
+use accents::Accents;
 mod architecture;
 mod casework;
 mod collection;
@@ -78,6 +80,7 @@ pub struct Part {
     /// Additive radiance in linear RGB. A switched-off diffuser has zero radiance.
     pub emission: Vec3,
     pub vertices: Vec<Vertex>,
+    accents: Accents,
 }
 impl Part {
     pub fn new(id: Id, surface: &Surface) -> Self {
@@ -93,6 +96,7 @@ impl Part {
                 Vec3::ZERO
             },
             vertices: vec![],
+            accents: Accents::Base,
         }
     }
     // Split only after fitting the complete fixture to its measured bounds.
@@ -108,9 +112,13 @@ impl Part {
                 }
                 !v.diffuser
             });
+            if item.model.is_none() && matches!(item.kind.as_str(), "lamp" | "light") {
+                self.surface = Surface::new([184, 143, 80], Finish::Brass);
+                self.emission = Vec3::ZERO;
+            }
             return vec![self, source];
         }
-        vec![self]
+        self.split_details()
     }
     pub fn diffuser(&self) -> bool {
         self.vertices.first().is_some_and(|v| v.diffuser)
@@ -119,10 +127,17 @@ impl Part {
     /// reducing detail draws a second, glowing copy of the complete fixture.
     pub fn distant(&self, item: &Item, p: &Project) -> Option<Self> {
         let mut part = distant_furniture(item, p)?;
+        if matches!(part.accents, Accents::Ranges(_)) || self.detail_finish().is_some() {
+            return part
+                .split_details()
+                .into_iter()
+                .find(|p| p.detail_finish() == self.detail_finish());
+        }
         if item.lighting().is_some() {
             let lit = self.diffuser();
             part.vertices.retain(|v| v.diffuser == lit);
             part.emission = self.emission;
+            part.surface = self.surface.clone();
         }
         (!part.vertices.is_empty()).then_some(part)
     }

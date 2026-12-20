@@ -17,7 +17,12 @@ fn handle(
     let h = height.min(width);
     let dot = Vec3::Z * depth;
     let r = (h * 0.055).min(depth * 0.33);
-    match kind {
+    let finish = if kind == Pull::Recess {
+        Finish::Matte
+    } else {
+        Finish::Brass
+    };
+    b.detail(finish, |b| match kind {
         Pull::Bar => {
             let length = if drawer { width * 0.29 } else { height * 0.22 }.min(0.32);
             let dir = if drawer { Vec3::X } else { Vec3::Y };
@@ -38,7 +43,7 @@ fn handle(
             [52, 48, 42],
         ),
         Pull::None => {}
-    }
+    });
 }
 
 pub(super) fn build(b: &mut Builder, i: &Item, c: &Cabinet) {

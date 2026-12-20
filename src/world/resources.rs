@@ -109,6 +109,7 @@ impl Cache {
                 &i.model_style,
                 part.role.is_glass(),
                 part.surface.optics,
+                part.detail_finish(),
                 part.diffuser(),
                 part.emission
             )

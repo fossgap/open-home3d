@@ -153,21 +153,25 @@ pub(super) fn build(
                 let y = 0.055 + (j as f32 + 0.5) * height;
                 b.block(at(x, y, 0.466), at(width * 0.975, height * 0.965, 0.05), c);
                 if rows > 1 || h < 1.6 {
-                    b.block(
-                        at(x, y + height * 0.21, 0.508),
-                        vec3((width * w * 0.28).min(0.2), 0.015, 0.024),
-                        BRASS,
-                    )
+                    b.detail(Finish::Brass, |b| {
+                        b.block(
+                            at(x, y + height * 0.21, 0.508),
+                            vec3((width * w * 0.28).min(0.2), 0.015, 0.024),
+                            BRASS,
+                        )
+                    });
                 } else {
-                    b.block(
-                        at(
-                            x + if k % 2 == 0 { 0.32 } else { -0.32 } * width,
-                            0.48,
-                            0.508,
-                        ),
-                        vec3(0.018, 0.32, 0.032),
-                        DARK,
-                    )
+                    b.detail(Finish::Metal, |b| {
+                        b.block(
+                            at(
+                                x + if k % 2 == 0 { 0.32 } else { -0.32 } * width,
+                                0.48,
+                                0.508,
+                            ),
+                            vec3(0.018, 0.32, 0.032),
+                            DARK,
+                        )
+                    });
                 }
             }
         }
@@ -179,7 +183,7 @@ pub(super) fn build(
             } else {
                 1
             };
-            legs(&mut b, 0.2, 0.043, 0.02, WOOD);
+            b.detail(Finish::Walnut, |b| legs(b, 0.2, 0.043, 0.02, WOOD));
             b.soft(at(0., 0.27, 0.), at(1., 0.25, 1.), 0.05, shade(c, 0.88));
             b.soft(
                 at(0., 0.66, -0.401),
@@ -215,29 +219,33 @@ pub(super) fn build(
                 )
             }
             if n > 1 {
-                for s in [-1., 1.] {
-                    b.cushion(
-                        at(s * (0.5 - side - 0.10), 0.738, 0.033),
-                        vec3(0.362_f32.min(w * 0.21), 0.435 * h, 0.184 * d),
-                        0.073,
-                        if s < 0. { [198, 123, 72] } else { LINEN },
-                        -0.22,
-                        -s * 0.154,
-                    )
-                }
+                b.detail(Finish::Linen, |b| {
+                    for s in [-1., 1.] {
+                        b.cushion(
+                            at(s * (0.5 - side - 0.10), 0.738, 0.033),
+                            vec3(0.362_f32.min(w * 0.21), 0.435 * h, 0.184 * d),
+                            0.073,
+                            if s < 0. { [198, 123, 72] } else { LINEN },
+                            -0.22,
+                            -s * 0.154,
+                        )
+                    }
+                });
             }
         }
         "dining" | "office" => {
-            legs(&mut b, 0.5, 0.028, 0.035, WOOD);
+            b.detail(Finish::Walnut, |b| legs(b, 0.5, 0.028, 0.035, WOOD));
             b.soft(at(0., 0.495, 0.03), at(1., 0.115, 0.94), 0.035, c);
-            for x in [-0.415, 0.415] {
-                b.rod(at(x, 0.48, -0.38), at(x, 0.965, -0.45), 0.022, WOOD)
-            }
+            b.detail(Finish::Walnut, |b| {
+                for x in [-0.415, 0.415] {
+                    b.rod(at(x, 0.48, -0.38), at(x, 0.965, -0.45), 0.022, WOOD)
+                }
+            });
             b.soft(at(0., 0.83, -0.405), at(0.98, 0.33, 0.16), 0.04, c)
         }
         "bed" | "single" => {
             let n = if i.kind == "single" { 1 } else { 2 };
-            legs(&mut b, 0.19, 0.058, 0., WOOD);
+            b.detail(Finish::Walnut, |b| legs(b, 0.19, 0.058, 0., WOOD));
             b.soft(
                 at(0., 0.242, 0.01),
                 at(1., 0.28, 0.98),
@@ -250,7 +258,9 @@ pub(super) fn build(
                 0.044,
                 shade(c, 0.79),
             );
-            b.soft(at(0., 0.43, 0.026), at(0.974, 0.21, 0.932), 0.061, LINEN);
+            b.detail(Finish::Linen, |b| {
+                b.soft(at(0., 0.43, 0.026), at(0.974, 0.21, 0.932), 0.061, LINEN);
+            });
             b.soft(
                 at(0., 0.54, 0.156),
                 at(0.994, 0.135, 0.67),
@@ -308,12 +318,14 @@ pub(super) fn build(
             b.soft(at(0., 0.946, 0.), at(1., 0.108, 1.), 0.019, c);
             if i.kind == "coffee" {
                 b.block(at(0., 0.315, 0.), at(0.8, 0.066, 0.73), shade(c, 0.85));
-                b.block(at(-0.2, 1.027, 0.), at(0.25, 0.054, 0.33), [238, 226, 196]);
-                b.block(
-                    at(-0.23, 1.08, -0.018),
-                    at(0.225, 0.045, 0.315),
-                    [66, 85, 91],
-                )
+                b.detail(Finish::Matte, |b| {
+                    b.block(at(-0.2, 1.027, 0.), at(0.25, 0.054, 0.33), [238, 226, 196]);
+                    b.block(
+                        at(-0.23, 1.08, -0.018),
+                        at(0.225, 0.045, 0.315),
+                        [66, 85, 91],
+                    )
+                });
             }
             if i.kind == "desk" {
                 b.block(
@@ -325,30 +337,34 @@ pub(super) fn build(
         }
         "plant" | "pot" => {
             let scale = w.min(d);
-            b.drum(
-                at(0., 0.151, 0.),
-                vec2(w * 0.51, d * 0.51),
-                h * 0.30,
-                1.21,
-                16,
-                [195, 132, 88],
-            );
-            b.drum(
-                at(0., 0.28, 0.),
-                vec2(w * 0.64, d * 0.64),
-                h * 0.055,
-                1.,
-                16,
-                [218, 158, 103],
-            );
-            b.drum(
-                at(0., 0.308, 0.),
-                vec2(w * 0.56, d * 0.56),
-                h * 0.005,
-                1.,
-                16,
-                [73, 60, 44],
-            );
+            b.detail(Finish::Plaster, |b| {
+                b.drum(
+                    at(0., 0.151, 0.),
+                    vec2(w * 0.51, d * 0.51),
+                    h * 0.30,
+                    1.21,
+                    16,
+                    [195, 132, 88],
+                );
+                b.drum(
+                    at(0., 0.28, 0.),
+                    vec2(w * 0.64, d * 0.64),
+                    h * 0.055,
+                    1.,
+                    16,
+                    [218, 158, 103],
+                );
+            });
+            b.detail(Finish::Matte, |b| {
+                b.drum(
+                    at(0., 0.308, 0.),
+                    vec2(w * 0.56, d * 0.56),
+                    h * 0.005,
+                    1.,
+                    16,
+                    [73, 60, 44],
+                );
+            });
             // Fronds follow a golden-angle spiral. Each blade has a raised
             // midrib, a curved tip and a slight colour change toward the light.
             let leaves = if distant { 9 } else { 23 };
@@ -430,22 +446,24 @@ pub(super) fn build(
                 if k == count {
                     break;
                 }
-                for j in 0..7 {
-                    let s = (j + k * 3) % 5;
-                    let height = (0.48 + 0.055 * s as f32) / count as f32;
-                    let x = (j as f32 - 3.) * 0.081 + if k % 2 == 0 { 0.165 } else { -0.165 };
-                    b.block(
-                        at(x, y + 0.014 + height / 2., 0.),
-                        at(0.075, height, 0.72),
-                        [
-                            LINEN,
-                            [158, 83, 56],
-                            [84, 112, 106],
-                            [201, 158, 83],
-                            [71, 82, 92],
-                        ][s],
-                    )
-                }
+                b.detail(Finish::Matte, |b| {
+                    for j in 0..7 {
+                        let s = (j + k * 3) % 5;
+                        let height = (0.48 + 0.055 * s as f32) / count as f32;
+                        let x = (j as f32 - 3.) * 0.081 + if k % 2 == 0 { 0.165 } else { -0.165 };
+                        b.block(
+                            at(x, y + 0.014 + height / 2., 0.),
+                            at(0.075, height, 0.72),
+                            [
+                                LINEN,
+                                [158, 83, 56],
+                                [84, 112, 106],
+                                [201, 158, 83],
+                                [71, 82, 92],
+                            ][s],
+                        )
+                    }
+                });
             }
         }
         "console" | "dresser" | "wardrobe" | "nightstand" => {
@@ -459,49 +477,57 @@ pub(super) fn build(
             b.block(at(0., 0.982, 0.), at(1., 0.036, 1.), c)
         }
         "tv" | "screen" => {
-            b.block(at(0., 0.029, 0.), at(0.36, 0.058, 0.91), DARK);
-            b.block(at(0., 0.14, 0.), at(0.091, 0.23, 0.35), DARK);
-            b.block(at(0., 0.575, 0.), at(1., 0.85, 0.26), DARK);
+            b.detail(Finish::Metal, |b| {
+                b.block(at(0., 0.029, 0.), at(0.36, 0.058, 0.91), DARK);
+                b.block(at(0., 0.14, 0.), at(0.091, 0.23, 0.35), DARK);
+                b.block(at(0., 0.575, 0.), at(1., 0.85, 0.26), DARK);
+            });
             b.block(at(0., 0.575, 0.138), at(0.969, 0.78, 0.016), c)
         }
         "fridge" | "washer" | "stove" => {
             b.soft(at(0., 0.5, 0.), at(1., 1., 1.), 0.019, c);
-            if i.kind == "fridge" {
-                b.block(at(0., 0.324, 0.5), at(0.99, 0.009, 0.013), DARK);
-                b.block(at(-0.39, 0.55, 0.514), at(0.044, 0.26, 0.055), DARK)
-            } else if i.kind == "stove" {
-                b.block(at(0., 0.46, 0.504), at(0.864, 0.64, 0.02), [23, 29, 34]);
-                for x in [-0.234, 0.234] {
-                    for z in [-0.23, 0.23] {
-                        b.drum(
-                            at(x, 1.005, z),
-                            vec2(w * 0.328, d * 0.328),
-                            0.009,
-                            1.,
-                            18,
-                            [21, 24, 24],
-                        )
+            b.detail(Finish::Gloss, |b| {
+                if i.kind == "fridge" {
+                    b.block(at(0., 0.324, 0.5), at(0.99, 0.009, 0.013), DARK);
+                    b.block(at(-0.39, 0.55, 0.514), at(0.044, 0.26, 0.055), DARK)
+                } else if i.kind == "stove" {
+                    b.block(at(0., 0.46, 0.504), at(0.864, 0.64, 0.02), [23, 29, 34]);
+                    for x in [-0.234, 0.234] {
+                        for z in [-0.23, 0.23] {
+                            b.drum(
+                                at(x, 1.005, z),
+                                vec2(w * 0.328, d * 0.328),
+                                0.009,
+                                1.,
+                                18,
+                                [21, 24, 24],
+                            )
+                        }
                     }
+                } else {
+                    let saved = b.rotation;
+                    b.center += saved * at(0., 0.474, 0.496);
+                    b.rotation *= Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2);
+                    b.drum(Vec3::ZERO, vec2(w, w) * 0.68, 0.042, 1., 24, DARK);
                 }
-            } else {
-                let saved = b.rotation;
-                b.center += saved * at(0., 0.474, 0.496);
-                b.rotation *= Mat3::from_rotation_x(std::f32::consts::FRAC_PI_2);
-                b.drum(Vec3::ZERO, vec2(w, w) * 0.68, 0.042, 1., 24, DARK);
-            }
+            });
         }
         "counter" | "sink" | "basin" | "island" => {
             cabinet(&mut b, 0.939, if w > 1. { 3 } else { 2 }, 1);
-            b.block(at(0., 0.966, 0.), at(1., 0.068, 1.), [238, 235, 222]);
+            b.detail(Finish::Stone, |b| {
+                b.block(at(0., 0.966, 0.), at(1., 0.068, 1.), [238, 235, 222]);
+            });
             if matches!(i.kind.as_str(), "sink" | "basin") {
-                b.soft(
-                    at(0., 1.01, 0.06),
-                    at(0.695, 0.048, 0.61),
-                    0.016,
-                    [177, 184, 182],
-                );
-                b.rod(at(0., 1., -0.34), at(0., 1.22, -0.34), 0.018, DARK);
-                b.rod(at(0., 1.21, -0.34), at(0., 1.21, 0.), 0.018, DARK)
+                b.detail(Finish::Steel, |b| {
+                    b.soft(
+                        at(0., 1.01, 0.06),
+                        at(0.695, 0.048, 0.61),
+                        0.016,
+                        [177, 184, 182],
+                    );
+                    b.rod(at(0., 1., -0.34), at(0., 1.22, -0.34), 0.018, DARK);
+                    b.rod(at(0., 1.21, -0.34), at(0., 1.21, 0.), 0.018, DARK)
+                });
             }
         }
         "bath" | "shower" => {
@@ -510,7 +536,9 @@ pub(super) fn build(
                 b.block(at(0., 0.876, s * 0.443), at(1., 0.248, 0.114), c);
                 b.block(at(s * 0.454, 0.876, 0.), at(0.092, 0.248, 0.78), c);
             }
-            b.drum(at(0.32, 0.775, 0.), vec2(0.058, 0.058), 0.008, 1., 10, DARK)
+            b.detail(Finish::Steel, |b| {
+                b.drum(at(0.32, 0.775, 0.), vec2(0.058, 0.058), 0.008, 1., 10, DARK)
+            });
         }
         "toilet" => {
             b.drum(
