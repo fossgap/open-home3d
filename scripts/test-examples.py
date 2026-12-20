@@ -55,6 +55,7 @@ def check_pack(root, app):
         text = (preview / (home+"-tour.html")).read_text()
         assert "WebAssembly.instantiate" in text and "raster.prepare(" in text
         assert "navigator.languages" in text and "immersive-vr" in text
+        assert "function displayRatio(" in text and "motionScale" in text
         assert "fetch(" not in text and "https://" not in text
     print("Six projects, both edits, all stair routes and five standalone tours passed")
 

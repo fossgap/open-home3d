@@ -15,6 +15,8 @@ The first end-to-end target is a Linux user drawing a measured plan, moving a sh
 | 7. Assistant and clients | Use one [command vocabulary](automation.md) for the local intent model, layout search, CLI, plugins and MCP. Show proposals in both views. Bind external changes to one file and revision. | Try five variants, obstruct a doorway and check walking routes. Reject unsupported and stale commands. Test review, correction, one-step undo and decline via real local pipes. |
 | 8. Performance and packaging | Record frame intervals in a moving camera scene, visible drag feedback and memory. Build isolated Linux distribution packages. | Compare 200 and 1,000 objects, full and automatic quality. Test private installation, startup, file access, bundled licences, project reopening and offline export. See [measurements](testing.md) and [package instructions](linux.md). |
 
+[The offline viewer](../viewer/index.html) measures how long the browser takes to return after painting. During motion it can temporarily lower the [WebGL drawing buffer size](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#consider_rendering_to_a_smaller_back_buffer) and use one shadow lookup on slower displays. The idle camera always returns to full display resolution. The change leaves the field of view, collision model and headset framebuffers unchanged.
+
 ## Where to make changes
 
 - [Geometry](../crates/home/src/geometry.rs) uses double-precision glam vectors, directed room boundaries, polygon triangulation and footprint intersections. This keeps snapping, area, wall thickness and opening rules shared across the plan, walking and printing. [The file format](project-format.md) defines units, pivot points and tolerances.

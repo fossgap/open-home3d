@@ -77,6 +77,7 @@ def check(prefix, name, root):
     assert "WebAssembly.instantiate" in tour.read_text()
     assert "raster.prepare(" in tour.read_text() and "immersive-vr" in tour.read_text()
     assert "navigator.languages" in tour.read_text() and "Vues enregistrées" in tour.read_text()
+    assert "function displayRatio(" in tour.read_text() and "motionScale" in tour.read_text()
     assert "@RASTER@" not in tour.read_text() and "@LOCALES@" not in tour.read_text()
     assert (docs / "examples/mcp_client.py").is_file()
     house = docs / "examples/Willow.oh3d"

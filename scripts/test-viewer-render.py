@@ -47,13 +47,15 @@ def test(browser, software):
         img=Image.open(io.BytesIO(canvas.screenshot())).convert("RGB")
         img.save(root/f"compare-{args.browser}-{name}-{mode}.png")
         images.append(img)
-    page.evaluate("window.frameSizes=[]")
+    viewport=canvas.evaluate("view=>[view.width,view.height]")
+    page.evaluate("window.frameSizes=[];window.webglSizes=[]")
     page.keyboard.down("w")
     try:
         samples=page.evaluate("""n=>new Promise(resolve=>{
           const times=[];let last;
           function frame(){
             const t=performance.now();
+            webglSizes.push([view.width,view.height]);
             if(last)times.push(t-last);
             if(times.length===n){resolve(times);return}
             last=t;requestAnimationFrame(frame);
@@ -63,11 +65,17 @@ def test(browser, software):
     finally:
         page.keyboard.up("w")
     page.wait_for_timeout(700)
+    assert canvas.evaluate("view=>[view.width,view.height]")==viewport
     if name=="Canvas":
         sizes=page.evaluate("window.frameSizes")
-        viewport=canvas.evaluate("view=>[view.width,view.height]")
         assert len(sizes)>=2 and sizes[-1]==viewport,sizes
         assert min(w*h for w,h in sizes)<=440000,sizes
+    else:
+        sizes=page.evaluate("window.webglSizes")
+        assert len(sizes)>=args.frames
+        assert all(1<=w<=viewport[0] and 1<=h<=viewport[1]
+                   and abs(w-h*viewport[0]/viewport[1])<2 for w,h in sizes),sizes
+    print(args.browser,name,"smallest moving buffer",min(sizes,key=lambda x:x[0]*x[1]),"at rest",viewport)
     assert not errors,errors
     print(args.browser,name,"Walk",round(1000/statistics.mean(samples),2),"fps",
           round(statistics.median(samples),1),"ms median",round(sorted(samples)[int(.95*len(samples))],1),"ms p95",flush=True)
@@ -78,8 +86,10 @@ def test(browser, software):
 with sync_playwright() as pw:
     config={"headless":False}
     if args.browser=="chromium":
-        config.update(executable_path=os.environ.get("CHROMIUM_BIN"),
-            args=["--enable-unsafe-swiftshader", "--disable-background-networking"])
+        options=["--enable-unsafe-swiftshader", "--disable-background-networking"]
+        if os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+            options.append("--ozone-platform=x11")
+        config.update(executable_path=os.environ.get("CHROMIUM_BIN"),args=options)
     else:
         config.update(executable_path=os.environ.get("FIREFOX_BIN"),
                       firefox_user_prefs={"webgl.force-enabled":True})
