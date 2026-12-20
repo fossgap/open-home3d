@@ -8,14 +8,14 @@
 <style>
 *{box-sizing:border-box}
 :root{color:#172b44;background:#e6ebf0;font:15px/1.35 system-ui,sans-serif}
-body{display:grid;grid-template-rows:auto 1fr;height:100vh;height:100dvh;margin:0}
+body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;height:100vh;height:100dvh;margin:0}
 header,nav,footer,.controls,#browse{display:flex;align-items:center;gap:6px}
-header{background:#172b44;color:white;padding:11px 20px;gap:13px}
+header{min-width:0;background:#172b44;color:white;padding:11px 20px;gap:13px}
 h1{font-size:17px;font-weight:600;line-height:1.35;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sub{color:#c7d4e5;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header svg,nav{flex-shrink:0}
-#browse{min-width:0}
-select{color:white;background:#243f60;border:1px solid #71869f;border-radius:5px;font:inherit;padding:7px;min-width:0;max-width:210px;cursor:pointer}
+#browse{min-width:min(100%,190px)}
+select{color:white;background:#243f60;border:1px solid #71869f;border-radius:5px;font:inherit;padding:7px;min-width:92px;max-width:210px;cursor:pointer}
 select:hover{border-color:white}
 nav{margin-left:auto}
 button{color:inherit;line-height:20px;font:inherit;border:0;border-radius:5px;background:none;padding:8px 14px;cursor:pointer}
@@ -401,8 +401,8 @@ async function webGL(gl,scenery){
     uniform vec3 eye,sun,center,emission;
     uniform float span,alpha,gloss,day,metal;
     uniform vec3 skyColour;
-    uniform vec3 lamps[8],lampTint[8];
-    uniform int lights;
+    uniform highp sampler2D lightTree;
+    uniform highp int lights;
     uniform mat3 light;
     uniform sampler2D diffuse;
     uniform highp sampler2D shade;
@@ -438,11 +438,21 @@ async function webGL(gl,scenery){
       float metallic=metal*orm.b;
       vec3 illumination=fill*orm.r+vec3(1.,.89,.72)*nd*direct;
       float spec=pow(max(0.,dot(normal,normalize(sun+v))),48.)*direct;
-      for(int i=0;i<8;i++){
-        if(i>=lights)break;
-        vec3 delta=lamps[i]-pos;
-        float falloff=(1.-day*.55)/(.4+dot(delta,delta));
-        illumination+=lampTint[i]*falloff*(.25+max(0.,dot(normal,normalize(delta))));
+      for(highp int i=0;i<lights;){
+        ivec2 uv=ivec2((i&1023)*2,i>>10);
+        vec4 a=texelFetch(lightTree,uv,0);
+        vec3 b=texelFetch(lightTree,uv+ivec2(1,0),0).xyz;
+        i++;
+        if(a.w<0.){
+          if(any(lessThan(pos,a.xyz))||any(greaterThan(pos,b)))i=max(i,int(-a.w));
+          continue;
+        }
+        vec3 delta=a.xyz-pos;
+        float d2=dot(delta,delta);
+        if(d2>=25.)continue;
+        float fade=1.-(d2*.04)*(d2*.04);
+        float falloff=fade*fade*(1.-day*.55)/(.4+d2);
+        illumination+=b*falloff*(.25+max(0.,dot(normal,delta))/sqrt(max(d2,1e-10)));
       }
       vec2 p=(pos.xz-groundRect.xy)/max(groundRect.zw,vec2(.01));
       float contact=texture(contacts,clamp(p,0.,1.)).a;
@@ -541,6 +551,7 @@ async function webGL(gl,scenery){
   const vertical=cross(horizontal,sun);
   const light=[0,1,2].flatMap(i=>[horizontal[i],vertical[i],-sun[i]]);
   const uniform=(name)=>gl.getUniformLocation(main,name);
+  const lamps=gl.createTexture();
   let litFloor;
   function setLighting(){
     for(const p of [shadow,main]){
@@ -551,11 +562,15 @@ async function webGL(gl,scenery){
     }
     gl.uniform3fv(uniform('sun'),sun);gl.uniform1f(uniform('day'),day);
     gl.uniform1i(uniform('shade'),1);gl.uniform1i(uniform('diffuse'),0);
-    gl.uniform1i(uniform('lights'),meta.lights.length);
-    if(meta.lights.length){
-      gl.uniform3fv(uniform('lamps[0]'),meta.lights.flat());
-      gl.uniform3fv(uniform('lampTint[0]'),meta.lightColors.flat());
-    }
+    const lights=meta.lightTree.length,rows=max(1,Math.ceil(lights/1024));
+    const data=new Float32Array(rows*2048*4);
+    meta.lightTree.forEach((v,i)=>data.set(v,i*8));
+    gl.uniform1i(uniform('lights'),lights);
+    gl.uniform1i(uniform('lightTree'),7);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D,lamps);
+    for(const key of [gl.TEXTURE_MAG_FILTER,gl.TEXTURE_MIN_FILTER])gl.texParameteri(gl.TEXTURE_2D,key,gl.NEAREST);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,2048,rows,0,gl.RGBA,gl.FLOAT,data);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D,meta.contact?.texture||white);
     gl.uniform1i(uniform('contacts'),2);gl.uniform1i(uniform('relief'),3);

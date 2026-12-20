@@ -107,7 +107,7 @@ struct Scene {
     sun: V,
     sky: usize,
     tint: V,
-    lights: Vec<(V, V)>,
+    lights: Vec<[f32; 8]>,
     center: V,
     span: f32,
     contact: usize,
@@ -281,11 +281,13 @@ pub extern "C" fn floor_view(
     })
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn lamp(x: f32, y: f32, z: f32, r: f32, g: f32, b: f32) {
+pub extern "C" fn lamps(count: usize) -> *mut f32 {
     SCENE.with_borrow_mut(|s| {
-        if s.lights.len() < 8 {
-            s.lights.push(([x, y, z], [r, g, b]))
+        if count > 2_097_152 {
+            return std::ptr::null_mut();
         }
+        s.lights.resize(count, [0.; 8]);
+        s.lights.as_mut_ptr().cast()
     })
 }
 #[unsafe(no_mangle)]

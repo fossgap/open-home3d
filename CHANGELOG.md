@@ -29,6 +29,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 - Preview stills, panoramas and individual video frames before exporting at full resolution.
 - Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Capable secure browser contexts can enter WebXR.
 - Prepare [drawing sets](docs/editing.md#print-plans-elevations-and-sections) with plans, four elevations and two sections. Check estimated material quantities, pack sizes, edge cuts, labour and tax before exporting a CSV.
+- Larger homes keep the lights in every room. Renders and tours find nearby lamps by position, including individual bulbs in imported fixtures.
 - Dense walkthroughs can use a native-resolution path with simplified lighting. [Performance results](docs/testing.md#performance) identify backend, resolution, quality and adapter.
 
 ### Automate, access and recover

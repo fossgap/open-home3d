@@ -113,12 +113,30 @@ impl Scene {
                             scaled(fill, (0.82 + 0.18 * normal[1]) * occlusion),
                             scaled([1., 0.89, 0.72], nd * direct),
                         );
-                        for &(at, tint) in &self.lights {
-                            let delta = sub(at, p);
+                        let mut cursor = 0;
+                        while let Some(&[x, y, z, tag, r, g, b, _]) = self.lights.get(cursor) {
+                            cursor += 1;
+                            if tag < 0. {
+                                if p[0] < x
+                                    || p[1] < y
+                                    || p[2] < z
+                                    || p[0] > r
+                                    || p[1] > g
+                                    || p[2] > b
+                                {
+                                    cursor = cursor.max((-tag) as usize);
+                                }
+                                continue;
+                            }
+                            let delta = sub([x, y, z], p);
                             let d2 = dot(delta, delta);
-                            let gain = (1. - day * 0.55) / (0.4 + d2)
+                            if d2 >= 25. {
+                                continue;
+                            }
+                            let fade = 1. - (d2 * 0.04).powi(2);
+                            let gain = fade * fade * (1. - day * 0.55) / (0.4 + d2)
                                 * (0.25 + dot(normal, delta).max(0.) / d2.max(1e-10).sqrt());
-                            light = add(light, scaled(tint, gain));
+                            light = add(light, scaled([r, g, b], gain));
                         }
                         let height = (p[1] - self.level).abs();
                         if height < 0.12

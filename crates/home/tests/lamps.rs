@@ -156,6 +156,11 @@ fn rail_uses_one_housing_for_each_bulb_shadow() {
     let mut p = Project::prototype();
     p.sun.hour = 0.;
     let center = p.levels[0].rooms[0].center();
+    // Mix in lights from other rooms ahead of the only one visible.
+    for i in 0..40 {
+        p.add_item(0, "track", pt(70_000. + i as f64 * 1200., 5000.))
+            .unwrap();
+    }
     p.add_item(0, "track", center).unwrap();
     let item = p.levels[0].items.last_mut().unwrap();
     item.elevation = 1850.;
@@ -213,4 +218,35 @@ fn rail_uses_one_housing_for_each_bulb_shadow() {
         .filter(|c| c[2] > c[0].saturating_add(35))
         .count();
     assert!(reds > 30 && blues > 30, "{reds} red, {blues} blue pixels");
+}
+
+#[test]
+fn the_light_index_skips_distant_rooms_and_keeps_every_finite_source() {
+    let sources: Vec<_> = (0..675)
+        .map(|id| Light {
+            id,
+            radius: if id % 7 == 0 { 1.8 } else { 0.01 },
+            position: vec3(
+                ((id * 91) % 149) as f32,
+                (id % 17) as f32 * 2.4,
+                ((id * 113) % 71) as f32,
+            ),
+            settings: LampSettings {
+                power: 90,
+                color: [255; 3],
+            },
+        })
+        .collect();
+    let tree = LightTree::new(&sources);
+    assert_eq!(tree.near(Vec3::splat(-200.)).count(), 0);
+    for light in &sources {
+        let p = light.position + Vec3::X * (light.radius + 4.999);
+        let candidates: Vec<_> = tree.near(p).map(|l| l.id).collect();
+        assert!(candidates.len() < 100);
+        for source in &sources {
+            if source.position.distance(p) < 5. + source.radius {
+                assert!(candidates.contains(&source.id), "{source:?} at {p:?}");
+            }
+        }
+    }
 }

@@ -20,6 +20,9 @@ mod furnishings;
 mod imports;
 pub(crate) use imports::cluster;
 mod lamps;
+#[cfg(feature = "gpu")]
+pub(crate) use lamps::LampRecord;
+pub use lamps::LightTree;
 mod materials;
 mod primitives;
 mod roofs;

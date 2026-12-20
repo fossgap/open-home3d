@@ -3,6 +3,7 @@ mod avatar;
 mod contacts;
 mod environment;
 mod gl;
+mod lamps;
 mod present;
 mod preview;
 mod resources;
@@ -306,6 +307,7 @@ fn draw(
     e: Res<Editor>,
     mut cache: ResMut<Cache>,
     mut ambient: ResMut<AmbientLight>,
+    clusters: Res<bevy::light::cluster::GlobalClusterSettings>,
     entities: SceneEntities,
     assets: SceneAssets,
 ) {
@@ -497,20 +499,7 @@ fn draw(
                 commands.entity(ent).despawn();
             }
             cache.lights = e.scene.lights.clone();
-            for lamp in e.scene.lights.iter().take(32) {
-                let [r, g, b] = lamp.settings.color;
-                commands.spawn((
-                    Lamp,
-                    PointLight {
-                        intensity: 500. * lamp.settings.power as f32,
-                        color: Color::srgb_u8(r, g, b),
-                        range: 4.,
-                        radius: 0.16,
-                        ..default()
-                    },
-                    Transform::from_translation(lamp.position),
-                ));
-            }
+            lamps::spawn(&mut commands, &clusters, &e.scene.lights);
         }
     }
     if e.view == View::Follow && avatar.is_empty() {

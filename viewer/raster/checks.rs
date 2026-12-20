@@ -83,7 +83,13 @@ fn glass_composites_in_front_only_and_lamps_light_the_visible_face() {
     let mut render = |parts: &[u32], light: bool| {
         scene.visible = parts.to_vec();
         if light {
-            scene.lights.push(([0., 0., -1.], [1., 0.1, 0.01]))
+            // The first block should be skipped. Its bright blue child
+            // would overwhelm the red bulb if bounds or end were misread.
+            scene.lights = vec![
+                [5., 5., 5., -2., 9., 9., 9., 0.],
+                [0., 0., -1., 0., 0., 0., 8., 0.],
+                [0., 0., -1., 0., 1., 0.1, 0.01, 0.],
+            ];
         }
         scene.render(96, 96);
         scene.screen.color[48 * 96 + 48].to_le_bytes()

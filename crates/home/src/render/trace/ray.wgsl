@@ -1,8 +1,4 @@
 // Scene layout matches gpu.rs. All world distances are in metres.
-struct Lamp {
-    position: vec4f,
-    radiance: vec4f,
-}
 struct Pane {
     center: vec4f, // width in w
     normal: vec4f, // height in w
@@ -15,9 +11,8 @@ struct Camera {
     sun: vec4f,
     tint: vec4f,
     image: vec4u,   // width, height, samples, panorama/cutaway flags
-    tile: vec4u,    // pixel offset, length, root, number of lamps
+    tile: vec4u,    // pixel offset, length, root, lamp records
     batch: vec4u,   // first sample, number of samples
-    lamps: array<Lamp,24>,
     panes: array<Pane,16>,
 }
 struct Node {
@@ -258,15 +253,21 @@ fn illuminate(point:vec3f,s:Surface,ray:vec3f,mat:Material,ambient:vec3f,primary
             if day<=0.0 {continue;}
             if quality {direction=normalize(direction+sphere()*0.023);}
         } else {
-            let lamp=cam.lamps[i-1u];
-            housing=u32(lamp.radiance.w);
-            var delta=lamp.position.xyz-point;
-            if quality {delta+=sphere()*lamp.position.w;}
+            let lamp=nodes[cam.tile.z+i];
+            if lamp.right==0u {
+                // i is one-based. The loop increment resumes at the first
+                // source after this block when the point misses its bounds.
+                if any(point<lamp.lo)||any(point>lamp.hi) {i=lamp.left;}
+                continue;
+            }
+            housing=lamp.right;
+            var delta=lamp.lo-point;
+            if quality {delta+=sphere()*bitcast<f32>(lamp.left);}
             distance=length(delta);
             if distance<0.002 || distance>=5.0 {continue;}
             direction=delta/distance;
             let falloff=1.0-distance*0.2;
-            energy=lamp.radiance.xyz*(1.6-day*0.79)*falloff*falloff/(0.32+distance*distance);
+            energy=lamp.hi*(1.6-day*0.79)*falloff*falloff/(0.32+distance*distance);
         }
         let cosine=dot(direction,n);
         if cosine<=0.0 {continue;}

@@ -48,7 +48,12 @@ async function software(scenery){
       const map=meta.contact;
       raster.floor_view(...center,span*.79+1.5,meta.y,map?.software??-1,
                         ...(map?[...map.origin,...map.size]:[0,0,0,0]));
-      meta.lights.forEach((light,i)=>raster.lamp(...light,...meta.lightColors[i]));
+      if(meta.lightTree.length){
+        const address=raster.lamps(meta.lightTree.length);
+        if(!address)throw Error('Too many light sources on this floor.');
+        const lights=new Float32Array(raster.memory.buffer,address,8*meta.lightTree.length);
+        meta.lightTree.forEach((entry,i)=>lights.set(entry,i*8));
+      }
     }
     const moving=interacting||keys.size>0;
     const started=performance.now();

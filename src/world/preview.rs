@@ -264,7 +264,7 @@ struct Lighting<'a> {
     sun: Vec3,
     sky: Vec3,
     direct: Vec3,
-    lamps: &'a [scene::Light],
+    lamps: scene::LightTree,
     emission: Vec3,
     contact: Option<&'a scene::ContactMap>,
 }
@@ -283,7 +283,7 @@ impl Lighting<'_> {
             let n = v.normal;
             let mut illumination =
                 self.sky * (0.78 + n.y * 0.22) + self.direct * self.sun.dot(n).max(0.);
-            for lamp in self.lamps.iter().take(32) {
+            for lamp in self.lamps.near(at) {
                 let delta = lamp.position - at;
                 let d = delta.length_squared();
                 if d >= 20. {
@@ -336,7 +336,7 @@ impl Geometry {
             sun,
             sky: Vec3::new(0.06, 0.09, 0.18).lerp(Vec3::new(0.74, 0.79, 0.87), day),
             direct: Vec3::new(1., 0.67 + 0.24 * sun.y, 0.42 + 0.38 * sun.y) * day * 0.78,
-            lamps: &e.scene.lights,
+            lamps: scene::LightTree::new(&e.scene.lights),
             emission: Vec3::ZERO,
             contact: None,
         };

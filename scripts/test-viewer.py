@@ -42,7 +42,7 @@ if args.binary:
     subprocess.run([args.binary, "apply", root / "townhouse.oh3d", edits, fixture, "--force"], check=True)
     subprocess.run([args.binary, "export", fixture, root / "spiral.html", "--all", "--force"], check=True)
 
-    from tour_fixtures import service_lift, measured_stairs, mapped_panel
+    from tour_fixtures import service_lift, measured_stairs, mapped_panel, lamp_panel
     source, fixture = root / "wood.sh3d", root / "wood.oh3d"
     measured_stairs(source)
     subprocess.run([args.binary, "convert", source, fixture, "--force"], check=True)
@@ -68,6 +68,8 @@ if args.binary:
     subprocess.run([args.binary, "example", empty, "--blank", "--force"], check=True)
     subprocess.run([args.binary, "apply", empty, edits, fixture, "--force"], check=True)
     subprocess.run([args.binary, "export", fixture, root / "clearance.html", "--force"], check=True)
+    lamp_panel(root / "alder.oh3d", root / "rail.oh3d")
+    subprocess.run([args.binary, "export", root / "rail.oh3d", root / "rail.html", "--force"], check=True)
     mapped_panel(fixture, root / "panel.oh3d")
     subprocess.run([args.binary, "export", root / "panel.oh3d", root / "panel.html", "--force"], check=True)
 
@@ -191,7 +193,7 @@ def test(browser, kind):
         if name in ("duplex", "townhouse"):
             page.wait_for_timeout(200)
             page.screenshot(path=root / f"{name}-{kind}-phone.png")
-            for width in (320, 720, 880):
+            for width in (320, 720, 851, 880, 1024):
                 page.set_viewport_size({"width": width, "height": 640})
                 assert page.evaluate("document.body.scrollWidth <= innerWidth")
                 assert floor.bounding_box()["width"] > 85
@@ -214,6 +216,20 @@ def test(browser, kind):
         assert left[2] > max(130, left[0]*2, left[1]*2), (left, right)
         assert right[0] > max(130, right[1]*2, right[2]*2), (left, right)
         print(kind, "material maps", canvas.get_attribute("data-renderer"), left, right)
+        assert not errors and not requests, (errors, requests)
+    if (root / "rail.html").exists():
+        from io import BytesIO
+        from PIL import Image
+        page.goto((root / "rail.html").as_uri())
+        canvas = page.locator("#view[data-renderer]")
+        canvas.wait_for(timeout=18000)
+        page.locator("#shots").select_option("0")
+        page.wait_for_timeout(600)
+        assert page.evaluate("meta.lightTree.filter(x=>x[3]>=0).length") == 1281
+        screen = Image.open(BytesIO(canvas.screenshot())).convert("RGB")
+        colour = screen.getpixel((screen.width//2, screen.height//2))
+        assert colour[0] > max(135, 1.5*colour[1], 1.5*colour[2]), colour
+        print(kind, "last of 1,281 bulbs", canvas.get_attribute("data-renderer"), colour)
         assert not errors and not requests, (errors, requests)
     if (root / "clearance.html").exists():
         page.goto((root / "clearance.html").as_uri())

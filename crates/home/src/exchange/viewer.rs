@@ -183,8 +183,7 @@ fn floor_data(
         "index":index,"level":l.name,"area":scene.through_cuts().level_area(&l),"bounds":[a*0.001,b*0.001],
         "start":start*0.001,"heading":heading,"boxes":boxes,"rooms":rooms,
         "y": y, "top": top, "shots": l.shots,
-        "lights":scene.lights.iter().take(8).map(|l|l.position).collect::<Vec<_>>(),
-        "lightColors":scene.lights.iter().take(8).map(|l|l.radiance()).collect::<Vec<_>>(),
+        "lightTree":scene::LightTree::new(&scene.lights).browser(),
     }))
 }
 

@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess as sp
 import tempfile
 import time
+from tour_fixtures import lamp_panel
 from PIL import Image, ImageChops, ImageStat
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -36,6 +37,8 @@ with tempfile.TemporaryDirectory() as work:
     home = folder / "Alder.oh3d"
     run("example", home)
     original = home.read_bytes()
+    rail = folder / "Rail.oh3d"
+    lamp_panel(home, rail)
     # Strongly coloured hemispheres catch a swapped axis or a wrong offset
     # between the display map, diffuse map and subsequent material textures.
     source = folder / "Demi-tour · 180°.png"
@@ -44,6 +47,7 @@ with tempfile.TemporaryDirectory() as work:
     world.save(source)
     for name, options, samples, maximum in [
         ("studio", [], "1", 1.0),
+        ("rail", ["--shot", "1"], "4", 1.0),
         ("entrance", ["--walk"], "8", 5.0),
         ("panorama", ["--panorama"], "4", 5.0),
         ("local", ["--panorama", "--sky", source, "--sky-angle", "111", "--sky-ev", "-1.2"], "4", 5.0),
@@ -53,12 +57,15 @@ with tempfile.TemporaryDirectory() as work:
         for device in ["cpu", "gpu"]:
             image = folder / f"{name}-{device}.png"
             started = time.monotonic()
-            proc = run("render", home, image, "--device", device, "--width", "384",
+            proc = run("render", rail if name == "rail" else home, image, "--device", device, "--width", "384",
                        "--samples", samples, *options)
             result[f"{device}_seconds"] = round(time.monotonic() - started, 4)
             assert ("Rendered with CPU" if device == "cpu" else adapter["name"]) in proc.stderr, proc.stderr
             with Image.open(image) as f:
                 assert f.size == (384, 192 if "--panorama" in options else 216)
+                if name == "rail":
+                    r, g, b = f.convert("RGB").getpixel((192, 108))
+                    assert r > max(135, g*1.5, b*1.5), (r, g, b)
                 if name == "local":
                     assert source.name in f.info["Environment"]
                     assert str(folder) not in f.info["Environment"]

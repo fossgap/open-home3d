@@ -112,7 +112,7 @@ pub(super) struct World<'a> {
     material: Vec<Material>,
     sun: Vec3,
     day: f32,
-    lights: Vec<scene::Light>,
+    lights: scene::LightTree,
     panes: Vec<daylight::Pane>,
     environment: std::sync::Arc<scene::EnvironmentMap>,
     sky_turn: f32,
@@ -250,7 +250,7 @@ impl<'a> World<'a> {
             material,
             sun,
             day: (sun.y * 5. + 0.08).clamp(0., 1.),
-            lights: s.lights.iter().copied().take(24).collect(),
+            lights: scene::LightTree::new(&s.lights),
             panes: daylight::Pane::from_scene(s),
             environment: scene::environment(p)?,
             sky_turn: p.sun.horizon.turn as f32 / 360.,
@@ -470,7 +470,7 @@ impl View<'_> {
                     reflected.dot(light).max(0.).powi(64) * 0.46 * mat.reflect
                 };
         }
-        for &lamp in &w.lights {
+        for lamp in w.lights.near(origin) {
             // Integrate a finite emitter. Ignore just this light's own
             // lampshade, keeping nearby objects eligible to block the ray.
             let mut delta = lamp.position - origin;

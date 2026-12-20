@@ -58,6 +58,7 @@ pub(crate) struct Gpu {
     batch: u32,
     maps: Vec<[u32; 3]>,
     failure: Errors,
+    housings: BTreeMap<crate::Id, u32>,
 }
 
 fn vec_bits(x: Vec3, w: u32) -> [u32; 4] {
@@ -85,7 +86,7 @@ fn buffer(device: &w::Device, label: &str, usage: Usage, size: u64) -> w::Buffer
     })
 }
 
-const FIRST_PANE: usize = 9 + 24 * 2;
+const FIRST_PANE: usize = 9;
 const CAMERA_WORDS: usize = FIRST_PANE + daylight::MAX_PANES * 2;
 impl Gpu {
     pub fn new(world: &World<'_>, cfg: Settings) -> Result<Option<Self>> {
@@ -127,7 +128,7 @@ impl Gpu {
         let needed = [
             probe_bytes,
             world.tris.len() * 48,
-            world.nodes.len() * 32,
+            (world.nodes.len() + world.lights.records.len()) * 32,
             world.material.len() * 80,
             tex_bytes,
             batch as usize * 16,
@@ -183,8 +184,9 @@ impl Gpu {
             cache: None,
         });
         check(&failure)?;
+        let mut housings = BTreeMap::new();
         let nodes = {
-            let mut raw = Vec::with_capacity(world.nodes.len() * 2);
+            let mut raw = Vec::with_capacity((world.nodes.len() + world.lights.records.len()) * 2);
             // Reverse postorder is root, right, left. Store the index to
             // resume at when a whole subtree misses, avoiding a private
             // stack inside nested diffuse and shadow queries.
@@ -203,6 +205,23 @@ impl Gpu {
                 };
                 raw.push(vec_bits(n.lo, a));
                 raw.push(vec_bits(n.hi, b));
+            }
+            // Store the lamp hierarchy after the geometry root. Both use
+            // the same 32-byte layout, so the number of GPU bindings stays
+            // constant. Every bulb in a fixture ignores its own housing.
+            for record in &world.lights.records {
+                match *record {
+                    scene::LampRecord::Bounds { lo, hi, end } => {
+                        raw.push(vec_bits(lo, end as u32));
+                        raw.push(vec_bits(hi, 0));
+                    }
+                    scene::LampRecord::Source(lamp) => {
+                        let slot = housings.len() as u32 + 1;
+                        let housing = *housings.entry(lamp.id).or_insert(slot);
+                        raw.push(vec_bits(lamp.position, lamp.radius.to_bits()));
+                        raw.push(vec_bits(lamp.radiance(), housing));
+                    }
+                }
             }
             storage(&device, "BVH", bytemuck::cast_slice(&raw))
         };
@@ -247,7 +266,7 @@ impl Gpu {
         check(&failure)?;
         let camera = buffer(
             &device,
-            "Camera and lights",
+            "Camera and panes",
             Usage::UNIFORM | Usage::COPY_DST,
             (CAMERA_WORDS * 16) as u64,
         );
@@ -304,6 +323,7 @@ impl Gpu {
             readback,
             batch,
             maps,
+            housings,
             failure,
         }))
     }
@@ -316,11 +336,7 @@ impl Gpu {
                 | ((mat.glass as u32) << 1)
                 | ((mat.fabric as u32) << 3)
                 | (((mat.metallic * 255.).round() as u32) << 8);
-            let lamp = world
-                .lights
-                .iter()
-                .position(|l| l.id == part.id)
-                .map_or(0, |i| i as u32 + 1);
+            let lamp = self.housings.get(&part.id).copied().unwrap_or_default();
             let roughness = mat.roughness;
             packed.push([offset, w, h, flags]);
             let layer = |map: Option<usize>| map.map(|n| self.maps[n]).unwrap_or_default();
@@ -413,18 +429,6 @@ impl Gpu {
             cfg.samples,
             (cfg.media == Media::Panorama) as u32 | ((shot.cutaway as u32) << 1),
         ];
-        for (i, lamp) in world.lights.iter().enumerate() {
-            cam[9 + 2 * i] = vec_bits(lamp.position, lamp.radius.to_bits());
-            // The first point on a fixture identifies the complete housing
-            // in the shadow pass, even for later bulbs on the same rail.
-            let housing = world
-                .lights
-                .iter()
-                .position(|l| l.id == lamp.id)
-                .unwrap_or(i)
-                + 1;
-            cam[10 + 2 * i] = vec_bits(lamp.radiance(), (housing as f32).to_bits());
-        }
         let pixels = cfg.width * cfg.height;
         let mut out = Vec::with_capacity(pixels as usize * 4);
         let mut done = 0usize;
@@ -447,7 +451,7 @@ impl Gpu {
                         start,
                         n,
                         world.nodes.len() as u32 - 1,
-                        world.lights.len() as u32,
+                        world.lights.records.len() as u32,
                     ];
                     let jobs = if phase == 1 { rays } else { 1 };
                     for first in (0..jobs).step_by(8) {
@@ -469,7 +473,7 @@ impl Gpu {
                 start,
                 n,
                 world.nodes.len() as u32 - 1,
-                world.lights.len() as u32,
+                world.lights.records.len() as u32,
             ];
             for sample in (0..cfg.samples).step_by(4) {
                 progress.check()?;

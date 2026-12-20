@@ -78,3 +78,31 @@ def mapped_panel(source, dest):
                       orm=layer("orm", 23, 5, (255, 245, 0), (130, 120, 125)),
                       emissive=layer("glow", 32, 16, (0, 0, 255), (255, 0, 0))))
         archive.writestr("project.json", json.dumps(project))
+
+
+def lamp_panel(source, dest):
+    """The last light is behind the camera. Only it can turn this white panel red."""
+    import json
+    with zipfile.ZipFile(source) as archive:
+        project = json.loads(archive.read("project.json"))
+    level = project["levels"][0]
+    panel = dict(level["items"][0], name="Panel", kind="block", pos=[0, 0],
+                 width=1600, depth=60, height=900, elevation=0, angle=0, group=None,
+                 surface=dict(color=[245]*3, finish="matte"))
+    level.update(rooms=[], walls=[], notes=[], items=[panel],
+                 shots=[{"pose": {"eye": [0, .45, .84], "target": [0, .45, 0],
+                                  "fov": .83}, "cutaway": False}])
+    project["levels"] = [level]
+    project["sun"]["hour"] = 0
+    for i in range(21):
+        near = i == 20
+        color = [255, 0, 0] if near else [0, 0, 255]
+        bulbs = [dict(offset=[0, 0, .5], color=color)] if near else [
+            dict(offset=[(x-8)/18, (z-1.5)/4, .5], color=color) for x in range(16) for z in range(4)]
+        level["items"].append(dict(
+            panel, id=project["next_id"], kind="track", name="Rail", width=1400, depth=160,
+            height=120, pos=[0 if near else -60000+1800*i, 1100], elevation=390,
+            lamp=dict(power=230, color=color), bulbs=bulbs))
+        project["next_id"] += 1
+    with zipfile.ZipFile(dest, "w") as archive:
+        archive.writestr("project.json", json.dumps(project))
