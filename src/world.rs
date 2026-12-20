@@ -167,6 +167,7 @@ fn setup(
     settings
         .input_system_settings
         .run_write_keyboard_input_messages_system = false;
+    settings.input_system_settings.run_write_ime_messages_system = false;
     cache.target = images.add(Image::new_target_texture(
         8,
         8,

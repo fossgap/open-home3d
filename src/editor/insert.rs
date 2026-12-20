@@ -325,7 +325,8 @@ impl Insert {
         ui.label(title("Insert by measurement"));
         let compact = ui.available_height() < 540.;
         for (kind, _, key) in Mode::ALL {
-            if ui.input(|i| i.modifiers.alt && i.key_pressed(key)) {
+            if ui.input(|i| pressed_modifiers(i, key).is_some_and(|mods| mods.alt && !mods.command))
+            {
                 mode = kind;
             }
         }
@@ -678,6 +679,34 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fast_insert_and_nudge_keep_their_own_modifiers() {
+        let mut frame = egui::InputState::default();
+        for (key, modifiers) in [
+            (Key::Num5, egui::Modifiers::ALT),
+            (Key::ArrowRight, egui::Modifiers::SHIFT),
+        ] {
+            for pressed in [true, false] {
+                frame.events.push(egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers: if pressed {
+                        modifiers
+                    } else {
+                        egui::Modifiers::NONE
+                    },
+                });
+            }
+        }
+        // Both modifiers are up by the time the editor sees the frame.
+        assert!(!frame.modifiers.alt && !frame.modifiers.shift);
+        assert!(pressed_modifiers(&frame, Key::Num5).unwrap().alt);
+        assert!(pressed_modifiers(&frame, Key::ArrowRight).unwrap().shift);
+        assert!(pressed_modifiers(&frame, Key::Num4).is_none());
+    }
+
     #[test]
     fn previews_choose_available_wall_space_and_preserve_custom_floor_points() {
         let mut p = Project::blank();

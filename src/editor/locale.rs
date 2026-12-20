@@ -321,6 +321,18 @@ mod tests {
                 assert_eq!(names(key), names(translation), "{locale:?} {key}");
             }
             assert_eq!(keys, reference, "{locale:?}");
+            for &(heading, detail) in super::super::help::TOPICS {
+                assert!(
+                    keys.contains(heading) && keys.contains(detail),
+                    "{locale:?}: {heading}"
+                );
+            }
+            for &(chord, action) in super::super::help::SHORTCUTS {
+                assert!(keys.contains(action), "{locale:?}: {action}");
+                if chord.contains('+') || chord.contains('/') {
+                    assert!(keys.contains(chord), "{locale:?}: {chord}");
+                }
+            }
             for p in CATALOG {
                 assert!(keys.contains(p.name) && keys.contains(p.category), "{p:?}");
             }

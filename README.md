@@ -6,6 +6,8 @@ Draw a measured plan, furnish it and walk through the result on Linux. Open Home
 
 [Editing guide](docs/editing.md) · [What's new](CHANGELOG.md) · [Linux packages](docs/linux.md) · [Project format](docs/project-format.md) · [Assistant and MCP](docs/automation.md) · [Test results](docs/testing.md)
 
+For a first edit, select a chair in the plan and press an arrow key to move it 10 mm. **Ctrl+Z** puts it back. Press **F1** to search the offline guide and keyboard shortcuts.
+
 ## Run on Linux
 
 For a local 1.0 package, see [installation and file access](docs/linux.md#install-from-a-local-build). The extracted tarball runs directly from `bin/open-home3d`. The repository also builds Debian, AppImage and Flatpak packages.

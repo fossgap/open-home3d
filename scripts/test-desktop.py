@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", choices=["all", "language", *tests], default="all")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
@@ -220,7 +220,9 @@ def exercise_insert(root):
         door, = read(path)["walls"][0]["openings"]
         assert door["offset"] == 1524, door
         key("ctrl+k")
-        key("alt+5")
+        # Deliver both ends of a quick chord within one paint interval.
+        xdo("key", "--delay", "1", "alt+5")
+        time.sleep(.65)
         replace(str(floor["walls"][0]["id"]))
         for field in ("1524", "900", "250", "2200"):
             key("Tab")
@@ -2345,6 +2347,67 @@ def exercise_pages(root):
         window.click(110, 591)
         window.key("ctrl+s")
         assert read(path)["blueprint"] == third
+
+
+def exercise_help(root):
+    """The guide must be usable and dismissible in a small translated window."""
+    path = root / "guide.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = path.read_bytes()
+    lang = os.environ.get("OH3D_LANG", "en")
+    region = (165, 165, 690, 415)
+
+    def delta(a, b):
+        return sum(ImageStat.Stat(ImageChops.difference(a, b).crop(region)).mean)
+
+    try:
+        os.environ["OH3D_LANG"] = "de"
+        with editor("help", path) as window:
+            xdo("windowsize", window.id, 860, 550)
+            time.sleep(1)
+            home = window.shot("help-start")
+            window.key("F1")
+            guide = window.shot("help-guide")
+            assert delta(home, guide) > 40
+            window.key("Next")
+            assert delta(guide, window.shot("help-page")) > 18
+            window.key("Prior")
+            assert delta(guide, window.shot("help-top")) < 3
+            # Find Möbel without typing a diacritic and search both tabs.
+            xdo("type", "--delay", "65", "mobel")
+            time.sleep(.65)
+            furniture = window.shot("help-accent")
+            assert delta(guide, furniture) > 15
+            window.key("ctrl+a")
+            xdo("type", "--delay", "65", "PDF")
+            time.sleep(.65)
+            sheet = window.shot("help-pdf")
+            assert delta(furniture, sheet) > 12
+            window.key("ctrl+a")
+            xdo("type", "--delay", "65", "no-result-here")
+            time.sleep(.65)
+            assert delta(sheet, window.shot("help-empty")) > 12
+            window.key("ctrl+a")
+            window.key("BackSpace")
+            assert delta(guide, window.shot("help-cleared")) < 3
+            window.click(265, 115)
+            shortcuts = window.shot("help-keys")
+            assert delta(guide, shortcuts) > 18
+            window.key("Next")
+            assert delta(shortcuts, window.shot("help-more-keys")) > 10
+            window.key("ctrl+f")
+            xdo("type", "--delay", "60", "PDF")
+            time.sleep(.6)
+            assert delta(sheet, window.shot("help-from-keys")) < 3
+            window.move(1, 150)
+            window.key("Escape")
+            assert delta(home, window.shot("help-close")) < 3
+            window.key("F1")
+            window.key("F1")
+            assert delta(home, window.shot("help-toggle")) < 3
+            assert path.read_bytes() == before
+    finally:
+        os.environ["OH3D_LANG"] = lang
 
 
 def exercise_locale(root):

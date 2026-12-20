@@ -86,8 +86,8 @@ def activate(node):
     time.sleep(.5)
 
 
-def key(chord):
-    sp.run(["xdotool", "key", "--delay", "100", chord], check=True)
+def key(chord, delay=100):
+    sp.run(["xdotool", "key", "--delay", str(delay), chord], check=True)
     time.sleep(.45)
 
 
@@ -111,6 +111,15 @@ try:
     expect(["Objects on this floor", "Room #20", "Furniture #23", "Door #15", "Window #12", "3D view · Orbit"])
     activate(find_node("Furniture #23", "X 655 mm"))
     expect(["Width", "Height", "Elevation", "Angle"])
+    key("F1")
+    expect(["Using Open Home 3D", "Search help", "Your first edit", "Keyboard shortcuts"])
+    sp.run(["xdotool", "type", "--delay", "60", "PDF"], check=True)
+    expect(["Search results", "Trace a drawing", "Print and share"])
+    assert "Your first edit" not in names()
+    key("ctrl+a")
+    sp.run(["xdotool", "type", "--delay", "60", "Ctrl+k"], check=True)
+    expect(["Search results", "Insert by measurement"])
+    key("Escape")
     key("Right")
     find_node("Furniture #23", "X 665 mm")
     key("ctrl+z")
@@ -122,7 +131,7 @@ try:
     assert "Room #19" in find_node("1/").get_name()
     key("F6")
     assert "Room #20" in find_node("2/").get_name()
-    key("shift+F6")
+    key("shift+F6", delay=1)
     assert "Room #19" in find_node("1/").get_name()
     key("F7")
     expect(["Room name"])
@@ -132,6 +141,16 @@ try:
     assert "Salon" in find_node("Room #19").get_name()
     key("ctrl+f")
     expect(["Find object", "Bedroom"])
+    # Correct a typo inside a freshly focused field. On X11 the input method
+    # used to suppress Backspace and horizontal arrows until a focus change.
+    sp.run(["xdotool", "type", "--delay", "70", "Bedroxm"], check=True)
+    expect(["No matches"])
+    key("Left")
+    key("BackSpace")
+    sp.run(["xdotool", "type", "--delay", "80", "o"], check=True)
+    time.sleep(.5)
+    expect(["Find object", "Bedroom"])
+    assert "No matches" not in names()
     key("Escape")
     key("ctrl+k")
     expect(["Insert by measurement", "Search", "X mm", "Y mm", "Angle"])

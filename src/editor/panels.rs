@@ -167,10 +167,10 @@ impl Editor {
                     }
                     ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                         if control(ui, "Help", "", false, true)
-                            .on_hover_text(tr("Keyboard and navigation  F1"))
+                            .on_hover_text(tr("Guide and shortcuts  F1"))
                             .clicked()
                         {
-                            self.show_help = true
+                            self.help = Some(help::Help::new())
                         }
                         if control(ui, "Export", "Export", true, true).clicked() {
                             self.tools.tour_all = false;

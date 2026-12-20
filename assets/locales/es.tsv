@@ -358,9 +358,9 @@ Open a design plugin	Abrir complemento de diseño
 Using Open Home 3D	Uso de Open Home 3D
 Draw and furnish	Dibujar y amueblar
 Navigate	Navegar
-Choose Room and pick opposite corners. Wall draws a connected chain. Click the starting corner to close a custom Floor. Click a wall with Door or Window to cut an opening.	Elige Sala y marca dos esquinas opuestas. Pared traza una cadena de segmentos. Pulsa la esquina inicial para cerrar un Suelo personalizado. Con Puerta o Ventana, pulsa una pared para abrir un hueco.
-Drag furniture from the library into either view, or click it and then click the floor. Inspect edits exact dimensions. Drag the upper round handle to rotate and the lower corner to resize.	Arrastra muebles del catálogo a cualquier vista o pulsa el mueble y después el suelo. Ajusta las medidas en Detalles. Arrastra el tirador redondo superior para girar y la esquina inferior para cambiar el tamaño.
-Pan with the middle button or Space and drag. Scroll to zoom. In 3D drag to orbit. Walk and Follow use WASD, arrow keys and drag to look around.	Arrastra con el botón central o la barra espaciadora para desplazar. La rueda cambia el zoom. Arrastra para girar la vista 3D. En Caminar y Seguir usa WASD o las flechas y arrastra para mirar.
+Choose Room and click two opposite corners. To draw connected walls, choose Wall. To close a custom Floor, click the first corner. Choose Door or Window and click a wall to add an opening.	Elige Sala y marca dos esquinas opuestas. Pared traza una cadena de segmentos. Pulsa la esquina inicial para cerrar un Suelo personalizado. Con Puerta o Ventana, pulsa una pared para abrir un hueco.
+Drag furniture from the library into either view, or select a piece and click the floor. Set exact dimensions in Inspect. Drag the round top handle to rotate and the lower corner to resize.	Arrastra muebles del catálogo a cualquier vista o pulsa el mueble y después el suelo. Ajusta las medidas en Detalles. Arrastra el tirador redondo superior para girar y la esquina inferior para cambiar el tamaño.
+Drag the plan with the middle button or hold Space and drag. Scroll to zoom. Drag in 3D to orbit. In Walk or Follow, move with WASD or the arrow keys and drag to look around.	Arrastra con el botón central o la barra espaciadora para desplazar. La rueda cambia el zoom. Arrastra para girar la vista 3D. En Caminar y Seguir usa WASD o las flechas y arrastra para mirar.
 Find object	Buscar objeto
 Find object…    Ctrl+F	Buscar objeto…    Ctrl+F
 Name, level, type or #ID	Nombre, planta, tipo o #ID
@@ -1386,3 +1386,54 @@ Choose a video name with a private recovery file next to it.	Elige un nombre que
 Cannot lock the video recovery file. Check for another export.	No se puede bloquear el archivo de recuperación de vídeo. Comprueba si hay otra exportación en curso.
 Video export needs FFmpeg with libx264 or libaom-av1.	La exportación de vídeo requiere FFmpeg con libx264 o libaom-av1.
 Install mupdf-tools to load PDF or SVG blueprints	Instala mupdf-tools para abrir planos PDF o SVG.
+Guide and shortcuts  F1	Guía y atajos  F1
+Search help	Buscar en la ayuda
+Try door, PDF or Ctrl+K	Puerta, PDF o Ctrl+K
+Guide	Guía
+Keyboard shortcuts	Atajos de teclado
+Search results	Resultados de búsqueda
+No matches. Try a shorter word or clear the search.	Sin resultados. Pruebe con una palabra más corta o borre la búsqueda.
+Page Up / Page Down to scroll	Desplácese con Re Pág y Av Pág
+Your first edit	Su primera modificación
+Select a chair in the plan or 3D view. Press an arrow key to move it 10 mm. Ctrl+Z undoes the move. Ctrl+Shift+S saves a separate copy.	Seleccione una silla en el plano o en la vista 3D. Pulse una flecha para moverla 10 mm. Ctrl+Z deshace el movimiento. Ctrl+Mayús+S guarda una copia.
+Furnish a room	Amueblar una sala
+Work without a mouse	Trabajar sin ratón
+Use Ctrl+K to insert by measurement. F6 selects the next object. F7 opens Inspect. Use Tab to move between fields and Enter to confirm a value.	Ctrl+K inserta por medidas. F6 selecciona el siguiente objeto. F7 abre Detalles. Use Tab para pasar de un campo a otro e Intro para confirmar el valor.
+Trace a drawing	Calcar un plano
+Choose File → Blueprint from image, SVG or PDF. Pick a page. In Project, calibrate from two points a known distance apart. Review the walls and openings before applying them.	Elija Archivo → Plano desde imagen, SVG o PDF y seleccione la página. En Proyecto, calibre con dos puntos cuya distancia conozca. Revise las paredes y las aberturas antes de aplicar los cambios.
+Add a storey	Añadir una planta
+Add a level in Project. Place stairs on the lower floor from Structure. In Inspect choose Fit height to next floor. Leave both landings clear.	Añada un nivel en Proyecto. Coloque una escalera de Estructura en la planta inferior. En Detalles, elija Ajustar a la planta superior. Deje libres ambos descansillos.
+Try a layout	Probar una distribución
+Select a room and press Ctrl+L to compare arrangements. Ctrl+Shift+L changes its style. In Assistant, describe an edit and choose Interpret. Review the proposal before applying it.	Seleccione una sala y pulse Ctrl+L para comparar distribuciones. Ctrl+Mayús+L cambia el estilo. En Asistente, describa un cambio y elija Interpretar. Revise la propuesta antes de aplicarla.
+Model a piece from photos	Modelar un mueble con fotos
+Choose File → Furniture from photo. Mark the front outline and set the real width. Add a side view or a depth map to shape recesses.	Elija Archivo → Mueble desde foto. Trace el contorno frontal e indique la anchura real. Añada una vista lateral o un mapa de profundidad para crear huecos.
+Estimate costs	Estimar los costes
+Open Project → Costs & shopping list. Set rates for finishes and check quantities, waste, labour and tax before exporting a CSV.	Abra Proyecto → Costes y lista de compra. Indique las tarifas de los acabados y revise las cantidades, la merma, la mano de obra y los impuestos antes de exportar un CSV.
+Print and share	Imprimir y compartir
+Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Save walkthrough. The HTML file opens offline in a browser.	Pulse Ctrl+P para comprobar el tamaño del papel, la escala y las hojas PDF. Para crear una visita, elija Exportar → Guardar recorrido. El archivo HTML se abre sin conexión en el navegador.
+Recover a design	Recuperar un diseño
+Press Ctrl+H to preview earlier edits and saves. Save a copy before restoring a different version.	Pulse Ctrl+H para consultar cambios y versiones anteriores. Guarde una copia antes de restaurar otra versión.
+New blank home	Nueva vivienda vacía
+Open…	Abrir…
+Cut / copy	Cortar / copiar
+Paste / duplicate	Pegar / duplicar
+Group / ungroup furniture	Agrupar / desagrupar muebles
+Ctrl+K	Ctrl+K
+Ctrl+L	Ctrl+L
+Ctrl+Shift+L	Ctrl+Mayús+L
+Ctrl+H	Ctrl+H
+Ctrl+F	Ctrl+F
+F6 / Shift+F6	F6 / Mayús+F6
+Shift / Alt	Mayús / Alt
+Ctrl+Z / Ctrl+Y	Ctrl+Z / Ctrl+Y
+Ctrl+N	Ctrl+N
+Ctrl+S	Ctrl+S
+Ctrl+Shift+S	Ctrl+Mayús+S
+Ctrl+O	Ctrl+O
+Ctrl+P	Ctrl+P
+Ctrl+X / Ctrl+C	Ctrl+X / Ctrl+C
+Ctrl+V / Ctrl+D	Ctrl+V / Ctrl+D
+Ctrl+G / Ctrl+Shift+G	Ctrl+G / Ctrl+Mayús+G
+Arrows / Shift	Flechas / Mayús
+R / Shift+R	R / Mayús+R
+Esc / F	Esc / F

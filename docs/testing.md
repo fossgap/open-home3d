@@ -26,6 +26,26 @@ The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR 
 
 [Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for every assistant example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the 204 catalogue items and 16 palette colours.
 
+## Keyboard help and text input
+
+The `help` desktop case opens a German 860 × 550 window, pages through the guide, finds **Möbel** by typing `mobel`, looks up PDF, checks the empty state, clears the query and scrolls through shortcuts. Escape and F1 both return to the project, whose bytes are checked at the end. [Language tests](../src/editor/locale.rs) check every guide entry and action in all three translation tables.
+
+The [Linux accessibility test](../scripts/test-a11y.py) reads the guide, searches for an action and dismisses help with a sofa selected. It then moves the sofa by 10 mm and undoes the change. To check cursor movement in a fresh text field, it types `Bedroxm`, moves left, deletes the extra letter and types `o` to find Bedroom. In a separate Xvfb session the US international layout composed **café** and **étage** using the acute accent key. The left arrow followed by Backspace changed **étage** to **étae**. Ctrl+A and Backspace cleared the field. The [input tests](../src/world/shortcuts.rs) also exercise composition updates, commit and cancellation in real egui text fields. A fast Alt+5 previously failed to switch from furniture to window placement during the measured insertion exercise. The [insertion test](../src/editor/insert.rs) now checks the modifier state recorded on each key press. On X11 both Alt+5 and Shift+F6 passed with 1 ms between synthetic key events.
+
+### First-use session
+
+These checks use scripted input. No results from recruited participants are included. For a first-use session, use a temporary project folder and the supplied homes. Let each participant choose their language, pointing device, keyboard or screen reader. Allow the in-app guide. Give the goal in the left column without showing the observation notes.
+
+| Task | What to observe |
+| --- | --- |
+| Move a chair in Alder. Put it back and save a separate copy. | Do the two views make the selection and undo clear? Check the original file and reopen the saved copy. |
+| Make a small bedroom next to a living room with a door between them. | Watch how the participant finds the sizes and shared wall. Check that the rooms connect in Walk. |
+| Choose a second arrangement for the kitchen and compare it with the original. | Can the participant distinguish the proposal from an accepted edit, and return to the original? |
+| Find out how to add a storey, then walk upstairs in Willow. | Observe help search, landing access and orientation after the floor changes. |
+| Send a guest a tour they could open offline. | Save the HTML locally and open it with networking disabled. No file needs to be sent. |
+
+For each task, note the first action, where the participant stopped, any hint needed and whether the saved result matched their intent. Keep the notes free of private plans and identifying information. Reproduce each obstacle with the same window size and input method before adding a regression test.
+
 ## Two-room acceptance exercise
 
 | Check | Exercise | Observed result |

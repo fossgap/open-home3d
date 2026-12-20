@@ -2,18 +2,20 @@
 //! Record the modifiers at the time of each press and retain event ordering.
 use super::Editor;
 use bevy::{
-    input::keyboard::{Key, KeyboardFocusLost, KeyboardInput},
+    input::keyboard::{Key, KeyboardInput},
     prelude::*,
+    window::{Ime, PrimaryWindow, WindowEvent},
 };
 
 use bevy_egui::{
     EguiClipboard, egui, helpers,
-    input::{EguiContextMessageReader, EguiInputEvent, ModifierKeysState},
+    input::{EguiInputEvent, ModifierKeysState},
 };
 
 #[derive(Default)]
 pub(super) struct Modifiers {
     held: ModifierKeysState,
+    composing: bool,
 }
 impl Modifiers {
     fn observe(&mut self, key: &Key, pressed: bool, repeat: bool) -> Option<(char, bool)> {
@@ -109,37 +111,171 @@ pub(super) fn accessibility(
     }
 }
 
+impl Modifiers {
+    // On Linux Ime::Enabled can just mean a text box has focus. egui
+    // suppresses Backspace and arrows while composing, so start that state
+    // only when the input method actually supplies pending text.
+    fn ime(&mut self, message: &Ime, mut emit: impl FnMut(egui::Event)) {
+        use egui::{Event::Ime as Input, ImeEvent::*};
+        match message {
+            Ime::Enabled { .. } => {}
+            Ime::Preedit { value, .. } if !value.is_empty() => {
+                if !self.composing {
+                    emit(Input(Enabled));
+                    self.composing = true;
+                }
+                emit(Input(Preedit(value.clone())));
+            }
+            Ime::Commit { value, .. } if !value.is_empty() => {
+                if self.composing {
+                    emit(Input(Commit(value.clone())));
+                    emit(Input(Disabled));
+                    self.composing = false;
+                } else {
+                    // A direct commit or one following an empty preedit has
+                    // no marked range. Insert it at the current cursor.
+                    emit(egui::Event::Text(value.clone()));
+                }
+            }
+            _ => self.cancel_composition(emit),
+        }
+    }
+
+    fn cancel_composition(&mut self, mut emit: impl FnMut(egui::Event)) {
+        if self.composing {
+            emit(egui::Event::Ime(egui::ImeEvent::Preedit(String::new())));
+            emit(egui::Event::Ime(egui::ImeEvent::Disabled));
+            self.composing = false;
+        }
+    }
+}
+
 pub(super) fn collect(
     mut editor: ResMut<Editor>,
     mut state: Local<Modifiers>,
-    mut keys: EguiContextMessageReader<KeyboardInput>,
+    mut messages: MessageReader<WindowEvent>,
     mut ui: MessageWriter<EguiInputEvent>,
     mut clipboard: ResMut<EguiClipboard>,
-    mut focus: MessageReader<KeyboardFocusLost>,
+    windows: Query<Entity, With<PrimaryWindow>>,
+    contexts: Query<Entity, With<bevy_egui::PrimaryEguiContext>>,
 ) {
     editor.shortcuts.clear();
-    if !focus.is_empty() {
-        focus.clear();
-        *state = Modifiers::default();
-    }
-    for (key, context) in keys.read_with_non_window_focused(|key| key.window) {
-        if let Some(shortcut) = state.observe(&key.logical_key, key.state.is_pressed(), key.repeat)
-        {
-            editor.shortcuts.push(shortcut);
+    let (Ok(primary), Ok(context)) = (windows.single(), contexts.single()) else {
+        return;
+    };
+    let mut emit = |event| {
+        ui.write(EguiInputEvent { context, event });
+    };
+    // This application has one editor window. Reading the combined stream
+    // keeps composition commits in order with adjacent keys in the same frame.
+    for event in messages.read() {
+        match event {
+            WindowEvent::KeyboardFocusLost(_) => {
+                state.cancel_composition(&mut emit);
+                *state = Modifiers::default();
+            }
+            WindowEvent::KeyboardInput(key) if key.window == primary => {
+                if let Some(shortcut) =
+                    state.observe(&key.logical_key, key.state.is_pressed(), key.repeat)
+                {
+                    editor.shortcuts.push(shortcut);
+                }
+                state.send(key, &mut emit, || clipboard.get_text());
+            }
+            WindowEvent::Ime(
+                message @ (Ime::Preedit { window, .. }
+                | Ime::Commit { window, .. }
+                | Ime::Enabled { window }
+                | Ime::Disabled { window }),
+            ) if *window == primary => state.ime(message, &mut emit),
+            _ => {}
         }
-        state.send(
-            key,
-            |event| {
-                ui.write(EguiInputEvent { context, event });
-            },
-            || clipboard.get_text(),
-        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn edit(ctx: &egui::Context, text: &mut String, events: Vec<egui::Event>) {
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.text_edit_singleline(text).request_focus();
+            });
+        });
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn idle_input_method_keeps_backspace_and_horizontal_navigation() {
+        let window = Entity::PLACEHOLDER;
+        let mut state = Modifiers::default();
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        edit(&ctx, &mut value, vec![]);
+        let mut events = vec![egui::Event::Text("wallx".into())];
+        state.ime(&Ime::Enabled { window }, |event| events.push(event));
+        edit(&ctx, &mut value, events);
+        edit(
+            &ctx,
+            &mut value,
+            vec![
+                key(egui::Key::Backspace),
+                key(egui::Key::ArrowLeft),
+                egui::Event::Text("i".into()),
+            ],
+        );
+        assert_eq!(value, "walil");
+    }
+
+    #[test]
+    fn composing_replaces_only_the_marked_text_and_releases_keys_after_commit_or_cancel() {
+        let window = Entity::PLACEHOLDER;
+        let mut state = Modifiers::default();
+        let ctx = egui::Context::default();
+        let mut text = String::new();
+        edit(&ctx, &mut text, vec![]);
+        edit(&ctx, &mut text, vec![egui::Event::Text("caf".into())]);
+        let preedit = |s: &str| Ime::Preedit {
+            window,
+            value: s.to_string(),
+            cursor: None,
+        };
+        let commit = |s: &str| Ime::Commit {
+            window,
+            value: s.to_string(),
+        };
+        for (msg, expected) in [
+            (preedit("e"), "cafe"),
+            (preedit("é"), "café"),
+            (commit("é"), "café"),
+            (preedit("ü"), "caféü"),
+            (preedit(""), "café"),
+            (commit("s"), "cafés"),
+            (preedit("t"), "cafést"),
+            (Ime::Disabled { window }, "cafés"),
+        ] {
+            let mut events = Vec::new();
+            state.ime(&msg, |event| events.push(event));
+            edit(&ctx, &mut text, events);
+            assert_eq!(text, expected, "{msg:?}");
+        }
+        edit(&ctx, &mut text, vec![key(egui::Key::Backspace)]);
+        assert_eq!(text, "café");
+    }
+
     #[test]
     fn fast_select_all_and_paste_never_type_the_shortcut_keys() {
         use bevy::input::ButtonState::*;

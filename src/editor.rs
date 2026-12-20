@@ -15,6 +15,7 @@ mod accessibility;
 mod benchmark;
 mod files;
 mod find;
+mod help;
 mod insert;
 mod locale;
 mod measure;
@@ -81,6 +82,20 @@ impl Tool {
         }
     }
 }
+// A slow frame can contain both the press and release of Alt or Shift.
+// Use the modifier snapshot attached to the key that performed the action.
+fn pressed_modifiers(input: &egui::InputState, target: Key) -> Option<egui::Modifiers> {
+    input.events.iter().rev().find_map(|event| match event {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } if *key == target => Some(*modifiers),
+        _ => None,
+    })
+}
+
 enum Pending {
     New(fn() -> Project),
     Open(PathBuf),
@@ -162,7 +177,7 @@ pub struct Editor {
     last_poll: Instant,
     last_time: Instant,
     frame_time: f32,
-    show_help: bool,
+    help: Option<help::Help>,
     pub(crate) all_levels: bool,
     settings: locale::Settings,
     preferences: Option<locale::Settings>,
@@ -258,7 +273,7 @@ impl Editor {
             last_poll: now,
             last_time: now,
             frame_time: 0.,
-            show_help: false,
+            help: None,
             all_levels: false,
             settings: locale::Settings::load(),
             preferences: None,
@@ -649,13 +664,19 @@ impl Editor {
         self.check_recovery()
     }
     fn keys(&mut self, ctx: &egui::Context) {
-        if !self.modal() && ctx.input(|i| i.key_pressed(Key::F6)) {
+        if !self.modal() && ctx.input(|i| i.key_pressed(Key::F1)) {
+            self.help = Some(help::Help::new());
+            return;
+        }
+        if !self.modal()
+            && let Some(mods) = ctx.input(|i| pressed_modifiers(i, Key::F6))
+        {
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
                     m.surrender_focus(id)
                 }
             });
-            self.cycle_object(ctx.input(|i| i.modifiers.shift));
+            self.cycle_object(mods.shift);
             return;
         }
         if !self.modal() && ctx.input(|i| i.key_pressed(Key::F7)) {
@@ -670,8 +691,9 @@ impl Editor {
         if ctx.wants_keyboard_input() || self.modal() {
             return;
         }
-        let (cmd, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
-        let key = |key| ctx.input(|i| i.key_pressed(key));
+        let cmd = ctx.input(|i| i.modifiers.command);
+        let pressed = |key| ctx.input(|i| pressed_modifiers(i, key));
+        let key = |key| pressed(key).is_some();
         if key(Key::Escape) {
             self.set_tool(Tool::Select);
             self.select(None, false);
@@ -707,17 +729,14 @@ impl Editor {
         if key(Key::Delete) || key(Key::Backspace) {
             self.remove_selection()
         }
-        if key(Key::F1) {
-            self.show_help = true
-        }
         if key(Key::F) {
             self.reset_views()
         }
         if key(Key::V) {
             self.set_tool(Tool::Select)
         }
-        if key(Key::R) {
-            self.rotate(if shift { -15. } else { 15. })
+        if let Some(mods) = pressed(Key::R) {
+            self.rotate(if mods.shift { -15. } else { 15. })
         }
         if self.view == View::Orbit {
             if key(Key::W) {
@@ -733,10 +752,11 @@ impl Editor {
                 self.insert_measured_room();
                 return;
             }
-            if key(Key::Enter) && self.tool == Tool::Floor {
-                self.complete_floor(shift)
+            if self.tool == Tool::Floor
+                && let Some(mods) = pressed(Key::Enter)
+            {
+                self.complete_floor(mods.shift)
             }
-            let step = if shift { 100. } else { 10. };
             if !self.selection.is_empty() {
                 for (k, d) in [
                     (Key::ArrowUp, -Point::Y),
@@ -744,7 +764,8 @@ impl Editor {
                     (Key::ArrowLeft, -Point::X),
                     (Key::ArrowRight, Point::X),
                 ] {
-                    if key(k) {
+                    if let Some(mods) = pressed(k) {
+                        let step = if mods.shift { 100. } else { 10. };
                         let ids = self.selection.clone();
                         let level = self.level;
                         self.change("Move selection", |p| {

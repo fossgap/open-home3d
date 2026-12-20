@@ -2,6 +2,8 @@
 
 Open Home 3D starts with **Alder apartment**. The library, plan and 3D view share the same editable project. Drag the divider to change the view sizes. **Plan**, **Split** and **3D** change the layout. Click the button at the left of the second toolbar to hide or reopen the sidebar.
 
+Press **F1** for the guide. Try typing `door`, `PDF` or `Ctrl+K`. Search covers tasks and keyboard shortcuts in your selected language and in English. You can omit accents and change the order of the words. Use **Page Up** and **Page Down** to scroll, **Ctrl+F** to return to the search field and **Esc** or **F1** to close help. Your selection stays in place.
+
 To move an existing project from Sweet Home 3D, open the `.sh3d` archive and check **File → Import report**. Save the editable copy as an `.oh3d` project. See the [migration guide](reference.md#review-the-converted-home) for compatibility details.
 
 In a file dialog, browse folders or enter a file name or full path. The file list shows matching types and updates while you browse. Use **Ctrl+A** in the name field to replace the suggested name. You can enter a folder path and press Enter to browse it. To save in a different folder, choose an existing one. The editor asks before replacing an existing file.
