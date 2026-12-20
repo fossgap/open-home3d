@@ -12,7 +12,9 @@ Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp -
 
 ## Verified build
 
-The 1.0 test pass covers the desktop and headless Rust builds, the optional reference project and FFmpeg tests, and an isolated X11 server with Vulkan. A nested Wayland session opened the same split editor and print preview. The expanded [AT-SPI test](../scripts/test-a11y.py) reads the furnished plan, checks object names, dimensions, positions and screen bounds, activates the sofa and a door, moves the sofa by 10 mm, undoes the edit and cycles and renames rooms with the keyboard. Testing the interaction with screen reader users remains a separate usability check.
+The 1.0 Rust suite passed 325 tests in the desktop configuration and 287 in the headless configuration, including the optional reference import and FFmpeg tests. The two configurations share model tests. A separate test checks the drawing reader’s image size limit. The [desktop suite](../scripts/test-desktop.py) covers 45 workflows on an isolated X11 server with Vulkan plus a 46th when the local language pack is present. A nested Wayland session opened the same split editor and print preview. The expanded [AT-SPI test](../scripts/test-a11y.py) reads the furnished plan, checks object names, dimensions, positions and screen bounds, activates the sofa and a door, moves the sofa by 10 mm, undoes the edit and cycles and renames rooms with the keyboard. Testing the interaction with screen reader users remains a separate usability check.
+
+The source included in the packages was checked offline with Rust 1.89.0 for all desktop targets. The headless build from those sources reopened the kitchen edit and wrote a standalone tour in a folder with spaces and accented characters. Rust 1.92.0 built and tested the separate drawing reader. A compatibility check using the Debian 12 dynamic loader and libraries ran the packaged CLI, rendered a PDF page and generated local text with each CPU runner. These checks cover library and compiler compatibility. They do not exercise a complete Debian desktop installation.
 
 The browser checks used Chromium 154.0.8037.92 and Firefox 119.0 with offline browser contexts. Chromium used WebGL 2 and Firefox selected Canvas on this host. Tests cover Alder, adjoining rooms, Willow, Rowan, stair movement in both directions, saved views and narrow screens. The [browser checks](../scripts/test-viewer.py) start in French, switch through four languages without moving a saved camera and return focus to the help button. They also check keyboard turning and movement, a 250 mm button step and the room status on either side of the door. In a separate [offline system Firefox test](../scripts/test-firefox.py), Firefox 140.5.0 ESR used WebGL 2 through llvmpipe. It crossed the shared doorway from x = 2.060 m to 7.007 m, stopped at the far wall and climbed the Willow staircase. These tests use software graphics drivers.
 
@@ -21,6 +23,8 @@ The [viewer comparison](../scripts/test-viewer-render.py) captures Alder at the 
 The [headset test](../scripts/test-immersive.py) substitutes a [simulated WebXR device](../scripts/xr-fixture.js) in Chromium. It renders to a real colour and depth buffer with two asymmetric projections. It verifies a 64 mm eye separation, distinct images in both viewports, floor and local reference spaces, tracked translation, snap turning, collision with a wall, denied sessions, tracking loss, exit and WebGL context restoration. The device simulator stays out of exports. This test does not measure optical comfort, motion latency or physical headset support.
 
 [Clearance tests](../crates/home/tests/footprints.rs) cover 96 approaches to a rotated oval, circle and ellipse contacts, turning into corner units, thin objects between door swing samples, millimetre changes at a sloping wall and an entrance in a continuous wall spanning two rooms. The [browser checks](../scripts/test-viewer.py) use eight points around an oval table, a corner desk and a corner sofa. Chromium with WebGL 2 and Firefox with Canvas both matched the expected results. The [assistant tests](../crates/home/tests/assistant.rs) check passage through divided rooms, a 65 × 41 m hall and a floor with 500 unrelated items.
+
+The [example pack check](../scripts/test-examples.py) asks for the kitchen against the north wall with an island. It compares all 12 commands with the saved proposal and independently reads both project archives. The four units fit end to end across 3,300 mm. No overlap was found among 175 pairs involving a moved or added item, using bounding boxes and elevation. The check allows furniture on the rug and touching cabinet ends. It detected each of three deliberately misplaced islands in separate copies of the home.
 
 [Furniture arrangement tests](../crates/home/tests/arrangements.rs) verify five dining alternatives in two homes. They check office, kitchen and bedroom combinations at four wall headings, including the direction a seated user faces, the working aisle and the clearance from the headboard. They also move a counter carrying a kettle and keep a locked table or a table with a vase in place while arranging chairs.
 
@@ -169,13 +173,15 @@ The [startup check](../scripts/test-cold-render.py) launches a new process for e
 
 ## Reproduce the checks
 
-Use a release build for graphics tests. All output paths below are disposable. The Rust suite includes a reference import that is normally skipped. To include it, download the [guide example](https://www.sweethome3d.com/examples/userGuideExample.sh3d), verify the digest in [the reference notes](reference.md) and set `SH3D_TEST_FILE` to its path. The full optional suite also needs `mutool` and `ffmpeg` with libx264.
+Use a release build for graphics tests. All output paths below are disposable. The Rust suite includes a reference import that is normally skipped. To include it, download the [guide example](https://www.sweethome3d.com/examples/userGuideExample.sh3d), verify the digest in [the reference notes](reference.md) and set `SH3D_TEST_FILE` to its path. The full optional suite also needs `mutool`, `ffmpeg` with libx264 and permission to bind a private Unix socket for live MCP.
 
 ```sh
 cargo test --locked --workspace -j2
 cargo test --locked --workspace --no-default-features -j2
-SH3D_TEST_FILE=/absolute/path/to/userGuideExample.sh3d \
-    cargo test --locked --workspace -j2 -- --include-ignored
+export SH3D_TEST_FILE=/absolute/path/to/userGuideExample.sh3d
+cargo test --locked --workspace -j2 -- --include-ignored
+cargo test --locked --workspace --no-default-features -j2 -- --include-ignored
+cargo test --locked --manifest-path crates/page-reader/Cargo.toml
 cargo build --release --locked -j2
 app=target/release/open-home3d
 python3 scripts/test-cold-render.py "$app" --rounds 32
@@ -194,6 +200,14 @@ env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 xvfb-run -a python3 scripts/test-vie
 python3 scripts/test-print.py target/browser/rooms.pdf
 python3 scripts/test-drawings.py "$app"
 python3 scripts/test-model-exports.py "$app"
+```
+
+With the extracted 1.0 tarball, example files and [optional language pack](linux.md#include-local-language-support), the following commands include the local model workflow. Adjust the first path to the unpacked editor.
+
+```sh
+app=open-home3d-1.0.0-x86_64/bin/open-home3d
+python3 scripts/test-desktop.py "$app" --model-pack dist/optional/Qwen2.5-1.5B-Instruct-Q4_K_M/*.gguf
+python3 scripts/test-examples.py dist --binary "$app"
 ```
 
 [The scale check](../scripts/test-print.py) measures the four consecutive 10 mm blocks of the two-metre bar directly from the PDF paths after applying the page transform. On both A4 sheets the full bar should span 40 mm. The [drawing-set check](../scripts/test-drawings.py) reads portrait A3 and landscape A4 and Letter PDFs with a separate parser, then checks the SVG views. The desktop `sheets` case pages through Rowan’s plans, elevations and sections. It saves a nine-page PDF and compares its bytes with a separate CLI export. [Geometry tests](../crates/home/tests/sheets.rs) measure the apparent thickness of an oblique cut, the lintel above a door and the effect of rotating project north.

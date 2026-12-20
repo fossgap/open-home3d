@@ -3,7 +3,9 @@
 import argparse
 import csv
 import hashlib
+import itertools
 import json
+import math
 from pathlib import Path
 import struct
 import subprocess as sp
@@ -13,6 +15,49 @@ import zipfile
 
 from PIL import Image
 from pypdf import PdfReader
+
+
+def check_kitchen(preview, app):
+    """Independently check the worked proposal against the saved geometry."""
+    source = preview / "Alder.oh3d"
+    request = "Move the kitchen against the north wall and add an island"
+    actual = json.loads(sp.check_output([app, "suggest", source, request], timeout=30))
+    assert actual == json.loads((preview / "Alder-kitchen.json").read_text())
+
+    def items(path):
+        with zipfile.ZipFile(path) as archive:
+            level, = json.loads(archive.read("project.json"))["levels"]
+        return {i["id"]: i for i in level["items"]}
+
+    def bounds(item):
+        x, y = item["pos"]
+        a = math.radians(item["angle"])
+        c, s = abs(math.cos(a)), abs(math.sin(a))
+        w = (c * item["width"] + s * item["depth"]) / 2
+        h = (s * item["width"] + c * item["depth"]) / 2
+        z = item["elevation"]
+        return ((x-w, x+w), (y-h, y+h), (z, z+item["height"]))
+
+    before = items(source)
+    after = items(preview / "Alder-kitchen.oh3d")
+    added, = after.keys() - before.keys()
+    assert after[added]["kind"] == "island" and before.keys() <= after.keys()
+    changed = {i for i in after if before.get(i) != after[i]}
+    run = sorted(bounds(i) for i in after.values() if i["kind"] in {"counter", "sink", "stove"})
+    assert len(run) == 4 and max(i[1][1] for i in run) <= 700
+    assert all(abs(a[0][1] - b[0][0]) < .001 for a, b in zip(run, run[1:]))
+    # Conservative boxes are sufficient for this fixture. A rug may lie
+    # under the furniture. Two perfectly touching cabinet ends are fine.
+    pairs = 0
+    for i, j in itertools.combinations(after, 2):
+        if i not in changed and j not in changed:
+            continue
+        if "rug" in (after[i]["kind"], after[j]["kind"]):
+            continue
+        pairs += 1
+        axes = zip(bounds(after[i]), bounds(after[j]))
+        assert any(min(a[1], b[1]) - max(a[0], b[0]) <= .001 for a, b in axes), (i, j)
+    print(f"Kitchen proposal reproduced. All {pairs} changed furniture pairs clear.")
 
 
 def check_pack(root, app):
@@ -40,6 +85,7 @@ def check_pack(root, app):
     def check(file):
         return json.loads(sp.check_output([app, "check", file, "--walk"]))
 
+    check_kitchen(preview, app)
     homes = {file.stem:check(file) for file in preview.glob("*.oh3d")}
     levels = {"Alder":1, "Alder-kitchen":1, "Two-rooms":1, "Two-rooms-moved":1, "Willow":2, "Rowan":3}
     assert {name:len(info["levels"]) for name, info in homes.items()} == levels
