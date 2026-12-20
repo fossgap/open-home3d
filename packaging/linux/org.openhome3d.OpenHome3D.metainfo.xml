@@ -31,8 +31,13 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.0.0" date="2026-12-19">
-      <description><p>Edit multi-storey homes, compare furniture arrangements, import existing designs and export measured drawings or offline tours.</p></description>
+    <release version="1.0.0" date="2026-12-20">
+      <description>
+        <p>Edit multi-storey homes, compare furniture arrangements, import existing designs and export measured drawings or offline tours.</p>
+        <p xml:lang="de">Bearbeiten Sie mehrstöckige Häuser, vergleichen Sie Einrichtungsvarianten, importieren Sie vorhandene Entwürfe und exportieren Sie maßstäbliche Pläne oder Offline-Rundgänge.</p>
+        <p xml:lang="es">Edita casas de varias plantas, compara distintas distribuciones, importa diseños existentes y exporta planos a escala o recorridos sin conexión.</p>
+        <p xml:lang="fr">Aménagez une maison à plusieurs étages, comparez les dispositions des meubles, importez vos projets et exportez des plans à l’échelle ou des visites hors ligne.</p>
+      </description>
     </release>
   </releases>
 </component>

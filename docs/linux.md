@@ -50,6 +50,10 @@ python3 scripts/package-linux.py --deb
 python3 scripts/test-packages.py dist
 ```
 
+To generate the separate [example pack](../scripts/package-examples.py), run `python3 scripts/package-examples.py --output dist` with FFmpeg and libx264 installed. This renders the example movie and panorama on CPU and takes several minutes. The builder enables video recovery. Rerun the same command after an interruption to recover completed frames. Allow about 240 MiB of temporary space for the movie in addition to the staged examples. It writes the unpacked examples under `dist/preview`, a ZIP and a checksum for that ZIP. Use a fresh output directory to keep previous examples.
+
+Verify the separate ZIP and its matching preview folder with `python3 scripts/test-examples.py dist`. This uses Pillow, pypdf and ffprobe to check the media. It also replays both example edits in temporary copies and checks the resulting projects and stair routes.
+
 The tarball is always built. The package test checks hashes, extracts into temporary locations, checks the launchers and notices, opens the included examples and exports an offline tour. For Flatpak it uses an isolated user installation without downloading dependencies. It separately exercises the extracted payload under the host loader. To test the actual sandbox, install the runtime and start the application using the instructions above.
 
 ### Include local language support
