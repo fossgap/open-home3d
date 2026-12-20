@@ -52,6 +52,8 @@ python3 scripts/package-linux.py --deb
 python3 scripts/test-packages.py dist
 ```
 
+The [package check](../scripts/test-packages.py) extracts the selected formats, exercises each editor and compares the SHA-256 digest and executable permission of each common installed file. This covers the editor, optional helpers, example homes, manuals, sources and notices. Only the AppImage carries a separate licence for its wrapper. The script prints the installed editor digest so [hardware reports](testing.md#graphics-coverage) can be matched to the packaged binary.
+
 To generate the separate [example pack](../scripts/package-examples.py), run `python3 scripts/package-examples.py --output dist` with FFmpeg and either supported encoder installed. This renders the example movie and panorama on CPU and takes several minutes. The builder enables video recovery. Rerun the same command after an interruption to recover completed frames. Allow about 240 MiB of temporary space for the movie in addition to the staged examples. It writes the unpacked examples under `dist/preview`, a ZIP and a checksum for that ZIP. Use a fresh output directory to keep previous examples.
 
 Verify the separate ZIP and its matching preview folder with `python3 scripts/test-examples.py dist`. This uses Pillow, pypdf and ffprobe to check the media. It also replays both example edits in temporary copies and checks the resulting projects and stair routes.

@@ -19,6 +19,25 @@ def run(*args, **kwargs):
     return sp.check_output(args, timeout=100, **kwargs).decode().strip()
 
 
+def payload(prefix):
+    """Compare installed files, including optional workers and rebuild sources."""
+    inventory = {}
+    for folder in ("bin", "libexec/open-home3d", "share/doc/open-home3d"):
+        for path in (prefix / folder).rglob("*"):
+            key = path.relative_to(prefix).as_posix()
+            # Only the AppImage needs the wrapper runtime's own licence.
+            if not path.is_file() or key == "share/doc/open-home3d/LICENSE-AppImage.txt":
+                continue
+            inventory[key] = (assistant_runtime.digest(path), bool(path.stat().st_mode & 0o111))
+    return inventory
+
+
+def compare(expected, actual, package):
+    changed = sorted(key for key in expected.keys() | actual.keys() if expected.get(key) != actual.get(key))
+    if changed:
+        raise ValueError(f"{package} differs from the release payload in {len(changed)} files: {changed[:10]}")
+
+
 def check(prefix, name, root):
     binary = prefix / "bin/open-home3d"
     desktop = prefix / "share/applications" / f"{ID}.desktop"
@@ -107,7 +126,7 @@ def check(prefix, name, root):
         assert bad.returncode and b"1 and 9" in bad.stderr, bad
         malformed = sp.run([reader, "--page", "1"], input=b"%PDF-1.6\n", capture_output=True, timeout=30)
         assert malformed.returncode and not malformed.stdout
-    print(name, run(binary, "--version"), info["project"], flush=True)
+    return payload(prefix)
 
 
 def check_flatpak(package, root):
@@ -128,7 +147,7 @@ def check_flatpak(package, root):
     assert "network;" not in metadata and "host;" not in metadata
     for permission in ["dri", "xdg-documents", "wayland", "fallback-x11"]:
         assert permission in metadata
-    check(location / "files", "flatpak", root)
+    return check(location / "files", "flatpak", root)
 
 
 def main():
@@ -138,26 +157,33 @@ def main():
     run("sha256sum", "--check", "SHA256SUMS", cwd=dist)
     with tempfile.TemporaryDirectory(dir=dist) as temp:
         root = Path(temp)
+        expected = None
         for line in (dist / "SHA256SUMS").read_text().splitlines():
             file = dist / line.split(maxsplit=1)[1]
             assert file.parent == dist
             if file.name.endswith(".tar.gz"):
                 with tarfile.open(file) as package:
                     package.extractall(path=root, filter="data")
-                check(root / file.name.removesuffix(".tar.gz"), "tar", root)
+                files = check(root / file.name.removesuffix(".tar.gz"), "tar", root)
             elif file.suffix == ".deb":
                 run("dpkg-deb", "--extract", file, root / "deb")
-                check(root / "deb/usr", "deb", root)
+                files = check(root / "deb/usr", "deb", root)
             elif file.suffix == ".AppImage":
                 run(file, "--appimage-extract", cwd=root)
-                check(root / "squashfs-root/usr", "AppImage", root)
+                files = check(root / "squashfs-root/usr", "AppImage", root)
                 version = run(file, "--appimage-extract-and-run", "--version",
                               env={**os.environ, "TMPDIR": str(root)}, cwd=root)
                 assert "Open Home 3D" in version
             elif file.suffix == ".flatpak":
-                check_flatpak(file, root)
+                files = check_flatpak(file, root)
             else:
                 raise ValueError(f"Unknown distribution {file}")
+            if expected is None:
+                expected = files
+                print("Installed editor SHA-256", files["bin/open-home3d"][0])
+            else:
+                compare(expected, files, file.name)
+            print(file.name, "passed", len(files), "common files")
 
 
 if __name__ == "__main__":
