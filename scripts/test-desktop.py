@@ -2334,6 +2334,16 @@ def exercise_pages(root):
         window.click(309, 380)
         window.click(618, 574)
         xdo("type", "--delay", "18", str(pdf))
+        # The page field only exists once the last character of .pdf
+        # reaches the editor. Wait for its page number before clicking.
+        deadline = time.monotonic() + 5
+        while True:
+            page = window.shot("choose-page").crop((675, 619, 706, 640)).convert("L")
+            if sum(page.histogram()[:115]) >= 5:
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError("The PDF page number did not appear")
+            time.sleep(.12)
         window.click(688, 630)
         xdo("key", "ctrl+a", "2")
         time.sleep(.25)
