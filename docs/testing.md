@@ -81,6 +81,21 @@ python3 scripts/test-recognition.py target/release/open-home3d
 
 The [furnished scan test](../scripts/test-recognition.py) takes four rendered plans, resizes and rotates the images, then starts with a blank project each time. It checks room count, opening centre, type, width, hinge side and swing direction. The JPEG series also reduces contrast, converts to greyscale and compresses at quality 74. Across 48 PNG trials with 252 openings, maximum errors were 8.36 mm for centre position, 12.74 mm for width and 0.165 m² for room area. Across 36 JPEG trials with 189 openings, the maxima were 10.39 mm, 13.77 mm and 0.133 m². All trials recovered the expected room counts, opening types and door handing. These fixtures were used to refine the software independently of the generated training data. The optional [guide example](../crates/home/tests/import.rs) also exercises a recessed entrance and a narrow cupboard. Its printed plan traced to the same five rooms, five doors and two windows. Straight runs sometimes represent more than one original wall.
 
+## Stereo reconstruction on photographs
+
+The [stereo check](../scripts/test-stereo.py) uses the **Cones** and **Teddy** pairs from the [Middlebury 2003 stereo datasets](https://vision.middlebury.edu/stereo/data/scenes2003/) by Daniel Scharstein, Alexander Vandenberg-Rodes and Richard Szeliski. Download the two-view PNG archives into one folder and run `python3 scripts/test-stereo.py DIRECTORY --binary target/release/open-home3d`. The test verifies both archive digests. The photos and reference disparity maps stay outside the distribution.
+
+For each pair the editor uses images 2 and 6, saves an editable project and exports a textured OBJ. An independent reader intersects that mesh at the centres of a 96 × 96 grid. **Known** covers all grid samples with a valid left reference value, including surfaces the right camera may miss. **Matched** is the subset where the right reference disparity at the projected pixel agrees within one pixel.
+
+| Scene | Samples | Calibrated median error | Within 2 px | Automatic depth order |
+| --- | ---: | ---: | ---: | ---: |
+| Cones, known | 8,920 | 0.273 px | 88.05% | 94.43% |
+| Cones, matched | 7,854 | 0.250 px | 95.16% | 98.23% |
+| Teddy, known | 9,024 | 0.340 px | 85.69% | 95.81% |
+| Teddy, matched | 8,062 | 0.291 px | 93.90% | 99.33% |
+
+For the calibrated test both scenes use the same near and far shifts of 55 and 15 pixels. Errors compare the mesh's implied horizontal shift with the reference at 450 × 375. For automatic matching the test checks which surface is closer for **every** pair of samples whose reference shifts differ by at least five pixels. Equal estimated depths count as misses. The bounding box is artificial. These scores assess visible surface shape. The [measured cabinet test](../scripts/test-photos.py) separately checks millimetre dimensions and recesses. Check areas hidden from one camera, and use additional views or measured cuts for unseen surfaces.
+
 ## Other workflows
 
 | Workflow | Example and check | What to inspect or expect |
