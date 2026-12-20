@@ -12,6 +12,10 @@ Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp -
 
 ## Verified build
 
+The [Linux OpenGL rebuild](rtx-5070.md) passed 330 desktop Rust tests, 289 headless tests and the separate drawing-reader test. The additional desktop tests cover system graphics selection, a failed presentation trial and the OpenGL shadow shader. Both graphics backends passed all 46 editing scenarios on the RTX 5070. The Vulkan-only desktop configuration also passed its build check.
+
+### Original 1.0.0 baseline
+
 The 1.0 Rust suite passed 327 tests in the desktop configuration and 289 in the headless configuration, including the optional reference import and FFmpeg tests. The two configurations share model tests. A separate test checks the drawing reader’s image size limit. The [desktop suite](../scripts/test-desktop.py) covers 45 workflows on an isolated X11 server with Vulkan plus a 46th when the local language pack is present. A nested Wayland session opened the same split editor and print preview. The [AT-SPI test](../scripts/test-a11y.py) passed in English, French, German and Spanish. It reads the furnished plan, checks object names, dimensions, positions and screen bounds, activates the sofa and a door, moves the sofa by 10 mm, undoes the edit and cycles and renames rooms with the keyboard. Testing the interaction with screen reader users remains a separate usability check.
 
 The migration check converted each of the four archived 0.1 example homes, reopened it and checked a second conversion. All asset checksums matched. The format version was the only project field that changed. The originals stayed byte-for-byte unchanged. The 0.1 editor rejected the corresponding format 2 homes and still opened the old copies. The [migration test](../crates/home/tests/storage.rs) also checks that the first edit keeps an exact copy of the original project in version history.
@@ -234,6 +238,17 @@ python3 scripts/test-render-device.py --hardware --adapter Intel --report target
 
 ## Graphics coverage
 
+The [GeForce RTX 5070 report](rtx-5070.md) records the combined NVIDIA Wayland audit for the rebuilt editor. It distinguishes full-screen timing, visual checks on private displays and the earlier release baseline. OpenGL and Vulkan both completed the 200- and 1,000-item walks. The separate visual checks caught an empty OpenGL draw buffer that timing alone could not detect.
+
+Run the [GPU presentation test](../scripts/test-wayland-gpu.py) with Sway, swaymsg, grim, wtype and Python Pillow installed. Supply a DRM render node for the private compositor and an expected substring from the editor adapter name. The display and rendering devices may differ. The test starts its own headless output with no connection to the user's display, opens the furnished editor and sends Ctrl+P on a private keyboard. It checks the title bar, 3D viewport, preview change and renderer log.
+
+```sh
+WGPU_BACKEND=gl python3 scripts/test-wayland-gpu.py "$app" \
+  --render-node "$compositor_node" --adapter "$editor_gpu" --out target/wayland-gl
+```
+
+For NVIDIA PRIME offload, set `__NV_PRIME_RENDER_OFFLOAD=1` for the command. Test a working system provider and a configuration where the compositor cannot import a frame through that provider. Only the latter should report use of the bundled platform. The [private trial](../src/world/gl/wayland/offload.rs) runs before the editor reads a project. With Mesa, also test the scene without [GL_EXT_texture_shadow_lod](https://github.com/KhronosGroup/OpenGL-Registry/blob/main/extensions/EXT/EXT_texture_shadow_lod.txt). The editor uses contact shadows for point lamps and omits the unused cube-array lookup on OpenGL. Sun shadows still use the directional shadow map.
+
 OpenGL 4.6 on Mesa 26.1.6-1 llvmpipe with LLVM 21.1.8 passed the furnished example, print preview, window resize, Orbit, Walk, Follow and 1,000-item checks on X11. Native Wayland in a nested Cage compositor passed the split editor and print preview with automatic choice, forced Vulkan and forced OpenGL. The compositor uses Xvfb and Pixman. None of these trials identifies a physical graphics card.
 
 The [OpenGL compatibility code](../src/world/gl.rs) links pipelines sequentially, reserves unused layers for [Bevy's shadow arrays](https://docs.rs/crate/bevy_pbr/0.17.3/source/src/render/light.rs) and [provides the Wayland display before EGL initialisation](../src/world/gl/wayland.rs). Recheck [texture target selection](https://docs.rs/crate/wgpu-hal/26.0.6/source/src/gles/mod.rs) and [display switching](https://docs.rs/crate/wgpu-hal/26.0.6/source/src/gles/egl.rs) when updating the renderer. The GL navigation log went from 110 cube-array errors to zero. Stationary Orbit, Walk and exterior captures matched pixel for pixel. The dense scene also passed without 2D array errors when shadows were disabled. [Log checks](../scripts/graphics.py) fail the test on these errors even if an image was produced.
@@ -241,6 +256,12 @@ The [OpenGL compatibility code](../src/world/gl.rs) links pipelines sequentially
 The [software compositor](../src/world/composite.wgsl) skips the round trip through sRGB for untinted samples. Comparing two 1440 × 900 Vulkan captures before and after the change, one pixel differed by one green-channel step. Hardware adapters use the standard bevy_egui compositor.
 
 ## Performance
+
+### NVIDIA GeForce RTX 5070
+
+On native Wayland with NVIDIA 580.178.04 the rebuilt editor averaged **315.17 and 250.02 FPS on Vulkan** and **50.00 and 50.85 FPS on OpenGL** at 200 and 1,000 items respectively. Each test measured 300 intervals at 1920 × 1080. The Vulkan runs cleared 30 FPS on every interval. Each OpenGL run had 28 intervals longer than 1/30 s. See the [complete report](rtx-5070.md) for the editor digest, earlier timing variability, display configuration and limits of the measurements.
+
+### Software rendering
 
 Measurements use the 1.0 x86-64 release profile at 1920 × 1080 in Xvfb and a nested Wayland session on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The available virtual display did not provide hardware acceleration. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
 
@@ -266,7 +287,7 @@ The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and poll
 | Wayland OpenGL | 200 | 60.0 / 49.9 | 17.5 ms | 33.3 / 34.7 ms |
 | Wayland OpenGL | 1,000 | 60.0 / 45.1 | 17.5 ms | 33.3 / 34.4 ms |
 
-Only X11 Vulkan requested vertical sync in this comparison. The four Vulkan trials met the walkthrough's 60 FPS mean and 30 FPS minimum. Wayland OpenGL delivered 59.997 FPS at 200 objects. It rounds to 60.0 but sits just below the strict 60 FPS threshold. No automatic trial recorded a frame longer than 33.3 ms. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
+Only X11 Vulkan requested vertical sync in this comparison. The four Vulkan trials met the walkthrough's 60 FPS mean and 30 FPS minimum. Wayland OpenGL delivered 59.997 FPS at 200 objects. It rounds to 60.0 but sits just below the strict 60 FPS threshold. No automatic trial recorded a frame longer than 33.3 ms. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding.
 
 A second series used the stripped release build immediately before the scale-bar recognition change. At 200 and 1,000 items respectively, the Vulkan means were 112.3 and 81.9 FPS on X11, then 115.5 and 95.3 FPS on nested Wayland. OpenGL averaged 98.3 and 79.9 FPS on X11, then 60.002 and 59.999 FPS on nested Wayland. All eight automatic runs drew at 1920 × 1080, the slowest frame rate was 47.3 FPS and the largest drag p95 was 35.4 ms. On X11 Vulkan, full quality averaged 6.3 and 3.9 FPS. The 200-item automatic trials cleared both frame-rate thresholds in this series. At 200 items the two Wayland OpenGL means differed by only 0.005 FPS across the strict 60 FPS threshold.
 
@@ -285,6 +306,8 @@ WGPU_BACKEND=vulkan scripts/test-latency.sh
 
 Use `--items 200` or `--items 1000` with `--quality auto` or `--quality full` to repeat one measurement.
 
+### Physical GPU protocol
+
 For a physical GPU trial, launch directly in a 1080p desktop session. Record the reported viewport, adapter, driver, rendering resolution and quality settings. Use a single logical screen with 100% scaling. Run on X11 and Wayland separately and keep the JSON output for each driver. `--hardware` uses the real desktop at full screen and rejects software and virtual devices. It does not capture the screen. `--gate` checks the native 1080p resolution, 60 FPS mean and 30 FPS minimum for the 200-item scene. Failures retain the report and driver log.
 
 ```sh
@@ -299,6 +322,6 @@ python3 scripts/test-hardware.py "$app" --out target/hardware
 python3 scripts/test-hardware.py --against "$app" --verify target/hardware/*/hardware.json
 ```
 
-Verification matches the SHA-256 digest of one release executable, both project sizes, both graphics backends and all six combinations of Intel, AMD and NVIDIA with X11 and Wayland. At least one session must use integrated graphics for the [laptop target](../document.md#prototype-checks). The audit compares source triangle counts across the runs, checks frame timing consistency and requires all five CPU and Vulkan comparison images. `--against` checks the reports against the executable on disk. Use the same extracted package on all machines. The 60/30 FPS target applies to the automatic Vulkan walk with 200 items. GL and the 1,000-item scene record performance separately. XWayland does not count as a native X11 session. An OpenGL adapter reported as Other must have a matching open DRM device on a recognised driver. [Classifier tests](../scripts/test-graphics.py) check for missing runs, duplicates, fallback devices and mismatched builds. Run the separate drag probe on the isolated display. The physical test never takes control of the mouse.
+Verification matches the SHA-256 digest of one release executable, both project sizes, both graphics backends and all six combinations of Intel, AMD and NVIDIA with X11 and Wayland. At least one session must use integrated graphics for the [laptop target](../document.md#prototype-checks). The audit compares source triangle counts across the runs, checks frame timing consistency and requires all five CPU and Vulkan comparison images. `--against` checks the reports against the executable on disk. Use the same extracted package on all machines. The 60/30 FPS target applies to the automatic Vulkan walk with 200 items. GL and the 1,000-item scene record performance separately. XWayland does not count as a native X11 session. An OpenGL adapter reported as Other or with device ID zero must have an open DRM device matching the selected vendor and device ID on a recognised driver. [Classifier tests](../scripts/test-graphics.py) check for missing runs, duplicates, fallback devices and mismatched builds. Run the separate drag probe on the isolated display. The physical test never takes control of the mouse.
 
 The benchmark reads per-client memory counters from DRM fdinfo when a driver supplies them. A null result means no comparable counter was available. These values are separate from Rust allocations and RSS.

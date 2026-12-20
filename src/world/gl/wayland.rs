@@ -1,7 +1,9 @@
 //! Supply a compatible surface before wgpu chooses its adapter. On Wayland,
 //! opening EGL on the default display and later switching to winit's display
-//! invalidates the first context in wgpu-hal 26. The probe never gets a role,
-//! buffer or commit. Winit replaces it with the editor window on resume.
+//! invalidates the first context in wgpu-hal 26. Winit replaces the uncommitted
+//! probe surface with the editor window on resume.
+#[cfg(target_os = "linux")]
+pub(crate) mod offload;
 use bevy::{
     prelude::{App, With},
     render::settings::{Backends, WgpuSettings},
@@ -13,9 +15,9 @@ use raw_window_handle::{
     RawWindowHandle, WaylandWindowHandle, WindowHandle,
 };
 use std::ptr::NonNull;
+use wayland_backend::client::Backend;
 use wayland_client::{
     Connection, Dispatch, Proxy, QueueHandle,
-    backend::Backend,
     globals::{GlobalListContents, registry_queue_init},
     protocol::{wl_compositor::WlCompositor, wl_registry, wl_surface::WlSurface},
 };
@@ -63,6 +65,19 @@ impl<D> Drop for Probe<D> {
     }
 }
 
+fn probe<D>(connection: Connection, owner: D) -> Result<Probe<D>, String> {
+    let (globals, queue) = registry_queue_init::<State>(&connection).map_err(|e| e.to_string())?;
+    let compositor: WlCompositor = globals
+        .bind(&queue.handle(), 1..=4, ())
+        .map_err(|e| e.to_string())?;
+    let surface = compositor.create_surface(&queue.handle(), ());
+    Ok(Probe {
+        surface,
+        _connection: connection,
+        owner,
+    })
+}
+
 pub(super) fn prepare(app: &mut App) -> Result<(), String> {
     if !WgpuSettings::default()
         .backends
@@ -90,16 +105,7 @@ pub(super) fn prepare(app: &mut App) -> Result<(), String> {
     // retained until the borrowed connection is dropped, also on early errors.
     let backend = unsafe { Backend::from_foreign_display(handle.display.as_ptr().cast()) };
     let connection = Connection::from_backend(backend);
-    let (globals, queue) = registry_queue_init::<State>(&connection).map_err(|e| e.to_string())?;
-    let compositor: WlCompositor = globals
-        .bind(&queue.handle(), 1..=4, ())
-        .map_err(|e| e.to_string())?;
-    let surface = compositor.create_surface(&queue.handle(), ());
-    let probe = WindowWrapper::new(Probe {
-        surface,
-        _connection: connection,
-        owner,
-    });
+    let probe = WindowWrapper::new(probe(connection, owner)?);
     *slot = Some(RawHandleWrapper::new(&probe).map_err(|e| e.to_string())?);
     Ok(())
 }

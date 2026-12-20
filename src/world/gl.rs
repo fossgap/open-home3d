@@ -12,7 +12,7 @@ impl Plugin for DisplaySetup {
 }
 
 #[cfg(feature = "gles")]
-mod wayland;
+pub(super) mod wayland;
 /// GL has one shared context. A slow shader link on a cold driver cache
 /// can hold that context longer than wgpu's worker lock timeout. The
 /// selected backend is known only after RenderPlugin finishes, including
@@ -37,8 +37,66 @@ impl Plugin for GlPipelineSetup {
             // The desktop's point lamps use contact shadows. This array is
             // unused by the scene. The directional sun map is independent.
             app.insert_resource(bevy::light::PointLightShadowMap { size: 16 });
+            app.add_systems(PostUpdate, skip_unused_cube_shadow_sampling);
         }
     }
+}
+
+// Bevy includes a level-zero cube-array shadow comparison in the PBR shader
+// even when all point lamps use contact shadows. That instruction requires
+// GL_EXT_texture_shadow_lod on desktop GL. Leave 2D sun sampling untouched.
+fn skip_unused_cube_shadow_sampling(mut shaders: ResMut<Assets<Shader>>, mut ready: Local<bool>) {
+    use bevy::shader::{ShaderImport, Source};
+
+    if *ready {
+        return;
+    }
+    let Some(id) = shaders.iter().find_map(|(id, shader)| {
+        matches!(&shader.import_path, ShaderImport::Custom(name) if name == "bevy_pbr::shadow_sampling")
+            .then_some(id)
+    }) else {
+        return;
+    };
+    *ready = true;
+    let Some(shader) = shaders.get_mut(id) else {
+        return;
+    };
+    if let Source::Wgsl(source) = &mut shader.source
+        && let Some(replacement) = without_cube_lookup(source)
+    {
+        *source = replacement.into();
+    } else {
+        warn!("Unexpected Bevy cube shadow shader. Check OpenGL compatibility.");
+    }
+}
+
+fn without_cube_lookup(source: &str) -> Option<String> {
+    let start = source.find("fn sample_shadow_cubemap_hardware(")?;
+    let start = start + source[start..].find('{')? + 1;
+    let end = start + source[start..].find('}')?;
+    let body = &source[start..end];
+    if body.contains('{') || !body.contains("point_shadow_textures") {
+        return None;
+    }
+    Some(format!(
+        "{} return 1.0; {}",
+        &source[..start],
+        &source[end..]
+    ))
+}
+
+#[test]
+fn cube_fallback_leaves_other_shadow_functions_intact() {
+    let cube = "fn sample_shadow_cubemap_hardware() -> f32";
+    let body = "return textureSampleCompareLevel(view_bindings::point_shadow_textures);";
+    let sun = "fn sample_shadow_map_hardware() -> f32 { return sunlight(); }";
+    let source = format!("{sun}\n{cube} {{ {body} }}\n{sun}");
+    assert_eq!(
+        without_cube_lookup(&source),
+        Some(format!("{sun}\n{cube} {{ return 1.0; }}\n{sun}"))
+    );
+    assert!(without_cube_lookup(sun).is_none());
+    assert!(without_cube_lookup(&format!("{cube} {{ if x {{ {body} }} }}")).is_none());
 }
 
 /// Bevy 0.17 binds an array of shadow cubes even when no point lamp casts

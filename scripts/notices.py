@@ -9,7 +9,8 @@ def collect_notices(target, include_reader=False):
     command = ["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
                "--filter-platform", target]
     graph = json.loads(sp.check_output(command))
-    packages = [p for p in graph["packages"] if p["source"]]
+    # Cargo describes the patched wgpu-hal dependency as a local path.
+    packages = [p for p in graph["packages"] if p["source"] or p["name"] == "wgpu-hal"]
     if include_reader:
         extra = command + ["--manifest-path", "crates/page-reader/Cargo.toml"]
         reader = json.loads(sp.check_output(extra))
@@ -75,6 +76,8 @@ def collect_notices(target, include_reader=False):
             files.append(paths[common])
         index.extend(["", f"{p['name']} {p['version']} · {license}",
                       f"https://crates.io/crates/{p['name']}/{p['version']}"])
+        if p["name"] == "wgpu-hal":
+            index.append("Modified by Open Home 3D for Linux NVIDIA EGL. See vendor/README.md.")
         if license_source:
             index.append(license_source)
         if p["authors"]:
@@ -88,6 +91,17 @@ def collect_notices(target, include_reader=False):
             if not any("Morten" in line for line in lines):
                 raise RuntimeError("Review updated MikkTSpace notices")
             index.append(f"  MikkTSpace [{add(chr(10).join(lines))}]")
+    egl = Path(__file__).resolve().parents[1] / "vendor/egl-wayland2"
+    index.extend([
+        "", "egl-wayland2 1.0.4 · NVIDIA CORPORATION & AFFILIATES",
+        "https://github.com/NVIDIA/egl-wayland2 · Modified by Open Home 3D for nouveau.",
+        f"  Apache-2.0 [{add((egl / 'LICENSE').read_text())}]",
+        f"  eglexternalplatform 1.2 · MIT [{add((egl / 'include/COPYING').read_text())}]",
+        "Wayland protocols and additional contributor notices accompany the complete",
+        "source under vendor/egl-wayland2, including include/wayland-egl-backend.h,",
+        "src/base/glvnd_list.h, src/wayland/wayland-drm.xml and protocols/.",
+        "src/wayland/dma-buf.h · GPL-2.0 WITH Linux-syscall-note. See LICENSE.GPL-2.",
+    ])
     for content, number in texts.items():
         index.extend(["", f"--- Notice [{number}] ---", "", content])
     return "\n".join(index) + "\n"

@@ -27,7 +27,7 @@ The 1.0 packages also contain the [local assistant runner](automation.md#local-l
 
 ## Graphics
 
-Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter, driver, native window system and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. Both backends work with native Wayland and X11. To troubleshoot startup or a blank view, select one explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
+Install your distribution's Vulkan loader and a graphics driver for your GPU. The footer shows the selected backend and CPU or GPU. Its tooltip includes the adapter, driver, native window system and triangle count. Mesa llvmpipe is software rendering. The default build also includes the OpenGL backend. To troubleshoot startup or a blank view, select a backend explicitly and check the adapter printed in the terminal. See [graphics tests and driver coverage](testing.md#graphics-coverage).
 
 ```sh
 WGPU_BACKEND=vulkan open-home3d
@@ -35,6 +35,17 @@ WGPU_BACKEND=gl open-home3d
 OH3D_SIZE=1280x720 OH3D_LANG=fr open-home3d
 OH3D_DRAFT=0 open-home3d --stress 200
 ```
+
+The default launch keeps the system's GPU selection. On a system with multiple GPUs, use `open-home3d render-devices` to find the Vulkan name. `WGPU_ADAPTER_NAME` requests an editor adapter and `OH3D_GPU` selects the offline renderer. Replace the example text below with the name printed by the command.
+
+```sh
+gpu='Your Vulkan adapter name'
+WGPU_BACKEND=vulkan WGPU_ADAPTER_NAME="$gpu" OH3D_GPU="$gpu" open-home3d
+```
+
+For OpenGL, the EGL driver chooses which adapters are visible. Use `WGPU_BACKEND=gl open-home3d` for the system default. If you specifically want to offload OpenGL to NVIDIA on a PRIME system, use `__NV_PRIME_RENDER_OFFLOAD=1 WGPU_BACKEND=gl open-home3d`. The app never sets this offload variable itself.
+
+On Wayland, an explicit OpenGL offload request first tries the system EGL platform with a small, invisible test surface. A failed transfer can disconnect a Wayland client, so the trial runs in a separate process. Only if the system trial fails and the [bundled platform](../vendor/README.md) succeeds does the editor use the private library. This leaves custom EGL platform settings and the system installation alone. Ordinary launches, direct OpenGL, Vulkan, X11 and headless tools skip the test. Keep `libexec/open-home3d` alongside `bin` in portable installations.
 
 The editor reads the first available locale from `LC_ALL`, `LC_MESSAGES` and `LANG` at first launch. **Edit → Preferences** saves the chosen language, contrast and interface size in `$XDG_CONFIG_HOME/open-home3d/settings.json` or `~/.config/open-home3d/settings.json`. A saved 0.1 language flag is read automatically. Set `OH3D_LANG` to `en`, `fr`, `de` or `es` to override the preference at launch. Regional forms such as `fr_CA.UTF-8` also work.
 
@@ -44,7 +55,9 @@ Use the sun button and **Faster preview** to trade interactive rendering quality
 
 The packaging script checks the release version, desktop entry and MIME associations. With `appstreamcli` installed it also validates the staged metadata offline. Here the local release has no public homepage. The validator reports `url-homepage-missing` as informational for that build. Pass `--homepage https://...` with a verified project URL to add the public link and enable normal validation.
 
-Use Python 3.12 or later, Rust, Cargo, GNU binutils and the native dependencies from the [README](../README.md). The optional formats also use `dpkg-deb`, `mksquashfs` with Zstandard, or the `flatpak` CLI and its icon validator. The packager works from the repository root and stages everything in a private temporary directory. It only publishes the files to the output directory after every requested package has built.
+Use Python 3.12 or later, Rust, Cargo, GNU binutils and the native dependencies from the [README](../README.md). Packages require a C compiler, `pkg-config`, `wayland-scanner` and the EGL, GBM, libdrm and Wayland development files. The [private provider](../vendor/README.md) builds offline from the bundled sources. A native Cargo build with the default features builds the same provider under its profile directory when these tools are present. Without them, Cargo warns and skips the optional EGL offload fallback. A headless build needs none of these additional tools.
+
+The optional formats also use `dpkg-deb`, `mksquashfs` with Zstandard, or the `flatpak` CLI and its icon validator. The packager works from the repository root and stages everything in a private temporary directory. It only publishes the files to the output directory after every requested package has built.
 
 ```sh
 cargo fetch --locked --target x86_64-unknown-linux-gnu
@@ -102,6 +115,8 @@ cargo rustc --release --offline --locked --manifest-path crates/page-reader/Carg
 
 curl -fsSL --proto '=https' -o target/runtime-x86_64 \
     https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+CPPFLAGS="-isystem $PWD/target/bookworm/root/usr/include/x86_64-linux-gnu -isystem $PWD/target/bookworm/root/usr/include" \
+LDFLAGS="-L$PWD/target/bookworm/links" \
 python3 scripts/package-linux.py --binary target/release/open-home3d \
     --sheet-reader crates/page-reader/target/release/oh3d-sheets \
     --appimage target/runtime-x86_64 --flatpak --deb

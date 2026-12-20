@@ -2,6 +2,11 @@
 members = ["crates/home"]
 resolver = "2"
 default-members = [".", "crates/home"]
+exclude = ["vendor/wgpu-hal"]
+
+# See vendor/README.md for the Linux NVIDIA EGL backport and removal criteria.
+[patch.crates-io]
+wgpu-hal = { path = "vendor/wgpu-hal" }
 
 [package]
 name = "open-home3d"
@@ -14,13 +19,14 @@ default-run = "open-home3d"
 
 [features]
 default = ["gles"]
-gles = ["desktop", "dep:bevy_render", "dep:wayland-client"]
-desktop = ["dep:raw-window-handle", "dep:bevy", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
+gles = ["desktop", "bevy_render/gles", "dep:wayland-client", "dep:wayland-backend"]
+desktop = ["dep:raw-window-handle", "dep:bevy", "dep:bevy_render", "dep:bevy_egui", "dep:wgpu", "dep:bytemuck", "gpu"]
 gpu = ["home-model/gpu"]
 
 [dependencies]
 raw-window-handle = { version = "0.6.2", optional = true }
 wayland-client = { version = "0.31.15", features = ["system"], optional = true }
+wayland-backend = { version = "0.3.17", features = ["rwh_06"], optional = true }
 wgpu = { version = "26.0.1", default-features = false, features = ["std", "vulkan", "wgsl"], optional = true }
 bytemuck = { version = "1.25", optional = true }
 tempfile = "3"
@@ -33,7 +39,7 @@ bevy = { version = "0.17.3", optional = true, default-features = false, features
   "bevy_window", "bevy_winit", "multi_threaded", "png", "jpeg", "x11", "wayland",
   "tonemapping_luts", "zstd_rust", "accesskit_unix"
 ] }
-bevy_render = { version = "0.17.3", optional = true, default-features = false, features = ["gles"] }
+bevy_render = { version = "0.17.3", optional = true, default-features = false }
 bevy_egui = { version = "0.38.1", optional = true, default-features = false, features = ["default_fonts", "render", "manage_clipboard", "accesskit"] }
 
 [profile.dev]

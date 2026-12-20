@@ -37,4 +37,6 @@ The [light index](../crates/home/src/scene/lamps.rs) partitions sources by posit
 
 ## Remaining validation
 
-The [test report](testing.md) records observed results separately from targets. The next platform checks are physical Intel, AMD and NVIDIA adapters on Wayland and X11, including an integrated-graphics laptop at 1080p. A failed trial should retain its driver string, quality settings and benchmark JSON so changes can be tested on the same setup. Expand migration coverage using consented, redistributable fixtures as differences appear. The [release scope](../README.md#what-you-can-do-in-10) lists the current import, rendering, accessibility and inference limits.
+The [RTX 5070 trial](rtx-5070.md) passed the combined NVIDIA Wayland check with the packaged Vulkan and OpenGL editors and the offline renderer. The separate visual checks cover both system and offloaded OpenGL presentation. Investigate long frame intervals, especially with cross-GPU presentation. Native NVIDIA X11, Intel and AMD on both desktops, and a 1080p integrated-graphics laptop remain open. The [test protocol](testing.md#physical-gpu-protocol) explains how to preserve the driver, quality settings and timings for comparison.
+
+Physical headset trials and independent usability testing also remain open. Expand migration coverage using consented, redistributable fixtures as differences appear. The [release scope](../README.md#what-you-can-do-in-10) lists the current import, rendering, accessibility and inference limits.

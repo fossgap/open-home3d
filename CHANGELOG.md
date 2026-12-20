@@ -26,6 +26,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 ### Visualise, estimate and share
 
+- The OpenGL editor can present on NVIDIA Wayland and start on Mesa drivers without the optional cube-shadow lookup extension. On multi-GPU systems the editor respects your choice of rendering device. See [Linux graphics](docs/linux.md#graphics).
 - The renderer supports CPU and Vulkan compute, directional sky lighting, two diffuse bounces, normal maps, soft lamp shadows, glass and reflections. Choose a [landscape or your own HDR panorama](docs/editing.md#set-the-view-through-the-windows) to see through the windows.
 - [Adjust a saved viewpoint](docs/editing.md#edit-a-camera-path) by position, lens and direction. Reorder a tour, then preview stills, panoramas and individual video frames before exporting at full resolution.
 - Turn on **Recovery** when exporting video to keep finished frames after a restart. The command-line equivalent is `render --resume`. MP4 export now works with AV1-only FFmpeg builds.

@@ -59,7 +59,8 @@ def main():
         raise RuntimeError("Missing authenticated amd64 package index")
     index = base / "Packages.xz"
     get("dists/bookworm/" + INDEX, index, args.offline, match.group(1))
-    wanted = {"libc6", "libgcc-s1", "libwayland-client0", "libffi8"}
+    # The private EGL platform also needs the matching C and Linux headers.
+    wanted = {"libc6", "libc6-dev", "linux-libc-dev", "libgcc-s1", "libwayland-client0", "libffi8"}
     root = base / "root"
     for package in packages(index):
         name = package.get("Package")

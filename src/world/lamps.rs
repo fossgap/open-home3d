@@ -90,6 +90,9 @@ fn combine(lights: &[scene::Light]) -> (PointLight, Vec3) {
     }
     (
         PointLight {
+            // GL omits the unused cube-shadow lookup. Contact shadows are
+            // drawn separately, independent of the scene's point-light count.
+            shadows_enabled: false,
             intensity: 500. * power,
             color: Color::linear_rgb(r, g, b),
             range: 4.,

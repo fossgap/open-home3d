@@ -48,7 +48,8 @@ def audit(report):
             name = f"{vendor} {session} {api} {count}"
             check(r["environment"] == "desktop" and r["session"] == session and r["display"].lower() == session,
                   f"{name} used a different desktop or a nested session.")
-            check(r["adapter"].startswith(api + " · ") and physical(r), f"{name} did not use physical graphics.")
+            check(r["adapter"].startswith(api + " · ") and physical(r, expected_device=device["device"]),
+                  f"{name} did not use the requested physical GPU.")
             check(r["vendor"] == device["vendor"], f"{name} selected a different GPU manufacturer.")
             if api == "Vulkan":
                 check(r["device_type"] == device["type"], f"{name} reported a different class of GPU.")

@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 
 import assistant_runtime
+import nvidia_wayland
 from notices import collect_notices
 
 APP_ID = "org.openhome3d.OpenHome3D"
@@ -85,7 +86,16 @@ def stage(binary, prefix, version, homepage, runtime=None, sheet_reader=None):
     # Cargo output, local projects or arbitrary files from the checkout.
     for pattern in (
         "README.md", "CHANGELOG.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
-        "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
+        "Cargo.lock", "Cargo.toml", "build.rs", "crates/home/Cargo.toml",
+        "vendor/README.md", "vendor/wgpu-hal/Cargo.toml", "vendor/wgpu-hal/build.rs",
+        "vendor/wgpu-hal/README.md", "vendor/wgpu-hal/LICENSE.*", "vendor/wgpu-hal/src/**/*.rs",
+        "vendor/wgpu-hal/src/gles/shaders/*.frag", "vendor/wgpu-hal/src/gles/shaders/*.vert",
+        "vendor/wgpu-hal/examples/**/*.rs", "vendor/wgpu-hal/examples/**/*.wgsl",
+        "vendor/wgpu-hal/examples/*.html", "vendor/egl-wayland2/README.md",
+        "vendor/egl-wayland2/LICENSE*", "vendor/egl-wayland2/include/COPYING",
+        "vendor/egl-wayland2/include/*.h", "vendor/egl-wayland2/protocols/*.xml",
+        "vendor/egl-wayland2/src/*/*.c", "vendor/egl-wayland2/src/*/*.h",
+        "vendor/egl-wayland2/src/wayland/wayland-drm.xml",
         "crates/page-reader/Cargo.toml", "crates/page-reader/Cargo.lock", "crates/page-reader/src/*.rs",
         "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
         "crates/home/tests/fixtures/willow-v1.oh3d", "crates/home/examples/**/*.rs",
@@ -104,7 +114,10 @@ def stage(binary, prefix, version, homepage, runtime=None, sheet_reader=None):
                 copy(src, doc / src.relative_to(ROOT), 0o755 if src.stat().st_mode & 0o111 else 0o644)
     copy(ROOT / "assets/fonts/LICENSE-Lato.txt", doc / "LICENSE-Lato.txt")
     notices = collect_notices(f"{HOST}-unknown-linux-gnu", sheet_reader is not None)
-    binaries = [app]
+    egl = nvidia_wayland.build(prefix / "libexec/open-home3d")
+    run("strip", "--strip-unneeded", egl)
+    egl.chmod(0o644)
+    binaries = [app, egl]
     if sheet_reader:
         if sp.check_output([sheet_reader.resolve(), "--version"], text=True).strip() != "Open Home 3D Sheets " + version:
             raise ValueError("Build a matching offline sheet reader first")
@@ -163,7 +176,7 @@ Priority: optional
 Installed-Size: {size}
 Maintainer: Open Home 3D contributors <noreply@localhost>
 Depends: libc6 (>= {glibc}), libgcc-s1{assistant_deps}, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
-Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, shared-mime-info
+Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, libdrm2, libgbm1, shared-mime-info
 Suggests: {'ffmpeg' if reader_installed else 'mupdf-tools, ffmpeg'}
 Description: Draw, furnish and visit a home in 3D
  Native plan editor with simultaneous 2D and 3D views, project recovery,
@@ -225,6 +238,8 @@ def main():
     args = parser.parse_args()
     if not ARCH or platform.system() != "Linux":
         parser.error("Use an x86_64 or aarch64 Linux build host")
+    if not nvidia_wayland.available():
+        parser.error("Install wayland-scanner and the EGL, GBM, libdrm and Wayland development files")
     os.chdir(ROOT)
     if not args.binary:
         run("cargo", "build", "--release", "--offline", "--locked", "-j2", "-p", "open-home3d")

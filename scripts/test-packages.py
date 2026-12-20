@@ -2,6 +2,7 @@
 """Check only local packages, using a disposable prefix and Flatpak user installation."""
 import argparse
 import assistant_runtime
+import nvidia_wayland
 import json
 import os
 import re
@@ -57,6 +58,11 @@ def check(prefix, name, root):
     docs = prefix / "share/doc/open-home3d"
     assert "OFL-1.1" in (docs / "LICENSE-Lato.txt").read_text()
     assert "epaint_default_fonts" in (docs / "copyright").read_text()
+    notices = (docs / "copyright").read_text()
+    assert "wgpu-hal 26.0.6" in notices and "egl-wayland2 1.0.4" in notices
+    egl = prefix / "libexec/open-home3d" / nvidia_wayland.LIBRARY
+    assert "loadEGLExternalPlatform" in run("nm", "-D", "--defined-only", egl)
+    assert nvidia_wayland.LIBRARY in run("readelf", "-d", egl)
     for page in [*docs.glob("*.md"), *(docs / "docs").glob("*.md")]:
         for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
             if "://" not in link:
@@ -66,6 +72,11 @@ def check(prefix, name, root):
                    "crates/home/src/render/trace/ray.wgsl", "crates/home/examples/learn_plan/main.rs",
                    "crates/home/tests/fixtures/willow-v1.oh3d", "viewer/navigation.rs",
                    "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
+                   "build.rs", "scripts/nvidia_wayland.py", "vendor/README.md",
+                   "vendor/wgpu-hal/src/gles/egl.rs", "vendor/wgpu-hal/LICENSE.MIT",
+                   "vendor/egl-wayland2/LICENSE", "vendor/egl-wayland2/include/COPYING",
+                   "vendor/egl-wayland2/src/wayland/wayland-display.c",
+                   "vendor/egl-wayland2/protocols/linux-dmabuf-v1.xml",
                    "crates/page-reader/src/main.rs", "crates/page-reader/Cargo.toml", "crates/page-reader/Cargo.lock",
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",

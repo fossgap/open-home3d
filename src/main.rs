@@ -53,9 +53,17 @@ fn run() -> Result<()> {
     #[cfg(feature = "desktop")]
     let started = std::time::Instant::now();
     let args: Vec<_> = std::env::args().skip(1).collect();
+    #[cfg(all(feature = "gles", target_os = "linux"))]
+    if args == [world::offload::PROBE] {
+        return world::offload::present();
+    }
     if cli::dispatch(&args)? {
         return Ok(());
     }
+    #[cfg(all(feature = "gles", target_os = "linux"))]
+    // SAFETY: dispatch only falls through for desktop arguments, without
+    // spawning threads. Configure EGL before loading a project or starting Bevy.
+    let _egl_config = unsafe { world::offload::prepare() };
     let mut path = None;
     let mut imported = None;
     let project = match args.first().map(String::as_str) {

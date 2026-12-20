@@ -3,6 +3,8 @@ mod avatar;
 mod contacts;
 mod environment;
 mod gl;
+#[cfg(all(feature = "gles", target_os = "linux"))]
+pub(crate) use gl::wayland::offload;
 mod lamps;
 mod present;
 mod preview;

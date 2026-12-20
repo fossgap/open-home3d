@@ -34,18 +34,4 @@ xvfb-run -a -s '-screen 0 1600x900x24 -nolisten tcp' bash -euo pipefail -c '
     import -window "$window" "$2/print.png"
     kill -0 "$pid"
 ' -- "$app" "$result" || { tail -30 "$result/wayland.log"; exit 1; }
-python3 "$(dirname "$0")/graphics.py" "$result/wayland.log"
-python3 - "$result" <<'PY'
-from pathlib import Path
-import sys
-from PIL import Image, ImageChops, ImageStat
-
-result = Path(sys.argv[1])
-split, preview = (Image.open(result / name).convert("RGB") for name in ("split.png", "print.png"))
-assert split.size == preview.size == (1280,720)
-ink = sum(count for count, pixel in split.crop((0,0,1280,48)).getcolors(1280*48) if pixel == (24,43,69))
-assert ink > 16000, "Expected the editor title bar"
-assert ImageStat.Stat(split.crop((750,160,1279,665))).stddev[0] > 18, "Empty 3D viewport"
-assert sum(ImageStat.Stat(ImageChops.difference(split,preview)).mean) > 20, "Print preview did not open"
-print("Wayland split view and print preview passed")
-PY
+python3 "$(dirname "$0")/graphics.py" --wayland "$result"

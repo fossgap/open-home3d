@@ -59,6 +59,19 @@ class Evidence(unittest.TestCase):
                        dict(drm_devices=[dict(vendor=0x1002, driver="virtio_gpu")])):
             self.assertFalse(physical({**result, **change}), change)
 
+    def test_gl_must_match_the_selected_device_even_when_the_vendor_matches(self):
+        report = fixture()
+        gl = report["Gl"]["200"]
+        gl["device"] = 0
+        self.assertEqual(suite["audit"](report), (VENDORS[0x1002], "x11"))
+        node, = gl["drm_devices"]
+        gl["drm_devices"] = [dict(node, device=43), dict(node, driver="virtio_gpu")]
+        with self.assertRaisesRegex(ValueError, "requested physical GPU"):
+            suite["audit"](report)
+        gl.update(device=43, drm_devices=[node])
+        with self.assertRaisesRegex(ValueError, "requested physical GPU"):
+            suite["audit"](report)
+
     def test_native_session_and_size_requirements(self):
         self.assertEqual(suite["audit"](fixture()), (VENDORS[0x1002], "x11"))
         for change in (dict(display="Wayland"), dict(session="wayland"), dict(render_size=[896,504]),

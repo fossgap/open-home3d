@@ -15,7 +15,8 @@ For a local 1.0 package, see [installation and file access](docs/linux.md#instal
 To build from source, use Rust 1.89 or later, Cargo, a C toolchain, pkg-config, Wayland development files and a working Vulkan driver. For example, on Debian or Ubuntu with Rust already installed, install the following build and desktop libraries. Use the driver for your graphics card.
 
 ```sh
-sudo apt install build-essential pkg-config libwayland-dev libxkbcommon-dev \
+sudo apt install build-essential pkg-config python3 libwayland-dev libwayland-bin \
+    libegl-dev libgbm-dev libdrm-dev libxkbcommon-dev \
     libxkbcommon-x11-0 libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan1
 cargo build --release --locked -j2
 ./target/release/open-home3d
@@ -91,7 +92,7 @@ Use `open-home3d mcp PATH.oh3d` for one saved design, or **Assistant → Start l
 | [Move models between tools](docs/editing.md#import-and-export-models) | Import and export OBJ, DAE, 3DS, KMZ, self-contained glTF and GLB. Review scale and orientation before placement | Include referenced textures with the model. Animated rigs and procedural shaders can look different. |
 | [Migrate a home](docs/reference.md) | Sweet Home 3D XML and legacy projects, embedded furniture, poses, surface assignments and local catalogues | Conversion is one-way. Read the import report, inspect unusual openings and keep the original file. |
 | [Save and recover](docs/project-format.md) | Undo and redo, background recovery, earlier versions, atomic saves and change detection | Version 1.0 writes format 2. Open older files as copies before sharing with users of 0.1. |
-| [Use Linux](docs/linux.md) | Wayland and X11, Vulkan and OpenGL, keyboard insertion, accessible object controls and four languages | Some technical messages remain in English. See the [test matrix](docs/testing.md) for software results and outstanding physical hardware trials. |
+| [Use Linux](docs/linux.md) | Wayland and X11, Vulkan and OpenGL, keyboard insertion, accessible object controls and four languages | Some technical messages remain in English. See [graphics tests](docs/testing.md#graphics-coverage) for tested drivers and remaining coverage. |
 
 See the [implementation plan](docs/implementation.md), [workflow checks and benchmark results](docs/testing.md) and [original design brief](document.md). [REA](https://github.com/morluto/rea) was used to inspect the reference application and public example during development. The [interoperability notes](docs/reference.md) record the observations and migration differences.
 
