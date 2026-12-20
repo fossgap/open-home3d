@@ -1378,3 +1378,9 @@ Ask a follow-up or describe a new edit	Posez une autre question ou décrivez une
 Follow up	Poursuivre
 Ask about the last two replies. Edits use only your new request.	Revenez sur les deux dernières réponses. Seule votre nouvelle demande sert aux modifications.
 Forget this conversation.	Effacer cette conversation.
+Reused frames   {value}	Images reprises   {value}
+Recovery   {value}	Reprise   {value}
+Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success.	En cas d’arrêt, conserver les images terminées à côté de la vidéo. Relancez le même projet avec le même nom et les mêmes réglages. Les données de reprise sont effacées après le rendu.
+The video recovery file is for a different home, view or render setup. Choose a new video name or disable recovery.	Le fichier de reprise correspond à un autre projet, à une autre vue ou à d’autres réglages de rendu. Changez le nom de la vidéo ou désactivez la reprise.
+Choose a video name with a private recovery file next to it.	Choisissez un nom de vidéo permettant de créer un fichier de reprise privé à côté de la vidéo.
+Cannot lock the video recovery file. Check for another export.	Impossible de verrouiller le fichier de reprise de la vidéo. Vérifiez si une autre exportation est en cours.

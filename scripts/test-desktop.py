@@ -29,7 +29,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
+tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "pages", "editing", "history", "layouts", "styles", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "locale", "migration"]
 parser.add_argument("--test", choices=["all", "language", *tests], default="all")
 parser.add_argument("--model-pack", type=Path, help="Optional original GGUF for the language scenario")
 args = parser.parse_args()
@@ -1439,6 +1439,72 @@ def exercise_preview(root):
             time.sleep(.15)
         assert Image.open(destination).size == (1280, 640)
         window.shot("preview-exported")
+
+
+def exercise_movie(root):
+    """Cancel after the first frames and finish the same video in a new editor."""
+    project = root / "Willow recovery.oh3d"
+    sp.run([binary, "example", project, "--duplex"], check=True)
+    original = project.read_bytes()
+    path = root / "Tour.mp4"
+    frames = path.with_suffix(".mp4.oh3d-frames")
+    stride = 960*540*4+32
+
+    def begin(window):
+        window.click(1357, 27)
+        window.click(600, 421)
+        window.click(717, 445)  # CPU
+        window.click(763, 297)  # Video
+        window.click(724, 462)  # Recovery
+        window.click(595, 389)
+        window.click(600, 465)  # 960 pixels
+        window.click(589, 461)
+        xdo("key", "--delay", "80", "ctrl+a", "1", "Return")
+        time.sleep(.5)
+        window.shot("movie-setup")
+        window.click(541, 660)
+        window.click(632, 592)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "20", str(path))
+        xdo("key", "Return")
+
+    threads = os.environ.get("RAYON_NUM_THREADS")
+    try:
+        # Keep the first render brief but long enough to stop on a fast host.
+        os.environ["RAYON_NUM_THREADS"] = "2"
+        with editor("movie", project) as window:
+            begin(window)
+            deadline = time.monotonic() + 45
+            while not frames.exists() or frames.stat().st_size < 2*stride:
+                assert time.monotonic() < deadline and not path.exists()
+                time.sleep(.075)
+            window.click(1238, 829)
+            deadline = time.monotonic() + 20
+            while list(root.glob(".open-home3d-*.mp4")) and time.monotonic() < deadline:
+                time.sleep(.15)
+            assert not list(root.glob(".open-home3d-*.mp4"))
+            assert not path.exists() and 2*stride <= frames.stat().st_size < 24*stride
+            window.shot("movie-stopped")
+        with editor("movie-resume", project) as window:
+            begin(window)
+            time.sleep(.8)
+            window.shot("movie-resuming")
+            deadline = time.monotonic() + 90
+            while not path.exists() or frames.exists():
+                assert time.monotonic() < deadline
+                time.sleep(.15)
+            window.shot("movie-completed")
+            probe = sp.check_output(["ffprobe", "-v", "error", "-show_entries",
+                                     "stream=codec_name,width,height,nb_frames",
+                                     "-of", "json", path])
+            stream, = json.loads(probe)["streams"]
+            assert stream == dict(codec_name="h264", width=960, height=540, nb_frames="24"), stream
+            assert project.read_bytes() == original
+    finally:
+        if threads is None:
+            os.environ.pop("RAYON_NUM_THREADS", None)
+        else:
+            os.environ["RAYON_NUM_THREADS"] = threads
 
 
 def exercise_slabs(root):

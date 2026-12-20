@@ -196,6 +196,10 @@ impl Editor {
                             ui.add(egui::Label::new(sub(&device)).truncate())
                                 .on_hover_text(device);
                         }
+                        let reused = job.progress.reused_frames();
+                        if reused > 0 {
+                            ui.label(sub(locale::with_value("Reused frames   {value}", reused)));
+                        }
                         ui.add(egui::ProgressBar::new(job.progress.fraction()).show_percentage());
                     } else {
                         ui.spinner();
@@ -295,7 +299,7 @@ impl Editor {
             (cfg.width * 9 / 16) & !1
         };
         if cfg.media == Media::Movie {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(tr("Duration"));
                 ui.add(
                     egui::DragValue::new(&mut cfg.seconds)
@@ -308,6 +312,10 @@ impl Editor {
                         .range(1..=60)
                         .suffix(" fps"),
                 );
+                let size=cfg.checkpoint_bytes().div_ceil(1024*1024);
+                let storage=if size>=1024{format!("{:.1} GiB",size as f64/1024.)}else{format!("{size} MiB")};
+                ui.checkbox(&mut cfg.resume, locale::with_value("Recovery   {value}", storage))
+                    .on_hover_text(tr("Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success."));
             });
         }
     }

@@ -356,11 +356,15 @@ Choose **Adjust…** beside a viewpoint to change its plan coordinates, height a
 
 Use the up and down arrows to change the order for video, saved views in the HTML tour and the one-based `--shot` index on the command line. Save two or more viewpoints to define a **Video tour** on the active floor. Add intermediate viewpoints to guide the camera around walls. A video uses the selected floor’s viewpoints even when other floors are visible. With fewer than two viewpoints the camera orbits the whole model in the chosen scope. MP4 requires FFmpeg with libx264.
 
+For a long video, check **Recovery**. Its size shows the extra space required beside the video. The editor saves complete frames as private, uncompressed image data in `NAME.mp4.oh3d-frames`. If you stop the job or the computer restarts, repeat the export with Recovery enabled, the same filename, the same project and floor, the same render settings and the same rendering device. Each verified frame is reused. The file is removed after the finished MP4 is saved.
+
+On the command line add `--resume` to the first render and each retry. A different project, version, device or setup cannot reuse the same file. Choose a different filename to start another job. If you abandon an interrupted video, you can delete its recovery file once the export has stopped. Keep it private, as it contains images from inside the home.
+
 For example, these commands use an existing Willow project to render the first saved view upstairs as a panorama, then record a five-second video along the downstairs path. Both include the stair opening.
 
 ```sh
 open-home3d render Willow.oh3d landing.png --panorama --all --level 2 --shot 1 --width 2560 --samples 16
-open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960 --samples 4
+open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960 --samples 4 --resume
 ```
 
 ## Keyboard and view controls

@@ -113,6 +113,7 @@ fn movie_through_a_door() {
         samples: 1,
         seconds: 2,
         fps: 12,
+        resume: false,
         all_levels: false,
     };
     capture(
@@ -443,4 +444,75 @@ fn connected_stairwell_changes_the_view_from_both_landings() {
         }
         assert_eq!(draw(&shifted, true), connected);
     }
+}
+
+#[test]
+#[ignore = "needs local FFmpeg"]
+fn resumable_export_checks_every_frame_and_only_clears_after_publication() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Tour.mp4");
+    let file = storage::sidecar(&path, ".oh3d-frames");
+    let p = Project::duplex();
+    let cfg = Settings {
+        width: 128,
+        height: 72,
+        seconds: 1,
+        fps: 4,
+        samples: 1,
+        media: Media::Movie,
+        device: RenderDevice::Cpu,
+        all_levels: true,
+        resume: true,
+    };
+    let shot = p.levels[0].shots[0];
+    let progress = Progress::default();
+    // A competing file appears during a render. Refusal to replace it must
+    // retain the completed frames too.
+    fs::write(&path, "do not replace").unwrap();
+    let result = capture_checked(&p, 0, shot, cfg, &path, &progress, false);
+    assert!(result.unwrap_err().contains("already exists"));
+    assert_eq!(fs::read(&path).unwrap(), b"do not replace");
+    assert_eq!(progress.reused_frames(), 0);
+    let mut original = fs::read(&file).unwrap();
+    assert_eq!(original.len() as u64, cfg.checkpoint_bytes());
+    assert!(
+        capture(
+            &p,
+            0,
+            shot,
+            Settings { samples: 4, ..cfg },
+            &path,
+            &progress
+        )
+        .is_err()
+    );
+    assert!(capture(&p, 1, shot, cfg, &path, &progress).is_err());
+    let mut other = p.clone();
+    other.sun.hour += 1.;
+    assert!(capture(&other, 0, shot, cfg, &path, &progress).is_err());
+    assert_eq!(original, fs::read(&file).unwrap());
+    // Damage the second frame and interrupt the last one mid-write.
+    original[128 * 72 * 4 + 400] ^= 1;
+    original.truncate(original.len() - 20);
+    fs::write(&file, original).unwrap();
+    capture(&p, 0, shot, cfg, &path, &progress).unwrap();
+    assert_eq!(progress.reused_frames(), 2);
+    assert_eq!(progress.fraction(), 1.);
+    assert!(!file.exists());
+    let recovered = fs::read(&path).unwrap();
+    capture(
+        &p,
+        0,
+        shot,
+        Settings {
+            resume: false,
+            ..cfg
+        },
+        &path,
+        &progress,
+    )
+    .unwrap();
+    assert_eq!(progress.reused_frames(), 0);
+    assert_eq!(recovered, fs::read(&path).unwrap());
+    assert!(!file.exists());
 }

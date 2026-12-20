@@ -27,6 +27,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 - The renderer supports CPU and Vulkan compute, directional sky lighting, two diffuse bounces, normal maps, soft lamp shadows, glass and reflections. Choose a [landscape or your own HDR panorama](docs/editing.md#set-the-view-through-the-windows) to see through the windows.
 - [Adjust a saved viewpoint](docs/editing.md#edit-a-camera-path) by position, lens and direction. Reorder a tour, then preview stills, panoramas and individual video frames before exporting at full resolution.
+- Turn on **Recovery** when exporting video to keep finished frames after a restart. The command-line equivalent is `render --resume`.
 - Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Change the tour language in **ⓘ** and use J, L, I and K to look around without a mouse. Capable secure browser contexts can enter WebXR.
 - Prepare [drawing sets](docs/editing.md#print-plans-elevations-and-sections) with plans, four elevations, two sections and a graduated scale bar. Check estimated material quantities, pack sizes, edge cuts, labour and tax before exporting a CSV.
 - Larger homes keep the lights in every room. Renders and tours find nearby lamps by position, including individual bulbs in imported fixtures.

@@ -24,7 +24,7 @@ const HELP:&str="Open Home 3D
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d local-ai [MODEL.gguf]
-  open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--level N] [--all]
+  open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--resume] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
   open-home3d consult PROJECT \"design question\" [--level N]
   open-home3d interpret PROJECT \"design request\" [--level N]
@@ -55,6 +55,7 @@ Options
   --view plan|south|east|north|west|section|set   (sets require PDF)
   --angle DEGREES  --section 0..1  --section-b 0..1
   --width N   Long side for a plan image (default 2400 pixels)
+  --resume    Save and reuse completed frames beside an MP4 until it is published
   --force     Replace an existing output file";
 pub fn count(n: Option<&String>) -> Result<usize> {
     n.and_then(|s| s.parse().ok())
@@ -531,6 +532,7 @@ fn render_file(mut project: Project, name: &str, args: &[String]) -> Result<()> 
                 }
             }
             "--fps" => cfg.fps = number()?,
+            "--resume" => cfg.resume = true,
             _ => return Err(format!("Unknown render option {k}")),
         }
     }
@@ -551,6 +553,9 @@ fn render_file(mut project: Project, name: &str, args: &[String]) -> Result<()> 
                     .into(),
             );
         }
+    }
+    if cfg.resume && cfg.media != Media::Movie {
+        return Err("Use --resume only with MP4 video exports.".into());
     }
     cfg.height = if cfg.media == Media::Panorama {
         cfg.width / 2
@@ -574,6 +579,13 @@ fn render_file(mut project: Project, name: &str, args: &[String]) -> Result<()> 
     }
     let progress = render::Progress::default();
     render::capture_checked(p, idx, shot, cfg, path, &progress, force)?;
+    if cfg.resume {
+        eprintln!(
+            "Reused {} of {} frames.",
+            progress.reused_frames(),
+            cfg.seconds * cfg.fps
+        );
+    }
     eprintln!("Rendered with {}", progress.backend());
     Ok(())
 }

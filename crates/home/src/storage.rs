@@ -385,7 +385,7 @@ const CHANGED: &str =
 /// Check the path still points to the exact archive we locked. Other programs
 /// can replace a document without observing its advisory lock. Check again
 /// after staging and verification, immediately before the final rename.
-fn unchanged(path: &Path, original: &fs::Metadata) -> Result<()> {
+pub(crate) fn unchanged(path: &Path, original: &fs::Metadata) -> Result<()> {
     let current = fs::symlink_metadata(path).map_err(|_| CHANGED)?;
     if !current.is_file()
         || original.len() != current.len()

@@ -1,3 +1,4 @@
+mod checkpoint;
 use super::trace::{Path as LightPath, Rng, World, srgb};
 use crate::{
     Level, Point, Project, Result, exchange,
@@ -50,6 +51,8 @@ pub struct Settings {
     pub samples: u32,
     pub seconds: u32,
     pub fps: u32,
+    /// Keep a private recovery file next to the MP4 until publication.
+    pub resume: bool,
     pub all_levels: bool,
 }
 impl Default for Settings {
@@ -62,6 +65,7 @@ impl Default for Settings {
             samples: 4,
             seconds: 6,
             fps: 24,
+            resume: false,
             all_levels: false,
         }
     }
@@ -141,8 +145,12 @@ pub struct Progress {
     rows: AtomicUsize,
     backend: std::sync::Mutex<String>,
     total: AtomicUsize,
+    reused: AtomicUsize,
 }
 impl Progress {
+    pub fn reused_frames(&self) -> usize {
+        self.reused.load(Ordering::Relaxed)
+    }
     pub fn backend(&self) -> String {
         self.backend
             .lock()
@@ -397,6 +405,17 @@ fn movie(
         .suffix(".mp4")
         .tempfile_in(dir)
         .map_err(storage::err)?;
+    let mut cache = if cfg.resume {
+        Some(checkpoint::Frames::open(
+            path,
+            p,
+            l,
+            cfg,
+            &progress.backend(),
+        )?)
+    } else {
+        None
+    };
     let mut encoder = Command::new("ffmpeg");
     encoder.args([
         "-nostdin",
@@ -441,7 +460,19 @@ fn movie(
             .take()
             .ok_or("Cannot open the encoder input.")?;
         for i in 0..frames {
+            progress.check()?;
+            if let Some(cache) = &mut cache
+                && let Some(bytes) = cache.load(i)?
+            {
+                input.write_all(&bytes).map_err(storage::err)?;
+                progress.reused.fetch_add(1, Ordering::Relaxed);
+                progress.advance(cfg.height as usize);
+                continue;
+            }
             let image = renderer.frame(movie_shot(p, l, cfg, i), cfg, progress)?;
+            if let Some(cache) = &mut cache {
+                cache.store(i, image.as_raw())?;
+            }
             input.write_all(image.as_raw()).map_err(storage::err)?;
         }
         Ok(())
@@ -459,7 +490,11 @@ fn movie(
     }
     file.as_file().sync_all().map_err(storage::err)?;
     progress.check()?;
-    storage::finish_output(file, path, replace)
+    storage::finish_output(file, path, replace)?;
+    if let Some(cache) = cache {
+        cache.finish()?;
+    }
+    Ok(())
 }
 /// Render exactly one frame with the same camera interpolation, floor
 /// selection, material evaluation and colour conversion used for final
@@ -511,6 +546,7 @@ fn prepare_job<'a>(
     progress.check()?;
     let frames = if single.is_some() { 1 } else { count };
     progress.rows.store(0, Ordering::Relaxed);
+    progress.reused.store(0, Ordering::Relaxed);
     progress
         .total
         .store((cfg.height * frames) as usize, Ordering::Relaxed);

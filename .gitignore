@@ -1,6 +1,7 @@
 /target/
 /.work/
 /dist/
+*.oh3d-frames
 *.oh3d.autosave
 *.oh3d.autosave.[0-9]*
 *.oh3d.proposal

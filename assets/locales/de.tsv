@@ -1378,3 +1378,9 @@ Ask a follow-up or describe a new edit	Nachfragen oder eine neue Änderung besch
 Follow up	Nachfragen
 Ask about the last two replies. Edits use only your new request.	Fragen Sie zu den letzten zwei Antworten nach. Für Änderungen gilt nur die neue Anfrage.
 Forget this conversation.	Dieses Gespräch vergessen.
+Reused frames   {value}	Übernommene Bilder   {value}
+Recovery   {value}	Fortsetzen   {value}
+Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success.	Bei Abbruch fertige Bilder neben dem Video speichern. Mit demselben Projekt, Namen und Einstellungen fortsetzen. Nach erfolgreicher Ausgabe werden die Zwischendaten gelöscht.
+The video recovery file is for a different home, view or render setup. Choose a new video name or disable recovery.	Die Wiederherstellungsdatei gehört zu einem anderen Projekt, einer anderen Ansicht oder anderen Rendereinstellungen. Wählen Sie einen neuen Videonamen oder deaktivieren Sie die Wiederherstellung.
+Choose a video name with a private recovery file next to it.	Wählen Sie einen Videonamen, der eine private Wiederherstellungsdatei neben dem Video erlaubt.
+Cannot lock the video recovery file. Check for another export.	Die Wiederherstellungsdatei für das Video kann nicht gesperrt werden. Prüfen Sie, ob bereits ein Export läuft.

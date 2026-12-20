@@ -14,7 +14,7 @@ Run `python3 scripts/test-model-exports.py target/release/open-home3d --assimp -
 
 The version 0.1.0 x86-64 build passed 85 Rust tests, including the optional reference project and FFmpeg tests. The headless configuration passed all 77 applicable tests. The desktop suite passed all 15 scenarios on an isolated X11 server with Vulkan. A nested Wayland session opened the same split editor and print preview. The expanded [AT-SPI test](../scripts/test-a11y.py) reads the furnished plan, checks object names, dimensions, positions and screen bounds, activates the sofa and a door, moves the sofa by 10 mm, undoes the edit and cycles and renames rooms with the keyboard. Testing the interaction with screen reader users remains a separate usability check.
 
-The browser checks used Chromium 154.0.8037.92 and Firefox 119.0 with offline browser contexts. Chromium used WebGL 2 and Firefox selected Canvas on this host. Tests cover Alder, adjoining rooms, Willow, Rowan, stair movement in both directions, saved views and narrow screens. The [browser checks](../scripts/test-viewer.py) start in French, switch through four languages without moving a saved camera and return focus to the help button. They also check keyboard turning and movement, a 250 mm button step and the room status on either side of the door. In a separate [offline system Firefox test](../scripts/test-firefox.py), Firefox 140.5.0 ESR used WebGL 2 through llvmpipe. It crossed the shared doorway from x = 2.060 m to 7.006 m, stopped at the far wall and climbed the Willow staircase. These tests use software graphics drivers.
+The browser checks used Chromium 154.0.8037.92 and Firefox 119.0 with offline browser contexts. Chromium used WebGL 2 and Firefox selected Canvas on this host. Tests cover Alder, adjoining rooms, Willow, Rowan, stair movement in both directions, saved views and narrow screens. The [browser checks](../scripts/test-viewer.py) start in French, switch through four languages without moving a saved camera and return focus to the help button. They also check keyboard turning and movement, a 250 mm button step and the room status on either side of the door. In a separate [offline system Firefox test](../scripts/test-firefox.py), Firefox 140.5.0 ESR used WebGL 2 through llvmpipe. It crossed the shared doorway from x = 2.060 m to 6.987 m, stopped at the far wall and climbed the Willow staircase. These tests use software graphics drivers.
 
 The [viewer comparison](../scripts/test-viewer-render.py) captures Alder at the same camera in Chromium with WebGL 2 and Canvas. Across the three colour channels the largest mean absolute difference was 1.73 out of 255 in Orbit and 1.43 in Walk. Canvas lowered its internal resolution during motion and restored the full 1,200 × 722 drawing area on key release. Over 30 animation-frame intervals while holding W, Chromium delivered 63.1 callbacks per second in WebGL 2 and 45.8 in Canvas. Firefox 119 delivered 18.5 in Canvas. These are short, browser-specific measurements of the page's animation loop. The [desktop trial](#performance) measures the native editor separately.
 
@@ -112,6 +112,14 @@ The [history workload](../crates/home/examples/history.rs) moves a single item i
 
 The [history tests](../crates/home/tests/history.rs) compare mixed edits to independent snapshots and revision fingerprints. They cover grouped slider edits, switching branches, restoring a version, prices, embedded images, and insertions, deletions and reordering in both directions. Replacing entire levels or importing a large asset costs more memory than moving one piece.
 
+## Movie recovery
+
+The [recovery test](../scripts/test-video-recovery.py) stops an actual CPU render after at least four complete frames. It runs a different floor against the recovery file, damages an early frame and truncates the final one. The second process rejected the different floor, recovered two verified frames and produced an MP4 identical to an uninterrupted render. The previous output stayed intact until publication.
+
+The `movie` desktop scenario selects 960 × 540 and 24 FPS, stops after two or more frames, reopens Willow in a new editor and verifies the H.264 stream with ffprobe. The home file stays byte-for-byte identical.
+
+The [checkpoint tests](../crates/home/src/render/media/checkpoint.rs) check frame order, device changes, private permissions and [exclusive file locking](https://doc.rust-lang.org/std/fs/struct.File.html#method.try_lock). The [encoder test](../crates/home/tests/render.rs) also exercises a publication conflict and verifies that the editor keeps completed frames until it can save the movie.
+
 ## Cold panorama startup
 
 The [startup check](../scripts/test-cold-render.py) launches a new process for each upstairs panorama. It bounds each run and compares the encoded pixels across Rayon thread counts. A previous run stalled when a worker initialized the sky texture through the pool that was waiting for it. The [sky builder](../crates/home/src/scene/scenery.rs) now uses scoped threads independent of the ray tracer. A 128-process run with 32 launches each at 8, 4, 2 and 1 Rayon threads produced identical PNGs.
@@ -128,6 +136,7 @@ SH3D_TEST_FILE=/absolute/path/to/userGuideExample.sh3d \
 cargo build --release --locked -j2
 app=target/release/open-home3d
 python3 scripts/test-cold-render.py "$app" --rounds 32
+python3 scripts/test-video-recovery.py "$app"
 python3 scripts/test-desktop.py "$app"
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test navigation
