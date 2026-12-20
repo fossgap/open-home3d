@@ -5,11 +5,16 @@ import subprocess as sp
 import sys
 
 
-def collect_notices(target):
+def collect_notices(target, include_reader=False):
     command = ["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
                "--filter-platform", target]
     graph = json.loads(sp.check_output(command))
     packages = [p for p in graph["packages"] if p["source"]]
+    if include_reader:
+        extra = command + ["--manifest-path", "crates/page-reader/Cargo.toml"]
+        reader = json.loads(sp.check_output(extra))
+        known = {p["id"] for p in packages}
+        packages.extend(p for p in reader["packages"] if p["source"] and p["id"] not in known)
     roots = {p["name"]: Path(p["manifest_path"]).parent for p in packages}
     paths = {
         "Apache-2.0": roots["bevy"] / "LICENSE-APACHE",
@@ -46,6 +51,19 @@ def collect_notices(target):
                 raise RuntimeError("Review updated iKeySort notice")
             files.append(Path(__file__).resolve().parents[1] / "packaging/linux/LICENSE-iKeySort.txt")
             license_source = f"https://github.com/iShape-Rust/iKeySort/blob/{commit}/LICENSE"
+        if p["name"] == "alloc-stdlib" and not files:
+            # The std shim shares the upstream workspace licence. Its pinned
+            # revision has the same text as the bundled no-std crate.
+            commit = "ae42d22078b98549e987d2f03d12df7b984fde47"
+            recorded = json.loads((root / ".cargo_vcs_info.json").read_text())
+            if recorded["git"]["sha1"] != commit:
+                raise RuntimeError("Review updated alloc-stdlib licence")
+            files.append(roots["alloc-no-stdlib"] / "LICENSE")
+            license_source = f"https://github.com/dropbox/rust-alloc-no-stdlib/blob/{commit}/LICENSE"
+        if p["name"] == "hayro-font":
+            files.append(root / "assets/LICENSE_FOXIT")
+        if p["name"] == "hayro-cmap":
+            files.append(root / "assets/LICENSE.txt")
         if p["name"] == "epaint_default_fonts":
             files.extend((root / "fonts").glob("*.txt"))
             files.append(paths["Apache-2.0"])

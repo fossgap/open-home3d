@@ -390,6 +390,83 @@ fn encode_image(image: &RgbaImage, credit: Option<String>) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+const NEED_VIDEO: &str = "Video export needs FFmpeg with libx264 or libaom-av1.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Codec {
+    H264,
+    Av1,
+}
+
+impl Codec {
+    fn select(list: &str) -> Result<Self> {
+        let has = |name| {
+            list.lines().any(|row| {
+                let mut fields = row.split_ascii_whitespace();
+                fields.next().is_some_and(|flags| flags.starts_with('V'))
+                    && fields.next() == Some(name)
+            })
+        };
+        if has("libx264") {
+            Ok(Self::H264)
+        } else if has("libaom-av1") {
+            Ok(Self::Av1)
+        } else {
+            Err(NEED_VIDEO.into())
+        }
+    }
+
+    fn discover() -> Result<Self> {
+        // The default Freedesktop runtime supplies libaom but no libx264.
+        // Query the actual installation before tracing any movie frames.
+        let list = Command::new("ffmpeg")
+            .args([
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-encoders",
+            ])
+            .output()
+            .map_err(|_| NEED_VIDEO)?;
+        if !list.status.success() {
+            return Err(NEED_VIDEO.into());
+        }
+        Self::select(&String::from_utf8_lossy(&list.stdout))
+    }
+
+    fn options(self) -> &'static [&'static str] {
+        match self {
+            Self::H264 => &["-c:v", "libx264", "-preset", "fast", "-crf", "18"],
+            Self::Av1 => &[
+                "-c:v",
+                "libaom-av1",
+                "-cpu-used",
+                "7",
+                "-threads",
+                "4",
+                "-row-mt",
+                "1",
+                "-crf",
+                "26",
+                "-b:v",
+                "0",
+            ],
+        }
+    }
+}
+
+#[test]
+fn prefer_h264_and_accept_software_av1_without_assuming_a_hardware_encoder() {
+    let av1 = " V....D h264_vaapi   H.264\n V....D libx264rgb H.264 RGB\n V....D libaom-av1  AV1";
+    assert_eq!(Codec::select(av1).unwrap(), Codec::Av1);
+    assert_eq!(
+        Codec::select(&format!("{av1}\n V....D libx264   H.264")).unwrap(),
+        Codec::H264
+    );
+    assert!(Codec::select(" V....D h264_nvenc\n A....D libx264\n V....D test libx264").is_err());
+}
+
 fn movie(
     renderer: &mut Renderer<'_>,
     p: &Project,
@@ -399,6 +476,7 @@ fn movie(
     progress: &Progress,
     replace: bool,
 ) -> Result<()> {
+    let codec = Codec::discover()?;
     let dir = storage::parent(path);
     let file = tempfile::Builder::new()
         .prefix(".open-home3d-")
@@ -417,33 +495,26 @@ fn movie(
         None
     };
     let mut encoder = Command::new("ffmpeg");
-    encoder.args([
-        "-nostdin",
-        "-loglevel",
-        "error",
-        "-y",
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgba",
-        "-s",
-        &format!("{}x{}", cfg.width, cfg.height),
-        "-r",
-        &cfg.fps.to_string(),
-        "-i",
-        "pipe:0",
-        "-an",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "fast",
-        "-crf",
-        "18",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-    ]);
+    encoder
+        .args([
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgba",
+            "-s",
+            &format!("{}x{}", cfg.width, cfg.height),
+            "-r",
+            &cfg.fps.to_string(),
+            "-i",
+            "pipe:0",
+            "-an",
+        ])
+        .args(codec.options())
+        .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"]);
     if let Some(credit) = landscape(p) {
         encoder.arg("-metadata").arg(format!("comment={credit}"));
     }
@@ -452,7 +523,7 @@ fn movie(
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Video export needs FFmpeg with libx264. {e}"))?;
+        .map_err(|_| NEED_VIDEO)?;
     let frames = cfg.seconds * cfg.fps;
     let result = (|| -> Result<()> {
         let mut input = process

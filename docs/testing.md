@@ -43,6 +43,12 @@ The same script projects the page into a trapezoid with a 700 px top and a 1,100
 
 To reproduce the first two rows, use the [editing guide](editing.md) or the `measured`, `editing` and `blueprint` cases in the [desktop suite](../scripts/test-desktop.py). The [geometry tests](../crates/home/tests/geometry.rs) also check the room identities and exact dimensions through undo and redo.
 
+### Packaged drawing reader
+
+The [package test](../scripts/test-packages.py) clears the executable search path, exports Rowan's nine-page set, traces page 2 and rejects page 10. It also checks SVG text and paths, rejection of malformed PDF input and the font notices. In an independent comparison, pages 1, 2, 3, 6 and 9 of Rowan's A3 set rendered at 2,048 × 1,448 in the [offline reader](../crates/page-reader/src/main.rs) and 2,048 × 1,449 in MuPDF. After resizing both images to 512 × 362 with Lanczos interpolation, the highest mean channel difference was 0.76 out of 255. The desktop `pages` exercise passed in the extracted distribution, including switching pages after the source moved.
+
+Inside an isolated Flatpak installation with the Freedesktop 25.08 runtime, the editor imported the same PDF page and traced nine walls. A 6 m wide SVG with a rectangle and text produced four walls and a room. Rendering one second of Alder at 256 × 144 with recovery enabled produced an eight-frame AV1 MP4, verified with ffprobe. The host FFmpeg build selected H.264.
+
 ## Plan recognition
 
 The [reproducible trainer](../crates/home/examples/learn_plan/main.rs) constructs 540 synthetic plans and 15,000 separate opening symbols. It shuffles the training subset and holds back the last fifth of each series. Each plan contributes the candidates that actually survived stroke extraction. The wall model distinguishes boundary, furniture and dimension or border strokes. On the reserved subset it correctly identified 876 of 952 walls and rejected 946 of 1,035 other marks when using the highest score. The opening model classified 2,887 of 3,000 held-out symbols correctly. The application uses geometry and connections too. It retains borderline walls, reads hinges and restores short returns around strong symbols. A match score describes similarity to these examples. It has no statistical calibration for other drawing conventions.
@@ -179,27 +185,41 @@ The [software compositor](../src/world/composite.wgsl) skips the round trip thro
 
 ## Performance
 
-Measurements use the optimised x86-64 build in a 1920 × 1080 Xvfb display on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The available virtual display did not provide hardware acceleration. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
+Measurements use the 1.0 x86-64 release profile at 1920 × 1080 in Xvfb and a nested Wayland session on Kali GNU/Linux Rolling, Linux 6.16.8, eight available logical processors on an Intel Core i9-12900KF and 15.6 GiB RAM. Vulkan selected Mesa 25.2.6-1 llvmpipe with LLVM 19.1.7. This is a **software adapter**. The available virtual display did not provide hardware acceleration. Graphics memory is part of process and system memory here, so dedicated GPU memory is unavailable.
 
 | Preview | Objects | Source triangles | 3D target | First UI / image | Mean FPS | Slowest FPS | Median / p95 frame | RSS |
 | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |
-| Automatic | 200 | 53,678 | 1920 × 1080 | 144 / 340 ms | 73.7 | 40.2 | 13.2 / 17.4 ms | 314 MiB |
-| Automatic | 1,000 | 265,678 | 1920 × 1080 | 174 / 413 ms | 61.6 | 30.6 | 16.0 / 20.2 ms | 373 MiB |
-| Full | 200 | 53,678 | 1920 × 1080 | 152 / 495 ms | 6.9 | 4.3 | 143.2 / 169.3 ms | 504 MiB |
-| Full | 1,000 | 265,678 | 1920 × 1080 | 173 / 597 ms | 5.2 | 4.3 | 195.8 / 218.9 ms | 574 MiB |
+| Automatic | 200 | 97,998 | 1920 × 1080 | 165 / 417 ms | 103.8 | 48.8 | 9.3 / 12.4 ms | 340 MiB |
+| Automatic | 1,000 | 483,430 | 1920 × 1080 | 162 / 451 ms | 88.2 | 53.8 | 11.0 / 14.9 ms | 432 MiB |
+| Full | 200 | 97,998 | 1920 × 1080 | 156 / 649 ms | 6.5 | 5.1 | 155.4 / 181.8 ms | 606 MiB |
+| Full | 1,000 | 483,430 | 1920 × 1080 | 186 / 574 ms | 3.7 | 2.7 | 262.2 / 333.5 ms | 769 MiB |
 
-The automatic runs cover 300 frame intervals and the full runs cover 120 intervals along an 11.5 m walk after at least two seconds and 20 warm-up frames. First UI measures entry to the editor callback. First image measures elapsed time from process launch until a sample in the middle of the private display shows geometry. The times include OS and shader cache effects. RSS is sampled at the end of the run. In a large home, Faster preview draws Walk directly into the native editor surface with indexed geometry, distant meshes, vertex lighting, mipmapped finishes and contact shadows. The desktop `dense` check exercises the same renderer alongside the plan, resizes the window during a walk and switches cameras. Full keeps 4× MSAA and shadow maps. Counts describe the unsimplified model.
+The table above uses X11 and Vulkan with vertical sync requested. The automatic runs cover 300 frame intervals and the full runs cover 120 intervals along an 11.5 m walk after at least two seconds and 20 warm-up frames. First UI measures entry to the editor callback. First image measures elapsed time from process launch until a sample in the middle of the private display shows geometry. The times include OS and shader cache effects. RSS is sampled at the end of the run. In a large home, Faster preview draws Walk directly into the native editor surface with indexed geometry, distant meshes, vertex lighting, mipmapped finishes and contact shadows. The desktop `dense` check exercises the same renderer alongside the plan, resizes the window during a walk and switches cameras. Full keeps 4× MSAA and shadow maps. Counts describe the unsimplified model.
 
-The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and polls the selected wall's new position in window pixels. After four warm-ups, 40 motions gave a median / p95 of **30.3 / 35.4 ms** for 200 items and **31.4 / 35.2 ms** for 1,000 items. Both were within the 50 ms target. The probe measures visible plan feedback. On software rendering in dense homes the mesh can catch up on a short pause or on release.
+The [drag probe](../scripts/drag-probe.c) sends an XTest pointer motion and polls the selected wall's new position in window pixels. For each row below, 40 motions follow four warm-ups. On Wayland, the probe sees the nested compositor's X11 output. All eight p95 measurements were within the 50 ms target. The probe measures visible plan feedback. On software rendering in dense homes the mesh can catch up on a short pause or on release.
 
-The automatic software trial met the walkthrough's 60 FPS goal and 30 FPS minimum at 200 items. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
+| Automatic preview | Objects | Mean / slowest FPS | Frame p95 | Drag median / p95 |
+| --- | ---: | ---: | ---: | ---: |
+| X11 Vulkan | 200 | 103.8 / 48.8 | 12.4 ms | 13.2 / 16.4 ms |
+| X11 Vulkan | 1,000 | 88.2 / 53.8 | 14.9 ms | 15.6 / 18.6 ms |
+| Wayland Vulkan | 200 | 114.4 / 53.2 | 11.8 ms | 33.3 / 34.6 ms |
+| Wayland Vulkan | 1,000 | 95.2 / 49.8 | 14.2 ms | 33.2 / 35.7 ms |
+| X11 OpenGL | 200 | 98.6 / 61.8 | 13.2 ms | 13.8 / 17.5 ms |
+| X11 OpenGL | 1,000 | 82.5 / 52.1 | 15.4 ms | 17.1 / 21.7 ms |
+| Wayland OpenGL | 200 | 60.0 / 49.9 | 17.5 ms | 33.3 / 34.7 ms |
+| Wayland OpenGL | 1,000 | 60.0 / 45.1 | 17.5 ms | 33.3 / 34.4 ms |
+
+Only X11 Vulkan requested vertical sync in this comparison. The four Vulkan trials met the walkthrough's 60 FPS mean and 30 FPS minimum. Wayland OpenGL delivered 59.997 FPS at 200 objects. It rounds to 60.0 but sits just below the strict 60 FPS threshold. No automatic trial recorded a frame longer than 33.3 ms. Full quality remains slow on software. Use automatic preview for large projects on CPU-only systems. Both object counts are exercised sizes, with simple repeated furniture. A small number of complex imported models can be more demanding. A native 1080p integrated-GPU laptop trial and Intel, AMD and NVIDIA driver results are still needed before claiming performance on those systems.
 
 The JSON reports include the logical CPU count, requested vertical sync and host activity. The test samples the aggregate [Linux CPU counters](https://man7.org/linux/man-pages/man5/proc_stat.5.html) for half a second before starting the editor and again through process exit. The first figure helps identify competing workloads. The second includes the benchmark itself. Both exclude idle, I/O wait and stolen cycles. Missing or invalid counters produce a null value. All frame intervals still count toward the performance target.
 
 To repeat the isolated measurements, install a C compiler and X11 and Xtst development headers for the latency probe. Avoid running builds or another test at the same time.
 
 ```sh
-WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality auto --frames 300 --gate
+WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality auto --frames 300 --gate --drag
+OH3D_VSYNC=0 WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --platform wayland --frames 300 --gate --drag
+OH3D_VSYNC=0 WGPU_BACKEND=gl python3 scripts/test-benchmarks.py --platform x11 --frames 300 --drag
+OH3D_VSYNC=0 WGPU_BACKEND=gl python3 scripts/test-benchmarks.py --platform wayland --frames 300 --drag
 WGPU_BACKEND=vulkan python3 scripts/test-benchmarks.py --quality full --frames 120
 WGPU_BACKEND=vulkan scripts/test-latency.sh
 ```

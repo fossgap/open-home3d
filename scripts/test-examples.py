@@ -94,9 +94,11 @@ def check_pack(root, app):
     report = json.loads(sp.check_output(["ffprobe", "-v", "error", "-count_frames",
         "-show_entries", "stream=codec_name,width,height,nb_read_frames,avg_frame_rate",
         "-of", "json", movie]))
-    assert report["streams"] == [dict(codec_name="h264", width=960, height=540,
-                                     nb_read_frames="120", avg_frame_rate="24/1")], report
-    print("Editor, lounge, panorama and all 120 H.264 frames passed")
+    stream, = report["streams"]
+    codec = stream.pop("codec_name")
+    assert codec in ("h264", "av1")
+    assert stream == dict(width=960, height=540, nb_read_frames="120", avg_frame_rate="24/1"), report
+    print(f"Editor, lounge, panorama and all 120 {codec} frames passed")
 
 
 if __name__ == "__main__":

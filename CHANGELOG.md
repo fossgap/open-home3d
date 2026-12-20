@@ -19,7 +19,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 ### Bring in a drawing, photograph or model
 
-- [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images and PDF pages. Correct perspective, set the scale and review the inferred rooms and openings.
+- [Trace angled walls and fittings](docs/editing.md#trace-a-blueprint) from images, SVGs and PDF pages. Linux packages include an offline plan reader. Correct perspective, set the scale and review the inferred rooms and openings.
 - Use [photo modelling](docs/editing.md#model-recesses-and-curved-surfaces) with front, side and top masks, stereo photographs, a depth image or manual depth strokes. Original source images stay in the project.
 - Import and export OBJ, DAE, 3DS, KMZ, glTF and GLB. Inspect a model in 3D, set its units and up axis and preserve measured proportions. Open Sweet Home 3D XML and legacy projects, and import local furniture and texture libraries. Export textured OBJ, DAE and 3DS bundles and multi-part KMZ files with optional location sharing.
 
@@ -27,7 +27,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 - The renderer supports CPU and Vulkan compute, directional sky lighting, two diffuse bounces, normal maps, soft lamp shadows, glass and reflections. Choose a [landscape or your own HDR panorama](docs/editing.md#set-the-view-through-the-windows) to see through the windows.
 - [Adjust a saved viewpoint](docs/editing.md#edit-a-camera-path) by position, lens and direction. Reorder a tour, then preview stills, panoramas and individual video frames before exporting at full resolution.
-- Turn on **Recovery** when exporting video to keep finished frames after a restart. The command-line equivalent is `render --resume`.
+- Turn on **Recovery** when exporting video to keep finished frames after a restart. The command-line equivalent is `render --resume`. MP4 export now works with AV1-only FFmpeg builds.
 - Take a walkthrough into a browser as a single offline file with WebGL 2 and a WebAssembly software renderer. Change the tour language in **ⓘ** and use J, L, I and K to look around without a mouse. Capable secure browser contexts can enter WebXR.
 - Prepare [drawing sets](docs/editing.md#print-plans-elevations-and-sections) with plans, four elevations, two sections and a graduated scale bar. Check estimated material quantities, pack sizes, edge cuts, labour and tax before exporting a CSV.
 - Larger homes keep the lights in every room. Renders and tours find nearby lamps by position, including individual bulbs in imported fixtures.

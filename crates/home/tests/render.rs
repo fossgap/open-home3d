@@ -139,7 +139,10 @@ fn movie_through_a_door() {
         .unwrap();
     let info: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
     let stream = &info["streams"][0];
-    assert_eq!(stream["codec_name"], "h264");
+    assert!(matches!(
+        stream["codec_name"].as_str(),
+        Some("h264" | "av1")
+    ));
     assert_eq!(stream["nb_frames"], "24");
     assert_eq!(stream["width"], 320);
     assert_eq!(stream["height"], 180);

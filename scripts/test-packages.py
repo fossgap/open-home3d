@@ -47,6 +47,7 @@ def check(prefix, name, root):
                    "crates/home/src/render/trace/ray.wgsl", "crates/home/examples/learn_plan/main.rs",
                    "crates/home/tests/fixtures/willow-v1.oh3d", "viewer/navigation.rs",
                    "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml", "viewer/navigation.wasm",
+                   "crates/page-reader/src/main.rs", "crates/page-reader/Cargo.toml", "crates/page-reader/Cargo.lock",
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
                    "docs/images/catalogue.png", "docs/images/photo-modelling.png",
@@ -83,6 +84,28 @@ def check(prefix, name, root):
     run(binary, "export", house, root / (name+"-willow.html"), "--all")
     rowan = docs / "examples/Rowan.oh3d"
     assert len(json.loads(run(binary, "check", rowan))["levels"]) == 3
+    reader = prefix / "libexec/open-home3d/oh3d-sheets"
+    if reader.exists():
+        notices = (docs / "copyright").read_text()
+        assert "PDFium Authors" in notices and "1990-2023 Adobe" in notices
+        assert run(reader, "--version") == "Open Home 3D Sheets " + run(binary, "--version").split()[-1]
+        offline = {**os.environ, "PATH": str(root / "empty-bin")}
+        sheet = root / (name + " floor plans.pdf")
+        plan = root / (name + " traced.oh3d")
+        run(binary, "export", rowan, sheet, "--all", "--view", "set", "--fit", env=offline)
+        vector = root / (name + " room.svg")
+        vector.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400">'
+                          '<rect x="50" y="50" width="500" height="300" fill="none" stroke="black" stroke-width="8"/>'
+                          '<text x="210" y="210">Living room</text></svg>')
+        walls = json.loads(run(binary, "trace", vector, "6000", "--min", "700", env=offline))
+        assert len(walls) >= 4, walls
+        args = [binary, "trace", sheet, "14850", "--page"]
+        assert json.loads(run(*args, "2", "--project", plan, env=offline))
+        assert json.loads(run(binary, "check", plan))["levels"][0]["walls"] > 0
+        bad = sp.run([*args, "10"], capture_output=True, timeout=30, env=offline)
+        assert bad.returncode and b"1 and 9" in bad.stderr, bad
+        malformed = sp.run([reader, "--page", "1"], input=b"%PDF-1.6\n", capture_output=True, timeout=30)
+        assert malformed.returncode and not malformed.stdout
     print(name, run(binary, "--version"), info["project"], flush=True)
 
 

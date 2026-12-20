@@ -67,7 +67,7 @@ def install_metainfo(prefix, version, homepage):
         run("appstreamcli", "validate", "--no-net", *local, path)
 
 
-def stage(binary, prefix, version, homepage, runtime=None):
+def stage(binary, prefix, version, homepage, runtime=None, sheet_reader=None):
     app = prefix / "bin/open-home3d"
     copy(binary, app, 0o755)
     run("strip", "--strip-unneeded", app)
@@ -86,6 +86,7 @@ def stage(binary, prefix, version, homepage, runtime=None):
     for pattern in (
         "README.md", "CHANGELOG.md", "LICENSE", "document.md", "DESIGN.md", "PRODUCT.md",
         "Cargo.lock", "Cargo.toml", "crates/home/Cargo.toml",
+        "crates/page-reader/Cargo.toml", "crates/page-reader/Cargo.lock", "crates/page-reader/src/*.rs",
         "crates/home/src/**/*.rs", "crates/home/src/**/*.wgsl", "crates/home/tests/*.rs", "tests/*.rs",
         "crates/home/tests/fixtures/willow-v1.oh3d", "crates/home/examples/**/*.rs",
         "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html", "viewer/*.js",
@@ -102,8 +103,14 @@ def stage(binary, prefix, version, homepage, runtime=None):
             if src.is_file() and not src.is_symlink() and src.resolve().is_relative_to(ROOT):
                 copy(src, doc / src.relative_to(ROOT), 0o755 if src.stat().st_mode & 0o111 else 0o644)
     copy(ROOT / "assets/fonts/LICENSE-Lato.txt", doc / "LICENSE-Lato.txt")
-    notices = collect_notices(f"{HOST}-unknown-linux-gnu")
+    notices = collect_notices(f"{HOST}-unknown-linux-gnu", sheet_reader is not None)
     binaries = [app]
+    if sheet_reader:
+        if sp.check_output([sheet_reader.resolve(), "--version"], text=True).strip() != "Open Home 3D Sheets " + version:
+            raise ValueError("Build a matching offline sheet reader first")
+        reader = prefix / "libexec/open-home3d/oh3d-sheets"
+        copy(sheet_reader, reader, 0o755)
+        binaries.append(reader)
     if runtime:
         assistant_runtime.verify(runtime)
         folder = prefix / "libexec/open-home3d/assistant"
@@ -147,6 +154,7 @@ def make_deb(prefix, path, version, glibc):
     control.parent.mkdir()
     size = sum(f.stat().st_size for f in prefix.rglob("*") if f.is_file()) // 1024
     assistant_deps = ", libstdc++6 (>= 12)" if (prefix / "libexec/open-home3d/assistant").is_dir() else ""
+    reader_installed = (prefix / "libexec/open-home3d/oh3d-sheets").is_file()
     control.write_text(f"""Package: open-home3d
 Version: {version}
 Architecture: {ARCH}
@@ -156,7 +164,7 @@ Installed-Size: {size}
 Maintainer: Open Home 3D contributors <noreply@localhost>
 Depends: libc6 (>= {glibc}), libgcc-s1{assistant_deps}, libwayland-client0, libxkbcommon0, libx11-6, libxi6, libxrandr2, libxcursor1, libxkbcommon-x11-0, libvulkan1 | libegl1
 Recommends: mesa-vulkan-drivers | vulkan-icd, libegl1, shared-mime-info
-Suggests: mupdf-tools, ffmpeg
+Suggests: {'ffmpeg' if reader_installed else 'mupdf-tools, ffmpeg'}
 Description: Draw, furnish and visit a home in 3D
  Native plan editor with simultaneous 2D and 3D views, project recovery,
  offline tours, rendering, print layouts and a scoped MCP server.
@@ -209,6 +217,7 @@ def main():
     parser.add_argument("--binary", type=Path, help="Prebuilt native release binary")
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--assistant-runtime", type=Path, help="Include the verified runner pair built by assistant_runtime.py")
+    parser.add_argument("--sheet-reader", type=Path, help="Include the offline oh3d-sheets worker from crates/page-reader")
     parser.add_argument("--homepage", help="Verified public HTTPS project URL for AppStream")
     parser.add_argument("--deb", action="store_true", help="Also build a Debian package")
     parser.add_argument("--appimage", type=Path, metavar="RUNTIME", help="Also build a type 2 AppImage")
@@ -232,7 +241,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=out, prefix=".package-") as directory:
         work = Path(directory)
         prefix = work / "debian/usr"
-        glibc = stage(binary, prefix, version, args.homepage, args.assistant_runtime)
+        glibc = stage(binary, prefix, version, args.homepage, args.assistant_runtime, args.sheet_reader)
         print(f"Required glibc {glibc}", flush=True)
         artifacts = [work / f"{stamp}.tar.gz"]
         make_tar(prefix, artifacts[0])

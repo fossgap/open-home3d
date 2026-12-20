@@ -8,3 +8,5 @@
 *.oh3d.history/
 __pycache__/
 .open-home3d-*
+
+/crates/page-reader/target/

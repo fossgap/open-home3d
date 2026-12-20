@@ -1384,3 +1384,5 @@ Keep completed frames beside the video if interrupted. Repeat with the same proj
 The video recovery file is for a different home, view or render setup. Choose a new video name or disable recovery.	Le fichier de reprise correspond à un autre projet, à une autre vue ou à d’autres réglages de rendu. Changez le nom de la vidéo ou désactivez la reprise.
 Choose a video name with a private recovery file next to it.	Choisissez un nom de vidéo permettant de créer un fichier de reprise privé à côté de la vidéo.
 Cannot lock the video recovery file. Check for another export.	Impossible de verrouiller le fichier de reprise de la vidéo. Vérifiez si une autre exportation est en cours.
+Video export needs FFmpeg with libx264 or libaom-av1.	L’exportation vidéo nécessite FFmpeg avec libx264 ou libaom-av1.
+Install mupdf-tools to load PDF or SVG blueprints	Installez mupdf-tools pour importer des plans PDF ou SVG.

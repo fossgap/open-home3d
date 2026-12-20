@@ -19,7 +19,9 @@ Install only one desktop entry with this application ID at a time. The tarball a
 
 The [Flatpak single-file bundle](https://docs.flatpak.org/en/latest/single-file-bundles.html) carries the application. Runtime installation can require a network connection. After the runtime is present, editing, project saving, rendering and HTML export work offline. In the file chooser, open **Home** and your Documents directory, or type the absolute path. A path outside the [sandbox permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html) may be inaccessible. For an additional project directory, grant a single launch access with `flatpak run --filesystem="$HOME/Plans" org.openhome3d.OpenHome3D`.
 
-For PDF or SVG **import**, install `mupdf-tools` for the `mutool` executable. For MP4 export, provide `ffmpeg` with the libx264 encoder. These programs are optional and are looked up on the application's own PATH. Installing them on the host does not make them visible inside Flatpak. The bundle does not supply these tools. PDF, SVG, PNG and HTML exports and PNG, JPEG and WebP imports are implemented internally.
+The 1.0 packages include an offline reader for PDF and self-contained SVG floor plans. A source build without that reader uses MuPDF’s `mutool` from `mupdf-tools` for [page selection](https://mupdf.readthedocs.io/en/latest/tools/mutool-show.html) and [rasterisation](https://mupdf.readthedocs.io/en/latest/tools/mutool-draw.html). PDF, SVG, PNG and HTML exports, and PNG, JPEG and WebP imports, are built in.
+
+MP4 export uses `ffmpeg` on the application's own PATH. The exporter checks for libx264 first, then [libaom-av1](https://ffmpeg.org/ffmpeg-codecs.html#libaom_002dav1). The tested Freedesktop runtime supplied AV1. Host programs are generally unavailable to Flatpak. You can preview the tour and individual frames without installing FFmpeg.
 
 The 1.0 packages also contain the [local assistant runner](automation.md#local-language-model). Its model is optional and available separately. All standard editing tools work without it. For a disconnected installation, bring the GGUF file from `dist/optional/` along with your chosen package.
 
@@ -50,11 +52,26 @@ python3 scripts/package-linux.py --deb
 python3 scripts/test-packages.py dist
 ```
 
-To generate the separate [example pack](../scripts/package-examples.py), run `python3 scripts/package-examples.py --output dist` with FFmpeg and libx264 installed. This renders the example movie and panorama on CPU and takes several minutes. The builder enables video recovery. Rerun the same command after an interruption to recover completed frames. Allow about 240 MiB of temporary space for the movie in addition to the staged examples. It writes the unpacked examples under `dist/preview`, a ZIP and a checksum for that ZIP. Use a fresh output directory to keep previous examples.
+To generate the separate [example pack](../scripts/package-examples.py), run `python3 scripts/package-examples.py --output dist` with FFmpeg and either supported encoder installed. This renders the example movie and panorama on CPU and takes several minutes. The builder enables video recovery. Rerun the same command after an interruption to recover completed frames. Allow about 240 MiB of temporary space for the movie in addition to the staged examples. It writes the unpacked examples under `dist/preview`, a ZIP and a checksum for that ZIP. Use a fresh output directory to keep previous examples.
 
 Verify the separate ZIP and its matching preview folder with `python3 scripts/test-examples.py dist`. This uses Pillow, pypdf and ffprobe to check the media. It also replays both example edits in temporary copies and checks the resulting projects and stair routes.
 
 The tarball is always built. The package test checks hashes, extracts into temporary locations, checks the launchers and notices, opens the included examples and exports an offline tour. For Flatpak it uses an isolated user installation without downloading dependencies. It separately exercises the extracted payload under the host loader. To test the actual sandbox, install the runtime and start the application using the instructions above.
+
+### Include the offline plan reader
+
+The 1.0 packages use a separate [plan reader](../crates/page-reader/src/main.rs) compiled with Rust 1.92 or newer. The editor and its fallback to MuPDF still build with Rust 1.89. This companion runs [Hayro](https://docs.rs/hayro/0.10.0/hayro/) for PDFs and [resvg](https://docs.rs/resvg/0.51.0/resvg/) for SVGs. It uses packaged fonts and disables image links in SVGs. For consistent results, embed the fonts in a PDF or convert the text to curves in a vector SVG.
+
+```sh
+reader=crates/page-reader/Cargo.toml
+cargo fetch --manifest-path "$reader" --locked --target x86_64-unknown-linux-gnu
+cargo test --manifest-path "$reader" --locked --offline
+cargo build --manifest-path "$reader" --locked --offline --release
+python3 scripts/package-linux.py --deb --sheet-reader crates/page-reader/target/release/oh3d-sheets
+python3 scripts/test-packages.py dist
+```
+
+The editor locates the worker at `libexec/open-home3d/oh3d-sheets` within the installed prefix. It passes document bytes on standard input and receives a page count and a PNG up to 2,048 pixels on the long side. A new process handles each request with [Linux resource limits](https://man7.org/linux/man-pages/man2/getrlimit.2.html) of 20 CPU seconds, 1.5 GiB of address space and 48 MiB of file output. The original document stays in the project for future page changes. Input files are limited to 48 MiB. On failure, the editor keeps the previous tracing layer.
 
 ### Include local language support
 
@@ -70,16 +87,21 @@ The CPU runners, component notices and hashes go in `libexec/open-home3d/assista
 
 ### Link against older system libraries
 
-A build on a recent rolling distribution can require a much newer glibc than its users have. The following optional x86-64 procedure stages libraries from the signed Debian 12 package index under `target/` for the final link. It needs `gpgv`, `debian-archive-keyring`, `dpkg-deb` and `curl`. No library is installed into the host. The generated Debian dependency uses the highest glibc symbol version in the resulting executable.
+A build on a recent rolling distribution can require a much newer glibc than its users have. This x86-64 procedure uses Rust 1.92 or newer for the plan reader and stages libraries from the signed Debian 12 package index under `target/` for the final link. It needs `gpgv`, `debian-archive-keyring`, `dpkg-deb` and `curl`. No library is installed into the host. The generated Debian dependency uses the highest glibc symbol version in the resulting executable.
 
 ```sh
 python3 scripts/bookworm-libs.py
 cargo rustc --release --offline --locked -j2 -p open-home3d --bin open-home3d -- \
     -L native="$PWD/target/bookworm/links"
 
+cargo fetch --locked --manifest-path crates/page-reader/Cargo.toml --target x86_64-unknown-linux-gnu
+cargo rustc --release --offline --locked --manifest-path crates/page-reader/Cargo.toml --bin oh3d-sheets -- \
+    -L native="$PWD/target/bookworm/links"
+
 curl -fsSL --proto '=https' -o target/runtime-x86_64 \
     https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
 python3 scripts/package-linux.py --binary target/release/open-home3d \
+    --sheet-reader crates/page-reader/target/release/oh3d-sheets \
     --appimage target/runtime-x86_64 --flatpak --deb
 python3 scripts/test-packages.py dist
 ```

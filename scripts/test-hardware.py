@@ -40,7 +40,7 @@ def audit(report):
     errors = {t["view"]: t["mean_absolute_error"] for t in offline["tests"]}
     for name, limit in [("studio", 1.), ("rail", 1.), ("entrance", 5.), ("panorama", 5.), ("local", 5.)]:
         check(name in errors and 0 <= errors[name] < limit, f"Missing or mismatched CPU and GPU view {name}.")
-    check(offline["movie"]["codec_name"] == "h264" and offline["movie"]["nb_frames"] == "6",
+    check(offline["movie"]["codec_name"] in ("h264", "av1") and offline["movie"]["nb_frames"] == "6",
           "GPU movie test incomplete.")
     for api in ("Vulkan", "Gl"):
         for count in (200, 1000):

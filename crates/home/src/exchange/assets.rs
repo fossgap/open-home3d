@@ -42,6 +42,35 @@ pub fn png(image: &RgbaImage) -> Result<Vec<u8>> {
 fn convert_page(bytes: &[u8], svg: bool) -> Result<Vec<u8>> {
     Ok(convert_sheet(bytes, svg, 1)?.0)
 }
+// Use only the companion in this installation. Neither a document path nor
+// a working directory controls which program receives an embedded plan.
+fn packaged_reader(app: &Path) -> Option<std::path::PathBuf> {
+    let bin = app.parent()?;
+    if bin.file_name()? != "bin" {
+        return None;
+    }
+    let path = bin.parent()?.join("libexec/open-home3d/oh3d-sheets");
+    path.is_file().then_some(path)
+}
+
+fn plan_page(reply: Vec<u8>, page: u32) -> Result<(Vec<u8>, u32)> {
+    let bad = "Unable to read PDF pages.";
+    let count = u32::from_le_bytes(reply.get(..4).ok_or(bad)?.try_into().map_err(|_| bad)?);
+    if count == 0 {
+        return Err(bad.into());
+    }
+    if !(1..=count).contains(&page) {
+        return Err(format!("Choose a page between 1 and {count}."));
+    }
+    let data = &reply[4..];
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n")
+        || !matches!(image_dimensions(data), Ok((1..=2048, 1..=2048)))
+    {
+        return Err(bad.into());
+    }
+    Ok((data.to_vec(), count))
+}
+
 fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
     if svg {
         let text = std::str::from_utf8(bytes).map_err(err)?;
@@ -68,6 +97,30 @@ fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
     let input = dir.path().join(if svg { "input.svg" } else { "input.pdf" });
     let out = dir.path().join("page.png");
     std::fs::write(&input, bytes).map_err(err)?;
+    if let Some(reader) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(packaged_reader)
+    {
+        let reason = if svg {
+            "Unable to read this drawing page."
+        } else {
+            "Unable to read PDF pages."
+        };
+        let status = Process::new(reader)
+            .arg("--page")
+            .arg(page.to_string())
+            .stdin(std::fs::File::open(&input).map_err(err)?)
+            .stdout(std::fs::File::create(&out).map_err(err)?)
+            .stderr(std::process::Stdio::null())
+            .current_dir(dir.path())
+            .status()
+            .map_err(|_| reason)?;
+        if !status.success() {
+            return Err(reason.into());
+        }
+        return plan_page(read_bytes(&out, ASSET_LIMIT)?, page);
+    }
     let pages = if svg {
         1
     } else {
@@ -293,4 +346,38 @@ pub fn import_photo(
     p.custom.retain(|i| i.library_key() != kind);
     p.custom.push(item);
     Ok(kind)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reader_must_belong_to_this_installation() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let worker = base.join("libexec/open-home3d/oh3d-sheets");
+        let binary = base.join("bin/open-home3d");
+        assert_eq!(packaged_reader(&binary), None);
+        std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
+        std::fs::write(&worker, []).unwrap();
+        assert_eq!(packaged_reader(&base.join("plans/open-home3d")), None);
+        assert_eq!(packaged_reader(&binary), Some(worker));
+    }
+    #[test]
+    fn packaged_pdf_reader_requires_a_bounded_page_and_valid_index() {
+        let mut reply = 9u32.to_le_bytes().to_vec();
+        assert_eq!(
+            plan_page(reply.clone(), 10).unwrap_err(),
+            "Choose a page between 1 and 9."
+        );
+        for malformed in [vec![], vec![0; 4], reply.clone(), vec![1; 16]] {
+            assert!(plan_page(malformed, 1).is_err());
+        }
+        let mut over = reply.clone();
+        over.extend(png(&RgbaImage::new(2049, 2)).unwrap());
+        assert!(plan_page(over, 1).is_err());
+        let img = png(&RgbaImage::new(84, 36)).unwrap();
+        reply.extend(&img);
+        assert_eq!(plan_page(reply, 9).unwrap(), (img, 9));
+    }
 }

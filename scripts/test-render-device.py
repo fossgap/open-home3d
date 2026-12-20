@@ -103,7 +103,8 @@ with tempfile.TemporaryDirectory() as work:
                                "-of", "json", movie], text=True, timeout=10)
     assert "Sergej Majboroda" in json.loads(comment)["format"]["tags"]["comment"]
     stream = json.loads(probe)["streams"][0]
-    assert (stream["codec_name"], stream["nb_frames"], stream["width"], stream["height"]) == ("h264", "6", 192, 108)
+    assert stream["codec_name"] in ("h264", "av1")
+    assert (stream["nb_frames"], stream["width"], stream["height"]) == ("6", 192, 108)
     frames = sp.check_output(["ffmpeg", "-v", "error", "-i", movie, "-f", "rawvideo",
                               "-pix_fmt", "rgb24", "-"], timeout=20)
     n = 192 * 108 * 3

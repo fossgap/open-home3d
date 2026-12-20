@@ -21,7 +21,7 @@ cargo build --release --locked -j2
 
 Run from the repository root. The first build downloads the locked crates. Subsequent builds can use `--offline` once the dependencies are cached. For machines with limited memory use `-j1`. The desktop targets Wayland and X11. The status bar shows the graphics backend and whether the adapter is a GPU or a CPU. Hover for driver details. To try the OpenGL fallback, set `WGPU_BACKEND=gl` before the executable.
 
-**Optional tools** include MuPDF’s `mutool` for PDF and SVG blueprint import and FFmpeg with libx264 for MP4. PDF, SVG, PNG and HTML exports are built in. See [Linux distribution](docs/linux.md) for sandbox and driver details.
+**Plan and movie tools** · The 1.0 packages read PDF and SVG plans offline. A source build can use MuPDF’s `mutool` or the [bundled reader](docs/linux.md#include-the-offline-plan-reader). MP4 export uses FFmpeg with libx264 or libaom-av1. PDF, SVG, PNG and HTML exports are built in. See [Linux distribution](docs/linux.md) for sandbox and driver details.
 
 ## Try the editor
 

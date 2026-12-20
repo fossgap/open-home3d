@@ -1498,7 +1498,8 @@ def exercise_movie(root):
                                      "stream=codec_name,width,height,nb_frames",
                                      "-of", "json", path])
             stream, = json.loads(probe)["streams"]
-            assert stream == dict(codec_name="h264", width=960, height=540, nb_frames="24"), stream
+            assert stream.pop("codec_name") in ("h264", "av1")
+            assert stream == dict(width=960, height=540, nb_frames="24"), stream
             assert project.read_bytes() == original
     finally:
         if threads is None:
