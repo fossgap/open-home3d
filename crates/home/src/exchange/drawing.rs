@@ -377,7 +377,60 @@ impl Drawing {
         } else if let Some(projected) = projection {
             projected.draw(&mut d, p, info)?;
         }
+        d.scale_bar(imp);
         Ok(d)
+    }
+    // Page-space geometry stays independent of the model's origin and
+    // orientation. Reserve the middle of the footer for the printed ratio.
+    fn scale_bar(&mut self, imperial: bool) {
+        let available = (self.page.x * 0.5 - 75.).min(44.);
+        if available < 18. {
+            return;
+        }
+        let max_length = available * self.scale;
+        let (unit, suffix) = if imperial {
+            if max_length < 304.8 {
+                (25.4, "in")
+            } else {
+                (304.8, "ft")
+            }
+        } else if max_length < 100. {
+            (1., "mm")
+        } else if max_length < 1000. {
+            (10., "cm")
+        } else {
+            (1000., "m")
+        };
+        let limit = max_length / unit;
+        if limit < 1. {
+            return;
+        }
+        let base = 10_f64.powf(limit.log10().floor());
+        let (factor, steps) = [(5., 5), (4., 4), (3., 3), (2., 4), (1., 4)]
+            .into_iter()
+            .find(|(factor, _)| factor * base <= limit + 1e-10)
+            .unwrap_or((1., 4));
+        let span = factor * base;
+        let width = span * unit / self.scale;
+        let left = pt(14., self.page.y - 10.);
+        let block = width / f64::from(steps);
+        for i in 0..steps {
+            let at = left + pt(f64::from(i) * block, 0.);
+            self.marks.push(Mark::Path {
+                points: vec![
+                    at,
+                    at + pt(block, 0.),
+                    at + pt(block, 1.8),
+                    at + pt(0., 1.8),
+                ],
+                voids: vec![],
+                fill: Some(if i % 2 == 0 { INK } else { [255; 3] }),
+                stroke: INK,
+                weight: 0.18,
+            })
+        }
+        self.label(left - pt(0., 3.), "0".into(), 2.65);
+        self.label(left + pt(width, -3.), format!("{span:.0} {suffix}"), 2.65);
     }
     pub fn svg(&self) -> String {
         let color = |c: Paint| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);

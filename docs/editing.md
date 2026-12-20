@@ -321,7 +321,7 @@ Press **Ctrl+P** and choose a drawing. **Include all levels** prints the plans i
 
 Choose **Drawing set** for floor plans followed by the four compass elevations and two perpendicular sections. Each plan marks both cuts and the direction you are looking. Change **Cut angle** to rotate A–A clockwise from a horizontal line on the plan. At 0° it looks up the plan, toward decreasing Y. B–B turns a further 90°. Each position slider runs from the far edge of the plan to the near edge in that view. A value of 0.500 crosses the centre. Sections show the clipped scene, hatch wall cuts and retain the actual doorway and window openings.
 
-Choose paper size and orientation, then **Fit sheets** for a common scale. Check the dimensions with **Previous page** and **Next page**. Save the PDF and print at 100% or actual size. A single sheet can also be exported as SVG or PNG.
+Choose paper size and orientation, then **Fit sheets** for a common scale. Check the dimensions with **Previous page** and **Next page**. Save the PDF and print at 100% or actual size. Check the graduated scale bar at the bottom left against a ruler. At 1:50 on landscape A4, the 2 m bar should measure 40 mm. If the printer resizes a page, the bar and the drawing still scale together. A single sheet can also be exported as SVG or PNG.
 
 ```sh
 open-home3d example Rowan.oh3d --townhouse

@@ -122,3 +122,37 @@ fn plan_book_uses_floor_elevations_and_valid_pdf_offsets() {
         }
     }
 }
+
+#[test]
+fn the_printed_scale_bar_tracks_paper_ratio_and_project_units() {
+    let mut p = Project::prototype();
+    for (imperial, scale, text, mm) in [
+        (false, 50., "2 m", 2000.),
+        (false, 125., "5 m", 5000.),
+        (true, 50., "5 ft", 1524.),
+        (true, 100., "10 ft", 3048.),
+    ] {
+        p.imperial = imperial;
+        for view in [SheetView::Plan, SheetView::East, SheetView::Section] {
+            let drawing = Drawing::new(
+                &p,
+                0,
+                Paper {
+                    view,
+                    scale,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let start = drawing.marks.len();
+            assert!(matches!(&drawing.marks[start-1], Mark::Label{text:t,..} if t==text));
+            let (Mark::Label { at: left, .. }, Mark::Label { at: right, .. }) =
+                (&drawing.marks[start - 2], &drawing.marks[start - 1])
+            else {
+                panic!("missing scale labels")
+            };
+            assert!((left.distance(*right) * scale - mm).abs() < 0.001);
+            assert!(right.x < drawing.page.x * 0.5 - 55.);
+        }
+    }
+}
