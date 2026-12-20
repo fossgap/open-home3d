@@ -46,6 +46,9 @@ m	mètre,mètres	meter,metern	metro,metros
 ft	pied,pieds	fuß	pie,pies
 in	pouce,pouces	zoll	pulgada,pulgadas
 wide	largeur,de large	breit,breite	ancho,de ancho
+deep	profondeur,de profondeur	tief,tiefe	profundo,profundidad,de fondo
+high	hauteur,de haut	hoch,höhe	alto,altura,de alto
+there	là-bas,au même endroit	dort,im selben raum	allí,en el mismo sitio
 style	style,dans le style	stil,im stil,dem stil,stilrichtung	estilo,un estilo,el estilo
 scandinavian	scandinave,nordique	skandinavisch,skandinavischen,skandinavischer,skandinavisches,nordisch	escandinavo,escandinava,nórdico
 industrial	industriel,industrielle	industriell,industriellen,industrieller,industriestil	industrial
@@ -54,9 +57,9 @@ coastal	bord de mer,côtier,marin	maritim,maritimen,küstenstil	costero,costera
 mid-century	années 50,années cinquante	mid-century	años 50,años cincuenta
 art deco	art déco	art déco,art-deco	art déco
 sage	vert sauge,sauge	salbei,salbeigrün	salvia,verde salvia
-blue	bleu,bleue	blau	azul
+blue	bleu,bleue,bleus,bleues	blau,blaue,blauen,blaues,blauer,blauem	azul,azules
 green	vert,verte	grün,gruen	verde
-red	rouge	rot	rojo,roja
+red	rouge,rouges	rot,rote,rotes,roten,roter	rojo,roja,rojos,rojas
 orange	orange	orange	naranja
 white	blanc,blanche	weiß	blanco,blanca
 yellow	jaune	gelb	amarillo,amarilla
@@ -64,14 +67,14 @@ brown	brun,marron	braun	marrón
 purple	violet,violette	violett,lila	violeta,morado,morada
 black	noir,noire	schwarz	negro,negra
 grey	gris,grise	grau	gris
-plant	plante,plante verte	pflanze,zimmerpflanze	planta,planta de interior
+plant	plante,plante verte,plantes,plantes vertes	pflanze,zimmerpflanze,pflanzen,zimmerpflanzen	planta,planta de interior,plantas,plantas de interior
 sofa	canapé,divan	sofa,couch	sofá,sillón grande
-chair	fauteuil	sessel	sillón,butaca
+chair	fauteuil,fauteuils	sessel	sillón,butaca,sillones,butacas
 coffee	table basse	couchtisch	mesa baja,mesa de café
 table	table,table à manger	tisch,esstisch	mesa,mesa de comedor
-dining	chaise,chaise de salle à manger	stuhl,esszimmerstuhl	silla
+dining	chaise,chaise de salle à manger,chaises,chaises de salle à manger	stuhl,esszimmerstuhl,stühle,esszimmerstühle	silla,sillas
 desk	bureau,table de travail	schreibtisch	escritorio
-lamp	lampe,lampe sur pied	lampe,stehlampe	lámpara
+lamp	lampe,lampe sur pied,lampes,lampes sur pied	lampe,stehlampe,lampen,stehlampen	lámpara,lámparas
 rug	tapis	teppich	alfombra
 island	ilot,îlot central	insel,kücheninsel	isla,isla de cocina
 fridge	frigo,réfrigérateur	kühlschrank,kuehlschrank	nevera,refrigerador,frigorífico

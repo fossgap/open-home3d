@@ -169,3 +169,65 @@ fn painting_a_missing_or_ambiguous_room_never_repaints_the_whole_floor() {
         p.levels[0].walls.len()
     );
 }
+
+#[test]
+fn compound_placement_keeps_counts_colours_dimensions_and_references() {
+    let p = Project::prototype();
+    let request =
+        "Add two blue plants and a lamp to the bedroom. Rotate it 20 degrees, then paint it red.";
+    let commands = ask(&p, request);
+    let next = p.preview(0, &commands).unwrap();
+    let level = &next.levels[0];
+    let room = level.rooms.iter().find(|r| r.name == "Bedroom").unwrap();
+    let placed = level
+        .items
+        .iter()
+        .filter(|i| i.id >= p.next_id)
+        .collect::<Vec<_>>();
+    assert_eq!(placed.len(), 3);
+    for piece in &placed {
+        assert!(room.contains(piece.pos), "{piece:?}");
+    }
+    assert_eq!(placed[0].kind, "plant");
+    assert_eq!(placed[1].kind, "plant");
+    assert_eq!(placed[2].kind, "lamp");
+    assert_ne!(placed[0].pos, placed[1].pos);
+    assert!(matches!(commands.last(),Some(Command::Paint{id,..}) if *id==placed[2].id));
+    assert!(
+        matches!(&commands[commands.len()-2],Command::Rotate{id,degrees} if *id==placed[2].id && *degrees==20.)
+    );
+    assert_eq!(
+        commands
+            .iter()
+            .filter(|op| matches!(op,Command::Paint{color,..} if color[2]>color[0]))
+            .count(),
+        2
+    );
+    assert!(warnings(&p, &next, 0).is_empty());
+    let request = "Add a blue sofa 170 x 82 x 88 cm to the bedroom";
+    let next = p.preview(0, &ask(&p, request)).unwrap();
+    let i = next.levels[0].item(p.next_id).unwrap();
+    assert_eq!([i.width, i.depth, i.height], [1700., 820., 880.]);
+    same(
+        &p,
+        "Add two blue plants to the bedroom",
+        &[
+            "Ajoute deux plantes bleues dans la chambre",
+            "Füge zwei blaue Pflanzen im Schlafzimmer hinzu",
+            "Añade dos plantas azules en el dormitorio",
+        ],
+    );
+}
+
+#[test]
+fn a_plural_subject_cannot_redirect_a_follow_up_to_the_selection() {
+    let p = Project::example();
+    for request in [
+        "Add two plants to the bedroom and rotate it",
+        "Add 25 plants",
+        "Add 0 lamps",
+        "Add a plant. Delete it. Paint it blue.",
+    ] {
+        assert!(suggest(&p, 0, request, 0, Some(23)).is_err(), "{request}");
+    }
+}

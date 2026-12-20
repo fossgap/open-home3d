@@ -1334,3 +1334,5 @@ No local data directory is available.	Aucun dossier de données local disponible
 Install a package with the local assistant runtime or install llama-completion.	Installez un paquet incluant le moteur de l’assistant local ou installez llama-completion.
 Local language model ready.	Le modèle de langue local est prêt.
 Model installation stopped.	Installation du modèle interrompue.
+Add 1 to 24 matching pieces at a time.	Ajoutez de 1 à 24 meubles identiques à la fois.
+The model changed the list of actions. Try one request at a time.	Le modèle a changé la liste des actions. Essayez une demande à la fois.

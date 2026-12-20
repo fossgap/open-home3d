@@ -3,6 +3,8 @@
 //! separately. With no recognized action we abstain.
 use super::*;
 pub(super) mod local;
+mod sequence;
+pub(super) use sequence::{Step, focus, instructions};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -256,7 +258,22 @@ pub(super) fn paint(words: &[&str]) -> Result<crate::Paint> {
 }
 pub(super) fn product<'a>(p: &'a Project, text: &str) -> Option<&'a str> {
     let padded = format!(" {text} ");
-    let has = |s: &str| padded.contains(&format!(" {} ", normalize(s)));
+    let has = |s: &str| {
+        let name = normalize(s);
+        if padded.contains(&format!(" {name} ")) {
+            return true;
+        }
+        let plural = if let Some(noun) = name.strip_suffix("shelf") {
+            format!("{noun}shelves")
+        } else if let Some(noun) = name.strip_suffix('y') {
+            format!("{noun}ies")
+        } else if ["ch", "sh", "ss", "x"].iter().any(|s| name.ends_with(s)) {
+            format!("{name}es")
+        } else {
+            format!("{name}s")
+        };
+        padded.contains(&format!(" {plural} "))
+    };
     let alias = [
         ("couch", "sofa"),
         ("palm", "plant"),

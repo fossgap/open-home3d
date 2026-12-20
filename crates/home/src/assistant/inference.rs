@@ -43,6 +43,7 @@ impl LocalModel {
             return Err("Provide a request of up to 4096 bytes.".into());
         }
         let clean = |s: &str| s.replace("<|", "< ").replace("|>", " >");
+        let mut parts = Vec::new();
         let task = if advice {
             let context = Self::context(p, idx, request, selection, cancel)?;
             format!(
@@ -58,6 +59,36 @@ impl LocalModel {
                         .into(),
                 );
             }
+            if request.trim_start().starts_with('[') {
+                return Err("The local model must return short instructions.".into());
+            }
+            // Resolve concrete actions with the floor planner first. Rephrasing
+            // an already supported sequence can lose a clause, a unit or an ID.
+            parts = language::instructions(request)?;
+            if parts.iter().any(|s| s.action == Some(Intent::Delete)) {
+                return Err("Model responses may not delete objects or exceed 512 edits.".into());
+            }
+            if parts.iter().all(|s| s.action.is_some()) {
+                let concrete = parts.len() > 1
+                    || parts.iter().any(|s| {
+                        s.count > 1
+                            || s.text.contains(|c: char| c.is_ascii_digit())
+                            || product(p, &s.text).is_some()
+                            || s.text.split_whitespace().any(|w| {
+                                matches!(
+                                    w,
+                                    "it" | "selected" | "selection" | "wall" | "walls" | "kitchen"
+                                )
+                            })
+                    });
+                match sequence(p, idx, &parts, 0, selection, cancel) {
+                    Ok(plan) => return validated(plan.commands).map(Answer::Changes),
+                    // Don't weaken a failed constraint or resolve a specific
+                    // but ambiguous furnishing to a different one.
+                    Err(e) if concrete || cancel.load(Ordering::Relaxed) => return Err(e),
+                    _ => {}
+                }
+            }
             r#"You plan interior design projects. Convert the request into short English commands. Keep exactly the requested object, room and colour. Reply as JSON, e.g. ["Paint the sofa blue","Add a plant to the bedroom"]. Other commands include "Apply Scandinavian style to the bedroom", "Move the sofa 30 cm east", "Furnish the living room". Never invent edits or delete anything."#.to_owned()
         };
         let prompt = format!(
@@ -68,7 +99,7 @@ impl LocalModel {
         if advice {
             return Ok(Answer::Advice(reply));
         }
-        interpret(p, idx, &reply, selection, cancel).map(Answer::Changes)
+        interpret(p, idx, &reply, selection, cancel, parts).map(Answer::Changes)
     }
     fn complete(&self, prompt: &str, advice: bool, cancel: &AtomicBool) -> Result<String> {
         // Neither the project directory nor the invocation directory should
@@ -158,29 +189,57 @@ fn interpret(
     reply: &str,
     selection: Option<Id>,
     cancel: &AtomicBool,
+    source: Vec<language::Step>,
 ) -> Result<Vec<Command>> {
     let tasks: Vec<String> = serde_json::from_str(reply)
         .map_err(|_| "No valid plan. Try a more specific design request.")?;
     if tasks.is_empty() || tasks.len() > 12 {
         return Err("The model found no suitable edits. Try a shorter request.".into());
     }
-    let mut draft = p.clone();
-    let mut commands = Vec::new();
-    for phrase in tasks {
-        if phrase.trim_start().starts_with('[') || phrase.len() > 512 {
-            return Err("The local model must return short instructions.".into());
-        }
-        let ready = prepare(&draft, idx, &phrase, 0, selection, cancel)?;
-        let step = ready.commands;
-        if step.iter().any(|op| matches!(op, Command::Delete { .. }))
-            || step.len() + commands.len() > 512
-        {
-            return Err("Model responses may not delete objects or exceed 512 edits.".into());
-        }
-        draft = ready.draft;
-        commands.extend(step);
+    if tasks.iter().any(|phrase| {
+        phrase.trim().is_empty() || phrase.trim_start().starts_with('[') || phrase.len() > 512
+    }) {
+        return Err("The local model must return short instructions.".into());
     }
-    check_placement(p, &draft, idx)?;
+    // Use one transaction, including references such as "paint it blue".
+    let prompt = tasks.join("\n");
+    if language::local::negated(&prompt) {
+        return Err(
+            "Describe just what to change. Use Get advice for requests with exceptions.".into(),
+        );
+    }
+    let mut steps = language::instructions(&prompt)?;
+    if steps.iter().any(|s| s.action == Some(Intent::Delete)) {
+        return Err("Model responses may not delete objects or exceed 512 edits.".into());
+    }
+    // With mixed direct and free-form requests, translate the free-form
+    // parts only. A shorter or reordered list cannot substitute an edit.
+    if source.len() > 1 && source.iter().any(|s| s.action.is_some()) {
+        let missing = "The model changed the list of actions. Try one request at a time.";
+        if source.len() != steps.len() {
+            return Err(missing.into());
+        }
+        for (src, dst) in source.into_iter().zip(&mut steps) {
+            if src.action.is_some() {
+                if src.action != dst.action {
+                    return Err(missing.into());
+                }
+                *dst = src;
+            }
+        }
+    }
+    let plan = sequence(p, idx, &steps, 0, selection, cancel)?;
+    validated(plan.commands)
+}
+
+fn validated(commands: Vec<Command>) -> Result<Vec<Command>> {
+    if commands.len() > 512
+        || commands
+            .iter()
+            .any(|op| matches!(op, Command::Delete { .. }))
+    {
+        return Err("Model responses may not delete objects or exceed 512 edits.".into());
+    }
     Ok(commands)
 }
 #[cfg(test)]
@@ -210,6 +269,58 @@ mod tests {
         assert!(now.elapsed() < Duration::from_secs(5));
     }
     #[test]
+    fn supported_edits_do_not_lose_an_island_or_reinterpret_a_rejected_constraint() {
+        let p = Project::example();
+        let model = LocalModel {
+            engine: PathBuf::new(),
+            model: PathBuf::new(),
+        };
+        let stop = AtomicBool::new(false);
+        let propose = |q| model.infer(&p, 0, q, None, false, &stop);
+        let request = "Could you move the whole kitchen against the north wall and add an island?";
+        let Answer::Changes(edits) = propose(request).unwrap() else {
+            panic!()
+        };
+        assert!(
+            edits
+                .iter()
+                .any(|op| matches!(op,Command::Place{kind,..} if kind=="island"))
+        );
+        assert!(
+            edits
+                .iter()
+                .any(|op| matches!(op, Command::Move { id: 30, .. }))
+        );
+        assert!(warnings(&p, &p.preview(0, &edits).unwrap(), 0).is_empty());
+        for prompt in [
+            "[]",
+            "Delete the sofa",
+            "Remove the sofa and add a lamp",
+            "Move the sofa 100 cm east",
+            "Add 99 lamps",
+        ] {
+            let problem = propose(prompt).unwrap_err();
+            assert!(!problem.contains("Cannot start"), "{problem}");
+        }
+        let source = || {
+            language::instructions("Move the sofa 10 cm east and make it more colourful").unwrap()
+        };
+        for bad in [
+            r#"["Move the sofa east"]"#,
+            r#"["Paint it red","Move it 3 cm"]"#,
+        ] {
+            assert!(interpret(&p, 0, bad, None, &stop, source()).is_err());
+        }
+        let mixed = r#"["Move the sofa 3 cm west","Paint it red"]"#;
+        let edits = interpret(&p, 0, mixed, None, &stop, source()).unwrap();
+        assert!(matches!(edits[0],Command::Move{id:23,delta} if delta==pt(100.,0.)));
+        assert!(matches!(edits[1], Command::Paint { id: 23, .. }));
+        let tasks = r#"["Add a plant to the bedroom","Paint it red"]"#;
+        let edits = interpret(&p, 0, tasks, Some(23), &stop, vec![]).unwrap();
+        assert!(matches!(edits.last(),Some(Command::Paint{id,..}) if *id==p.next_id));
+    }
+
+    #[test]
     fn local_output_is_constrained_and_the_context_is_scoped() {
         let p = Project::duplex();
         let context =
@@ -225,7 +336,7 @@ mod tests {
             "invalid",
         ] {
             assert!(
-                interpret(&p, 0, response, None, &stop).is_err(),
+                interpret(&p, 0, response, None, &stop, vec![]).is_err(),
                 "{response}"
             );
         }
@@ -235,13 +346,14 @@ mod tests {
             r#"["Add a plant to the bedroom","Paint the sofa blue"]"#,
             None,
             &stop,
+            vec![],
         )
         .unwrap();
         assert_eq!(edits.len(), 2);
         assert!(p.preview(0, &edits).is_ok());
         stop.store(true, Ordering::Relaxed);
         assert_eq!(
-            interpret(&p, 0, r#"["Furnish the living room"]"#, None, &stop).unwrap_err(),
+            interpret(&p, 0, r#"["Furnish the living room"]"#, None, &stop, vec![]).unwrap_err(),
             "Stopped."
         );
     }

@@ -61,6 +61,11 @@ def main():
             return subprocess.check_output([args.binary, *arguments], timeout=130, text=True, env=env)
         run("example", path)
         digest = hashlib.sha256(path.read_bytes()).digest()
+        kitchen="Could you move the whole kitchen against the north wall and add an island?"
+        edits=json.loads(run("interpret",path,kitchen))
+        assert edits==json.loads(run("suggest",path,kitchen))
+        assert [c["kind"] for c in edits if c["op"]=="place"]==["island"]
+        assert {30,31,32,33}.issubset({c["id"] for c in edits if c["op"]=="move"})
         plant, = json.loads(run("interpret", path, "Je voudrais rendre la chambre plus verte avec une plante"))
         assert plant["op"] == "place" and plant["kind"] == "plant" and plant["at"][0] > 4900, plant
         paint, = json.loads(run("interpret", path, "Me gustaría un sofá azul"))
@@ -76,7 +81,7 @@ def main():
                       "Quelle est la superficie de la chambre et combien y a-t-il de meubles dans cette pièce ? Réponds en une phrase.")
         assert "12.44" in bedroom.replace(",", ".") and "7" in bedroom, bedroom
         assert hashlib.sha256(path.read_bytes()).digest() == digest
-        print("French, Spanish, English style, design advice, measurements, prices and unchanged project passed.")
+        print("Kitchen with island, French, Spanish, English style, design advice, measurements, prices and unchanged project passed.")
 
 
 if __name__ == "__main__":

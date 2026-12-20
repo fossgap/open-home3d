@@ -2,7 +2,7 @@ use super::*;
 
 /// A dimension and a count have different units. Remove count tokens before
 /// applying a trailing length unit to e.g. "210 x 62 x 225 cm".
-fn number(word: &str) -> Option<u8> {
+pub(super) fn number(word: &str) -> Option<u8> {
     match word {
         "one" => Some(1),
         "two" => Some(2),
@@ -60,7 +60,10 @@ pub(super) fn prepare(i: &mut Item, id: Id, words: &[&str]) -> Result<Vec<Comman
     let sizes = numbers(&dims, 1.);
     let size = match sizes.as_slice() {
         [w, d, h] => Some([*w, *d, *h]),
+        [w, d] if has("x") => Some([*w, *d, i.height]),
         [w] if has("wide") || has("width") => Some([*w, i.depth, i.height]),
+        [d] if has("deep") || has("depth") => Some([i.width, *d, i.height]),
+        [h] if has("high") || has("tall") || has("height") => Some([i.width, i.depth, *h]),
         _ => None,
     };
     if let Some([width, depth, height]) = size {
@@ -80,6 +83,9 @@ pub(super) fn prepare(i: &mut Item, id: Id, words: &[&str]) -> Result<Vec<Comman
             depth,
             height,
         });
+    }
+    if !i.accepts_cabinet() {
+        return Ok(result);
     }
     if counts.iter().any(Option::is_some)
         || has("rail")

@@ -106,11 +106,13 @@ fn phrase(
                 .or_else(|| p.custom.iter().find(|i| i.library_key() == key).cloned())
                 .ok_or("Missing catalogue entry")?;
             let r = choose(l, text, selected)?;
-            let settings = if item.accepts_cabinet() {
-                storage_design::prepare(&mut item, p.next_id, &words)?
-            } else {
-                vec![]
-            };
+            let mut settings = storage_design::prepare(&mut item, p.next_id, &words)?;
+            if let Ok(color) = paint(&subject.split_whitespace().collect::<Vec<_>>()) {
+                settings.push(Command::Paint {
+                    id: p.next_id,
+                    color,
+                });
+            }
             let (at, angle) = if item.tabletop() {
                 placement::on_surface(l, r, item, support, selected, variant)?
             } else {
@@ -268,31 +270,64 @@ pub fn prepare(
             "Describe just the change to make. This small model cannot interpret negation.".into(),
         );
     }
-    let text = language::local::request(prompt);
+    let clauses = language::instructions(prompt)?;
+    sequence(p, level, &clauses, variant, selected, stop)
+}
+fn sequence(
+    p: &Project,
+    level: usize,
+    clauses: &[language::Step],
+    variant: usize,
+    selected: Option<Id>,
+    stop: &AtomicBool,
+) -> Result<Suggestion> {
+    let active = || !stop.load(Ordering::Relaxed);
+    if level >= p.levels.len() {
+        return Err("Unknown level".into());
+    }
     let mut draft = p.clone();
     let mut result = vec![];
-    let mut clauses: Vec<String> = vec![];
-    for clause in text.split(" and ").map(|s| s.trim_start_matches("then ")) {
-        if storage_design::continuation(clause)
-            && let Some(previous) = clauses.last_mut()
+    let mut previous = selected;
+    let mut shared_room = None;
+    for (index, clause) in clauses.iter().enumerate() {
+        // In "add two plants and a lamp to the bedroom" the location
+        // belongs to the whole list. Explicit room names still take priority.
+        if !clause.continued {
+            shared_room = None;
+            if clause.action == Some(Intent::Add)
+                && clauses.get(index + 1).is_some_and(|s| s.continued)
+            {
+                shared_room = clauses[index..]
+                    .iter()
+                    .enumerate()
+                    .take_while(|(i, s)| *i == 0 || s.continued)
+                    .find_map(|(_, s)| room(&draft.levels[level], &s.text, None).map(|r| r.id));
+            }
+        }
+        let focus = if clause
+            .text
+            .split_whitespace()
+            .any(|w| matches!(w, "it" | "there"))
         {
-            previous.push(' ');
-            previous.push_str(clause);
+            previous
         } else {
-            clauses.push(clause.to_owned());
+            shared_room.or(selected)
+        };
+        let start = draft.next_id;
+        let first = result.len();
+        for _ in 0..clause.count {
+            if !active() {
+                return Err("Stopped.".into());
+            }
+            let plan = placement::planning_space(&draft, level);
+            let next = phrase(&plan, level, &clause.text, variant, focus, stop)?;
+            if result.len() + next.len() > 512 {
+                return Err("Propose up to 512 edits at a time.".into());
+            }
+            draft = draft.preview_while(level, &next, active)?;
+            result.extend(next)
         }
-    }
-    for clause in clauses {
-        if !active() {
-            return Err("Stopped.".into());
-        }
-        let plan = placement::planning_space(&draft, level);
-        let next = phrase(&plan, level, &clause, variant, selected, stop)?;
-        if result.len() + next.len() > 512 {
-            return Err("Propose up to 512 edits at a time.".into());
-        }
-        draft = draft.preview_while(level, &next, active)?;
-        result.extend(next)
+        previous = language::focus(start, draft.next_id, &result[first..]);
     }
     check_placement(p, &draft, level)?;
     Ok(Suggestion {
