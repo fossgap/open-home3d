@@ -100,6 +100,10 @@ pub fn launch(editor: Editor) {
         .add_systems(EguiPrimaryContextPass, controls)
         .add_systems(
             PostUpdate,
+            font_atlas_alpha.after(bevy_egui::update_egui_textures_system),
+        )
+        .add_systems(
+            PostUpdate,
             capture_plan.after(bevy_egui::EguiPostUpdateSet::EndPass),
         )
         // The egui pass can run more than once. Apply its final viewport once,
@@ -266,6 +270,47 @@ fn controls(
     }
     Ok(())
 }
+// bevy_egui 0.38.1 uses straight alpha for full uploads, but writes
+// premultiplied bytes on partial updates. When new glyphs are added (e.g.
+// opening File), an updated rectangle may also contain existing labels.
+// Match the full upload so the same text always has the same antialiasing.
+fn font_atlas_alpha(
+    output: Query<(Entity, &bevy_egui::EguiRenderOutput)>,
+    textures: Res<bevy_egui::EguiManagedTextures>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    for (entity, frame) in &output {
+        for (id, delta) in &frame.textures_delta.set {
+            let (bevy_egui::egui::TextureId::Managed(0), Some([x, y])) = (id, delta.pos) else {
+                continue;
+            };
+            let Some(texture) = textures.get(&(entity, 0)) else {
+                continue;
+            };
+            let Some(atlas) = images.get_mut(&texture.handle) else {
+                continue;
+            };
+            let bevy_egui::egui::ImageData::Color(source) = &delta.image;
+            let stride = atlas.width() as usize;
+            if x + source.width() > stride
+                || y + source.height() > atlas.height() as usize
+                || source.width() == 0
+            {
+                continue;
+            }
+            let Some(data) = atlas.data.as_mut() else {
+                continue;
+            };
+            for (row, pixels) in source.pixels.chunks_exact(source.width()).enumerate() {
+                let offset = 4 * (stride * (y + row) + x);
+                for (out, pixel) in data[offset..].chunks_exact_mut(4).zip(pixels) {
+                    out.copy_from_slice(&pixel.to_srgba_unmultiplied());
+                }
+            }
+        }
+    }
+}
+
 fn capture_plan(mut commands: Commands, mut editor: ResMut<Editor>) {
     use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
     let Some((start, [x, y, right, bottom])) = editor.take_picture_request() else {

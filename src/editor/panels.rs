@@ -217,37 +217,6 @@ impl Editor {
                         tr(if count == 1 { "room" } else { "rooms" })
                     )));
                     ui.separator();
-                    let (message, c) = if self.tools.live_chat() {
-                        ("Live preview   ·   Esc to stop and restore your view", BLUE)
-                    } else if self.previewing() {
-                        (
-                            "Preview   ·   Drag either view to inspect   ·   Esc to cancel",
-                            BLUE,
-                        )
-                    } else if !self.status.is_empty()
-                        && (self.error || self.status_time.elapsed() < Duration::from_secs(8))
-                    {
-                        (self.status.as_str(), if self.error { RED } else { BLUE })
-                    } else {
-                        (self.tool.hint(), MUTED)
-                    };
-                    let notice = ui
-                        .add_sized(
-                            vec2(
-                                (ui.available_width()
-                                    - if self.settings.translated() {
-                                        411.
-                                    } else {
-                                        385.
-                                    })
-                                .max(95.),
-                                22.,
-                            ),
-                            egui::Label::new(RichText::new(tr(message)).size(13.).color(c))
-                                .truncate(),
-                        )
-                        .on_hover_text(tr(message));
-                    accessibility::announce(&notice, tr(message));
                     ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                         let backend = self.adapter.split('·').next().unwrap_or("").trim();
                         ui.label(sub(if self.software {
@@ -273,6 +242,13 @@ impl Editor {
                                 Ok(())
                             });
                         }
+                        if ui
+                            .checkbox(&mut self.settings.rulers, tr("Rulers"))
+                            .changed()
+                            && let Err(e) = self.settings.save()
+                        {
+                            self.fail(e);
+                        }
                         ui.checkbox(&mut self.show_grid, tr("Grid"));
                         ui.checkbox(&mut self.snapping, tr("Snap"));
                         egui::ComboBox::from_id_salt("spacing")
@@ -287,6 +263,28 @@ impl Editor {
                                     );
                                 }
                             });
+                        let (message, c) = if self.tools.live_chat() {
+                            ("Live preview   ·   Esc to stop and restore your view", BLUE)
+                        } else if self.previewing() {
+                            (
+                                "Preview   ·   Drag either view to inspect   ·   Esc to cancel",
+                                BLUE,
+                            )
+                        } else if !self.status.is_empty()
+                            && (self.error || self.status_time.elapsed() < Duration::from_secs(8))
+                        {
+                            (self.status.as_str(), if self.error { RED } else { BLUE })
+                        } else {
+                            (self.tool.hint(), MUTED)
+                        };
+                        let notice = ui
+                            .add_sized(
+                                vec2(ui.available_width().max(1.), 22.),
+                                egui::Label::new(RichText::new(tr(message)).size(13.).color(c))
+                                    .truncate(),
+                            )
+                            .on_hover_text(tr(message));
+                        accessibility::announce(&notice, tr(message));
                     });
                 });
             });

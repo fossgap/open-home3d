@@ -5,6 +5,7 @@
 - **File → Open templates** groups the four editable examples. **Open recent** remembers ten projects. **Floor plan picture** saves the plan exactly as displayed.
 - **Ctrl+A** selects visible objects on the active floor. **H** hides the selection. **Edit → Show hidden** restores individual objects and **Shift+H** restores the whole floor.
 - Drag a side handle to change only the width or depth of a piece of furniture. The opposite edge stays in place. The cursor shows when you can move, resize or turn a piece, including when you can move a selection in **Orbit**.
+- Turn on **Rulers** beside **Grid** to read coordinates and track the pointer at any plan zoom.
 - Drag the visitor on the plan to move or turn in **Walk** and **Follow**. Set visitor height in the 3D toolbar or **Edit → Preferences**.
 
 - [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.

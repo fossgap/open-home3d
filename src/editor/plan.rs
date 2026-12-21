@@ -3,6 +3,7 @@ use egui::{CursorIcon, Painter, PointerButton, Shape};
 
 mod drawing;
 mod handles;
+mod rulers;
 mod visitor;
 pub(super) use drawing::*;
 use handles::{Grip, furniture_handles};
@@ -751,8 +752,13 @@ impl Editor {
             [header.left_bottom(), header.right_bottom()],
             Stroke::new(1.0_f32, DIVIDER),
         );
-        let r = Rect::from_min_max(header.left_bottom() + vec2(0., 1.), area_rect.max);
-        self.picture_area(r);
+        let sheet = Rect::from_min_max(header.left_bottom() + vec2(0., 1.), area_rect.max);
+        self.picture_area(sheet);
+        let r = if self.settings.rulers {
+            Rect::from_min_max(sheet.min + Vec2::splat(rulers::WIDTH), sheet.max)
+        } else {
+            sheet
+        };
         let mut top = area(&mut panel, "plan title", header.shrink2(vec2(10., 6.)));
         top.horizontal(|ui| {
             if header.width() > 385. {
@@ -862,6 +868,17 @@ impl Editor {
             panel.ctx().set_cursor_icon(egui::CursorIcon::Crosshair)
         }
         self.draw_plan(&panel.painter_at(r), r, map);
+        if self.settings.rulers {
+            rulers::draw(
+                &panel.painter_at(sheet),
+                map,
+                r,
+                self.project().imperial,
+                response
+                    .hover_pos()
+                    .or_else(|| response.interact_pointer_pos()),
+            );
+        }
         self.describe_plan(&mut panel, &response, map);
     }
     fn ray_at(&self, pose: CameraPose, pos: Pos2) -> bevy::math::Vec3 {

@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -255,7 +255,7 @@ def exercise_picture(root):
     for scale, box in [(1., (258, 147, 840, 866)), (1.25, (295, 184, 859, 858))]:
         config = root / "config/open-home3d/settings.json"
         config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text(json.dumps({"zoom": scale, "language": "en", "contrast": False}))
+        config.write_text(json.dumps({"zoom": scale, "language": "en", "contrast": False, "rulers": scale != 1.}))
         name = f"picture-{scale}"
         with editor(name, path) as window:
             window.key("ctrl+a")
@@ -273,8 +273,8 @@ def exercise_picture(root):
             picture = Image.open(output).convert("RGB")
             assert reference.size == picture.size, picture.size
             difference = ImageChops.difference(reference, picture)
-            assert difference.getbbox() is None, (name, difference.getbbox())
             shutil.copyfile(output, out / output.name)
+            assert difference.getbbox() is None, (name, difference.getbbox())
             if scale == 1.:
                 # The command also works from 3D only. Compare the picture
                 # with the full-width plan including a live visitor marker.
@@ -460,6 +460,44 @@ def exercise_handles(root):
         assert item["pos"] != sofa["pos"] and item == {**sofa, "pos": item["pos"]}
         window.key("ctrl+z")
         assert save() == before
+
+
+def exercise_rulers(root):
+    path = root / "rulers.oh3d"
+    sp.run([binary, "example", path], check=True)
+    config = root / "config/open-home3d/settings.json"
+    original = path.read_bytes()
+    with editor("rulers", path) as window:
+        window.shot("rulers-before")
+        window.click(1232, 883)
+        window.move(643, 567)
+        time.sleep(.5)
+        marked = window.shot("rulers-metric")
+        # A marker on each ruler follows the pointer over the plan.
+        def marker(x, y):
+            r, _, b = marked.getpixel((x, y))
+            return b > r + 75
+        assert any(marker(x, 169) for x in range(641, 646))
+        assert any(marker(280, y) for y in range(565, 570))
+        assert json.loads(config.read_text())["rulers"]
+        window.click(1301, 883)
+        feet = window.shot("rulers-feet")
+        top = (258, 147, 840, 172)
+        assert ImageChops.difference(marked.crop(top), feet.crop(top)).getbbox()[2] > 420
+        window.move(640, 511)
+        xdo("click", "--repeat", 6, "--delay", 90, 4)
+        time.sleep(.85)
+        inches = window.shot("rulers-inches")
+        assert ImageChops.difference(inches.crop(top), feet.crop(top)).getbbox()[2] > 420
+        window.key("ctrl+z")
+        assert path.read_bytes() == original
+    with editor("rulers-reopen", path) as window:
+        reopened = window.shot("rulers-reopened")
+        corner = (258, 147, 283, 172)
+        assert not ImageChops.difference(marked.crop(corner), reopened.crop(corner)).getbbox()
+        window.click(1232, 883)
+        assert not json.loads(config.read_text())["rulers"]
+        assert path.read_bytes() == original
 
 
 def exercise_insert(root):

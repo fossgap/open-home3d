@@ -104,6 +104,8 @@ fn config() -> Option<PathBuf> {
 pub(super) struct Settings {
     language: Language,
     contrast: bool,
+    #[serde(default)]
+    pub(super) rulers: bool,
     zoom: f32,
     #[serde(default = "standing_height")]
     pub(super) visitor_height: f64,
@@ -160,6 +162,7 @@ impl Settings {
                     .as_deref()
                     .map_or(Language::English, Language::parse),
                 contrast: false,
+                rulers: false,
                 zoom: 1.,
                 visitor_height: standing_height(),
             });
@@ -172,7 +175,7 @@ impl Settings {
     pub fn translated(self) -> bool {
         self.language != Language::English
     }
-    fn save(self) -> Result<()> {
+    pub(super) fn save(self) -> Result<()> {
         let path = config().ok_or("Missing configuration folder")?;
         std::fs::create_dir_all(storage::parent(&path)).map_err(storage::err)?;
         storage::atomic_write(

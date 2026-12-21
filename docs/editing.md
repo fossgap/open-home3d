@@ -16,7 +16,9 @@ When a project folder is read-only or out of space, the editor tries to keep a [
 
 ## Save a picture of the plan
 
-Choose **File → Floor plan picture** to capture the plan canvas as a PNG at its current pixel size. The picture includes the current zoom, pan, grid, blueprint, labels, dimensions, selection handles and visitor if visible. The toolbar, sidebar and 3D view stay outside the image. From 3D alone, the command opens Plan first. Press **Esc** to clear a selection before capturing or choose **Orbit** to hide the visitor. For a scaled sheet with paper margins, use **Print preview**.
+Switch on **Rulers** next to **Grid** in the status bar. The top and left edges show the coordinates of the plan in metres or feet, switching to inches at high zoom in imperial mode. Blue marks follow the pointer. The rulers move with the plan and work independently of the grid and snapping. Their visibility is remembered on this device.
+
+Choose **File → Floor plan picture** to capture the plan canvas as a PNG at its current pixel size. The picture includes the current zoom, pan, grid, rulers, blueprint, labels, dimensions, selection handles and visitor if visible. The toolbar, sidebar and 3D view stay outside the image. From 3D alone, the command opens Plan first. Press **Esc** to clear a selection before capturing or choose **Orbit** to hide the visitor. For a scaled sheet with paper margins, use **Print preview**.
 
 ## Select, hide and show objects
 
