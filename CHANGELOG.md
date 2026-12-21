@@ -8,6 +8,7 @@
 - Drag the visitor on the plan to move or turn in **Walk** and **Follow**. Set visitor height in the 3D toolbar or **Edit → Preferences**.
 
 - [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.
+- Chats and sent images are saved locally, separately from the home. Click an attachment to zoom and pan before sending or in a saved conversation.
 - Attach a PNG, JPEG or WebP to chat with the paperclip, drag and drop, or paste. A vision model can turn a measured drawing into editable walls, rooms and openings.
 - [Build custom furniture in chat](docs/automation.md#build-custom-furniture) from a description or photo. Review a rotating close-up, check material samples, refine individual components and reuse the approved piece in other projects.
 - Watch checked assistant edits in the plan and 3D view with **Live**. Toggle it during a request or stop to restore the earlier preview.

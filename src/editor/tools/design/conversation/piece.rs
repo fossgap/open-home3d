@@ -201,7 +201,9 @@ impl Piece {
                         *tex = Some(texture(ui, img));
                     }
                     if let Some(t) = tex {
-                        images::thumbnail(ui, t, vec2(28., 28.));
+                        ui.image((t.id(), vec2(28., 28.))).on_hover_ui(|ui| {
+                            ui.image((t.id(), t.size_vec2()));
+                        });
                     }
                 } else {
                     let [r, g, b] = mat.paint();

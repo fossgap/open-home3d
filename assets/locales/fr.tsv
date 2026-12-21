@@ -1444,11 +1444,9 @@ Saving settings…	Enregistrement…
 Save settings	Enregistrer
 Remove…	Retirer…
 Remove provider	Retirer le fournisseur
-Remove this provider and its saved key?	Retirer ce fournisseur et sa clé enregistrée ?
 Chat	Discussion
 Chats	Discussions
 Chat only	Discussion seule
-Chats stay in memory for this home.	Les discussions sont conservées en mémoire tant que ce projet reste ouvert.
 Copy chat	Copier la discussion
 Delete chat	Supprimer la discussion
 New chat	Nouvelle discussion
@@ -1645,3 +1643,11 @@ Ctrl+A	Ctrl+A
 H / Shift+H	H / Maj+H
 Select all visible objects on this floor	Sélectionner tous les objets visibles du niveau
 Hide selection / show all on this floor	Masquer la sélection / tout afficher sur ce niveau
+Preview image	Agrandir l’image
+Image preview	Aperçu de l’image
+Sent messages and images are saved on this device.	Les messages et images envoyés sont enregistrés sur cet appareil.
+Could not load a saved chat. The file was left intact.	Impossible d’ouvrir une discussion. Son fichier est intact.
+Could not save this chat. Copy it before closing.	Enregistrement impossible. Copiez cette discussion avant de fermer.
+Could not delete the saved chat.	Impossible de supprimer la discussion enregistrée.
+Could not delete the saved chats.	Impossible de supprimer les discussions enregistrées.
+Remove this provider, its key and all its saved chats?	Supprimer ce fournisseur, sa clé et toutes ses discussions enregistrées ?

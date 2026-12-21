@@ -908,7 +908,11 @@ impl Editor {
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 // The proposal is read only, but the views remain navigable.
-                if !self.previewing() || self.style_file_open() || self.chat_file_open() {
+                if !self.previewing()
+                    || self.style_file_open()
+                    || self.chat_file_open()
+                    || self.chat_image_open()
+                {
                     self.protect_workspace(ui);
                 }
                 let bounds = ui.max_rect();
@@ -966,7 +970,7 @@ impl Editor {
             ctx.request_repaint();
             return;
         }
-        if self.modal() && !self.previewing() {
+        if self.modal() && !self.previewing() && !self.chat_image_open() {
             ctx.layer_painter(egui::LayerId::background()).rect_filled(
                 ctx.content_rect(),
                 0,
@@ -983,6 +987,7 @@ impl Editor {
         self.save_visitor_height(ctx);
         self.find_window(ctx);
         self.tool_windows(ctx);
+        self.chat_image_window(ctx);
         self.progress_window(ctx);
         self.sync_live(ctx);
         self.poll();

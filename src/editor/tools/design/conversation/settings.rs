@@ -8,8 +8,8 @@ pub(super) struct Settings {
     providers: Providers,
     keys: HashMap<(String, String), Secret>,
     form: Option<Form>,
-    pub forget_chats: Option<String>,
-    error: String,
+    pub forget_chats: Option<(String, bool)>,
+    pub(super) error: String,
 }
 
 struct Form {
@@ -168,12 +168,13 @@ impl Settings {
                 }
                 Ok(Update::Saved(updated, key)) => {
                     if let Some(old) = &form.original {
+                        let replacing_key = !form.key.is_empty() && !self.missing_key();
                         self.keys.remove(&identity(old));
                         if identity(old) != identity(updated.current())
                             || old.auth != updated.current().auth
-                            || !form.key.is_empty()
+                            || replacing_key
                         {
-                            self.forget_chats = Some(old.name.clone());
+                            self.forget_chats = Some((old.name.clone(), false));
                         }
                     }
                     if let Some(key) = key {
@@ -184,7 +185,7 @@ impl Settings {
                     return;
                 }
                 Ok(Update::Removed(updated)) => {
-                    self.forget_chats = Some(self.profile().name.clone());
+                    self.forget_chats = Some((self.profile().name.clone(), true));
                     self.keys.remove(&identity(self.profile()));
                     self.providers = updated;
                     self.error.clear();
@@ -194,7 +195,7 @@ impl Settings {
                     return;
                 }
                 Ok(Update::Forgotten) => {
-                    self.forget_chats = Some(self.profile().name.clone());
+                    self.forget_chats = Some((self.profile().name.clone(), false));
                     self.keys.remove(&identity(self.profile()));
                     self.providers.profiles[self.providers.active].auth = Auth::None;
                     if let Some(old) = &mut form.original {
@@ -285,7 +286,8 @@ impl Settings {
                 }
                 if !initial && form.original.is_some() && ui.button(tr("Remove…")).clicked() {
                     form.remove = true;
-                    form.error = tr("Remove this provider and its saved key?").to_string();
+                    form.error =
+                        tr("Remove this provider, its key and all its saved chats?").to_string();
                 }
             });
         }

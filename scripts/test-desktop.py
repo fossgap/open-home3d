@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -1261,6 +1261,73 @@ def exercise_attachments(root):
         window.key("ctrl+z")
         window.key("ctrl+s")
         assert read(path) == before
+
+
+def exercise_chat_storage(root):
+    """Continue an image turn after a restart without reading the source file."""
+    path = root / "storage.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    original = path.read_bytes()
+    image = root / "private-reference.png"
+    color = (211, 135, 62)
+    Image.new("RGB", (1100, 660), color).save(image)
+    folder = root / "state/open-home3d/chats"
+
+    def contains(frame, x, y):
+        return max(abs(a - b) for a, b in zip(color, frame.getpixel((x, y)))) < 6
+
+    with Provider() as provider, provider.configured():
+        with editor("chat-record", path) as window:
+            window.click(1171, 26)
+            window.click(294, 842)
+            window.wait_file_field("chat-record-chooser")
+            xdo("type", "--delay", "18", str(image))
+            window.key("Return")
+            window.wait_for("chat-record-picked", lambda frame: contains(frame, 52, 728))
+            window.click(52, 728)
+            window.wait_for("chat-record-open", lambda frame: contains(frame, 720, 450))
+            window.key("Escape")
+            assert not contains(window.shot("chat-record-closed"), 720, 450)
+            assert not provider.requests and not list(folder.rglob("*.jsonl"))
+            submit_chat(window, "use the picture")
+            window.wait_for("chat-record-sent", lambda frame: contains(frame, 88, 335))
+            assert len(provider.requests) == 1
+        image.unlink()
+        (record,) = folder.rglob("*.jsonl")
+        assert not record.stat().st_mode & 0o077
+        assert KEY.encode() not in record.read_bytes() and image.name.encode() not in record.read_bytes()
+        assert b"What is the width" in record.read_bytes()
+        with editor("chat-reopen", path) as window:
+            window.click(1171, 26)
+            window.wait_for("chat-record-reopened", lambda frame: contains(frame, 88, 335))
+            window.click(88, 335)
+            window.wait_for("chat-record-zoom", lambda frame: contains(frame, 720, 450))
+            assert len(provider.requests) == 1
+            window.click(46, 459)
+            assert not contains(window.shot("chat-record-back"), 720, 450)
+            submit_chat(window, "use 7.24 metres")
+            window.wait_for("chat-record-preview", chat_preview)
+            assert provider.requests[0]["messages"][1] == provider.requests[-1]["messages"][1]
+            assert path.read_bytes() == original
+            window.move(110, 306)
+            xdo("click", "--repeat", "7", "--delay", "45", "4")
+            time.sleep(.65)
+            frame = window.shot("chat-record-before-review-open")
+            y = next(y for y in range(195, 412) if contains(frame, 88, y))
+            window.click(88, y + 6)
+            window.wait_for("chat-record-in-review", lambda frame: contains(frame, 720, 450))
+            window.key("Escape")
+            window.wait_for("chat-record-still-pending", chat_preview)
+        with editor("chat-interrupted", path) as window:
+            window.click(1171, 26)
+            frame = window.wait_for("chat-record-interrupted", lambda im: contains(im, 88, 335))
+            assert not chat_preview(frame)
+            assert path.read_bytes() == original
+            window.click(38, 210)
+            window.shot("chat-record-chats")
+            window.click(56, 371)
+            assert not record.exists()
+            assert path.read_bytes() == original
 
 
 def exercise_furniture_chat(root):

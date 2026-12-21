@@ -1444,11 +1444,9 @@ Saving settings…	Einstellungen werden gespeichert…
 Save settings	Speichern
 Remove…	Entfernen…
 Remove provider	Anbieter entfernen
-Remove this provider and its saved key?	Anbieter und gespeicherten Schlüssel entfernen?
 Chat	Chat
 Chats	Chats
 Chat only	Nur Chat
-Chats stay in memory for this home.	Chats bleiben im Speicher, solange dieses Projekt geöffnet ist.
 Copy chat	Chat kopieren
 Delete chat	Chat löschen
 New chat	Neuer Chat
@@ -1645,3 +1643,11 @@ Ctrl+A	Strg+A
 H / Shift+H	H / Umschalt+H
 Select all visible objects on this floor	Alle sichtbaren Objekte dieser Etage auswählen
 Hide selection / show all on this floor	Auswahl ausblenden / alle auf dieser Etage einblenden
+Preview image	Bild anzeigen
+Image preview	Bildvorschau
+Sent messages and images are saved on this device.	Gesendete Nachrichten und Bilder werden auf diesem Gerät gespeichert.
+Could not load a saved chat. The file was left intact.	Ein Chat konnte nicht geladen werden. Die Datei blieb unverändert.
+Could not save this chat. Copy it before closing.	Speichern fehlgeschlagen. Kopieren Sie den Chat vor dem Schließen.
+Could not delete the saved chat.	Der gespeicherte Chat konnte nicht gelöscht werden.
+Could not delete the saved chats.	Die gespeicherten Chats konnten nicht gelöscht werden.
+Remove this provider, its key and all its saved chats?	Diesen Anbieter, seinen Schlüssel und alle seine gespeicherten Chats entfernen?

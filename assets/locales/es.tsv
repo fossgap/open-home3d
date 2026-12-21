@@ -1444,11 +1444,9 @@ Saving settings…	Guardando ajustes…
 Save settings	Guardar ajustes
 Remove…	Quitar…
 Remove provider	Quitar proveedor
-Remove this provider and its saved key?	¿Quitar este proveedor y su clave guardada?
 Chat	Chat
 Chats	Chats
 Chat only	Solo chat
-Chats stay in memory for this home.	Los chats solo se conservan en memoria mientras este proyecto esté abierto.
 Copy chat	Copiar chat
 Delete chat	Eliminar chat
 New chat	Nuevo chat
@@ -1645,3 +1643,11 @@ Ctrl+A	Ctrl+A
 H / Shift+H	H / Mayús+H
 Select all visible objects on this floor	Seleccionar todos los objetos visibles de la planta
 Hide selection / show all on this floor	Ocultar selección / mostrar todos en la planta
+Preview image	Ver imagen
+Image preview	Vista previa de la imagen
+Sent messages and images are saved on this device.	Los mensajes e imágenes enviados se guardan en este dispositivo.
+Could not load a saved chat. The file was left intact.	No se pudo cargar un chat. El archivo sigue intacto.
+Could not save this chat. Copy it before closing.	No se pudo guardar este chat. Cópielo antes de cerrar.
+Could not delete the saved chat.	No se pudo eliminar el chat guardado.
+Could not delete the saved chats.	No se pudieron eliminar los chats guardados.
+Remove this provider, its key and all its saved chats?	¿Eliminar este proveedor, su clave y todos sus chats guardados?

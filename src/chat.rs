@@ -22,6 +22,7 @@ pub use tools::Plan;
 use tools::Workspace;
 
 #[derive(Clone, Default)]
+#[cfg_attr(feature = "desktop", derive(serde::Serialize, serde::Deserialize))]
 pub struct Exchange {
     pub image: Option<Attachment>,
     pub question: String,

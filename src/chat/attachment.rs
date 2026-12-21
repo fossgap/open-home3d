@@ -1,5 +1,5 @@
-//! Images are explicit, in-memory chat inputs. Decode and encode a fresh
-//! raster so file names, EXIF data and extra file contents never go on the wire.
+//! Decode and encode a fresh raster so file names, EXIF data and extra file
+//! contents never enter either saved chat history or the provider request.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use home_model::{Blueprint, Command, Point, Project, Result, exchange, storage};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder};
@@ -20,6 +20,41 @@ struct Raster {
 
 #[derive(Clone)]
 pub struct Attachment(Arc<Raster>);
+
+// Archive only the prepared image. Never read a path supplied by a transcript
+// or re-encode a JPEG every time the conversation is opened.
+#[cfg(feature = "desktop")]
+impl serde::Serialize for Attachment {
+    fn serialize<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(&self.0.bytes))
+    }
+}
+
+#[cfg(feature = "desktop")]
+impl<'de> serde::Deserialize<'de> for Attachment {
+    fn deserialize<D: serde::Deserializer<'de>>(de: D) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error;
+        let value = <&str>::deserialize(de)?;
+        if value.len() > 8 * 1024 * 1024 {
+            return Err(D::Error::custom(INVALID));
+        }
+        let bytes = STANDARD.decode(value).map_err(D::Error::custom)?;
+        let media = match image::guess_format(&bytes) {
+            Ok(ImageFormat::Png) => "image/png",
+            Ok(ImageFormat::Jpeg) => "image/jpeg",
+            _ => return Err(D::Error::custom(INVALID)),
+        };
+        let (w, h) = exchange::image_dimensions(&bytes).map_err(D::Error::custom)?;
+        if w.max(h) > MAX_SIDE {
+            return Err(D::Error::custom(INVALID));
+        }
+        let pixels = exchange::decode_image(&bytes).map_err(D::Error::custom)?;
+        Ok(Self::prepared(pixels, media, bytes))
+    }
+}
 
 impl Attachment {
     pub fn load(path: &Path) -> Result<Self> {
@@ -74,7 +109,6 @@ impl Attachment {
             picture
         };
         let mut pixels = picture.into_rgba8();
-        let (width, height) = pixels.dimensions();
         // Keep transparent line drawings legible on providers that flatten to black.
         for pixel in pixels.pixels_mut() {
             let a = pixel[3] as u16;
@@ -101,7 +135,12 @@ impl Attachment {
             "image/jpeg"
         };
         bytes.shrink_to_fit();
-        Ok(Self(Arc::new(Raster {
+        Ok(Self::prepared(pixels, media, bytes))
+    }
+
+    fn prepared(pixels: image::RgbaImage, media: &'static str, bytes: Vec<u8>) -> Self {
+        let (width, height) = pixels.dimensions();
+        Self(Arc::new(Raster {
             width,
             height,
             media,
@@ -114,14 +153,14 @@ impl Attachment {
             } else {
                 pixels
             },
-        })))
+        }))
     }
 
     pub fn dimensions(&self) -> (u32, u32) {
         (self.0.width, self.0.height)
     }
 
-    pub(super) fn pixels(&self) -> Result<image::RgbaImage> {
+    pub(crate) fn pixels(&self) -> Result<image::RgbaImage> {
         exchange::decode_image(&self.0.bytes)
     }
 

@@ -10,6 +10,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc,
 };
+mod archive;
 mod images;
 mod live;
 mod piece;
@@ -67,7 +68,7 @@ struct Pending {
     selection: Vec<Id>,
 }
 
-#[derive(Default, PartialEq, Eq)]
+#[derive(Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Status {
     #[default]
     Running,
@@ -79,9 +80,10 @@ enum Status {
     Stopped,
     Failed(String),
 }
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Turn {
     exchange: Exchange,
+    #[serde(skip)]
     thumbnail: Option<egui::TextureHandle>,
     incomplete: bool,
     status: Status,
@@ -93,6 +95,8 @@ struct Turn {
 #[derive(Default)]
 struct Thread {
     id: u64,
+    saved: Option<archive::Saved>,
+    restoring: Option<Task<Vec<Turn>>>,
     entries: Vec<Turn>,
     text: String,
     image: Option<Picture>,
@@ -105,6 +109,8 @@ struct Thread {
 
 #[derive(Default)]
 struct Sessions {
+    folder: Option<PathBuf>,
+    warning: Option<&'static str>,
     threads: Vec<Thread>,
 }
 
@@ -133,7 +139,9 @@ type Scope = (String, String, String, bool);
 #[derive(Default)]
 pub(super) struct Chat {
     settings: Option<Settings>,
+    image_view: Option<images::Preview>,
     chats: HashMap<Scope, Sessions>,
+    fresh_profiles: std::collections::HashSet<String>,
     active: Option<Scope>,
     pending: Option<Pending>,
     frames: VecDeque<chat::Snapshot>,
@@ -181,6 +189,7 @@ impl Chat {
         }
         thread.jump = true;
         thread.focus = false;
+        self.session().save();
     }
 
     fn send(&mut self, editor: &Editor, settings: &Settings, review: bool) {
@@ -294,6 +303,7 @@ impl Chat {
             }
             Err(e) => thread.entries.last_mut().unwrap().status = Status::Failed(e),
         }
+        self.session().save();
     }
 
     fn stop(&mut self) {
@@ -304,6 +314,7 @@ impl Chat {
             }
             thread.focus = true;
             thread.jump = true;
+            self.session().save();
         }
     }
 
@@ -379,6 +390,7 @@ impl Chat {
                         prior.exchange.outcome = "Revised by a later preview.".into();
                     }
                     self.details = false;
+                    self.session().save();
                     return Some(draft);
                 }
                 turn.status = Status::Answered;
@@ -390,6 +402,7 @@ impl Chat {
                 thread.jump = true;
             }
         }
+        self.session().save();
         None
     }
 }
@@ -418,7 +431,7 @@ impl Editor {
     pub(super) fn chat_panel(&mut self, ui: &mut Ui, review: bool) {
         let mut chat = std::mem::take(&mut self.tools.design.chat);
         let mut settings = chat.settings.take().unwrap_or_default();
-        if self.chat_file_open() {
+        if self.chat_file_open() || chat.image_view.is_some() {
             ui.disable();
         }
         let action = chat.draw(self, ui, &mut settings, review);

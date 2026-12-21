@@ -45,8 +45,10 @@ impl Chat {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         if settings.editing() {
             settings.draw(ui);
-            if let Some(name) = settings.forget_chats.take() {
-                self.chats.retain(|scope, _| scope.0 != name);
+            if let Some((name, delete)) = settings.forget_chats.take()
+                && self.forget(&name, delete).is_err()
+            {
+                settings.error = "Could not delete the saved chats.".into();
             }
             return Action::None;
         }
@@ -57,7 +59,7 @@ impl Chat {
             profile.model.clone(),
             profile.tools,
         );
-        self.active = Some(scope);
+        self.activate(scope, editor.path.as_deref());
         let escape = ui.is_enabled() && ui.input(|i| i.key_pressed(Key::Escape));
         if self.pending.is_some() && escape {
             self.stop();
@@ -96,10 +98,19 @@ impl Chat {
             // Switch the whole thread with the provider before painting or
             // accepting input. Never send text from the previous provider.
             let p = settings.profile();
-            self.active = Some((p.name.clone(), p.base_url.clone(), p.model.clone(), p.tools));
+            self.activate(
+                (p.name.clone(), p.base_url.clone(), p.model.clone(), p.tools),
+                editor.path.as_deref(),
+            );
             ui.add_enabled_ui(!busy, |ui| {
                 self.session().header(ui);
             });
+            if !self.session().restore(ui) {
+                return Action::None;
+            }
+        }
+        if let Some(reason) = self.session().warning {
+            ui.colored_label(RED, tr(reason));
         }
         let mut live = !self.hide_live;
         let original = review && editor.draft.is_none();
@@ -127,7 +138,7 @@ impl Chat {
                 if thread.entries.is_empty() {
                     thread.welcome(editor, ui, profile, h);
                 } else {
-                    send = thread.turns(ui, busy, review);
+                    send = thread.turns(ui, busy, review, &mut self.image_view);
                     if let Some(piece) = piece::choose(piece, editor, ui) {
                         piece.show(ui, false);
                     }
@@ -178,6 +189,7 @@ impl Chat {
                 .on_hover_text(context);
         }
         ui.add_enabled_ui(!original, |ui| {
+            thread.show_attachment(ui, &mut self.image_view);
             let (submit, interrupt, pick) = thread.input(ui, profile, busy, review, &mut live);
             if pick {
                 editor.file(FileOp::ChatImage);
@@ -343,19 +355,7 @@ impl Sessions {
                 ui.set_max_width(268.);
                 ScrollArea::vertical().max_height(232.).show(ui, |ui| {
                     for (n, item) in self.threads.iter().enumerate().rev() {
-                        let label = item.entries.first().map_or_else(
-                            || tr("New chat").to_owned(),
-                            |t| {
-                                t.exchange
-                                    .question
-                                    .lines()
-                                    .next()
-                                    .unwrap_or("")
-                                    .chars()
-                                    .take(42)
-                                    .collect()
-                            },
-                        );
+                        let label = item.title();
                         if ui.selectable_label(n == current, label).clicked() {
                             chosen = Some(n);
                             ui.close();
@@ -363,7 +363,7 @@ impl Sessions {
                     }
                 });
                 ui.separator();
-                ui.label(sub("Chats stay in memory for this home."));
+                ui.label(sub("Sent messages and images are saved on this device."));
                 if ui
                     .add_enabled(
                         !self.current().entries.is_empty(),
@@ -398,7 +398,12 @@ impl Sessions {
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if ui.button(tr("New chat")).clicked() {
                     let thread = self.current();
-                    if thread.entries.is_empty() && thread.text.is_empty() {
+                    if thread.entries.is_empty()
+                        && thread.saved.is_none()
+                        && thread.text.is_empty()
+                        && thread.image.is_none()
+                        && thread.loading.is_none()
+                    {
                         thread.focus = true;
                     } else {
                         self.new_chat();
@@ -407,7 +412,7 @@ impl Sessions {
             });
         });
         if remove {
-            self.threads.pop();
+            self.remove();
         }
         if let Some(index) = chosen {
             let mut selected = self.threads.remove(index);
@@ -490,7 +495,6 @@ impl Thread {
         let mut submit = false;
         let mut interrupt = false;
         let mut pick = false;
-        self.show_attachment(ui);
         let hint = if self.image.is_some() {
             self.image_prompt(profile, review)
         } else if review {
@@ -571,12 +575,18 @@ impl Thread {
         (submit, interrupt, pick)
     }
 
-    fn turns(&mut self, ui: &mut Ui, busy: bool, review: bool) -> bool {
+    fn turns(
+        &mut self,
+        ui: &mut Ui,
+        busy: bool,
+        review: bool,
+        view: &mut Option<images::Preview>,
+    ) -> bool {
         let mut retry = false;
         let mut resume = false;
         let mut edit = None;
         let len = self.entries.len();
-        for (index, t) in self.entries.iter().enumerate() {
+        for (index, t) in self.entries.iter_mut().enumerate() {
             ui.push_id(index, |ui| {
                 ui.add_space(5.);
                 Frame::new()
@@ -586,8 +596,17 @@ impl Thread {
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.label(RichText::new(tr("You")).font(bold(13.)).color(NAVY));
-                        if let Some(texture) = &t.thumbnail {
-                            images::thumbnail(ui, texture, vec2(ui.available_width(), 106.));
+                        if let Some(image) = &t.exchange.image {
+                            let texture = t.thumbnail.get_or_insert_with(|| {
+                                images::texture(ui.ctx(), image.thumbnail())
+                            });
+                            images::thumbnail(
+                                ui,
+                                image,
+                                texture,
+                                vec2(ui.available_width(), 106.),
+                                view,
+                            );
                         }
                         ui.add(
                             egui::Label::new(RichText::new(&t.exchange.question).color(INK))

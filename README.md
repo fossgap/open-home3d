@@ -89,6 +89,8 @@ In Alder, try “Move the kitchen against the north wall and add an island”. T
 
 *The [desktop test](scripts/test-desktop.py) uses a local test provider to move the sofa and change its colour. Both edits are waiting for approval.*
 
+Click an attachment to zoom and pan before or after sending. **Chats** reopens past conversations saved locally on this device. **Delete chat** removes a conversation and its images. Chat history stays outside the project file.
+
 Sending shares your conversation, the most recent attached image and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
 
 Editor tools are ready when you start chatting. For a separate MCP client, choose **Edit → External tools → Copy MCP connection settings** or run `open-home3d mcp PATH.oh3d` for one saved design. See [external clients](docs/automation.md#connect-to-a-live-window) and the [example client](examples/mcp_client.py).

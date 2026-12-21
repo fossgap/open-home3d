@@ -8,7 +8,8 @@ pub(super) struct Picture {
 impl Editor {
     pub(in crate::editor) fn attach_chat_image(&mut self, path: PathBuf) -> Result<()> {
         let chat = &mut self.tools.design.chat;
-        if chat.active.is_none()
+        if chat.image_view.is_some()
+            || chat.active.is_none()
             || chat.pending.is_some()
             || chat.details
             || chat.settings.as_ref().is_some_and(Settings::editing)
@@ -42,13 +43,7 @@ impl Thread {
         self.loading = None;
         match result {
             Ok(image) => {
-                let pixels = image.thumbnail();
-                let color = egui::ColorImage::from_rgba_unmultiplied(
-                    [pixels.width() as usize, pixels.height() as usize],
-                    pixels.as_raw(),
-                );
-                let texture =
-                    ctx.load_texture("Chat attachment", color, egui::TextureOptions::LINEAR);
+                let texture = texture(ctx, image.thumbnail());
                 self.image = Some(Picture { image, texture });
             }
             Err(error) => self.image_error = Some(error),
@@ -65,7 +60,7 @@ impl Thread {
         }
     }
 
-    pub(super) fn show_attachment(&mut self, ui: &mut Ui) {
+    pub(super) fn show_attachment(&mut self, ui: &mut Ui, view: &mut Option<Preview>) {
         if self.image_height() == 0. {
             return;
         }
@@ -73,7 +68,7 @@ impl Thread {
         ui.horizontal(|ui| {
             ui.set_height(48.);
             if let Some(photo) = &self.image {
-                thumbnail(ui, &photo.texture, vec2(80., 46.));
+                thumbnail(ui, &photo.image, &photo.texture, vec2(80., 46.), view);
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.;
                     let (w, h) = photo.image.dimensions();
@@ -111,13 +106,169 @@ impl Thread {
     }
 }
 
-pub(super) fn thumbnail(ui: &mut Ui, texture: &egui::TextureHandle, bounds: Vec2) {
-    let source = texture.size_vec2();
+pub(super) fn texture(ctx: &egui::Context, pixels: &image::RgbaImage) -> egui::TextureHandle {
+    let color = egui::ColorImage::from_rgba_unmultiplied(
+        [pixels.width() as usize, pixels.height() as usize],
+        pixels.as_raw(),
+    );
+    ctx.load_texture("Chat attachment", color, egui::TextureOptions::LINEAR)
+}
+
+pub(super) fn thumbnail(
+    ui: &mut Ui,
+    image: &chat::Attachment,
+    thumbnail: &egui::TextureHandle,
+    bounds: Vec2,
+    view: &mut Option<Preview>,
+) {
+    let source = thumbnail.size_vec2();
     let size = source * (bounds / source).min_elem().min(1.);
-    let (r, response) = ui.allocate_exact_size(size, Sense::hover());
-    ui.painter().image(texture.id(), r, UV, WHITE);
-    outline(ui.painter(), r, 3, Stroke::new(1.0_f32, DIVIDER));
-    response.on_hover_ui(|ui| {
-        ui.image((texture.id(), source));
+    let (r, response) = ui.allocate_exact_size(size.max(vec2(24., 24.)), Sense::click());
+    let rect = Rect::from_center_size(r.center(), size);
+    ui.painter().image(thumbnail.id(), rect, UV, WHITE);
+    let focus = response.hovered() || response.has_focus();
+    outline(
+        ui.painter(),
+        rect,
+        3,
+        Stroke::new(1.0_f32, if focus { BLUE } else { DIVIDER }),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            tr("Preview image"),
+        )
     });
+    if response
+        .on_hover_cursor(egui::CursorIcon::ZoomIn)
+        .on_hover_text(tr("Preview image"))
+        .clicked()
+    {
+        let image = image.clone();
+        let (w, h) = image.dimensions();
+        let task = Task::spawn(move |_| image.pixels());
+        *view = Some(Preview {
+            size: vec2(w as f32, h as f32),
+            texture: thumbnail.clone(),
+            loading: task.ok(),
+            zoom: 1.,
+            pan: Vec2::ZERO,
+        });
+        ui.ctx().request_repaint();
+    }
+}
+
+pub(super) struct Preview {
+    size: Vec2,
+    texture: egui::TextureHandle,
+    loading: Option<Task<image::RgbaImage>>,
+    zoom: f32,
+    pan: Vec2,
+}
+
+impl Editor {
+    pub(in crate::editor) fn chat_image_open(&self) -> bool {
+        self.tools.design.chat.image_view.is_some()
+    }
+
+    pub(in crate::editor) fn chat_image_window(&mut self, ctx: &egui::Context) {
+        let view = &mut self.tools.design.chat.image_view;
+        if let Some(preview) = view
+            && preview.show(ctx)
+        {
+            *view = None;
+        }
+    }
+}
+
+impl Preview {
+    fn show(&mut self, ctx: &egui::Context) -> bool {
+        if let Some(result) = self.loading.as_mut().and_then(|task| task.poll(ctx)) {
+            self.loading = None;
+            if let Ok(pixels) = result {
+                self.texture = texture(ctx, &pixels);
+            }
+        }
+        let max = (ctx.content_rect().size() - vec2(64., 110.)).max(vec2(280., 110.));
+        let fit = (max / self.size).min_elem().min(1.);
+        let viewport = (self.size * fit).max(vec2(395., 175.).min(max));
+        egui::Modal::new(egui::Id::new("chat-image-preview"))
+            .backdrop_color(Color::from_black_alpha(140))
+            .show(ctx, |ui| {
+                ui.set_width(viewport.x);
+                let mut factor = 1.;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 3.;
+                    if viewport.x >= 510. {
+                        ui.label(title("Image preview"));
+                        ui.add_space(9.);
+                    }
+                    ui.label(sub(format!("{} × {} px", self.size.x, self.size.y)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if control(ui, "Close", "", false, false)
+                            .on_hover_text(tr("Close"))
+                            .clicked()
+                        {
+                            ui.close();
+                        }
+                        ui.separator();
+                        if control(ui, "Fit", "", false, false)
+                            .on_hover_text(tr("Fit"))
+                            .clicked()
+                        {
+                            self.zoom = 1.;
+                            self.pan = Vec2::ZERO;
+                        }
+                        if control(ui, "Add", "", false, false)
+                            .on_hover_text(tr("Zoom in"))
+                            .clicked()
+                        {
+                            factor = 1.4;
+                        }
+                        ui.label(sub(format!("{:.0}%", self.zoom * fit * 100.)));
+                        if control(ui, "Minus", "", false, false)
+                            .on_hover_text(tr("Zoom out"))
+                            .clicked()
+                        {
+                            factor = 1. / 1.4;
+                        }
+                    });
+                });
+                let (r, response) = ui.allocate_exact_size(viewport, Sense::click_and_drag());
+                let mut anchor = Vec2::ZERO;
+                if response.hovered() {
+                    let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+                    factor *= (scroll * 0.006).exp();
+                    anchor = response.hover_pos().unwrap_or(r.center()) - r.center();
+                }
+                if response.double_clicked() {
+                    factor = if self.zoom > 1. { 1. / self.zoom } else { 2. };
+                }
+                let zoom = (self.zoom * factor).clamp(1., 16.);
+                self.pan =
+                    anchor + (self.pan - anchor) * (zoom / self.zoom) + response.drag_delta();
+                self.zoom = zoom;
+                let size = self.size * (fit * zoom);
+                let limit = ((size - viewport) * 0.5).max(Vec2::ZERO);
+                self.pan = self.pan.clamp(-limit, limit);
+                if limit != Vec2::ZERO {
+                    let cursor = if response.dragged() {
+                        egui::CursorIcon::Grabbing
+                    } else {
+                        egui::CursorIcon::Grab
+                    };
+                    response.on_hover_and_drag_cursor(cursor);
+                }
+                let p = ui.painter_at(r);
+                p.rect_filled(r, 3., PAPER);
+                p.image(
+                    self.texture.id(),
+                    Rect::from_center_size(r.center() + self.pan, size),
+                    UV,
+                    WHITE,
+                );
+            })
+            .should_close()
+    }
 }

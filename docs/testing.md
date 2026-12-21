@@ -22,6 +22,8 @@ The furniture test sent GPT-6 Astra a generated view of a cabinet, its closed me
 
 The OpenAI-compatible Chat Completions path also worked with `gpt-4.1-mini` and an external Ollama server. A small Qwen2.5 1.5B model answered a room query and handled a rename with an explicit ID. It guessed an invalid ID in a combined request. The editor rejected that proposal. Model quality and tool support affect the results.
 
+The desktop `chat_storage` case sends a local fixture image, removes its source, reopens the editor twice, checks the image during review, verifies a follow-up request and deletes the saved conversation. The home stays unchanged throughout.
+
 The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
 
 ### Linux OpenGL rebuild

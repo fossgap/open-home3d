@@ -290,6 +290,7 @@ impl Editor {
     }
     pub(super) fn modal(&self) -> bool {
         self.files.op.is_some()
+            || self.chat_image_open()
             || self.taking_picture()
             || self.files.model.is_some()
             || self.files.report.as_ref().is_some_and(|r| r.open)
@@ -414,11 +415,13 @@ impl Editor {
         self.message(locale::with_value("Saved {value}", path.display()));
         self.remember_project(&path);
         self.clear_checkpoint();
+        let first_save = self.path.is_none();
         self.path = Some(path);
         if same {
             self.files.saved_revision = Some(storage::fingerprint(self.history.project())?);
         } else {
             self.check_recovery();
+            self.save_chats_as(first_save);
         }
         self.poll_proposal();
         Ok(())
