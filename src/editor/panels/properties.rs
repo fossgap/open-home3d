@@ -1,4 +1,5 @@
 use super::*;
+mod lettering;
 mod structure;
 mod trim;
 
@@ -326,6 +327,16 @@ impl Editor {
     pub(super) fn properties(&mut self, ui: &mut Ui) {
         if self.tool == Tool::Room {
             return self.measured_room_panel(ui);
+        }
+        if self.tool == Tool::Text {
+            ui.label(title("Text"));
+            ui.label(sub("Click on the plan to add a label"));
+            lettering::edit(ui, &mut self.label_text, &mut self.label_style, false);
+            if ui.button(tr("Cancel")).clicked() {
+                self.set_tool(Tool::Select);
+                self.select(None, false);
+            }
+            return;
         }
         let Some(&id) = self.selection.first() else {
             ui.label(title("Inspect"));
@@ -899,7 +910,11 @@ impl Editor {
                 measured(ui, "End X", &mut e.x, -1e6..=1e6, imp, true);
                 value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
             } else {
-                accessibility::field(&ui.text_edit_multiline(&mut n.text), "Label", focus);
+                let start = self.plan.focus_label.take() == Some(id);
+                lettering::edit(ui, &mut n.text, &mut n.style, start || focus);
+                if n.style != original.style {
+                    self.label_style = n.style;
+                }
             }
             value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);
             value(ui, "Y", &mut n.pos.y, -1e6..=1e6, imp);

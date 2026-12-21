@@ -62,6 +62,7 @@ def check(prefix, name, root):
         None, "de", "fr", "es"}
     docs = prefix / "share/doc/open-home3d"
     assert "OFL-1.1" in (docs / "LICENSE-Lato.txt").read_text()
+    assert "SIL-OFL-1.1" in (docs / "LICENSE-Liberation.txt").read_text()
     assert "epaint_default_fonts" in (docs / "copyright").read_text()
     notices = (docs / "copyright").read_text()
     assert "wgpu-hal 26.0.6" in notices and "egl-wayland2 1.0.4" in notices
@@ -89,7 +90,8 @@ def check(prefix, name, root):
                    "docs/images/assistant-live.png", "docs/images/assistant-plan.png", "src/chat/attachment.rs",
                    "crates/home/src/assistant/floor.rs", "src/editor/tools/design/conversation/live.rs",
                    "src/chat.rs", "src/chat/tools/inspect.rs", "scripts/chat_fixture.py",
-                   "assets/fonts/Lato-Regular.ttf", "src/main.rs", "src/world/composite.wgsl"):
+                   "assets/fonts/Lato-Regular.ttf", "assets/fonts/LiberationSerif-Italic.ttf",
+                   "assets/fonts/LiberationMono-Bold.ttf", "src/main.rs", "src/world/composite.wgsl"):
         assert (docs / member).is_file()
     assert "Copyright (c) 2024 iShape-Rust" in (docs / "copyright").read_text()
     assert not (prefix / "libexec/open-home3d/assistant").exists()

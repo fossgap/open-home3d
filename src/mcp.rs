@@ -105,6 +105,18 @@ pub(crate) fn command_schema() -> Value {
     let length = json!({"type":"number","exclusiveMinimum":0});
     let text = json!({"type":"string","maxLength":1024});
     let scalar = json!({"type":"number"});
+    let rgb = json!({"type":"array","minItems":3,"maxItems":3,"items":{"type":"integer","minimum":0,"maximum":255}});
+    let lettering = json!({
+        "type":"object", "additionalProperties":false,
+        "properties":{
+            "font":{"enum":LabelFont::ALL},
+            "size":{"type":"integer","minimum":5,"maximum":144,"description":"Font size in points"},
+            "bold":{"type":"boolean"}, "italic":{"type":"boolean"}, "underline":{"type":"boolean"},
+            "align":{"enum":["left","center","right"]},
+            "angle":{"type":"number","minimum":-360,"maximum":360},
+            "color":rgb,"background":{"oneOf":[rgb,{"type":"null"}]}
+        }
+    });
     let options = [
         (
             "add_wall",
@@ -189,13 +201,16 @@ pub(crate) fn command_schema() -> Value {
         ),
         ("rename", json!({"id":id,"name":text})),
         ("delete", json!({"id":id})),
-        ("note", json!({"at":point,"text":text,"end":point})),
+        (
+            "note",
+            json!({"at":point,"text":text,"end":point,"style":lettering}),
+        ),
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
         let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
             "id" if op=="build_furniture"=>false,
-            "angle"|"end"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
+            "angle"|"end"|"style"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
             "sill"|"height"=>op!="open",
             _=>true,
         }).collect();

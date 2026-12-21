@@ -124,7 +124,7 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
         })
         .map(|n| {
             json!({
-                "type":"note","id":n.id,"text":brief(&n.text),"at":n.pos,"end":n.end
+                "type":"note","id":n.id,"text":brief(&n.text),"at":n.pos,"end":n.end,"style":n.style
             })
         });
     q.page(

@@ -143,6 +143,8 @@ impl Project {
                 n.pos = transform(n.pos);
                 if let Some(end) = &mut n.end {
                     *end = transform(*end);
+                } else if degrees != 0. {
+                    n.style.angle = (n.style.angle + degrees).rem_euclid(360.);
                 }
             }
         }

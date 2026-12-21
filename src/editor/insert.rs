@@ -254,6 +254,7 @@ impl Fields {
                     return Err("Enter the label text.".into());
                 }
                 Command::Note {
+                    style: Default::default(),
                     at: point(1)?,
                     text: get(0).into(),
                     end: None,
@@ -265,6 +266,7 @@ impl Fields {
                     return Err("Choose two different endpoints.".into());
                 }
                 Command::Note {
+                    style: Default::default(),
                     at: a,
                     text: String::new(),
                     end: Some(b),

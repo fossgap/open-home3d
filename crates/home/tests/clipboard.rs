@@ -89,12 +89,14 @@ fn capture_is_scoped_to_the_room_and_tracks_all_its_finishes_groups_and_dimensio
     p.group(0, &[a, b], true).unwrap();
     p.add_item(0, "lamp", pt(5700., 1200.)).unwrap();
     let dimension = Command::Note {
+        style: Default::default(),
         at: pt(100., 2300.),
         end: Some(pt(4000., 2300.)),
         text: "Clear".into(),
     };
     dimension.apply(&mut p, 0).unwrap();
     Command::Note {
+        style: Default::default(),
         at: pt(200., 1200.),
         end: Some(pt(5000., 1200.)),
         text: "Across".into(),

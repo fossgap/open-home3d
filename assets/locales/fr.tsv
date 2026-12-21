@@ -1652,3 +1652,12 @@ Could not delete the saved chat.	Impossible de supprimer la discussion enregistr
 Could not delete the saved chats.	Impossible de supprimer les discussions enregistrées.
 Remove this provider, its key and all its saved chats?	Supprimer ce fournisseur, sa clé et toutes ses discussions enregistrées ?
 Rulers	Règles
+Note	Note
+Label text	Texte de l’étiquette
+Font	Police
+Font size	Taille de la police
+Bold	Gras
+Italic	Italique
+Underline	Souligné
+Text colour	Couleur du texte
+Reset formatting	Réinitialiser la mise en forme

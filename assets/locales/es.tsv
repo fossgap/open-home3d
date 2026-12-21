@@ -1652,3 +1652,12 @@ Could not delete the saved chat.	No se pudo eliminar el chat guardado.
 Could not delete the saved chats.	No se pudieron eliminar los chats guardados.
 Remove this provider, its key and all its saved chats?	¿Eliminar este proveedor, su clave y todos sus chats guardados?
 Rulers	Reglas
+Note	Nota
+Label text	Texto de la etiqueta
+Font	Fuente
+Font size	Tamaño de fuente
+Bold	Negrita
+Italic	Cursiva
+Underline	Subrayado
+Text colour	Color del texto
+Reset formatting	Restablecer el formato

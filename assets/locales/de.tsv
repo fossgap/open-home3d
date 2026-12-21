@@ -1652,3 +1652,12 @@ Could not delete the saved chat.	Der gespeicherte Chat konnte nicht gelöscht we
 Could not delete the saved chats.	Die gespeicherten Chats konnten nicht gelöscht werden.
 Remove this provider, its key and all its saved chats?	Diesen Anbieter, seinen Schlüssel und alle seine gespeicherten Chats entfernen?
 Rulers	Lineale
+Note	Notiz
+Label text	Beschriftungstext
+Font	Schriftart
+Font size	Schriftgröße
+Bold	Fett
+Italic	Kursiv
+Underline	Unterstrichen
+Text colour	Textfarbe
+Reset formatting	Formatierung zurücksetzen

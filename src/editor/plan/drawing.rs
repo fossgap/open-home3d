@@ -549,6 +549,7 @@ impl Editor {
                 }
             }
         }
+        self.plan.label_boxes.clear();
         if !l.layers[2].hidden {
             for note in &l.notes {
                 let pos = map.to_px(note.pos);
@@ -561,8 +562,20 @@ impl Editor {
                         selected(note.id),
                     )
                 } else {
-                    badge(p, pos, &note.text, selected(note.id))
+                    let bounds = lettering::draw(p, pos, &note.text, note.style, selected(note.id));
+                    self.plan.label_boxes.insert(note.id, bounds);
                 }
+            }
+            if self.tool == Tool::Text
+                && let Some(at) = self.plan.cursor
+                && !self.modal()
+            {
+                let text = if self.label_text.trim().is_empty() {
+                    tr("Note")
+                } else {
+                    &self.label_text
+                };
+                lettering::draw(p, map.to_px(at), text, self.label_style, true);
             }
         }
         if !self.selection.is_empty() && !l.layers[1].hidden {

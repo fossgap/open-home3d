@@ -57,6 +57,14 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 
 The model stores millimetres. Use **Metric** in the status bar to switch to feet and inches. Numeric distance fields then accept inches. The grid interval is still displayed in millimetres. Click a number to type or drag to adjust it. The default grid is 50 mm. Endpoint and wall snaps use nine screen pixels capped at 170 mm. Shift constrains drawing angles to 45° increments. Alt bypasses snapping while drawing. When dragging an object, Shift constrains the motion to one axis and Alt uses 1 mm increments.
 
+### Add a label
+
+Press **T** or choose **Text**. Type the label in **Inspect**, set its appearance, then click the plan. To choose a position first, click with an empty field and type over the selected placeholder. Press **Enter** for a new line. Double-click an existing label to replace the text, or select it and press **F7**. Drag anywhere on a label to move it.
+
+Choose Lato, Liberation Sans, Liberation Serif or Liberation Mono, a size from 5 to 144 pt, and bold, italic or underline. Alignment sets which edge or centre stays at the X and Y coordinates. **Angle** rotates around that point. Turn off **Background** for transparent lettering, or click either colour to change it. **Reset** restores the formatting and keeps the words and position. The next label uses the most recently edited style.
+
+The point size stays constant while zooming and on printed sheets. PDF and PNG render the bundled faces. SVG keeps editable text and names the font, so an external viewer can substitute a local font if the original is missing.
+
 ### Leave a courtyard or stairwell open
 
 Choose **Floor**, click the corners inside an existing floor, then press **Shift+Enter**. You can also hold Shift while clicking the first corner. In a stacked plan the smallest enclosing room receives the cut. For exact coordinates select the room and use **Inspect → Cut floor…** or **Ctrl+K**, **Alt+9**. Enter the room ID and the X and Y coordinates in order around the opening. Add or remove corners as needed. The preview shows the area that remains. Press Enter to apply it.

@@ -4,10 +4,12 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 mod appearance;
 mod baseboard;
 mod horizon;
+mod lettering;
 mod visibility;
 pub use appearance::{MapChannel, Optics, SurfaceMaps, TextureMapping};
 pub use baseboard::{Baseboard, Baseboards};
 pub use horizon::{Horizon, Landscape};
+pub use lettering::{LabelAlign, LabelFont, LabelStyle};
 use std::sync::Arc;
 
 pub const FORMAT: u32 = 2;
@@ -845,6 +847,8 @@ pub struct Note {
     pub hidden: bool,
     pub pos: Point,
     pub text: String,
+    #[serde(default, skip_serializing_if = "LabelStyle::is_default")]
+    pub style: LabelStyle,
     pub end: Option<Point>,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1291,7 +1295,11 @@ impl Project {
                 }
             }
             for n in &l.notes {
-                if !valid(n.pos) || n.end.is_some_and(|p| !valid(p)) || n.text.len() > 4096 {
+                if !valid(n.pos)
+                    || n.end.is_some_and(|p| !valid(p))
+                    || n.text.len() > 4096
+                    || !n.style.valid()
+                {
                     return Err("Invalid annotation".into());
                 }
             }

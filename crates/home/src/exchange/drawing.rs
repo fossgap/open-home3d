@@ -1,6 +1,7 @@
 use crate::*;
 use std::fmt::Write as _;
 use tiny_skia as sk;
+mod lettering;
 mod pages;
 mod projection;
 mod visibility;
@@ -71,6 +72,7 @@ pub enum Mark {
         at: Point,
         text: String,
         size: f64,
+        style: Option<LabelStyle>,
     },
 }
 #[derive(Debug)]
@@ -94,7 +96,12 @@ impl Drawing {
         });
     }
     fn label(&mut self, at: Point, text: String, size: f64) {
-        self.marks.push(Mark::Label { at, text, size })
+        self.marks.push(Mark::Label {
+            at,
+            text,
+            size,
+            style: None,
+        })
     }
     fn dimension(&mut self, a: Point, b: Point, imperial: bool) {
         let dir = (b - a).normalize_or_zero();
@@ -355,7 +362,7 @@ impl Drawing {
                     if let Some(end) = note.end {
                         d.dimension(note.pos, end, imp)
                     } else {
-                        d.label(d.point(note.pos), note.text.clone(), 3.)
+                        d.note(note)
                     }
                 }
             }
@@ -482,7 +489,39 @@ impl Drawing {
                     }
                     s.push_str("\"/>");
                 }
-                Mark::Label { at, text, size } => {
+                Mark::Label {
+                    at,
+                    text,
+                    size,
+                    style: Some(style),
+                } => {
+                    let fallback = match style.font {
+                        LabelFont::LiberationMono => "monospace",
+                        LabelFont::LiberationSerif => "serif",
+                        _ => "sans-serif",
+                    };
+                    let _ = write!(
+                        s,
+                        r#"<text x="{:.4}" y="{:.4}" transform="rotate({} {:.4} {:.4})" font-family="{}, {}" font-weight="{}" font-style="{}" font-size="{size}" fill="{}" text-anchor="middle" dominant-baseline="central" xml:space="preserve">{}</text>"#,
+                        at.x,
+                        at.y,
+                        style.angle,
+                        at.x,
+                        at.y,
+                        style.font.name(),
+                        fallback,
+                        if style.bold { "bold" } else { "normal" },
+                        if style.italic { "italic" } else { "normal" },
+                        color(style.color),
+                        escape(text)
+                    );
+                }
+                Mark::Label {
+                    at,
+                    text,
+                    size,
+                    style: None,
+                } => {
                     let _ = write!(
                         s,
                         r##"<text x="{:.4}" y="{:.4}" font-size="{size}" fill="#1f3043" font-family="sans-serif" text-anchor="middle" dominant-baseline="central">{}</text>"##,
@@ -583,16 +622,25 @@ impl Drawing {
                         visit(path, *fill, Some((*stroke, *weight)))
                     }
                 }
-                Mark::Label { at, text, size } => {
+                Mark::Label {
+                    at,
+                    text,
+                    size,
+                    style,
+                } => {
+                    let custom = style.map(lettering::font);
+                    let face = custom.as_ref().unwrap_or(&face);
                     let glyphs: Vec<_> = text
                         .chars()
-                        .take(240)
+                        .take(if style.is_some() { 4096 } else { 240 })
                         .filter_map(|ch| face.glyph_index(ch).or_else(|| face.glyph_index('?')))
                         .collect();
                     let width = |id| face.glyph_hor_advance(id).unwrap_or_default() as f32;
                     let len = glyphs.iter().map(|&g| width(g)).sum::<f32>();
-                    let k = (*size as f32 / face.units_per_em() as f32)
-                        .min((self.page.x - 20.) as f32 / len.max(1.));
+                    let mut k = *size as f32 / face.units_per_em() as f32;
+                    if style.is_none() {
+                        k = k.min((self.page.x - 20.) as f32 / len.max(1.));
+                    }
                     let mut path = Letter {
                         path: sk::PathBuilder::new(),
                         scale: k,
@@ -604,8 +652,21 @@ impl Drawing {
                         face.outline_glyph(id, &mut path);
                         path.x += width(id) * k
                     }
-                    if let Some(path) = path.path.finish() {
-                        visit(path, Some(INK), None)
+                    if let Some(mut path) = path.path.finish() {
+                        if let Some(style) = style
+                            && style.angle != 0.
+                        {
+                            let transform = sk::Transform::from_rotate_at(
+                                style.angle as f32,
+                                at.x as f32,
+                                at.y as f32,
+                            );
+                            let Some(rotated) = path.transform(transform) else {
+                                continue;
+                            };
+                            path = rotated;
+                        }
+                        visit(path, Some(style.map_or(INK, |s| s.color)), None)
                     }
                 }
             }

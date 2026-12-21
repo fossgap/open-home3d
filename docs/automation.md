@@ -167,7 +167,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `save_layout` | `id`, `name` | Capture furniture, the floor, wall finishes and ceiling of this room. Use a unique name of 1–80 characters |
 | `restore_layout` | `id`, `name`, optional `finishes` | Restore that room’s saved furniture by ID. Include the saved floor, wall finishes and ceiling with `"finishes":true` |
 | `rename` | `id`, `name` | Furniture, room or note text |
-| `note` | `at`, `text`, optional `end` | Place a label, or a dimension if a second point is provided |
+| `note` | `at`, `text`, optional `style` or `end` | Place a [formatted label](project-format.md) or give a second point for a dimension |
 | `delete` | `id` | Delete an editable object. Open a detected room by removing a boundary wall |
 
 For example, the following array moves the partition in the **Adjoining rooms** fixture and adds a chair. The opening remains attached to the wall.

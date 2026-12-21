@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -498,6 +498,66 @@ def exercise_rulers(root):
         window.click(1232, 883)
         assert not json.loads(config.read_text())["rulers"]
         assert path.read_bytes() == original
+
+
+def exercise_lettering(root):
+    """Format, rotate, grab a line away from its anchor and edit it again."""
+    path = root / "labels.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    with editor("labels", path) as window:
+        window.key("t")
+        window.click(570, 474)
+        xdo("type", "--delay", "42", "Reading nook")
+        window.key("Return")
+        xdo("type", "--delay", "42", "Bright in the morning")
+        time.sleep(.65)
+        window.click(100, 317)
+        window.shot("label-faces")
+        window.click(84, 427)
+        window.click(120, 356)
+        window.click(161, 356)
+        window.click(37, 357)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "55", "24")
+        window.key("Return")
+        window.click(30, 400)
+        window.click(220, 519)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "55", "45")
+        window.key("Return")
+        window.key("ctrl+s")
+        window.shot("label-styled")
+        note, = read(path)["notes"]
+        assert note["text"] == "Reading nook\nBright in the morning"
+        style = note["style"]
+        assert style["font"] == "liberation_serif" and style["size"] == 24
+        assert style["bold"] and style["italic"] and style["underline"]
+        assert style["align"] == "left" and style["angle"] == 45.
+        window.click(362, 263)
+        window.drag(630, 550, 40, -61)
+        window.key("ctrl+s")
+        moved, = read(path)["notes"]
+        assert moved["style"] == style and moved["pos"] != note["pos"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path)["notes"] == [note]
+        window.move(630, 550)
+        xdo("click", "--repeat", "2", "--delay", "95", "1")
+        time.sleep(.6)
+        xdo("type", "--delay", "55", "Desk")
+        window.key("Escape")
+        window.key("ctrl+s")
+        revised, = read(path)["notes"]
+        assert revised["text"] == "Desk" and revised["style"] == style
+        window.click(585, 490)  # Reselect after Esc cleared the selection.
+        window.shot("label-revised")
+        window.click(18, 481)
+        window.shot("label-transparent")
+        window.key("ctrl+s")
+        assert read(path)["notes"][0]["style"]["background"] is None
+        xdo("windowsize", window.id, 860, 550)
+        time.sleep(.65)
+        window.shot("label-compact")
 
 
 def exercise_insert(root):

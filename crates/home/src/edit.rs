@@ -147,6 +147,8 @@ pub enum Command {
     Note {
         at: Point,
         text: String,
+        #[serde(default, skip_serializing_if = "LabelStyle::is_default")]
+        style: LabelStyle,
         #[serde(default)]
         end: Option<Point>,
     },
@@ -387,6 +389,9 @@ impl Command {
                     }
                 }
             }
+            Self::Rotate { id, degrees } if l.notes.iter().any(|n| n.id == *id) => {
+                p.rotate_selection(level, &[*id], *degrees)?;
+            }
             Self::Rotate { id, degrees } => {
                 let i = l.item(*id).ok_or("Select a piece of furniture to rotate")?;
                 let (group, center) = (i.group, i.pos);
@@ -533,13 +538,22 @@ impl Command {
                 }
                 selected = None
             }
-            Self::Note { at, text, end } => {
+            Self::Note {
+                at,
+                text,
+                style,
+                end,
+            } => {
+                if !style.valid() {
+                    return Err("Invalid annotation".into());
+                }
                 let id = p.id();
                 p.levels[level].notes.push(Note {
                     id,
                     hidden: false,
                     pos: *at,
                     text: text.clone(),
+                    style: *style,
                     end: *end,
                 });
                 selected = Some(id)

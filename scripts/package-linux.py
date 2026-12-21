@@ -100,7 +100,7 @@ def stage(binary, prefix, version, homepage, sheet_reader=None):
         "crates/home/tests/fixtures/willow-v1.oh3d", "crates/home/examples/**/*.rs",
         "src/**/*.rs", "src/world/*.wgsl", "viewer/index.html", "viewer/*.js",
         "viewer/**/*.rs", "viewer/*.wasm",
-        "assets/fonts/Lato-*.ttf", "assets/fonts/LICENSE-Lato.txt", "assets/locales/*.tsv",
+        "assets/fonts/*.ttf", "assets/fonts/LICENSE-*.txt", "assets/locales/*.tsv",
         "assets/environments/meadow_2k.hdr", "assets/environments/NOTICE.md",
         "docs/*.md", "docs/images/*.png",
         "examples/mcp_client.py", "examples/plugins/*.json",
@@ -111,7 +111,8 @@ def stage(binary, prefix, version, homepage, sheet_reader=None):
         for src in sorted(ROOT.glob(pattern)):
             if src.is_file() and not src.is_symlink() and src.resolve().is_relative_to(ROOT):
                 copy(src, doc / src.relative_to(ROOT), 0o755 if src.stat().st_mode & 0o111 else 0o644)
-    copy(ROOT / "assets/fonts/LICENSE-Lato.txt", doc / "LICENSE-Lato.txt")
+    for notice in (ROOT / "assets/fonts").glob("LICENSE-*.txt"):
+        copy(notice, doc / notice.name)
     notices = collect_notices(f"{HOST}-unknown-linux-gnu", sheet_reader is not None)
     egl = nvidia_wayland.build(prefix / "libexec/open-home3d")
     run("strip", "--strip-unneeded", egl)
@@ -124,7 +125,7 @@ def stage(binary, prefix, version, homepage, sheet_reader=None):
         copy(sheet_reader, reader, 0o755)
         binaries.append(reader)
     (doc / "copyright").write_text(
-        (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt for the bundled Lato fonts.\n\n"
+        (ROOT / "LICENSE").read_text() + "\nSee LICENSE-Lato.txt and LICENSE-Liberation.txt for the bundled fonts.\n\n"
         + (ROOT / "assets/environments/NOTICE.md").read_text() + "\n\n"
         + notices, encoding="utf-8")
     for kind, args in [("Alder", []), ("Two rooms", ["--prototype"]), ("Willow", ["--duplex"]),

@@ -66,6 +66,7 @@ fn reversible_changes_agree_with_snapshots_in_both_directions() {
         });
         let id = p.id();
         p.levels[1].notes.push(Note {
+            style: Default::default(),
             hidden: false,
             id,
             pos: pt(200., 1200.),

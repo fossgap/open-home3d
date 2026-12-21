@@ -163,10 +163,22 @@ impl Drawing {
                 .marks
                 .iter()
                 .filter_map(|m| {
-                    let Mark::Label { at, text, size } = m else {
+                    let Mark::Label {
+                        at,
+                        text,
+                        size,
+                        style,
+                    } = m
+                    else {
                         return None;
                     };
                     let radius = pt(text.chars().count() as f64 * 0.31, 0.58) * *size + Point::ONE;
+                    let radius = if let Some(style) = style {
+                        let (s, c) = style.angle.to_radians().sin_cos();
+                        radius * c.abs() + pt(radius.y, radius.x) * s.abs()
+                    } else {
+                        radius
+                    };
                     let delta = *at - self.point(a);
                     if delta.dot(toward).abs() > radius.dot(toward.abs()) {
                         return None;

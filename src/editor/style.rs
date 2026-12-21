@@ -16,6 +16,22 @@ pub const UV: Rect = Rect {
 pub fn rgb([r, g, b]: Paint) -> Color {
     Color::from_rgb(r, g, b)
 }
+fn font_name(style: LabelStyle) -> String {
+    format!(
+        "{}{}{}",
+        style.font.name(),
+        if style.bold { " bold" } else { "" },
+        if style.italic { " italic" } else { "" }
+    )
+}
+
+pub fn label_font(style: LabelStyle) -> FontId {
+    // Match the physical size on a 96 dpi desktop and a 72 pt/in sheet.
+    FontId::new(
+        f32::from(style.size) * (96. / 72.),
+        FontFamily::Name(font_name(style).into()),
+    )
+}
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Lato bold".into()))
 }
@@ -39,19 +55,25 @@ pub fn dialog<'a>(ctx: &egui::Context, label: &str, natural_height: f32) -> egui
 }
 pub fn configure(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    fonts.font_data.insert(
-        "Lato".into(),
-        FontData::from_static(include_bytes!("../../assets/fonts/Lato-Regular.ttf")).into(),
-    );
-    fonts.font_data.insert(
-        "Lato bold".into(),
-        FontData::from_static(include_bytes!("../../assets/fonts/Lato-Bold.ttf")).into(),
-    );
-    let mut fallback = fonts.families[&FontFamily::Proportional].clone();
-    fallback.insert(0, "Lato bold".into());
-    fonts
-        .families
-        .insert(FontFamily::Name("Lato bold".into()), fallback);
+    let fallback = fonts.families[&FontFamily::Proportional].clone();
+    for family in LabelFont::ALL {
+        for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
+            let style = LabelStyle {
+                font: family,
+                bold,
+                italic,
+                ..Default::default()
+            };
+            let name = font_name(style);
+            fonts.font_data.insert(
+                name.clone(),
+                FontData::from_static(family.data(bold, italic)).into(),
+            );
+            let mut list = fallback.clone();
+            list.insert(0, name.clone());
+            fonts.families.insert(FontFamily::Name(name.into()), list);
+        }
+    }
     fonts
         .families
         .get_mut(&FontFamily::Proportional)

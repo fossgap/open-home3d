@@ -34,6 +34,8 @@ Use the [command interface](automation.md) to create another revision. It update
 
 A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`, optional `blueprint`, optional `shots` and four `layers`. The layer order is architecture, furniture, notes, blueprint. Each layer stores `hidden` and `locked` flags.
 
+A note with a second point (`end`) measures a distance. A text note has an optional `style` object. Its `font` is `lato`, `liberation_sans`, `liberation_serif` or `liberation_mono`. Integer `size` is 5–144 typographic points. `bold`, `italic` and `underline` are booleans. `color` and `background` are RGB byte triplets, with `null` for a transparent background. `align` (`left`, `center` or `right`) anchors the text horizontally at `pos`. `angle` runs from −360° to 360° clockwise. Default labels use centred bold Lato at 10 pt, dark ink on white and no rotation. Default styles are omitted when saving, and older readers may ignore the added formatting.
+
 Walls, openings, rooms, items and notes can have a boolean `hidden` field. Omission means visible. A hidden wall also conceals its openings, which keep their own flags. Hiding objects affects drawings and visits while preserving dimensions, materials, group membership and costs. Earlier readers may ignore these flags. Hidden geometry and text remain available to anyone who can open the project.
 
 The desktop stores recent paths in `$XDG_STATE_HOME/open-home3d/recent.json` (normally under `~/.local/state`) and visitor height in millimetres in `$XDG_CONFIG_HOME/open-home3d/settings.json` (normally under `~/.config`). Both are local user preferences.

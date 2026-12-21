@@ -149,6 +149,8 @@ pub struct Editor {
     sidebar: bool,
     chat_width: f32,
     tool: Tool,
+    label_style: LabelStyle,
+    label_text: String,
     anchor: Option<Point>,
     polygon: Vec<Point>,
     draft: Option<Project>,
@@ -270,6 +272,8 @@ impl Editor {
             sidebar: true,
             chat_width: 0.,
             tool: Tool::Select,
+            label_style: LabelStyle::default(),
+            label_text: String::new(),
             anchor: None,
             polygon: vec![],
             draft: None,
@@ -475,7 +479,7 @@ impl Editor {
             .visible_ids()
             .collect::<std::collections::HashSet<_>>();
         self.selection.retain(|id| valid.contains(id));
-        if self.selection.is_empty() && self.side == Side::Inspect {
+        if self.selection.is_empty() && self.side == Side::Inspect && self.tool != Tool::Text {
             self.side = Side::Catalog
         }
         if self.cache.len() > 320 {
@@ -498,6 +502,16 @@ impl Editor {
         if self.tool == Tool::Room {
             self.begin_room();
         }
+        if self.tool == Tool::Text {
+            self.side = Side::Inspect;
+            self.sidebar = true;
+            if self.layout == Layout::Model {
+                self.layout = Layout::Split;
+            }
+        } else {
+            self.label_text.clear();
+        }
+        self.plan.focus_label = None;
         self.anchor = None;
         self.polygon.clear();
         self.drag_key = None;

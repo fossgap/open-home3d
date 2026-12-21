@@ -3,6 +3,7 @@ use egui::{CursorIcon, Painter, PointerButton, Shape};
 
 mod drawing;
 mod handles;
+mod lettering;
 mod rulers;
 mod visitor;
 pub(super) use drawing::*;
@@ -73,6 +74,8 @@ pub(super) struct PlanState {
     pan: Vec2,
     fit: Option<(Point, Point)>,
     pub cursor: Option<Point>,
+    pub focus_label: Option<Id>,
+    label_boxes: HashMap<Id, Rect>,
     pub reveal: Option<Point>,
     pub reference: f64,
     opening: Option<(Id, Opening)>,
@@ -88,6 +91,8 @@ impl Default for PlanState {
             pan: Vec2::ZERO,
             fit: None,
             cursor: None,
+            focus_label: None,
+            label_boxes: HashMap::new(),
             reveal: None,
             reference: 0.,
             opening: None,
@@ -257,10 +262,17 @@ impl Editor {
         let body = |id| Some((id, DragKind::Body));
         if !l.layers[2].hidden {
             for n in l.notes.iter().rev() {
-                if n.end
-                    .map_or(n.pos.distance(p), |end| segment_projection(p, n.pos, end).1)
-                    < slop * 1.6
-                {
+                let hit = match n.end {
+                    Some(end) => segment_projection(p, n.pos, end).1 < slop * 1.6,
+                    None => {
+                        let d = rotate(p - n.pos, -n.style.angle.to_radians()) * f64::from(map.k);
+                        self.plan.label_boxes.get(&n.id).map_or_else(
+                            || n.pos.distance(p) < slop * 1.6,
+                            |r| r.expand(3.).contains(pos2(d.x as f32, d.y as f32)),
+                        )
+                    }
+                };
+                if hit {
                     return body(n.id);
                 }
             }
@@ -443,6 +455,7 @@ impl Editor {
                         Tool::Wall => Command::wall(a, at),
                         Tool::Room => Command::AddRoom { a, b: at },
                         _ => Command::Note {
+                            style: LabelStyle::default(),
                             at: a,
                             end: Some(at),
                             text: String::new(),
@@ -481,13 +494,23 @@ impl Editor {
                 }
             }
             Tool::Text => {
+                let placeholder = self.label_text.trim().is_empty();
+                let text = if placeholder {
+                    tr("Note").into()
+                } else {
+                    self.label_text.clone()
+                };
                 if let Some(id) = self.execute(Command::Note {
                     at,
-                    text: "Note".into(),
+                    style: self.label_style,
+                    text,
                     end: None,
                 }) {
                     self.set_tool(Tool::Select);
-                    self.select(Some(id), false)
+                    self.select(Some(id), false);
+                    self.side = Side::Inspect;
+                    self.sidebar = true;
+                    self.plan.focus_label = placeholder.then_some(id);
                 }
             }
             Tool::Floor => {
@@ -691,7 +714,19 @@ impl Editor {
             return;
         }
         if r.clicked() {
-            self.place_tool(at, raw, map, shift, alt)
+            self.place_tool(at, raw, map, shift, alt);
+            if r.double_clicked()
+                && let [id] = self.selection.as_slice()
+                && self
+                    .floor()
+                    .notes
+                    .iter()
+                    .any(|n| n.id == *id && n.end.is_none())
+            {
+                self.plan.focus_label = Some(*id);
+                self.side = Side::Inspect;
+                self.sidebar = true;
+            }
         }
         if r.drag_started_by(PointerButton::Primary) {
             if self.tool == Tool::Select {
