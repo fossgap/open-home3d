@@ -28,7 +28,9 @@ The desktop `profiles` case switches between two private test servers advertisin
 
 ### Plan labels, rulers and graphics preferences
 
-The `library`, `batch`, `batch_arch`, `rectangle` and `filefilter` cases check multi-item placement, mixed settings, the stored modifier for rectangle selection and live file filtering. They also check which wall faces, ceilings and door properties changed, plus undo, cancellation and the saved project.
+The `library`, `batch`, `batch_arch` and `filefilter` cases check multi-item placement, mixed settings and live file filtering. They also check which wall faces, ceilings and door properties changed, plus undo and the saved project.
+
+The `rectangle` case switches the drag modifier in Preferences and reopens the editor to test Shift, Alt and Ctrl. It checks enclosure, crossing a door swing, adding and removing items, releasing the modifier before the mouse and cancelling without losing the previous selection. The [AT-SPI test](../scripts/test-a11y.py) activates the rectangle button, searches the font picker by keyboard, reads the current material and tint, and clears a filename filter.
 
 The `systemfonts` case uses Fontconfig’s `fc-list` and a temporary, private installation of two families. It tests typing to filter, keyboard selection, measured placement, multi-edit, reopening with missing fonts and preserving the chosen names. The `lettering` desktop case styles a multiline label, moves it and checks the saved formatting. The [drawing tests](../crates/home/tests/lettering.rs) cover editing, serialization and styled sheet output. The `rulers` case follows the pointer, changes units and zoom, then checks the saved preference. The `picture` case compares the exact plan pixels at two interface scales.
 

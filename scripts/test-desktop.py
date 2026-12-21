@@ -485,15 +485,27 @@ def exercise_rectangle(root):
     path = prototype(root, "rectangle")
     config = root / "config/open-home3d/settings.json"
 
-    def selected(*kinds):
+    def selected(*kinds, door=False):
         window.key("h")
         window.key("ctrl+s")
         level = read(path)
         assert [i["kind"] for i in level["items"] if i.get("hidden")] == list(kinds), level["items"]
         assert all(not w.get("hidden") for w in level["walls"] + level["rooms"])
+        opening, = level["walls"][6]["openings"]
+        assert opening.get("hidden", False) == door, opening
         window.key("ctrl+z")
         window.key("ctrl+s")
         assert read(path) == before
+
+    def rebind(modifier):
+        window.click(258, 26)
+        window.click(307, 760)
+        window.click(744, 528)
+        window.shot("rectangle-choices-" + modifier)
+        window.click(730, {"ctrl": 565, "shift": 598, "alt": 637}[modifier])
+        window.click(650, 664)
+        settings = json.loads(config.read_text())
+        assert settings["rectangle_key"] == modifier, settings
 
     with editor("rectangle", path) as window:
         window.click(58, 312)
@@ -544,22 +556,24 @@ def exercise_rectangle(root):
         selected("sofa")
         window.click(682, 126)  # Plan toolbar
         window.drag(529, 480, -82, 21)
-        selected("sofa", "coffee")
-        window.click(258, 26)
-        window.click(307, 760)
-        window.click(744, 528)
-        window.shot("rectangle-choices")
-        window.click(730, 598)
-        window.shot("rectangle-rebind")
-        window.click(650, 664)
-        settings = json.loads(config.read_text())
-        assert settings["rectangle_key"] == "shift", settings
+        selected("sofa", "coffee", door=True)  # The crossing also clips the door swing.
+        rebind("shift")
 
-    with editor("rectangle-reopen", path) as window:
-        xdo("keydown", "shift")
-        window.drag(529, 480, -82, 21)
-        xdo("keyup", "shift")
-        selected("sofa", "coffee")
+    for modifier, next_key in [("shift", "alt"), ("alt", "ctrl"), ("ctrl", None)]:
+        with editor("rectangle-reopen-" + modifier, path) as window:
+            xdo("keydown", modifier)
+            window.drag(529, 480, -82, 21)
+            if modifier == "alt":
+                xdo("keydown", "ctrl")  # Subtract with Ctrl when Alt is the trigger.
+                window.drag(330, 422, 156, 122)
+                xdo("keyup", "ctrl")
+            xdo("keyup", modifier)
+            if modifier == "alt":
+                selected("coffee", door=True)
+            else:
+                selected("sofa", "coffee", door=True)
+            if next_key:
+                rebind(next_key)
 
 
 def exercise_filefilter(root):
