@@ -2,6 +2,9 @@ use super::photo::PhotoInput;
 use super::*;
 mod browser;
 mod model;
+mod picture;
+mod recent;
+use picture::Picture;
 mod recovery;
 mod report;
 use recovery::{Journal, Recovery};
@@ -25,6 +28,7 @@ pub(super) enum FileOp {
     Model,
     Plugin,
     Output(Output),
+    PlanPicture,
     Capture(render::Media),
 }
 impl FileOp {
@@ -51,6 +55,7 @@ impl FileOp {
             Self::PhotoSource(PhotoInput::Stereo) => "Choose the right photograph",
             Self::Model => "Import a 3D model",
             Self::Output(_) => "Export design",
+            Self::PlanPicture => "Floor plan picture",
             Self::Capture(_) => "Render to file",
         }
     }
@@ -70,7 +75,7 @@ impl FileOp {
             Self::Model => &["obj", "zip", "glb", "gltf", "dae", "3ds", "kmz"],
             Self::Output(o) => o.ext(),
             Self::Capture(render::Media::Movie) => &["mp4"],
-            Self::Capture(_) => &["png"],
+            Self::Capture(_) | Self::PlanPicture => &["png"],
         }
     }
     fn accepts(self, path: &Path) -> bool {
@@ -84,12 +89,14 @@ impl FileOp {
     fn writing(self) -> bool {
         matches!(
             self,
-            Self::Save | Self::SaveLibrary | Self::Output(_) | Self::Capture(_)
+            Self::Save | Self::SaveLibrary | Self::Output(_) | Self::Capture(_) | Self::PlanPicture
         )
     }
 }
 pub(super) struct Files {
     op: Option<FileOp>,
+    recent: recent::Recent,
+    picture: Picture,
     model: Option<model::Import>,
     report: Option<report::Report>,
     dir: PathBuf,
@@ -114,6 +121,8 @@ impl Default for Files {
     fn default() -> Self {
         Self {
             op: None,
+            recent: recent::Recent::default(),
+            picture: Picture::Idle,
             model: None,
             report: None,
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
@@ -281,6 +290,7 @@ impl Editor {
     }
     pub(super) fn modal(&self) -> bool {
         self.files.op.is_some()
+            || self.taking_picture()
             || self.files.model.is_some()
             || self.files.report.as_ref().is_some_and(|r| r.open)
             || self.job.as_ref().is_some_and(media::Job::closing)
@@ -325,6 +335,14 @@ impl Editor {
                 "{} furniture.oh3d",
                 self.project().name.replace(['/', '\\'], "-")
             )
+        }
+        if op == FileOp::PlanPicture {
+            self.files.name = format!(
+                "{} - {}.png",
+                self.project().name,
+                locale::display_name(&self.floor().name)
+            )
+            .replace(['/', '\\'], "-");
         }
         self.files.page = 1;
         self.files.width = if op == FileOp::Blueprint {
@@ -394,6 +412,7 @@ impl Editor {
         }
         self.history.mark_saved();
         self.message(locale::with_value("Saved {value}", path.display()));
+        self.remember_project(&path);
         self.clear_checkpoint();
         self.path = Some(path);
         if same {
@@ -555,6 +574,11 @@ impl Editor {
                 self.photo = Some(photo::Photo::new(p, item));
             }
             FileOp::Output(kind) => self.export(kind, path, self.files.overwrite)?,
+            FileOp::PlanPicture => {
+                self.files.picture.save(&path, self.files.overwrite)?;
+                self.files.picture = Picture::Idle;
+                self.message(locale::with_value("Saved {value}", path.display()));
+            }
             FileOp::Capture(kind) => self.start_render(kind, path, self.files.overwrite)?,
         }
         Ok(())
@@ -621,6 +645,9 @@ impl Editor {
         if cancel {
             f.op = None;
             f.directory = None;
+            if op == FileOp::PlanPicture {
+                f.picture = Picture::Idle;
+            }
             if op == FileOp::Save {
                 self.pending = None
             }

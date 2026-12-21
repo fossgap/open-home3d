@@ -77,6 +77,7 @@ impl Report {
 }
 impl Editor {
     pub(crate) fn imported(&mut self, source: &Path, mut notices: Vec<String>) {
+        self.remember_project(source);
         self.history.mark_unsaved();
         self.files.dir = storage::parent(source).to_owned();
         notices.extend(self.scene.warnings.iter().cloned());

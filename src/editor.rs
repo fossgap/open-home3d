@@ -26,6 +26,7 @@ mod plan;
 mod rectify;
 mod style;
 mod tools;
+mod visibility;
 use exchange::Output;
 use files::*;
 use locale::tr;
@@ -107,6 +108,9 @@ pub struct Editor {
     level: usize,
     path: Option<PathBuf>,
     rendered_floor: Option<Level>,
+    // Cache the filtered scene across frames. The unfiltered project remains
+    // the only source for edits, recovery, cost calculations and saves.
+    displayed: Option<Box<Project>>,
     pub scene: Scene,
     pub generation: u64,
     pub(crate) shortcuts: Vec<(char, bool)>,
@@ -181,26 +185,49 @@ pub struct Editor {
     help: Option<help::Help>,
     pub(crate) all_levels: bool,
     settings: locale::Settings,
+    height_changed: bool,
     preferences: Option<locale::Settings>,
     finder: Option<find::Finder>,
     insert: Option<insert::Insert>,
 }
+// Keep click order for editing and the inspector. Large selections need a
+// fast membership check for each symbol and each 3D part on every frame.
+pub(crate) fn selection_filter(ids: &[Id]) -> impl Fn(Id) -> bool + '_ {
+    let index = (ids.len() > 32).then(|| {
+        ids.iter()
+            .copied()
+            .collect::<std::collections::HashSet<_>>()
+    });
+    move |id| {
+        index
+            .as_ref()
+            .map_or_else(|| ids.contains(&id), |set| set.contains(&id))
+    }
+}
+
 impl Editor {
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
         let mut editor = Self::from_project(project, path);
         editor.check_recovery();
+        if let Some(path) = editor.path.clone() {
+            editor.remember_project(&path);
+        }
         editor
     }
     fn from_project(project: Project, path: Option<PathBuf>) -> Self {
-        let scene = Scene::build(&project, 0);
-        let stairs = project.stairways();
+        let displayed = Self::display_copy(&project);
+        let shown = displayed.as_deref().unwrap_or(&project);
+        let scene = Scene::build(shown, 0);
+        let stairs = shown.stairways();
+        let settings = locale::Settings::load();
         let (walker, heading) = visit_start_in(
-            &project.levels[0],
-            &project.through_cuts(&project.levels[0]),
+            &shown.levels[0],
+            scene.through_cuts().visitor(settings.visitor_height),
         );
         let now = Instant::now();
         Self {
-            rendered_floor: Some(project.levels[0].clone()),
+            rendered_floor: Some(shown.levels[0].clone()),
+            displayed,
             history: History::new(project),
             level: 0,
             path,
@@ -277,7 +304,8 @@ impl Editor {
             frame_time: 0.,
             help: None,
             all_levels: false,
-            settings: locale::Settings::load(),
+            settings,
+            height_changed: false,
             preferences: None,
             finder: None,
             insert: None,
@@ -290,6 +318,18 @@ impl Editor {
     }
     pub(crate) fn floor(&self) -> &Level {
         &self.project().levels[self.level]
+    }
+    fn display_copy(project: &Project) -> Option<Box<Project>> {
+        match project.for_display() {
+            std::borrow::Cow::Owned(view) => Some(Box::new(view)),
+            std::borrow::Cow::Borrowed(_) => None,
+        }
+    }
+    pub(crate) fn display_project(&self) -> &Project {
+        self.displayed.as_deref().unwrap_or_else(|| self.project())
+    }
+    fn display_floor(&self) -> &Level {
+        &self.display_project().levels[self.level]
     }
     pub fn benchmark_active(&self) -> bool {
         self.bench.is_some()
@@ -359,7 +399,7 @@ impl Editor {
         if self.view == View::Orbit {
             if self.all_levels {
                 CameraPose::building(
-                    self.project(),
+                    self.display_project(),
                     aspect,
                     self.yaw,
                     self.pitch,
@@ -368,7 +408,7 @@ impl Editor {
                 )
             } else {
                 CameraPose::orbit(
-                    self.floor(),
+                    self.display_floor(),
                     aspect,
                     self.yaw,
                     self.pitch,
@@ -377,12 +417,13 @@ impl Editor {
                 )
             }
         } else {
-            CameraPose::walk(
+            CameraPose::walk_with_height(
                 self.walker,
                 self.heading,
                 self.look,
                 self.view == View::Follow,
-                self.floor(),
+                self.display_floor(),
+                self.visitor_height(),
             )
             .raised(self.feet)
         }
@@ -401,6 +442,7 @@ impl Editor {
         }
     }
     fn refresh(&mut self) {
+        self.displayed = Self::display_copy(self.project());
         self.pending_mesh = false;
         self.level = self.level.min(self.project().levels.len() - 1);
         self.generation = self.generation.wrapping_add(1);
@@ -409,18 +451,26 @@ impl Editor {
             .take()
             .map(|l| (l, std::mem::take(&mut self.scene)));
         self.feet = 0.;
-        self.stairs = self.project().stairways();
+        self.stairs = self.display_project().stairways();
         if self.show_building() {
-            self.scene = Scene::all_levels(self.project());
+            self.scene = Scene::all_levels(self.display_project());
             self.feet = self
-                .project()
-                .walk_levels(&self.stairs, self.level, self.walker, Point::ZERO)
+                .display_project()
+                .walk_at_height(
+                    &self.stairs,
+                    (self.level, self.walker, None),
+                    Point::ZERO,
+                    self.visitor(),
+                )
                 .2;
         } else {
-            self.scene = Scene::update(self.project(), self.level, previous);
-            self.rendered_floor = Some(self.floor().clone())
+            self.scene = Scene::update(self.display_project(), self.level, previous);
+            self.rendered_floor = Some(self.display_floor().clone())
         }
-        let valid = self.floor().ids().collect::<std::collections::HashSet<_>>();
+        let valid = self
+            .floor()
+            .visible_ids()
+            .collect::<std::collections::HashSet<_>>();
         self.selection.retain(|id| valid.contains(id));
         if self.selection.is_empty() && self.side == Side::Inspect {
             self.side = Side::Catalog
@@ -440,6 +490,7 @@ impl Editor {
         self.error = true
     }
     fn set_tool(&mut self, tool: Tool) {
+        self.cancel_visitor_drag();
         self.tool = tool;
         if self.tool == Tool::Room {
             self.begin_room();
@@ -454,6 +505,9 @@ impl Editor {
         }
         self.status.clear();
     }
+    fn visitor(&self) -> Visitor<'_> {
+        self.scene.through_cuts().visitor(self.visitor_height())
+    }
     fn reset_camera(&mut self) {
         self.framing = None;
         self.return_to_orbit();
@@ -461,8 +515,12 @@ impl Editor {
         self.pitch = 0.93;
         self.shift = Point::ZERO;
         self.distance = 1.;
-        (self.walker, self.heading) =
-            visit_start_in(self.floor(), &self.project().through_cuts(self.floor()));
+        let visible = self.project().for_display();
+        let floor = &visible.levels[self.level];
+        (self.walker, self.heading) = visit_start_in(
+            floor,
+            visible.through_cuts(floor).visitor(self.visitor_height()),
+        );
         self.look = -0.14;
     }
     fn reset_views(&mut self) {
@@ -481,7 +539,7 @@ impl Editor {
                 self.floor()
                     .items
                     .iter()
-                    .filter(|i| i.group == Some(group))
+                    .filter(|i| i.group == Some(group) && !i.hidden)
                     .map(|i| i.id)
                     .collect()
             } else {
@@ -500,6 +558,20 @@ impl Editor {
             self.sidebar = true
         } else if self.side == Side::Inspect {
             self.side = Side::Catalog
+        }
+    }
+    fn select_all(&mut self) {
+        self.set_tool(Tool::Select);
+        self.selection = self.floor().visible_ids().collect();
+        if self.selection.is_empty() {
+            self.select(None, false);
+            self.message(tr("No visible objects on this floor."));
+        } else {
+            if self.side != Side::Assistant {
+                self.side = Side::Inspect;
+                self.sidebar = true;
+            }
+            self.message(locale::with_value("{value} selected", self.selection.len()));
         }
     }
     fn choose_level(&mut self, index: usize) {
@@ -645,7 +717,8 @@ impl Editor {
                         self.replace(home.project, None);
                         self.imported(&path, notices);
                     } else {
-                        self.replace(home.project, Some(path));
+                        self.replace(home.project, Some(path.clone()));
+                        self.remember_project(&path);
                     }
                 }
                 Err(e) => self.fail(e),
@@ -697,6 +770,9 @@ impl Editor {
         let pressed = |key| ctx.input(|i| pressed_modifiers(i, key));
         let key = |key| pressed(key).is_some();
         if key(Key::Escape) {
+            if self.cancel_visitor_drag() {
+                return;
+            }
             self.set_tool(Tool::Select);
             self.select(None, false);
             return;
@@ -707,6 +783,7 @@ impl Editor {
                     break;
                 }
                 match key {
+                    'a' if !shift => self.select_all(),
                     'n' => self.request(Pending::New(Project::blank)),
                     'o' => self.file(FileOp::Open),
                     's' => self.save(shift),
@@ -739,6 +816,13 @@ impl Editor {
         }
         if let Some(mods) = pressed(Key::R) {
             self.rotate(if mods.shift { -15. } else { 15. })
+        }
+        if let Some(mods) = pressed(Key::H) {
+            if mods.shift {
+                self.show_all();
+            } else {
+                self.hide_selection();
+            }
         }
         if self.view == View::Orbit {
             if key(Key::W) {
@@ -809,6 +893,7 @@ impl Editor {
         if dt > 0.0001 {
             self.frame_time = self.frame_time * 0.9 + dt * 0.1
         }
+        self.begin_picture_frame();
         self.keys(ctx);
         self.header(ctx);
         self.toolbar(ctx);
@@ -873,6 +958,11 @@ impl Editor {
                 self.refresh()
             }
         }
+        if self.taking_picture() {
+            // Keep modal shading and floating tool windows off the sheet.
+            ctx.request_repaint();
+            return;
+        }
         if self.modal() && !self.previewing() {
             ctx.layer_painter(egui::LayerId::background()).rect_filled(
                 ctx.content_rect(),
@@ -887,6 +977,7 @@ impl Editor {
         }
         self.correction_window(ctx);
         self.preferences_window(ctx);
+        self.save_visitor_height(ctx);
         self.find_window(ctx);
         self.tool_windows(ctx);
         self.progress_window(ctx);

@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -169,6 +169,244 @@ def prototype(root, name):
     sp.run([binary, "example", file, "--prototype"], check=True)
     verify_project(file, 0)
     return file
+
+
+def choose_path(window, path, label):
+    window.wait_file_field(label)
+    window.key("ctrl+a")
+    xdo("type", "--delay", "28", str(path))
+    window.key("Return")
+
+
+def exercise_menus(root):
+    """Open the four templates, reopen recent files and guard unsaved work."""
+    path = prototype(root, "first")
+    recent = root / "state/open-home3d/recent.json"
+    with editor("menus", path) as window:
+        assert json.loads(recent.read_text()) == [str(path)]
+        window.click(258, 26)
+        window.click(310, 424)  # Edit > Select all
+        window.shot("menu-selected")
+        window.key("Delete")
+        window.key("ctrl+s")
+        assert not read(path)["walls"] and not read(path)["rooms"]
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        verify_project(path, 0)
+        for index, (name, count) in enumerate([
+            ("Alder apartment", 1), ("Adjoining rooms", 1),
+            ("Willow house", 2), ("Rowan townhouse", 3)
+        ]):
+            window.click(210, 26)
+            window.move(320, 100)
+            time.sleep(.65)
+            if not index:
+                window.shot("menu-templates")
+            window.move(465, 100)
+            time.sleep(.25)
+            window.click(491, 100 + 36 * index)
+            window.key("ctrl+shift+s")
+            saved = root / f"home-{index}.oh3d"
+            choose_path(window, saved, f"menu-save-{index}")
+            with zipfile.ZipFile(saved) as archive:
+                model = json.loads(archive.read("project.json"))
+            assert model["name"] == name and len(model["levels"]) == count, model["name"]
+        assert json.loads(recent.read_text()) == [str(root / f"home-{i}.oh3d") for i in [3, 2, 1, 0]] + [str(path)]
+    with editor("recent") as window:
+        window.click(210, 26)
+        window.move(315, 135)
+        time.sleep(.7)
+        window.shot("menu-recent")
+        window.move(470, 135)
+        time.sleep(.25)
+        window.click(482, 135 + 4 * 36)  # Open the initial project after restart.
+        assert json.loads(recent.read_text())[0] == str(path)
+        window.drag(581, 442, 16, 0)
+        window.click(210, 26)
+        window.move(335, 135)
+        time.sleep(.65)
+        window.move(455, 135)
+        time.sleep(.25)
+        window.click(482, 171)
+        window.shot("menu-unsaved")
+        window.key("Escape")
+        window.key("ctrl+s")
+        verify_project(path, 250)
+        assert json.loads(recent.read_text())[0] == str(path)
+        window.click(210, 26)
+        window.move(310, 135)
+        time.sleep(.65)
+        window.move(470, 135)
+        time.sleep(.25)
+        window.click(503, 329)  # Clear recent projects
+        assert json.loads(recent.read_text()) == [] and saved.is_file()
+        verify_project(path, 250)
+
+
+def exercise_picture(root):
+    path = root / "picture.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original = path.read_bytes()
+    for scale, box in [(1., (258, 147, 840, 866)), (1.25, (295, 184, 859, 858))]:
+        config = root / "config/open-home3d/settings.json"
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text(json.dumps({"zoom": scale, "language": "en", "contrast": False}))
+        name = f"picture-{scale}"
+        with editor(name, path) as window:
+            window.key("ctrl+a")
+            window.move(591, 454)
+            xdo("click", "--repeat", 3, "--delay", 90, 4)
+            time.sleep(.85)
+            x, y = round(210 * scale), round(26 * scale)
+            window.move(x, y)
+            time.sleep(.45)
+            reference = window.shot(name + "-reference").crop(box)
+            window.click(x, y)
+            window.click(round(302 * scale), round(463 * scale))
+            output = root / (name + ".png")
+            choose_path(window, output, name + "-picker")
+            picture = Image.open(output).convert("RGB")
+            assert reference.size == picture.size, picture.size
+            difference = ImageChops.difference(reference, picture)
+            assert difference.getbbox() is None, (name, difference.getbbox())
+            shutil.copyfile(output, out / output.name)
+            if scale == 1.:
+                # The command also works from 3D only. Compare the picture
+                # with the full-width plan including a live visitor marker.
+                window.click(1008, 124)  # Walk
+                window.click(1260, 76)   # Plan
+                window.move(x, y)
+                time.sleep(.5)
+                reference = window.shot("picture-plan-reference").crop((258, 147, 1440, 866))
+                window.click(1400, 76)   # 3D only
+                window.shot("picture-3d")
+                window.click(x, y)
+                window.click(302, 463)
+                output = root / "picture-from-3d.png"
+                choose_path(window, output, "picture-3d-picker")
+                picture = Image.open(output).convert("RGB")
+                assert reference.size == picture.size, picture.size
+                assert ImageChops.difference(reference, picture).getbbox() is None
+                shutil.copyfile(output, out / output.name)
+            assert path.read_bytes() == original
+
+
+def exercise_visibility(root):
+    """Hide without deleting, find and restore, and reopen a fully hidden floor."""
+    path = root / "visibility.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = read(path)
+    sofa = next(i for i in before["items"] if i["kind"] == "sofa")
+
+    def find():
+        window.key("ctrl+f")
+        xdo("type", "--delay", "45", f"#{sofa['id']}")
+        time.sleep(.3)
+        window.key("Return")
+
+    def save():
+        window.key("ctrl+s")
+        return read(path)
+
+    with editor("visibility", path) as window:
+        initial = window.shot("visible")
+        find()
+        window.shot("visibility-inspect")
+        window.click(224, 171)  # Hide
+        hidden = save()
+        assert [i["id"] for i in hidden["items"] if i.get("hidden")] == [sofa["id"]]
+        frame = window.shot("visibility-hidden")
+        for box in [(258, 147, 840, 866), (867, 147, 1418, 820)]:
+            assert ImageChops.difference(initial.crop(box), frame.crop(box)).getbbox()
+        window.key("ctrl+z")
+        assert save() == before
+        window.key("ctrl+y")
+        assert save() == hidden
+        find()  # A hidden result is explicitly offered as Show and inspect.
+        assert save() == before
+        window.key("h")
+        assert save() == hidden
+        window.click(258, 26)
+        window.move(332, 497)
+        time.sleep(.8)
+        window.shot("visibility-restore")
+        window.click(566, 547)
+        assert save() == before
+        window.key("ctrl+a")
+        window.shot("visibility-multiple")
+        window.key("h")
+        all_hidden = save()
+        assert all(i["hidden"] for k in ("walls", "rooms", "items") for i in all_hidden[k])
+        window.shot("visibility-all-hidden")
+    with editor("visibility-reopen", path) as window:
+        window.click(170, 125)
+        window.shot("visibility-project")
+        window.key("ctrl+a")
+        window.key("Delete")
+        assert save() == all_hidden
+        window.key("shift+h")
+        assert save() == before
+        window.shot("visibility-shown")
+
+
+def exercise_visitor(root):
+    """Grab, turn and resize the visitor without creating project edits."""
+    path = prototype(root, "visitor")
+    original = path.read_bytes()
+    settings = root / "config/open-home3d/settings.json"
+
+    def changes(a, b):
+        region = (875, 175, 1400, 780)
+        return sum(ImageStat.Stat(ImageChops.difference(a.crop(region), b.crop(region))).mean)
+
+    def marker(image, x, y):
+        pixels = [image.getpixel((u, v)) for u in range(x-8, x+9) for v in range(y-8, y+9)]
+        return sum(b > r + 95 and b > g + 55 for r, g, b in pixels)
+
+    with editor("visitor", path) as window:
+        window.click(1008, 124)  # Walk
+        first = window.wait_for("visitor-walk", lambda im: marker(im, 449, 506) > 65)
+        window.drag(449, 506, -40, -47)
+        moved = window.shot("visitor-moved")
+        assert marker(moved, 409, 459) > 65 and marker(moved, 449, 506) < 10
+        assert changes(first, moved) > 10
+        window.drag(448, 459, -39, 39)
+        turned = window.shot("visitor-turned")
+        assert marker(turned, 409, 498) > 25 and marker(turned, 448, 459) < 10
+        assert changes(moved, turned) > 15
+        window.click(1327, 123)
+        window.click(1301, 161)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "55", "1.2 m")
+        window.key("Return")
+        window.shot("visitor-settings")
+        assert json.loads(settings.read_text())["visitor_height"] == 1200
+        window.click(1122, 125)
+        shorter = window.shot("visitor-short")
+        assert changes(turned, shorter) > 5
+        window.click(1070, 124)  # Follow
+        window.drag(409, 459, 35, 44)
+        follow = window.shot("visitor-follow")
+        assert marker(follow, 444, 503) > 65
+        assert changes(shorter, follow) > 5
+        window.move(444, 503)
+        xdo("mousedown", "1")
+        time.sleep(.3)
+        window.move(484, 550)
+        time.sleep(.35)
+        window.key("Escape")
+        xdo("mouseup", "1")
+        time.sleep(.4)
+        assert marker(window.shot("visitor-cancelled"), 444, 503) > 65
+        assert path.read_bytes() == original
+    with editor("visitor-prefs", path) as window:
+        window.click(258, 26)
+        window.click(307, 760)  # Edit > Preferences
+        window.shot("visitor-preferences")
+        window.click(865, 590)  # Reset height
+        window.click(648, 640)  # Apply
+        assert json.loads(settings.read_text())["visitor_height"] == 1740
+        assert path.read_bytes() == original
 
 
 def exercise_insert(root):
@@ -1156,11 +1394,11 @@ def exercise_commands(root):
     with editor("commands", path) as window:
         for apply in (False, True):
             window.click(258, 26)
-            window.move(340, 580)  # Edit > Design plugins
+            window.move(340, 689)  # Edit > Design plugins
             time.sleep(.8)
-            window.move(452, 580)
+            window.move(486, 689)
             time.sleep(.3)
-            window.click(560, 618)  # Review JSON commands
+            window.click(560, 532)  # Review JSON commands
             window.click(124, 328)
             if not apply:
                 xdo("type", "--delay", "25", "[]")
@@ -1227,10 +1465,10 @@ def exercise_live(root):
     original = path.read_bytes()
     with editor("live", path) as window:
         window.click(258, 26)
-        window.move(340,616)
+        window.move(340,724)
         time.sleep(.8)
         window.shot("live-start")
-        window.click(560,670)
+        window.click(560,778)
         window.key("Escape")
         window.click(1170,26)
         window.shot("live-enabled")
@@ -1271,9 +1509,10 @@ def exercise_live(root):
         assert call("get_project")["revision"] == start["revision"]
         window.shot("live-undone")
         window.click(258,26)
-        window.move(340,616)
+        window.move(340,724)
         time.sleep(.8)
-        window.click(521,746)
+        window.shot("live-disconnect")
+        window.click(521,854)
         assert not sock.exists()
         assert path.read_bytes() == original
 
@@ -2704,7 +2943,7 @@ def scan_fixture(root, light):
 
 def load_scan(window, image):
     window.click(210, 26)
-    window.click(309, 380)
+    window.click(309, 307)
     window.click(618, 574)
     xdo("type", "--delay", "20", str(image))
     window.key("Return")
@@ -2827,7 +3066,7 @@ def exercise_pages(root):
     sp.run([binary, "example", path, "--blank"], check=True)
     with editor("paper", path) as window:
         window.click(210, 26)
-        window.click(309, 380)
+        window.click(309, 307)
         window.click(618, 574)
         xdo("type", "--delay", "18", str(pdf))
         # The page field only exists once the last character of .pdf

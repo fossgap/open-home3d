@@ -352,7 +352,7 @@ impl Geometry {
         let mut contacts = HashMap::new();
         let mut floor_contacts = HashMap::new();
         for level in e
-            .project()
+            .display_project()
             .levels
             .iter()
             .filter(|l| e.show_building() || l.id == e.floor().id)
@@ -394,6 +394,7 @@ impl Geometry {
                 }
             })
         };
+        let is_selected = crate::editor::selection_filter(&e.selection);
         for part in &e.scene.parts {
             if part.vertices.is_empty() {
                 continue;
@@ -408,7 +409,7 @@ impl Geometry {
             };
             light.contact = contacts.get(&contact);
             light.emission = part.emission;
-            let selected = e.selection.contains(&part.id);
+            let selected = is_selected(part.id);
             let full = light.append(&mut data, &part.vertices, Vec3::ZERO, glass, selected);
             let far = if !selected
                 && part.triangle_count() > 80

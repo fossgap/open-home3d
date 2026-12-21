@@ -4,6 +4,8 @@ mod properties;
 pub(super) use properties::{number, sample, value};
 mod swatches;
 
+mod menus;
+
 impl Editor {
     pub(super) fn header(&mut self, ctx: &egui::Context) {
         let wide = ctx.content_rect().width() > 1050.;
@@ -24,52 +26,7 @@ impl Editor {
                     ui.add_space(12.);
                     ui.menu_button(
                         RichText::new(tr("File")).font(bold(14.)).color(NAVY),
-                        |ui| {
-                            for (label, cmd) in [
-                                ("New blank home    Ctrl+N", 0),
-                                ("Furnished example", 1),
-                                ("Adjoining rooms", 2),
-                                ("Two-storey house", 12),
-                                ("Three-storey house", 14),
-                                ("Open…    Ctrl+O", 3),
-                                ("Save    Ctrl+S", 4),
-                                ("Save as…    Ctrl+Shift+S", 5),
-                                ("Blueprint from image, SVG or PDF…", 6),
-                                ("Furniture from photo…", 7),
-                                ("3D furniture from file…", 8),
-                                ("Print preview…    Ctrl+P", 9),
-                                ("Project history…    Ctrl+H", 10),
-                                ("Import report…", 13),
-                                ("Quit", 11),
-                            ] {
-                                if cmd == 13 && !self.has_import_report() {
-                                    continue;
-                                }
-                                if matches!(cmd, 3 | 6 | 9 | 11) {
-                                    ui.separator();
-                                }
-                                if ui.button(tr(label)).clicked() {
-                                    ui.close();
-                                    match cmd {
-                                        0 => self.request(Pending::New(Project::blank)),
-                                        1 => self.request(Pending::New(Project::example)),
-                                        2 => self.request(Pending::New(Project::prototype)),
-                                        12 => self.request(Pending::New(Project::duplex)),
-                                        14 => self.request(Pending::New(Project::townhouse)),
-                                        3 => self.file(FileOp::Open),
-                                        4 => self.save(false),
-                                        5 => self.save(true),
-                                        6 => self.file(FileOp::Blueprint),
-                                        7 => self.file(FileOp::Photo),
-                                        8 => self.file(FileOp::Model),
-                                        9 => self.tools.print = true,
-                                        10 => self.open_timeline(),
-                                        13 => self.show_import_report(),
-                                        _ => self.request_close(),
-                                    }
-                                }
-                            }
-                        },
+                        |ui| self.file_menu(ui, ctx),
                     );
                     ui.menu_button(
                         RichText::new(tr(if self.tools.live() {
@@ -79,59 +36,7 @@ impl Editor {
                         }))
                         .font(bold(14.))
                         .color(NAVY),
-                        |ui| {
-                            for (label, n) in [
-                                ("Undo    Ctrl+Z", 0),
-                                ("Redo    Ctrl+Y", 1),
-                                ("Cut    Ctrl+X", 9),
-                                ("Copy    Ctrl+C", 2),
-                                ("Paste    Ctrl+V", 3),
-                                ("Duplicate    Ctrl+D", 4),
-                                ("Rotate 15°    R", 5),
-                                ("Group    Ctrl+G", 6),
-                                ("Ungroup    Ctrl+Shift+G", 7),
-                                ("Delete    Del", 8),
-                            ] {
-                                if ui.button(tr(label)).clicked() {
-                                    ui.close();
-                                    match n {
-                                        0 => self.travel(false),
-                                        1 => self.travel(true),
-                                        2 => self.copy(),
-                                        9 => self.cut(),
-                                        3 => self.paste(),
-                                        4 => self.duplicate(),
-                                        5 => self.rotate(15.),
-                                        6 => self.group(true),
-                                        7 => self.group(false),
-                                        _ => self.remove_selection(),
-                                    }
-                                }
-                            }
-                            ui.separator();
-                            if ui.button(tr("Find object…    Ctrl+F")).clicked() {
-                                ui.close();
-                                self.find_object()
-                            }
-                            if ui.button(tr("Insert by measurement…    Ctrl+K")).clicked() {
-                                ui.close();
-                                self.begin_insert()
-                            }
-                            if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
-                                ui.close();
-                                self.open_layouts();
-                            }
-                            if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
-                                ui.close();
-                                self.open_style();
-                            }
-                            self.plugin_menu(ui);
-                            self.external_tools_menu(ui);
-                            if ui.button(tr("Preferences…")).clicked() {
-                                ui.close();
-                                self.preferences = Some(self.settings)
-                            }
-                        },
+                        |ui| self.edit_menu(ui),
                     );
                     ui.add_space(5.);
                     ui.separator();

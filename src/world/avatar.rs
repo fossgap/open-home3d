@@ -1,4 +1,4 @@
-//! The visitor is an articulated scale reference, about 1.74 m tall.
+//! The visitor is an articulated scale reference, 1.74 m at the default height.
 //! Phase follows distance actually travelled, so walking into a wall stops it.
 use super::*;
 
@@ -151,6 +151,7 @@ impl Avatar {
         };
         Transform::from_translation(scene::xyz(e.walker, e.feet))
             .with_rotation(Quat::from_rotation_y(-e.heading))
+            .with_scale(Vec3::splat(e.visitor_scale()))
             .mul_transform(local)
     }
 }

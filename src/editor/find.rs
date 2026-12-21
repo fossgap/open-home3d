@@ -3,6 +3,7 @@ use super::*;
 struct Row {
     level: usize,
     id: Id,
+    hidden: bool,
     label: String,
     detail: String,
     search: String,
@@ -18,10 +19,14 @@ impl Editor {
         let mut rows = vec![];
         for (index, l) in self.project().levels.iter().enumerate() {
             for obj in accessibility::objects(l, self.project().imperial, true) {
-                let label = format!("{}    {}", l.name, obj.label);
+                let mut label = format!("{}    {}", l.name, obj.label);
+                if obj.hidden {
+                    label.push_str(&format!("    ·    {}", tr("Hidden")));
+                }
                 rows.push(Row {
                     level: index,
                     id: obj.id,
+                    hidden: obj.hidden,
                     search: locale::search(&format!("{label} {} {}", obj.keywords, obj.detail)),
                     label,
                     detail: obj.detail,
@@ -124,7 +129,15 @@ impl Editor {
                     close = ui.button(tr("Cancel")).clicked()
                         || ctx.input(|i| i.key_pressed(Key::Escape));
                     if let Some(row) = matches.get(f.selected) {
-                        if primary(ui, "Inspect").clicked()
+                        if primary(
+                            ui,
+                            if row.hidden {
+                                "Show and inspect"
+                            } else {
+                                "Inspect"
+                            },
+                        )
+                        .clicked()
                             || ctx.input(|i| i.key_pressed(Key::Enter))
                         {
                             choose = Some((row.level, row.id))
@@ -140,6 +153,9 @@ impl Editor {
             } else {
                 self.set_tool(Tool::Select);
                 self.plan = PlanState::default()
+            }
+            if self.floor().object_hidden(id) {
+                self.show_object(id);
             }
             self.select(Some(id), false);
         } else if !close {

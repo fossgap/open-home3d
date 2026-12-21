@@ -98,6 +98,10 @@ pub fn launch(editor: Editor) {
                 .in_set(bevy_egui::EguiInputSet::ReadBevyMessages),
         )
         .add_systems(EguiPrimaryContextPass, controls)
+        .add_systems(
+            PostUpdate,
+            capture_plan.after(bevy_egui::EguiPostUpdateSet::EndPass),
+        )
         // The egui pass can run more than once. Apply its final viewport once,
         // before Bevy computes the active camera list and shadow cascades.
         // Toggling Camera::is_active later leaves a shadow view without a cascade.
@@ -262,6 +266,26 @@ fn controls(
     }
     Ok(())
 }
+fn capture_plan(mut commands: Commands, mut editor: ResMut<Editor>) {
+    use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
+    let Some((start, [x, y, right, bottom])) = editor.take_picture_request() else {
+        return;
+    };
+    commands.spawn(Screenshot::primary_window()).observe(
+        move |event: On<ScreenshotCaptured>, mut editor: ResMut<Editor>| {
+            let plan = event
+                .image
+                .clone()
+                .try_into_dynamic()
+                .ok()
+                .and_then(|frame| {
+                    (x < right && y < bottom && right <= frame.width() && bottom <= frame.height())
+                        .then(|| frame.crop_imm(x, y, right - x, bottom - y).into_rgba8())
+                });
+            editor.picture_captured(start, plan);
+        },
+    );
+}
 fn show(visible: bool) -> Visibility {
     if visible {
         Visibility::Visible
@@ -407,6 +431,7 @@ fn draw(
     if changed {
         new_parts.extend(e.scene.parts.iter().map(|p| p.generation))
     }
+    let is_selected = crate::editor::selection_filter(&e.selection);
     let focal_px = height as f32 / (2. * (pose.fov / 2.).tan());
     for (entity, shape, mut visible, mut mat, mut model) in &mut objects {
         if changed && !new_parts.remove(&shape.generation) {
@@ -419,7 +444,7 @@ fn draw(
         if *visible != v {
             *visible = v
         }
-        let selected = e.selection.contains(&shape.id);
+        let selected = is_selected(shape.id);
         if let Some(detail) = &shape.detail {
             // The crossover is in screen pixels and has hysteresis to avoid
             // repeated mesh swaps when the camera sits near the threshold.
@@ -466,7 +491,7 @@ fn draw(
                 .map(|&(i, h)| (i, if e.show_building() { h } else { 0. }));
             let (handle, transform, detail) = cache.model(&mut meshes, part, item, e.project());
             let materials = cache.materials(&e, part, &mut images, &mut surfaces);
-            let mat = materials[e.selection.contains(&part.id) as usize].clone();
+            let mat = materials[is_selected(part.id) as usize].clone();
             let mut ent = match replacements.get_mut(&part.id).and_then(Vec::pop) {
                 Some(entity) => {
                     let mut e = commands.entity(entity);
@@ -509,8 +534,11 @@ fn draw(
         avatar::spawn(&mut commands, &mut meshes, &mut surfaces);
         contacts::footprints(&mut commands, &mut meshes, &mut surfaces, &mut images)
     }
-    let following =
-        e.view == View::Follow && pose.eye.distance(scene::xyz(e.walker, e.feet + 1600.)) > 1.05;
+    let following = e.view == View::Follow
+        && pose.eye.distance(scene::xyz(
+            e.walker,
+            e.feet + scene::eye_height(e.visitor_height()),
+        )) > 1.05 * e.visitor_scale();
     for (bone, mut transform, mut v) in &mut avatar {
         if *v != show(following) {
             *v = show(following)

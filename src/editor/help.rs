@@ -57,6 +57,22 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Build furniture in chat",
         "Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.",
     ),
+    (
+        "Templates and recent projects",
+        "Choose File → Open templates for four editable examples. Open recent lists the last ten projects. Clearing the list keeps your files.",
+    ),
+    (
+        "Floor plan picture",
+        "Choose File → Floor plan picture to save the visible plan as a PNG. It keeps the current zoom, grid, labels and selection. Press Esc first for a picture without selection handles.",
+    ),
+    (
+        "Hide and restore objects",
+        "Select objects and press H to hide them. Use Edit → Show hidden to restore one, or Shift+H for the whole floor. Ctrl+F finds hidden objects too.",
+    ),
+    (
+        "Move the visitor",
+        "Choose Walk or Follow. Drag the blue dot on the plan to move and the ring to turn. Hold Shift to turn in 45° steps. Set visitor height in the 3D toolbar or Edit → Preferences.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[
@@ -78,6 +94,8 @@ pub(super) const SHORTCUTS: &[(&str, &str)] = &[
     ("Ctrl+Shift+S", "Save as…"),
     ("Ctrl+O", "Open…"),
     ("Ctrl+P", "Print preview"),
+    ("Ctrl+A", "Select all visible objects on this floor"),
+    ("H / Shift+H", "Hide selection / show all on this floor"),
     ("Ctrl+X / Ctrl+C", "Cut / copy"),
     ("Ctrl+V / Ctrl+D", "Paste / duplicate"),
     ("Ctrl+G / Ctrl+Shift+G", "Group / ungroup furniture"),

@@ -49,12 +49,12 @@ impl Editor {
         }
         if self.view == View::Orbit {
             if cfg.media == Media::Panorama {
-                return cfg.default_shot(self.project(), self.floor());
+                return cfg.default_shot(self.display_project(), self.display_floor());
             }
             Shot {
                 pose: cfg.orbit(
-                    self.project(),
-                    self.floor(),
+                    self.display_project(),
+                    self.display_floor(),
                     self.yaw,
                     self.pitch,
                     self.distance,
@@ -67,8 +67,15 @@ impl Editor {
             // of stairs, but the renderer expects a level-relative camera.
             let rise = self.floor_rise();
             Shot {
-                pose: CameraPose::walk(self.walker, self.heading, self.look, false, self.floor())
-                    .raised(rise),
+                pose: CameraPose::walk_with_height(
+                    self.walker,
+                    self.heading,
+                    self.look,
+                    false,
+                    self.display_floor(),
+                    self.visitor_height(),
+                )
+                .raised(rise),
                 cutaway: false,
             }
         }
@@ -461,6 +468,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn visitor_height_affects_live_camera_and_saved_shots() {
+        let mut editor = Editor::from_project(Project::blank(), None);
+        editor.view = View::Walk;
+        editor.settings.visitor_height = 1305.;
+        let pose = editor.pose();
+        assert!((pose.eye.y - 1.2).abs() < 0.00001);
+        assert_eq!(editor.capture_shot(Settings::default()).pose, pose);
+        editor.view = View::Follow;
+        assert!(editor.pose().eye.y > pose.eye.y);
+        assert_eq!(editor.capture_shot(Settings::default()).pose, pose);
+        assert!(!editor.history.dirty());
+    }
+
+    #[test]
     fn viewpoint_height_follows_the_walker_on_the_stairs() {
         let mut p = Project::duplex();
         for l in &mut p.levels {
@@ -469,6 +490,7 @@ mod tests {
         let flight = &p.stairways()[0];
         let center = flight.corners.iter().copied().sum::<Point>() / 4.;
         let mut editor = Editor::from_project(p, None);
+        editor.settings.visitor_height = scene::VISITOR_HEIGHT;
         editor.view = View::Walk;
         editor.walker = center;
         editor.refresh();

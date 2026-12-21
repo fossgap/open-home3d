@@ -1605,3 +1605,43 @@ Build furniture in chat	Möbel im Chat entwerfen
 Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.	Beschreiben Sie das Möbelstück im Assistenten oder hängen Sie ein Foto an. Geben Sie bekannte Maße an. Ziehen Sie die Vorschau zum Drehen. Prüfen Sie Teile und Fotomuster unter Details. Bitten Sie vor dem Anwenden um Änderungen. Wählen Sie das Möbelstück aus, um es später zu verfeinern.
 Recreate this piece with its finishes.	Baue dieses Möbelstück mit seinen Oberflächen nach.
 1 part	1 Teil
+Open templates	Vorlagen öffnen
+Open recent	Zuletzt geöffnet
+No recent projects	Keine zuletzt geöffneten Projekte
+Clear recent projects	Liste leeren
+Project unavailable. Check the path or drive. {value}	Projekt nicht verfügbar. Pfad oder Laufwerk prüfen. {value}
+Floor plan picture…	Grundriss als Bild…
+Floor plan picture	Grundriss als Bild
+Could not capture the floor plan. Try again.	Der Grundriss konnte nicht aufgenommen werden. Bitte erneut versuchen.
+Select all    Ctrl+A	Alles auswählen    Strg+A
+Visitor	Besucher
+Visitor height	Körpergröße
+Drag to move the visitor	Ziehen, um den Besucher zu verschieben
+Drag to turn the visitor. Shift snaps to 45°.	Zum Drehen ziehen. Mit Umschalt in 45°-Schritten drehen.
+Drag the dot on the plan to move. Drag the ring to turn.	Im Grundriss den Punkt zum Verschieben und den Ring zum Drehen ziehen.
+Choose a clear spot for the visitor.	Wählen Sie eine freie Stelle für den Besucher.
+Hide	Ausblenden
+Hide selection	Auswahl ausblenden
+Hide selection    H	Auswahl ausblenden    H
+Show hidden	Ausgeblendete einblenden
+Show all    Shift+H	Alle einblenden    Umschalt+H
+Show objects	Objekte einblenden
+Hidden objects ({value})	Ausgeblendet ({value})
+Hidden	Ausgeblendet
+Show and inspect	Einblenden und prüfen
+Rotate 15°	15° drehen
+Selection hidden. Use Edit → Show hidden to bring it back.	Auswahl ausgeblendet. Über Bearbeiten → Ausgeblendete einblenden wird sie wieder sichtbar.
+Objects shown	Objekte eingeblendet
+Some objects are on hidden layers. Open Project to show those layers.	Einige Objekte liegen auf ausgeblendeten Ebenen. Blenden Sie die Ebenen unter Projekt ein.
+All objects hidden · Shift+H to show	Alle ausgeblendet · Umschalt+H zum Einblenden
+Templates and recent projects	Vorlagen und letzte Projekte
+Choose File → Open templates for four editable examples. Open recent lists the last ten projects. Clearing the list keeps your files.	Datei → Vorlagen öffnen bietet vier bearbeitbare Beispiele. Zuletzt geöffnet zeigt die letzten zehn Projekte. Beim Leeren der Liste bleiben Ihre Dateien erhalten.
+Choose File → Floor plan picture to save the visible plan as a PNG. It keeps the current zoom, grid, labels and selection. Press Esc first for a picture without selection handles.	Datei → Grundriss als Bild speichert die aktuelle Ansicht als PNG mit Zoom, Raster, Beschriftungen und Auswahl. Drücken Sie vorher Esc, um die Auswahlgriffe auszublenden.
+Hide and restore objects	Objekte aus- und einblenden
+Select objects and press H to hide them. Use Edit → Show hidden to restore one, or Shift+H for the whole floor. Ctrl+F finds hidden objects too.	Objekte auswählen und mit H ausblenden. Unter Bearbeiten → Ausgeblendete einblenden einzelne Objekte wieder anzeigen oder mit Umschalt+H alle auf der Etage. Strg+F findet auch ausgeblendete Objekte.
+Move the visitor	Besucher bewegen
+Choose Walk or Follow. Drag the blue dot on the plan to move and the ring to turn. Hold Shift to turn in 45° steps. Set visitor height in the 3D toolbar or Edit → Preferences.	Gehen oder Folgen wählen. Den blauen Punkt im Grundriss zum Verschieben und den Ring zum Drehen ziehen. Mit Umschalt in 45°-Schritten drehen. Die Körpergröße lässt sich in der 3D-Leiste oder unter Bearbeiten → Einstellungen ändern.
+Ctrl+A	Strg+A
+H / Shift+H	H / Umschalt+H
+Select all visible objects on this floor	Alle sichtbaren Objekte dieser Etage auswählen
+Hide selection / show all on this floor	Auswahl ausblenden / alle auf dieser Etage einblenden

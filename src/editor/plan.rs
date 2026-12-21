@@ -1,7 +1,8 @@
 use super::*;
-use egui::{Painter, PointerButton, Shape};
+use egui::{CursorIcon, Painter, PointerButton, Shape};
 
 mod drawing;
+mod visitor;
 pub(super) use drawing::*;
 
 #[derive(Clone, Copy)]
@@ -20,7 +21,7 @@ impl Map {
         self.focus + pt(d.x as f64, d.y as f64)
     }
 }
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum DragKind {
     Body,
     Start,
@@ -28,6 +29,16 @@ enum DragKind {
     Rotate,
     Resize,
     Pan,
+}
+fn resize_cursor(degrees: f64) -> CursorIcon {
+    // The local south-east corner turns with the item. Quantize to the
+    // nearest of the four bidirectional system cursors.
+    match (degrees.rem_euclid(180.) / 45.).round() as i32 {
+        1 => CursorIcon::ResizeVertical,
+        2 => CursorIcon::ResizeNeSw,
+        3 => CursorIcon::ResizeHorizontal,
+        _ => CursorIcon::ResizeNwSe,
+    }
 }
 #[derive(Clone, Copy)]
 pub(super) struct Drag {
@@ -64,6 +75,7 @@ impl Default for RoomDraft {
 pub(super) struct PlanState {
     pub room: RoomDraft,
     pub drag: Option<PlanDrag>,
+    visitor: Option<visitor::Grab>,
     zoom: f32,
     pan: Vec2,
     fit: Option<(Point, Point)>,
@@ -76,6 +88,7 @@ impl Default for PlanState {
     fn default() -> Self {
         Self {
             drag: None,
+            visitor: None,
             room: RoomDraft::default(),
             zoom: 1.,
             pan: Vec2::ZERO,
@@ -120,7 +133,7 @@ impl Editor {
     pub(super) fn begin_room(&mut self) {
         self.side = Side::Inspect;
         self.sidebar = true;
-        let l = self.floor();
+        let l = self.display_floor();
         let mut room = RoomDraft::default();
         let selected = self
             .selection
@@ -163,10 +176,10 @@ impl Editor {
             self.select(Some(id), false);
         }
     }
-    fn hit(&self, p: Point, map: Map) -> Option<(Id, DragKind)> {
+    fn handle(&self, p: Point, map: Map) -> Option<(Id, DragKind)> {
         let slop = 7. / map.k as f64;
-        let l = self.floor();
-        if let Some(&id) = self.selection.first() {
+        let l = self.display_floor();
+        if let &[id] = self.selection.as_slice() {
             if let Some(w) = l.wall(id) {
                 if p.distance(w.a) < slop {
                     return Some((id, DragKind::Start));
@@ -189,6 +202,25 @@ impl Editor {
                 }
             }
         }
+        None
+    }
+    fn plan_cursor(&self, id: Id, kind: DragKind, active: bool) -> CursorIcon {
+        if kind != DragKind::Pan && self.floor().editable(id).is_err() {
+            return CursorIcon::NotAllowed;
+        }
+        match kind {
+            DragKind::Rotate if !active => CursorIcon::Grab,
+            DragKind::Rotate | DragKind::Pan => CursorIcon::Grabbing,
+            DragKind::Resize => resize_cursor(self.floor().item(id).map_or(0., |i| i.angle)),
+            DragKind::Start | DragKind::End | DragKind::Body => CursorIcon::Move,
+        }
+    }
+    fn hit(&self, p: Point, map: Map) -> Option<(Id, DragKind)> {
+        if let Some(handle) = self.handle(p, map) {
+            return Some(handle);
+        }
+        let slop = 7. / map.k as f64;
+        let l = self.display_floor();
         let body = |id| Some((id, DragKind::Body));
         if !l.layers[2].hidden {
             for n in l.notes.iter().rev() {
@@ -257,7 +289,7 @@ impl Editor {
         }
         if self.snapping {
             snap(
-                self.floor(),
+                self.display_floor(),
                 p,
                 from,
                 self.grid,
@@ -265,7 +297,7 @@ impl Editor {
                 shift,
             )
         } else if shift {
-            snap(self.floor(), p, from, 0., 0., true)
+            snap(self.display_floor(), p, from, 0., 0., true)
         } else {
             p
         }
@@ -335,7 +367,10 @@ impl Editor {
         } else {
             OpeningKind::Window
         };
-        let (w, offset, d) = self.floor().nearest_wall(raw).ok_or("Draw a wall first")?;
+        let (w, offset, d) = self
+            .display_floor()
+            .nearest_wall(raw)
+            .ok_or("Draw a wall first")?;
         if d > f64::max(w.thickness, 20. / map.k as f64) {
             return Err("Place the opening on a wall".into());
         }
@@ -485,7 +520,7 @@ impl Editor {
                         && let Some(anchor) = l
                             .walls
                             .iter()
-                            .filter(|w| w.id != id)
+                            .filter(|w| w.id != id && !w.hidden)
                             .flat_map(|w| [w.a, w.b])
                             .find(|q| q.distance(to) < 65.)
                     {
@@ -534,6 +569,7 @@ impl Editor {
                     // The plan uses the validated draft immediately. In Faster preview,
                     // group mesh rebuilds while a large scene is moving.
                     if self.throttle_drag() {
+                        self.displayed = Self::display_copy(self.project());
                         self.pending_mesh = true;
                         self.last_edit = Instant::now();
                     } else {
@@ -576,8 +612,13 @@ impl Editor {
                 i.pointer.any_released(),
             )
         });
-        let Some(mouse) = pos else { return };
-        if self.plan.drag.is_none() && r.hovered() && scroll != 0. {
+        let Some(mouse) = pos else {
+            if !ctx.input(|i| i.pointer.primary_down()) {
+                self.cancel_visitor_drag();
+            }
+            return;
+        };
+        if self.plan.drag.is_none() && self.plan.visitor.is_none() && r.hovered() && scroll != 0. {
             self.plan.zoom((scroll * 0.003).exp(), mouse, r.rect)
         }
         let raw = map.world(mouse);
@@ -604,12 +645,28 @@ impl Editor {
             return;
         }
         let origin = map.world(start.unwrap_or(mouse));
+        if self.plan.visitor.is_some() && self.visitor_input(r, map, mouse, origin, shift) {
+            return;
+        }
         if r.dragged_by(PointerButton::Middle)
             || r.dragged_by(PointerButton::Secondary)
             || space && r.dragged()
         {
+            ctx.set_cursor_icon(CursorIcon::Grabbing);
             self.plan.pan += r.drag_delta();
             return;
+        }
+        if self.tool == Tool::Select {
+            if self.visitor_input(r, map, mouse, origin, shift) {
+                return;
+            }
+            if let Some(PlanDrag { drag, .. }) = self.plan.drag {
+                ctx.set_cursor_icon(self.plan_cursor(drag.id, drag.kind, true));
+            } else if r.hovered()
+                && let Some((id, kind)) = self.handle(raw, map)
+            {
+                ctx.set_cursor_icon(self.plan_cursor(id, kind, false));
+            }
         }
         if r.clicked() {
             self.place_tool(at, raw, map, shift, alt)
@@ -677,6 +734,7 @@ impl Editor {
             Stroke::new(1.0_f32, DIVIDER),
         );
         let r = Rect::from_min_max(header.left_bottom() + vec2(0., 1.), area_rect.max);
+        self.picture_area(r);
         let mut top = area(&mut panel, "plan title", header.shrink2(vec2(10., 6.)));
         top.horizontal(|ui| {
             if header.width() > 385. {
@@ -725,7 +783,7 @@ impl Editor {
             });
         });
         if self.plan.fit.is_none() {
-            let mut bounds = self.floor().bounds();
+            let mut bounds = self.display_floor().bounds();
             if let Some(b) = &self.floor().blueprint
                 && let Some(a) = self.project().assets.get(&b.asset)
                 && let Ok(img) = exchange::decode_image(&a.bytes)
@@ -734,7 +792,7 @@ impl Editor {
                     b.origin,
                     b.origin + pt(b.width, b.width * img.height() as f64 / img.width() as f64),
                 );
-                if self.floor().walls.is_empty() {
+                if self.display_floor().walls.is_empty() {
                     bounds = image
                 } else {
                     bounds = (bounds.0.min(image.0), bounds.1.max(image.1))
@@ -744,7 +802,12 @@ impl Editor {
         }
         if let Some(position) = self.plan.reveal.take() {
             let at = self.plan.map(r).to_px(position);
-            if !r.shrink(32.).contains(at) {
+            let margin = if self.view == View::Orbit {
+                32.
+            } else {
+                visitor::MARGIN
+            };
+            if !r.shrink(margin).contains(at) {
                 self.plan.pan += r.center() - at;
             }
         }
@@ -858,7 +921,8 @@ impl Editor {
     pub(super) fn model_panel(&mut self, ui: &mut Ui, rect: Rect, dt: f32) {
         let header = Rect::from_min_size(rect.min, vec2(rect.width(), 44.));
         let mut panel = area(ui, "model panel", rect);
-        let mut top = area(&mut panel, "model title", header.shrink2(vec2(10., 6.)));
+        let inset = if header.width() < 362. { 6. } else { 10. };
+        let mut top = area(&mut panel, "model title", header.shrink2(vec2(inset, 6.)));
         let review = self.previewing();
         top.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.;
@@ -882,24 +946,24 @@ impl Editor {
                         self.return_to_orbit();
                     } else {
                         self.view = mode;
-                        let flights = self.project().stairways();
+                        let flights = self.display_project().stairways();
                         if !self
-                            .scene
-                            .through_cuts()
-                            .can_walk(self.floor(), self.walker, 160.)
+                            .visitor()
+                            .can_walk(self.display_floor(), self.walker, 160.)
                             || (from_orbit
                                 && flights
                                     .iter()
                                     .any(|s| s.connects(self.level) && s.contains(self.walker)))
                         {
                             (self.walker, self.heading) = Stairway::entrance_in(
-                                self.floor(),
+                                self.display_floor(),
                                 self.level,
                                 &flights,
-                                self.scene.through_cuts(),
+                                self.visitor(),
                             )
                         }
                         self.set_tool(Tool::Select);
+                        self.plan.reveal = Some(self.walker);
                         self.refresh()
                     }
                 }
@@ -914,6 +978,8 @@ impl Editor {
                 }
                 if !review
                     && header.width() > 302.
+                    && (self.view == View::Orbit
+                        || ui.available_width() >= 60. + ui.spacing().item_spacing.x)
                     && control(ui, "Sun", "", self.tools.light, false)
                         .on_hover_text(tr("Daylight and shadows"))
                         .clicked()
@@ -922,6 +988,8 @@ impl Editor {
                 }
                 if header.width() > 362. && self.view == View::Orbit {
                     ui.checkbox(&mut self.cutaway, tr("Cutaway"));
+                } else if !review && self.view != View::Orbit && ui.available_width() >= 30. {
+                    self.visitor_menu(ui);
                 }
             });
         });
@@ -959,6 +1027,7 @@ impl Editor {
             }
             if !review
                 && self.view != View::Orbit
+                && self.plan.visitor.is_none()
                 && !ctx.wants_keyboard_input()
                 && !ctx.input(|i| i.modifiers.command)
             {
@@ -978,11 +1047,11 @@ impl Editor {
                     motion = dir * dt as f64 * if i.modifiers.shift { 3700. } else { 1850. };
                 });
                 let next = if self.show_building() {
-                    let (level, next, feet) = self.project().walk_at_height(
+                    let (level, next, feet) = self.display_project().walk_at_height(
                         &self.stairs,
                         (self.level, self.walker, Some(self.feet)),
                         motion,
-                        self.scene.through_cuts(),
+                        self.visitor(),
                     );
                     self.feet = feet;
                     if self.level != level {
@@ -993,9 +1062,8 @@ impl Editor {
                     }
                     next
                 } else {
-                    self.scene
-                        .through_cuts()
-                        .walk(self.floor(), self.walker, motion)
+                    self.visitor()
+                        .walk(self.display_floor(), self.walker, motion)
                 };
                 let distance = next.distance(self.walker) as f32;
                 self.walker = next;
@@ -1158,6 +1226,46 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn handles_use_rotated_resize_cursors_and_grab_while_turning() {
+        for (degrees, expected) in [
+            (0., CursorIcon::ResizeNwSe),
+            (45., CursorIcon::ResizeVertical),
+            (90., CursorIcon::ResizeNeSw),
+            (-45., CursorIcon::ResizeHorizontal),
+            (179., CursorIcon::ResizeNwSe),
+        ] {
+            assert_eq!(resize_cursor(degrees), expected);
+        }
+        let mut editor = Editor::from_project(Project::example(), None);
+        let item = editor
+            .floor()
+            .items
+            .iter()
+            .find(|i| !i.locked)
+            .unwrap()
+            .clone();
+        editor.select(Some(item.id), false);
+        let map = Map {
+            screen: Pos2::ZERO,
+            focus: item.pos,
+            k: 0.1,
+        };
+        let turn = item.pos + rotate(pt(0., -item.depth * 0.5 - 250.), item.angle.to_radians());
+        assert_eq!(editor.hit(turn, map), Some((item.id, DragKind::Rotate)));
+        assert_eq!(
+            editor.hit(item.points()[2], map),
+            Some((item.id, DragKind::Resize))
+        );
+        assert_eq!(
+            editor.plan_cursor(item.id, DragKind::Rotate, false),
+            CursorIcon::Grab
+        );
+        assert_eq!(
+            editor.plan_cursor(item.id, DragKind::Rotate, true),
+            CursorIcon::Grabbing
+        );
+    }
     #[test]
     fn drag_distance_is_independent_of_inspector_reflow() {
         let mut plan = PlanState::default();

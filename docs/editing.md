@@ -10,6 +10,22 @@ In a file dialog, browse folders or enter a file name or full path. The file lis
 
 When a project folder is read-only or out of space, the editor tries to keep a [local recovery copy](project-format.md) instead. Use **Ctrl+Shift+S** and type a writable destination. File dialogs focus the name field so you can type the full path and press Enter.
 
+## Open a template or recent project
+
+**File → Open templates** starts an editable copy of any of the four examples. **File → Open recent** lists the ten homes you most recently opened or saved. Hover over an entry for its full path. Unsaved changes get the usual Save, Discard or Cancel prompt. **Clear recent projects** clears the list and keeps every file.
+
+## Save a picture of the plan
+
+Choose **File → Floor plan picture** to capture the plan canvas as a PNG at its current pixel size. The picture includes the current zoom, pan, grid, blueprint, labels, dimensions, selection handles and visitor if visible. The toolbar, sidebar and 3D view stay outside the image. From 3D alone, the command opens Plan first. Press **Esc** to clear a selection before capturing or choose **Orbit** to hide the visitor. For a scaled sheet with paper margins, use **Print preview**.
+
+## Select, hide and show objects
+
+**Edit → Select all** or **Ctrl+A** selects the visible objects on the active floor, including doors, windows and notes. Locks still protect edits. In a text or number field, Ctrl+A selects the text instead. Hold Shift while clicking objects to adjust the selection.
+
+Choose **Hide** beside the object title in **Inspect**, use **Edit → Hide selection**, or press **H**. Groups hide together. Hiding a wall hides its openings. Imported Sweet Home 3D furniture, groups and fitted openings keep their visibility settings. A hidden object stays in the project and its cost estimate. It is omitted from the plan, 3D view, visits and visual exports.
+
+Use **Edit → Show hidden** or **Project → Hidden objects** to bring back one object. **Shift+H** restores all hidden objects on this floor. **Ctrl+F** also finds hidden objects and offers **Show and inspect**. Layer switches in **Project** remain independent. Hiding and showing objects can both be undone.
+
 ## Preview and restore earlier work
 
 Choose **File → Project history** or press **Ctrl+H**. **This session** lists the edits leading to the current revision, newest first. **Earlier saves** shows archive times in UTC for previous file versions. An archive is created when a different version replaces the saved home.
@@ -24,7 +40,7 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 4. Save the project. Click the solid part of the shared wall above the door. Drag it to the right by five 50 mm grid steps. For a keyboard alternative, use Shift+Right twice and Right five times. Each arrow press is its own edit. The adjoining walls stretch, the doorway moves with the partition and the areas become 12.75 m² and 8.25 m².
 5. Undo and redo the drag, save, then reopen. Choose **Walk** to move through the door. **File → Print preview** shows the plan on paper. Choose 1:50 and export PDF. With scaling set to actual size in the PDF reader, the 3 m inside depth measures 60 mm.
 
-**File → Adjoining rooms** opens the same starting geometry with named rooms. The command-line fixture uses wall ID 8 and opening ID 9. Drawing the rooms by hand allocates IDs in creation order.
+**File → Open templates → Adjoining rooms** opens the same starting geometry with named rooms. The command-line fixture uses wall ID 8 and opening ID 9. Drawing the rooms by hand allocates IDs in creation order.
 
 ## Draw freely or trace a plan
 
@@ -250,6 +266,12 @@ You can fit a low cupboard beneath open stairs. Rotate or resize it and check **
 
 In **Orbit**, drag to orbit and scroll to zoom. **Cutaway** removes the ceiling and the exterior walls facing you. In **Walk** or **Follow**, drag to look around. Use WASD or ZQSD to move, Up and Down to move forward or back, Left and Right to turn, and Shift for a faster pace. Follow draws a walking figure and brings the camera forward near walls. The camera can switch to a close view in tight spaces. Use the sun control for daylight, location, date, time and compass orientation. Lamp intensity and colour are set per item.
 
+### Position the visitor
+
+In **Walk** or **Follow**, choose **Select** and drag the blue dot on the plan to move. You can cross a wall to reach another room. A red marker indicates a blocked destination, and the visitor stays at the last clear spot. Drag the white ring to turn, hold **Shift** to snap to 45° increments or press **Esc** to cancel a drag. These controls leave the project and its undo history unchanged.
+
+Choose **Visitor** above the 3D view, or open **Edit → Preferences** and set **Visitor height**. You can enter a length such as `1.65 m` or `5' 6"`. The range is 0.50–2.50 m. The readout shows the corresponding eye height. The figure in Follow and the clearance checks for doors, overhead objects and stairs adjust with the height. **Reset** returns to a 1.74 m visitor with eyes at 1.60 m. Your preference applies across projects. Stored viewpoints retain their recorded heights.
+
 ### Fit a storage unit
 
 1. Place a wardrobe, bookcase, dresser or cabinet. Set its outer width, depth and height in the inspector. Choose **Configure compartments…** to adjust the interior.
@@ -286,7 +308,7 @@ For patterned surfaces set **Pattern angle** and **Offset X** or **Offset Y**. A
 
 ## Configure stairs, roofs and balconies
 
-Choose **Structure** in the catalogue or open **File → Three-storey house** for Rowan townhouse. Select an object in either view. Its settings are in **Inspect**. Ctrl+F also finds objects across floors.
+Choose **Structure** in the catalogue or open **File → Open templates → Three-storey house** for Rowan townhouse. Select an object in either view. Its settings are in **Inspect**. Ctrl+F also finds objects across floors.
 
 - For stairs, choose a straight, left or right quarter turn, or U-turn. Set the number of risers or leave **Auto** on. **Fit height to next floor** aligns the base and total rise. A turn can widen a narrow straight stair, so check the footprint after changing the layout. Keep at least 400 mm of flight width and 250 mm of horizontal run on each leg for a walking link. Change the flight width on an L shape. A U shape splits the width equally. Choose open or closed risers and a railing. The upper opening and printed arrow follow the new route.
 - **Spiral right** and **Spiral left** wind through 270°. Choose a matching width and depth for a circular stair. Increase one dimension for an oval. The width of the flight is measured on the shorter radius and leaves a central well. The open quadrant is the approach to both landings. Enter at the tail of the arrow, then turn as you walk. In Rowan, use Ctrl+F to find **Hall stairs** and switch **Stair layout** to try it. The straight parts of the arrow and its curve show the direction on each storey.
@@ -295,7 +317,7 @@ Choose **Structure** in the catalogue or open **File → Three-storey house** fo
 
 ## Walk between floors and share a tour
 
-Open **File → Two-storey house** for Willow house. Choose **Walk** and hold W to walk up the central flight. The plan follows you to the top floor. Release W and hold S to go back down. On this route the walls stay in place and the floor and ceiling have a matching stairwell. In **Orbit**, select one floor to work on its furniture and room layout.
+Open **File → Open templates → Two-storey house** for Willow house. Choose **Walk** and hold W to walk up the central flight. The plan follows you to the top floor. Release W and hold S to go back down. On this route the walls stay in place and the floor and ceiling have a matching stairwell. In **Orbit**, select one floor to work on its furniture and room layout.
 
 Choose **Export → Save walkthrough**. The default HTML file includes the active floor, visible surfaces, room names, saved viewpoints, lighting and credits. Select **Include all levels** in the walkthrough section to include every floor with visible geometry. This option is separate from the model export. The file contains a copy of the scene and can be inspected or forwarded by a recipient. Check the names, viewpoints, materials and credits before sharing it.
 
@@ -396,6 +418,8 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Move the selection in Orbit | Arrow keys for 10 mm, Shift+arrows for 100 mm |
 | Rotate furniture by 15° in either direction | R or Shift+R |
 | Cut, copy, paste, duplicate | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D |
+| Select all visible objects on this floor | Ctrl+A |
+| Hide selection, show all objects on this floor | H, Shift+H |
 | Group and ungroup furniture | Ctrl+G, Ctrl+Shift+G |
 | Delete selection | Delete or Backspace |
 | Fit both views | F |

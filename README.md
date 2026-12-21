@@ -30,17 +30,19 @@ Run from the repository root. The first build downloads the locked crates. Subse
 
 1. Drag a chair from **Library** onto the plan or into 3D. Select it to adjust dimensions, angle, finish and price in **Inspect**. Use **Ctrl+F** to locate a named object on any floor.
 2. Select a wall and choose a room under **Wall finish** to paint just the portion facing that room. Try moving the wall. Its fitted door moves with it.
-3. Choose **Walk** for first person or **Follow** for third person. Drag to turn and use WASD, ZQSD or the arrow keys to move. Choose **Orbit** and scroll to zoom back out.
+3. Choose **Walk** for first person or **Follow** for third person. Drag the blue dot on the plan to move the visitor and the ring to turn. Set the visitor’s height under **Visitor**. You can also use WASD, ZQSD or the arrow keys to move. Choose **Orbit** and scroll to zoom back out.
 4. Save with **Ctrl+S**. An `.oh3d` project carries its models, textures and source photos. **Ctrl+H** previews earlier edits and saved versions. After an interruption, reopen the project to review its recovery copy.
 
 | Start with | Desktop | Command-line option |
 | --- | --- | --- |
-| Alder apartment, three furnished rooms | File → Furnished example | No arguments |
+| Alder apartment, three furnished rooms | File → Open templates → Furnished example | No arguments |
 | An empty drawing | File → New blank home | `--blank` |
-| Two rooms sharing a 900 mm door | File → Adjoining rooms | `--prototype` |
-| Willow house, stairs and four saved viewpoints | File → Two-storey house | `--duplex` |
-| Rowan townhouse with two staircases, a balcony and a roof | File → Three-storey house | `--townhouse` |
-| An existing project | File → Open | A path ending in `.oh3d` or `.sh3d` |
+| Two rooms sharing a 900 mm door | File → Open templates → Adjoining rooms | `--prototype` |
+| Willow house, stairs and four saved viewpoints | File → Open templates → Two-storey house | `--duplex` |
+| Rowan townhouse with two staircases, a balcony and a roof | File → Open templates → Three-storey house | `--townhouse` |
+| An existing project | File → Open or Open recent | A path ending in `.oh3d` or `.sh3d` |
+
+Use **Ctrl+A** to select all visible objects on the current floor. **H** hides a selection. **Edit → Show hidden** restores individual objects and **Shift+H** restores all on this floor. **File → Floor plan picture** saves the visible plan as a PNG at screen resolution.
 
 Follow the [two-room exercise](docs/editing.md#draw-two-rooms-with-a-shared-door) to draw clear internal room sizes, move the partition 250 mm and print at 1:50. Use **Project** for floors, layers and reusable templates. **Edit → Preferences** offers English, French, German and Spanish, larger controls and stronger contrast. **Ctrl+K** opens [measured entry](docs/editing.md#keyboard-and-view-controls) for furniture, walls, rooms, openings, floors and annotations. **F6** moves through objects on the active floor.
 

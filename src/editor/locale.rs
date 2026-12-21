@@ -105,6 +105,33 @@ pub(super) struct Settings {
     language: Language,
     contrast: bool,
     zoom: f32,
+    #[serde(default = "standing_height")]
+    pub(super) visitor_height: f64,
+}
+fn standing_height() -> f64 {
+    scene::VISITOR_HEIGHT
+}
+
+fn height_controls(ui: &mut Ui, height: &mut f64, imperial: bool) {
+    panels::value(
+        ui,
+        "Visitor height",
+        height,
+        scene::MIN_VISITOR_HEIGHT..=scene::MAX_VISITOR_HEIGHT,
+        imperial,
+    );
+    ui.horizontal(|ui| {
+        ui.label(sub(format!(
+            "{}   {}",
+            tr("Eye height"),
+            length_text(scene::eye_height(*height), imperial)
+        )));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui.small_button(tr("Reset")).clicked() {
+                *height = standing_height();
+            }
+        });
+    });
 }
 impl Settings {
     fn decode(data: &[u8]) -> Option<Self> {
@@ -116,6 +143,9 @@ impl Settings {
         }
         let mut settings: Self = serde_json::from_value(object).ok()?;
         settings.zoom = settings.zoom.clamp(1., 1.5);
+        settings.visitor_height = settings
+            .visitor_height
+            .clamp(scene::MIN_VISITOR_HEIGHT, scene::MAX_VISITOR_HEIGHT);
         Some(settings)
     }
     pub fn load() -> Self {
@@ -131,6 +161,7 @@ impl Settings {
                     .map_or(Language::English, Language::parse),
                 contrast: false,
                 zoom: 1.,
+                visitor_height: standing_height(),
             });
         if let Ok(value) = std::env::var("OH3D_LANG") {
             settings.language = Language::parse(&value)
@@ -173,6 +204,50 @@ impl Settings {
     }
 }
 impl Editor {
+    pub(crate) fn visitor_height(&self) -> f64 {
+        self.settings.visitor_height
+    }
+
+    pub(crate) fn visitor_scale(&self) -> f32 {
+        (self.visitor_height() / scene::VISITOR_HEIGHT) as f32
+    }
+
+    pub(super) fn visitor_menu(&mut self, ui: &mut Ui) {
+        let button = if ui.available_width() > 90. {
+            ui.button(tr("Visitor"))
+        } else {
+            control(ui, "Visitor height", "", false, false)
+        }
+        .on_hover_text(tr("Visitor height"));
+        egui::Popup::from_toggle_button_response(&button)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .layout(egui::Layout::top_down(egui::Align::Min))
+            .show(|ui| {
+                ui.set_width(276.);
+                let mut height = self.visitor_height();
+                height_controls(ui, &mut height, self.project().imperial);
+                if height != self.visitor_height() {
+                    self.settings.visitor_height = height;
+                    self.framing = None;
+                    self.height_changed = true;
+                }
+                ui.separator();
+                ui.label(sub(
+                    "Drag the dot on the plan to move. Drag the ring to turn.",
+                ));
+            });
+    }
+
+    pub(super) fn save_visitor_height(&mut self, ctx: &egui::Context) {
+        // Update the lens live while dragging, persist the final value once.
+        if self.height_changed && !ctx.input(|i| i.pointer.any_down()) {
+            self.height_changed = false;
+            if let Err(e) = self.settings.save() {
+                self.fail(e);
+            }
+        }
+    }
+
     pub fn scale_for_window(&self, w: f32, h: f32) -> f32 {
         self.settings.zoom.min((w / 860.).min(h / 550.).max(1.))
     }
@@ -182,26 +257,42 @@ impl Editor {
         };
         let mut cancel = false;
         let mut save = false;
-        egui::Window::new(tr("Preferences")).anchor(Align2::CENTER_CENTER,[0.,0.]).collapsible(false).resizable(false).show(ctx,|ui|{
-            ui.set_width(344.);
-            ui.label(title("Language"));
-            ui.horizontal_wrapped(|ui|{
-                for (language,name) in Language::CHOICES {ui.selectable_value(&mut pending.language,language,name);}
+        egui::Window::new(tr("Preferences"))
+            .anchor(Align2::CENTER_CENTER, [0., 0.])
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.set_width(344.);
+                ui.label(title("Language"));
+                ui.horizontal_wrapped(|ui| {
+                    for (language, name) in Language::CHOICES {
+                        ui.selectable_value(&mut pending.language, language, name);
+                    }
+                });
+                ui.separator();
+                ui.label(title("Accessibility"));
+                ui.checkbox(&mut pending.contrast, tr("Stronger contrast"));
+                ui.label(tr("Interface size"));
+                ui.horizontal(|ui| {
+                    for n in [100, 110, 125, 140, 150] {
+                        ui.selectable_value(&mut pending.zoom, n as f32 / 100., format!("{n}%"));
+                    }
+                });
+                ui.label(sub(
+                    "Scaling is limited by the window size. Use Tab to move between controls and Enter to activate them.",
+                ));
+                ui.separator();
+                height_controls(ui, &mut pending.visitor_height, self.project().imperial);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    cancel = ui.button(tr("Cancel")).clicked() || ctx.input(|i| i.key_pressed(Key::Escape));
+                    save = primary(ui, "Apply").clicked();
+                });
             });
-            ui.separator();ui.label(title("Accessibility"));
-            ui.checkbox(&mut pending.contrast,tr("Stronger contrast"));
-            ui.label(tr("Interface size"));
-            ui.horizontal(|ui|{
-                for n in [100,110,125,140,150]{ui.selectable_value(&mut pending.zoom,n as f32/100.,format!("{n}%"));}
-            });
-            ui.label(sub("Scaling is limited by the window size. Use Tab to move between controls and Enter to activate them."));
-            ui.separator();
-            ui.horizontal(|ui|{
-                cancel=ui.button(tr("Cancel")).clicked()||ctx.input(|i|i.key_pressed(Key::Escape));
-                save=primary(ui,"Apply").clicked();
-            });
-        });
         if save {
+            if self.view != View::Orbit && self.visitor_height() != pending.visitor_height {
+                self.framing = None;
+            }
             self.settings = pending;
             self.settings.apply(ctx);
             self.preferences = None;
@@ -310,6 +401,11 @@ mod tests {
         let old = Settings::decode(br#"{"french":true,"contrast":true,"zoom":1.25}"#).unwrap();
         assert_eq!(old.language, Language::French);
         assert!(old.contrast && old.zoom == 1.25);
+        assert_eq!(old.visitor_height, scene::VISITOR_HEIGHT);
+        let mut custom = old;
+        custom.visitor_height = 1530.;
+        let bytes = serde_json::to_vec(&custom).unwrap();
+        assert_eq!(Settings::decode(&bytes).unwrap().visitor_height, 1530.);
         let back = Settings::decode(&serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(back.language, old.language);
         assert_eq!(Language::parse("de_CH.UTF-8"), Language::German);

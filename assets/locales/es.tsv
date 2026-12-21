@@ -1605,3 +1605,43 @@ Build furniture in chat	Crear muebles en el chat
 Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.	Describe un mueble o adjunta una foto en el Asistente. Indica las medidas que conozcas. Arrastra la vista previa para girar el mueble. Revisa las piezas y muestras de la foto en Detalles. Pide cambios antes de aplicar. Selecciona el mueble para retocarlo más tarde.
 Recreate this piece with its finishes.	Recrea este mueble con sus acabados.
 1 part	1 pieza
+Open templates	Abrir plantillas
+Open recent	Abrir recientes
+No recent projects	No hay proyectos recientes
+Clear recent projects	Vaciar la lista
+Project unavailable. Check the path or drive. {value}	Proyecto no disponible. Comprueba la ruta o la unidad. {value}
+Floor plan picture…	Imagen del plano…
+Floor plan picture	Imagen del plano
+Could not capture the floor plan. Try again.	No se ha podido capturar el plano. Vuelve a intentarlo.
+Select all    Ctrl+A	Seleccionar todo    Ctrl+A
+Visitor	Visitante
+Visitor height	Estatura del visitante
+Drag to move the visitor	Arrastra para mover al visitante
+Drag to turn the visitor. Shift snaps to 45°.	Arrastra para girar al visitante. Mayús ajusta el giro a pasos de 45°.
+Drag the dot on the plan to move. Drag the ring to turn.	En el plano, arrastra el punto para moverte y el aro para girar.
+Choose a clear spot for the visitor.	Elige un espacio libre para el visitante.
+Hide	Ocultar
+Hide selection	Ocultar selección
+Hide selection    H	Ocultar selección    H
+Show hidden	Mostrar ocultos
+Show all    Shift+H	Mostrar todo    Mayús+H
+Show objects	Mostrar objetos
+Hidden objects ({value})	Objetos ocultos ({value})
+Hidden	Oculto
+Show and inspect	Mostrar e inspeccionar
+Rotate 15°	Girar 15°
+Selection hidden. Use Edit → Show hidden to bring it back.	Selección oculta. Para volver a verla, usa Editar → Mostrar ocultos.
+Objects shown	Objetos visibles
+Some objects are on hidden layers. Open Project to show those layers.	Algunos objetos están en capas ocultas. Abre Proyecto para mostrar esas capas.
+All objects hidden · Shift+H to show	Objetos ocultos · Mayús+H para mostrar
+Templates and recent projects	Plantillas y proyectos recientes
+Choose File → Open templates for four editable examples. Open recent lists the last ten projects. Clearing the list keeps your files.	Archivo → Abrir plantillas ofrece cuatro ejemplos editables. Abrir recientes muestra los diez últimos proyectos. Vaciar la lista conserva los archivos.
+Choose File → Floor plan picture to save the visible plan as a PNG. It keeps the current zoom, grid, labels and selection. Press Esc first for a picture without selection handles.	Archivo → Imagen del plano guarda la vista actual como PNG con el zoom, la cuadrícula, las etiquetas y la selección. Pulsa Esc antes para ocultar los tiradores de selección.
+Hide and restore objects	Ocultar y volver a mostrar objetos
+Select objects and press H to hide them. Use Edit → Show hidden to restore one, or Shift+H for the whole floor. Ctrl+F finds hidden objects too.	Selecciona objetos y pulsa H para ocultarlos. Usa Editar → Mostrar ocultos para recuperar uno o Mayús+H para mostrar todos los de la planta. Ctrl+F también encuentra objetos ocultos.
+Move the visitor	Mover al visitante
+Choose Walk or Follow. Drag the blue dot on the plan to move and the ring to turn. Hold Shift to turn in 45° steps. Set visitor height in the 3D toolbar or Edit → Preferences.	Elige Caminar o Seguir. Arrastra el punto azul del plano para moverte y el aro para girar. Mantén Mayús para girar en pasos de 45°. Cambia la estatura en la barra 3D o en Editar → Preferencias.
+Ctrl+A	Ctrl+A
+H / Shift+H	H / Mayús+H
+Select all visible objects on this floor	Seleccionar todos los objetos visibles de la planta
+Hide selection / show all on this floor	Ocultar selección / mostrar todos en la planta

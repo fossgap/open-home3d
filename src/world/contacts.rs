@@ -41,7 +41,7 @@ pub(super) fn refresh(
     for id in entities.drain(..) {
         commands.entity(id).despawn();
     }
-    let project = editor.project();
+    let project = editor.display_project();
     for level in project
         .levels
         .iter()

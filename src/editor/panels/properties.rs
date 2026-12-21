@@ -1,6 +1,19 @@
 use super::*;
 mod structure;
 mod trim;
+
+fn object_heading(ui: &mut Ui, label: impl Into<String>) -> bool {
+    ui.horizontal_top(|ui| {
+        ui.label(title(label));
+        ui.with_layout(Flow::right_to_left(Align::Min), |ui| {
+            ui.small_button(tr("Hide"))
+                .on_hover_text(tr("Hide selection    H"))
+                .clicked()
+        })
+        .inner
+    })
+    .inner
+}
 pub(in crate::editor) fn value(
     ui: &mut Ui,
     label: &str,
@@ -325,6 +338,34 @@ impl Editor {
         let level = self.level;
         let imp = self.project().imperial;
         let l = self.floor();
+        if self.selection.len() > 1 && self.selection.iter().any(|id| l.item(*id).is_none()) {
+            if object_heading(
+                ui,
+                locale::with_value("{value} selected", self.selection.len()),
+            ) {
+                self.hide_selection();
+                return;
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Copy")).clicked() {
+                    self.copy();
+                }
+                if ui.button(tr("Duplicate")).clicked() {
+                    self.duplicate();
+                }
+                if ui.button(tr("Rotate 15°")).clicked() {
+                    self.rotate(15.);
+                }
+            });
+            ui.separator();
+            if ui
+                .button(RichText::new(tr("Delete selection")).color(RED))
+                .clicked()
+            {
+                self.remove_selection();
+            }
+            return;
+        }
         let Some(layer) = l.layer(id) else { return };
         if l.layers[layer].locked || l.layers[layer].hidden {
             note_box(
@@ -343,11 +384,17 @@ impl Editor {
                 .scene
                 .through_cuts()
                 .clearance(l, level, &item, &self.stairs);
-            ui.label(title(if self.selection.len() > 1 {
-                locale::with_value("{value} selected", self.selection.len())
-            } else {
-                "Furniture".into()
-            }));
+            if object_heading(
+                ui,
+                if self.selection.len() > 1 {
+                    locale::with_value("{value} selected", self.selection.len())
+                } else {
+                    "Furniture".into()
+                },
+            ) {
+                self.hide_selection();
+                return;
+            }
             if self.selection.len() > 1 {
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(tr("Group")).clicked() {
@@ -552,7 +599,10 @@ impl Editor {
                 self.tools.wall_part = SurfacePart::Main;
             }
             let mut local_paint = None;
-            ui.label(title("Wall"));
+            if object_heading(ui, "Wall") {
+                self.hide_selection();
+                return;
+            }
             ui.label(sub("Measurements use the centreline."));
             let lock = ui.checkbox(&mut w.locked, tr("Lock wall"));
             if focus && w.locked {
@@ -684,11 +734,17 @@ impl Editor {
         } else if let Some(r) = l.room(id) {
             let mut r = r.clone();
             let old = r.clone();
-            ui.label(title(if r.boundary.is_empty() {
-                "Floor"
-            } else {
-                "Room"
-            }));
+            if object_heading(
+                ui,
+                if r.boundary.is_empty() {
+                    "Floor"
+                } else {
+                    "Room"
+                },
+            ) {
+                self.hide_selection();
+                return;
+            }
             accessibility::field(&ui.text_edit_singleline(&mut r.name), "Room name", focus);
             ui.label(
                 RichText::new(area_text(self.scene.through_cuts().room_area(l, &r), imp))
@@ -784,7 +840,10 @@ impl Editor {
             let before = o.clone();
             let len = w.length();
             let parent = w.id;
-            ui.label(title(tr(&o.label())));
+            if object_heading(ui, tr(&o.label())) {
+                self.hide_selection();
+                return;
+            }
             ui.label(sub(locale::with_value("Attached to wall {value}", parent)));
             if w.locked {
                 ui.label(tr("Unlock this wall to edit the opening."));
@@ -825,11 +884,17 @@ impl Editor {
         } else if let Some(n) = l.notes.iter().find(|n| n.id == id) {
             let mut n = n.clone();
             let original = n.clone();
-            ui.label(title(if n.end.is_some() {
-                "Dimension"
-            } else {
-                "Label"
-            }));
+            if object_heading(
+                ui,
+                if n.end.is_some() {
+                    "Dimension"
+                } else {
+                    "Label"
+                },
+            ) {
+                self.hide_selection();
+                return;
+            }
             if let Some(e) = &mut n.end {
                 measured(ui, "End X", &mut e.x, -1e6..=1e6, imp, true);
                 value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
@@ -985,6 +1050,15 @@ impl Editor {
         }
         ui.checkbox(&mut self.labels, tr("Room labels"));
         ui.checkbox(&mut self.dimensions, tr("Inside dimensions"));
+        let hidden = self.floor().hidden_ids().count();
+        if hidden > 0 {
+            ui.menu_button(
+                locale::with_value("Hidden objects ({value})", hidden),
+                |ui| {
+                    self.restore_menu(ui);
+                },
+            );
+        }
         ui.separator();
         ui.label(title("Blueprint"));
         if ui.button(tr("Load image, SVG or PDF…")).clicked() {

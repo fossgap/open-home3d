@@ -129,6 +129,22 @@ pub fn icon(p: &egui::Painter, rect: Rect, name: &str, color: Color) {
         p.line_segment([pt(x1, y1), pt(x2, y2)], s);
     };
     match name {
+        "Visitor height" => {
+            circle(8., 4.5, 2.5);
+            path(&[
+                (3., 13.),
+                (3., 11.),
+                (5., 9.),
+                (11., 9.),
+                (13., 11.),
+                (13., 13.),
+            ]);
+            path(&[(6., 12.), (6., 22.)]);
+            path(&[(10., 12.), (10., 22.)]);
+            line(19., 2., 19., 22.);
+            path(&[(16., 5.), (19., 2.), (22., 5.)]);
+            path(&[(16., 19.), (19., 22.), (22., 19.)]);
+        }
         "Attach image" => {
             path(&[
                 (20., 11.),

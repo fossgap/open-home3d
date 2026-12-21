@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 pub(super) struct Object {
     pub id: Id,
+    pub hidden: bool,
     pub label: String,
     pub detail: String,
     pub keywords: String,
@@ -31,6 +32,7 @@ pub(super) fn objects(l: &Level, imperial: bool, all: bool) -> Vec<Object> {
     let d = |mm| dimension(mm, imperial);
     let at = |p| position(p, imperial);
     let mut list = vec![];
+    let hidden_ids: BTreeSet<_> = l.hidden_ids().collect();
     let mut add = |id: Id,
                    layer: usize,
                    kind: &str,
@@ -39,12 +41,16 @@ pub(super) fn objects(l: &Level, imperial: bool, all: bool) -> Vec<Object> {
                    locked: bool,
                    bounds: (Point, Point)| {
         let flags = l.layers[layer];
-        if flags.hidden && !all {
+        let hidden = hidden_ids.contains(&id);
+        if (flags.hidden || hidden) && !all {
             return;
         }
         let mut detail = detail;
         if flags.hidden {
             detail.push_str(&format!(" · {}", tr("Hidden layer")))
+        }
+        if hidden {
+            detail.push_str(&format!(" · {}", tr("Hidden")))
         }
         if flags.locked || locked {
             detail.push_str(&format!(" · {}", tr("Locked")))
@@ -52,6 +58,7 @@ pub(super) fn objects(l: &Level, imperial: bool, all: bool) -> Vec<Object> {
         let label = format!("{} #{id}    {}", tr(kind), tr(name));
         list.push(Object {
             id,
+            hidden,
             label,
             detail,
             keywords: format!("{kind} {name}"),
@@ -194,7 +201,7 @@ pub(super) fn announce(response: &egui::Response, text: &str) {
 
 impl Editor {
     pub(super) fn cycle_object(&mut self, back: bool) {
-        let l = self.floor();
+        let l = self.display_floor();
         let mut groups = BTreeSet::new();
         let mut order = vec![];
         if !l.layers[0].hidden {

@@ -289,8 +289,9 @@ fn draw_grid(p: &Painter, map: Map, rect: Rect) {
 impl Editor {
     pub(super) fn draw_plan(&mut self, p: &Painter, r: Rect, map: Map) {
         let home = self
-            .draft
-            .as_ref()
+            .displayed
+            .as_deref()
+            .or(self.draft.as_ref())
             .unwrap_or_else(|| self.history.project());
         let l = &home.levels[self.level];
         if self.show_grid {
@@ -325,7 +326,7 @@ impl Editor {
                 Color::from_white_alpha((b.opacity * 255.) as u8),
             );
         }
-        let selected = |id| self.selection.contains(&id);
+        let selected = selection_filter(&self.selection);
         if !l.layers[0].hidden {
             for room in &l.rooms {
                 let c = if selected(room.id) {
@@ -439,7 +440,7 @@ impl Editor {
                 for o in &w.openings {
                     opening(p, map, w, o, selected(o.id))
                 }
-                if selected(w.id) {
+                if selected(w.id) && self.selection.len() == 1 {
                     disc(p, map.to_px(w.a), 5.);
                     disc(p, map.to_px(w.b), 5.);
                     badge(
@@ -458,6 +459,10 @@ impl Editor {
                     .filter(|s| s.upper == self.level)
                     .map(|s| Rect::from_points(&s.corners.map(|q| map.to_px(q))).expand(4.))
                     .collect();
+                if self.view != View::Orbit {
+                    let (center, grip) = self.visitor_points(map);
+                    obstacles.push(Rect::from_two_pos(center, grip).expand(12.));
+                }
                 if !l.layers[1].hidden && l.items.len() < 120 {
                     obstacles.extend(
                         l.items
@@ -560,10 +565,13 @@ impl Editor {
                 }
             }
         }
-        for &id in &self.selection {
-            if let Some(i) = l.item(id) {
+        if !self.selection.is_empty() {
+            for i in l.items.iter().filter(|i| selected(i.id)) {
                 let pts = i.points().map(|v| map.to_px(v));
                 p.add(Shape::closed_line(pts.to_vec(), Stroke::new(2.0_f32, BLUE)));
+                if self.selection.len() != 1 {
+                    continue;
+                }
                 let a = pts[0].lerp(pts[1], 0.5);
                 let b = a + (a - map.to_px(i.pos)).normalized() * 25.;
                 line(p, a, b, 1.4, BLUE);
@@ -572,10 +580,7 @@ impl Editor {
             }
         }
         if self.view != View::Orbit {
-            let q = map.to_px(self.walker);
-            let dir = vec2(self.heading.sin(), -self.heading.cos());
-            p.circle(q, 6., BLUE, Stroke::new(1.5_f32, WHITE));
-            p.arrow(q, dir * 27., Stroke::new(2.0_f32, BLUE));
+            self.draw_visitor(p, map);
         }
         if self.tool == Tool::Room && self.plan.cursor.is_none() && self.side == Side::Inspect {
             let room = &self.plan.room;
@@ -599,6 +604,7 @@ impl Editor {
         }
         if self.tool == Tool::Select
             && !l.layers[0].hidden
+            && self.selection.len() == 1
             && let Some(w) = self.selection.first().and_then(|id| l.wall(*id))
         {
             let mid = w.length() * 0.5;
@@ -763,16 +769,26 @@ impl Editor {
         if l.walls.is_empty()
             && l.items.is_empty()
             && l.rooms.is_empty()
+            && l.notes.is_empty()
             && l.blueprint.is_none()
             && self.tool == Tool::Select
+            && self.view == View::Orbit
         {
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                tr("Choose Room or Wall to start drawing"),
-                bold(16.),
-                MUTED,
-            );
+            let hint = tr(if self.floor().hidden_ids().next().is_some() {
+                "All objects hidden · Shift+H to show"
+            } else {
+                "Choose Room or Wall to start drawing"
+            });
+            let hint = if r.width() < 380. {
+                hint.replace(" · ", "\n")
+            } else {
+                hint.to_owned()
+            };
+            let mut job =
+                egui::text::LayoutJob::simple(hint, bold(16.), MUTED, (r.width() - 24.).max(1.));
+            job.halign = egui::Align::Center;
+            let galley = p.layout_job(job);
+            p.galley(r.center() - galley.rect.center().to_vec2(), galley, MUTED);
         }
         if let Some((a, b, index)) = self.trace_highlight() {
             let (a, b) = (map.to_px(a), map.to_px(b));

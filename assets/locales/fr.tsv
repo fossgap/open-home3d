@@ -1605,3 +1605,43 @@ Build furniture in chat	Créer un meuble dans l’assistant
 Describe a piece or attach a photo in Assistant. Include dimensions you know. Drag the preview to rotate it. Check parts and photo samples in Details. Ask for changes before applying. Select the piece to refine it later.	Décrivez un meuble ou joignez une photo dans Assistant. Indiquez les dimensions connues. Faites glisser l’aperçu pour le faire pivoter. Vérifiez les éléments et les échantillons photo dans Détails. Demandez des modifications avant d’appliquer. Sélectionnez le meuble pour le retoucher plus tard.
 Recreate this piece with its finishes.	Reproduis ce meuble avec ses finitions.
 1 part	1 élément
+Open templates	Ouvrir un modèle
+Open recent	Ouvrir un projet récent
+No recent projects	Aucun projet récent
+Clear recent projects	Effacer la liste
+Project unavailable. Check the path or drive. {value}	Projet indisponible. Vérifiez le chemin ou le disque. {value}
+Floor plan picture…	Image du plan…
+Floor plan picture	Image du plan
+Could not capture the floor plan. Try again.	Impossible de capturer le plan. Réessayez.
+Select all    Ctrl+A	Tout sélectionner    Ctrl+A
+Visitor	Visiteur
+Visitor height	Taille du visiteur
+Drag to move the visitor	Faites glisser pour déplacer le visiteur
+Drag to turn the visitor. Shift snaps to 45°.	Faites glisser pour orienter le visiteur. Maj pour tourner par pas de 45°.
+Drag the dot on the plan to move. Drag the ring to turn.	Sur le plan, faites glisser le point pour vous déplacer et l’anneau pour tourner.
+Choose a clear spot for the visitor.	Placez le visiteur dans un espace libre.
+Hide	Masquer
+Hide selection	Masquer la sélection
+Hide selection    H	Masquer la sélection    H
+Show hidden	Afficher les objets masqués
+Show all    Shift+H	Tout afficher    Maj+H
+Show objects	Afficher les objets
+Hidden objects ({value})	Objets masqués ({value})
+Hidden	Masqué
+Show and inspect	Afficher et inspecter
+Rotate 15°	Tourner de 15°
+Selection hidden. Use Edit → Show hidden to bring it back.	Sélection masquée. Pour la retrouver, ouvrez Édition → Afficher les objets masqués.
+Objects shown	Objets affichés
+Some objects are on hidden layers. Open Project to show those layers.	Certains objets se trouvent sur des calques masqués. Affichez-les dans Projet.
+All objects hidden · Shift+H to show	Objets masqués · Maj+H pour afficher
+Templates and recent projects	Modèles et projets récents
+Choose File → Open templates for four editable examples. Open recent lists the last ten projects. Clearing the list keeps your files.	Fichier → Ouvrir un modèle propose quatre exemples modifiables. Ouvrir un projet récent affiche les dix derniers projets. Effacer la liste conserve les fichiers.
+Choose File → Floor plan picture to save the visible plan as a PNG. It keeps the current zoom, grid, labels and selection. Press Esc first for a picture without selection handles.	Fichier → Image du plan enregistre la vue actuelle en PNG avec le zoom, la grille, les libellés et la sélection. Appuyez d’abord sur Échap pour masquer les poignées de sélection.
+Hide and restore objects	Masquer et réafficher des objets
+Select objects and press H to hide them. Use Edit → Show hidden to restore one, or Shift+H for the whole floor. Ctrl+F finds hidden objects too.	Sélectionnez des objets et appuyez sur H pour les masquer. Édition → Afficher les objets masqués permet d’en réafficher un. Maj+H les réaffiche tous sur ce niveau. Ctrl+F trouve aussi les objets masqués.
+Move the visitor	Déplacer le visiteur
+Choose Walk or Follow. Drag the blue dot on the plan to move and the ring to turn. Hold Shift to turn in 45° steps. Set visitor height in the 3D toolbar or Edit → Preferences.	Choisissez Visite ou Suivi. Sur le plan, faites glisser le point bleu pour vous déplacer et l’anneau pour tourner. Maintenez Maj pour tourner par pas de 45°. Réglez la taille du visiteur dans la barre 3D ou dans Édition → Préférences.
+Ctrl+A	Ctrl+A
+H / Shift+H	H / Maj+H
+Select all visible objects on this floor	Sélectionner tous les objets visibles du niveau
+Hide selection / show all on this floor	Masquer la sélection / tout afficher sur ce niveau

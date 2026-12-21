@@ -38,6 +38,7 @@ impl Editor {
         let tilt = dir.y.atan2(dir.x.hypot(dir.z));
         let heading = if mode == View::Walk {
             self.walker = scene::on_plan(pose.eye);
+            self.plan.reveal = Some(self.walker);
             self.heading = dir.x.atan2(-dir.z);
             self.look = tilt;
             self.heading

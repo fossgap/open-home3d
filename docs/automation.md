@@ -181,7 +181,7 @@ For example, the following array moves the partition in the **Adjoining rooms** 
 
 “Add a laptop on the standing desk” checks the actual desk angle and dimensions and searches its free surface. A tabletop proposal requires a supporting piece. The raw `place` command uses the highest work surface that contains the full footprint and falls back to the floor. Overhead fixtures use the ceiling at their centre.
 
-For a measured unit, start with **File → Adjoining rooms** and try “Add a wardrobe 210 x 60 x 220 cm with three compartments, four shelves and 2 drawers in the bedroom”. The search uses the requested footprint. Shelf and drawer counts apply to each compartment. Preview the size and fittings before accepting the change. To vary the layout by compartment, select an existing wardrobe and load the [Fitted wardrobe plugin](../examples/plugins/fitted-cabinet.json).
+For a measured unit, start with **File → Open templates → Adjoining rooms** and try “Add a wardrobe 210 x 60 x 220 cm with three compartments, four shelves and 2 drawers in the bedroom”. The search uses the requested footprint. Shelf and drawer counts apply to each compartment. Preview the size and fittings before accepting the change. To vary the layout by compartment, select an existing wardrobe and load the [Fitted wardrobe plugin](../examples/plugins/fitted-cabinet.json).
 
 ### Furniture geometry
 
