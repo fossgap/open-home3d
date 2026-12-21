@@ -109,9 +109,7 @@ impl Chat {
                 return Action::None;
             }
         }
-        if let Some(reason) = self.session().warning {
-            ui.colored_label(RED, tr(reason));
-        }
+        self.session().show_warning(ui);
         let mut live = !self.hide_live;
         let original = review && editor.draft.is_none();
         let profile = settings.profile();

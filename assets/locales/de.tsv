@@ -1685,3 +1685,11 @@ Apply and restart	Anwenden und neu starten
 The saved home changed or is missing. Save a copy before restarting.	Die gespeicherte Datei wurde geändert oder fehlt. Speichern Sie vor dem Neustart eine Kopie.
 GPU saved. Restart the editor to switch the 3D view.	GPU gespeichert. Starten Sie den Editor für die 3D-Ansicht neu.
 No matching Vulkan compute adapter. Choose Automatic in Graphics or run render-devices to list available devices.	Kein passendes Vulkan-Rechengerät. Wählen Sie unter Grafik die Automatik oder führen Sie render-devices aus, um verfügbare Geräte aufzulisten.
+Format plan text	Plantext formatieren
+Press T, enter a label and choose the font, size and colour in Inspect. Click to place it. Double-click to edit. For exact coordinates, use Ctrl+K then Alt+6.	Drücken Sie T, geben Sie eine Beschriftung ein und wählen Sie in Details Schriftart, Größe und Farbe. Klicken Sie zum Platzieren und doppelklicken Sie zum Bearbeiten. Für genaue Koordinaten drücken Sie Strg+K und dann Alt+6.
+Read the rulers	Lineale ablesen
+Turn on Rulers beside Grid. The blue marks show the pointer’s position along the top and left edges of the plan. Change units in the status bar.	Aktivieren Sie Lineale neben Raster. Blaue Markierungen zeigen die Zeigerposition am oberen und linken Planrand. Die Maßeinheit ändern Sie in der Statusleiste.
+Choose a GPU	GPU wählen
+Click the graphics indicator in the lower right. Choose a Vulkan device or Automatic. Apply uses it for new renders. Save your work before restarting to switch the 3D view.	Klicken Sie unten rechts auf die Grafikanzeige. Wählen Sie ein Vulkan-Gerät oder Automatisch. Anwenden übernimmt die Auswahl für neue Renderaufträge. Speichern Sie Ihre Arbeit und starten Sie den Editor für die 3D-Ansicht neu.
+Reopen chats and images	Chats und Bilder wieder öffnen
+Open Chats in Assistant to find locally saved conversations. Click an attachment to preview it, scroll to zoom and drag to pan. Esc closes the image. Delete chat removes the local messages and images.	Unter Chats im Assistenten finden Sie lokal gespeicherte Gespräche. Klicken Sie auf einen Anhang, zoomen Sie mit dem Mausrad und verschieben Sie das Bild durch Ziehen. Esc schließt das Bild. Chat löschen entfernt die lokalen Nachrichten und Bilder.

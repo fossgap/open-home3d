@@ -61,7 +61,7 @@ The model stores millimetres. Use **Metric** in the status bar to switch to feet
 
 Press **T** or choose **Text**. Type the label in **Inspect**, set its appearance, then click the plan. To choose a position first, click with an empty field and type over the selected placeholder. Press **Enter** for a new line. Double-click an existing label to replace the text, or select it and press **F7**. Drag anywhere on a label to move it.
 
-Choose Lato, Liberation Sans, Liberation Serif or Liberation Mono, a size from 5 to 144 pt, and bold, italic or underline. Alignment sets which edge or centre stays at the X and Y coordinates. **Angle** rotates around that point. Turn off **Background** for transparent lettering, or click either colour to change it. **Reset** restores the formatting and keeps the words and position. The next label uses the most recently edited style.
+Choose Lato, Liberation Sans, Liberation Serif or Liberation Mono, a size from 5 to 144 pt, and bold, italic or underline. Alignment sets which edge or centre stays at the X and Y coordinates. **Angle** rotates around that point. Turn off **Background** for transparent lettering, or click either colour to change it. **Reset** restores the formatting and keeps the words and position. The next label uses the most recently edited style. For exact placement, press **Ctrl+K**, then **Alt+6**. Enter the label and its X and Y coordinates, adjust the same formatting controls and click **Insert**.
 
 The point size stays constant while zooming and on printed sheets. PDF and PNG render the bundled faces. SVG keeps editable text and names the font, so an external viewer can substitute a local font if the original is missing.
 

@@ -1,7 +1,7 @@
 use super::*;
 use egui::{Align, Frame, Layout as Flow, Margin, ScrollArea};
 mod properties;
-pub(super) use properties::{number, sample, value};
+pub(super) use properties::{format_label, number, sample, value};
 mod swatches;
 
 mod menus;

@@ -208,6 +208,7 @@ impl Editor {
         } else if self.job.is_some()
             || self.tools.live()
             || self.tools.waiting()
+            || self.tools.reviewing()
             || self.draft.is_some()
             || self.anchor.is_some()
             || !self.polygon.is_empty()

@@ -70,6 +70,18 @@ impl Settings {
     pub fn editing(&self) -> bool {
         self.form.is_some()
     }
+    pub(super) fn has_pending_changes(&self) -> bool {
+        let Some(form) = &self.form else {
+            return false;
+        };
+        // A missing session key opens the form automatically and resets its
+        // authentication choice. Simply viewing that form is safe to leave.
+        let mut initial = form.original.clone().unwrap_or_default();
+        if form.original.is_some() && self.missing_key() {
+            initial.auth = Auth::None;
+        }
+        form.job.is_some() || !form.key.is_empty() || form.profile != initial
+    }
     fn missing_key(&self) -> bool {
         let p = self.profile();
         match p.auth {
@@ -693,6 +705,19 @@ mod tests {
             forget_chats: None,
             error: String::new(),
         }
+    }
+
+    #[test]
+    fn untouched_setup_does_not_block_restart_but_unsaved_input_does() {
+        let mut s = settings(Auth::Session);
+        s.edit();
+        assert!(s.editing() && !s.has_pending_changes());
+        s.form.as_mut().unwrap().key = Secret::new("temporary-test-value".into());
+        assert!(s.has_pending_changes());
+        s.form = Some(Form::new(None));
+        assert!(!s.has_pending_changes());
+        s.form.as_mut().unwrap().profile.model = "another-model".into();
+        assert!(s.has_pending_changes());
     }
 
     #[test]

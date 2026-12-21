@@ -73,6 +73,22 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Move the visitor",
         "Choose Walk or Follow. Drag the blue dot on the plan to move and the ring to turn. Hold Shift to turn in 45° steps. Set visitor height in the 3D toolbar or Edit → Preferences.",
     ),
+    (
+        "Format plan text",
+        "Press T, enter a label and choose the font, size and colour in Inspect. Click to place it. Double-click to edit. For exact coordinates, use Ctrl+K then Alt+6.",
+    ),
+    (
+        "Read the rulers",
+        "Turn on Rulers beside Grid. The blue marks show the pointer’s position along the top and left edges of the plan. Change units in the status bar.",
+    ),
+    (
+        "Choose a GPU",
+        "Click the graphics indicator in the lower right. Choose a Vulkan device or Automatic. Apply uses it for new renders. Save your work before restarting to switch the 3D view.",
+    ),
+    (
+        "Reopen chats and images",
+        "Open Chats in Assistant to find locally saved conversations. Click an attachment to preview it, scroll to zoom and drag to pan. Esc closes the image. Delete chat removes the local messages and images.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[

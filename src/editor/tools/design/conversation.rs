@@ -96,6 +96,7 @@ struct Turn {
 struct Thread {
     id: u64,
     saved: Option<archive::Saved>,
+    unsaved: bool,
     restoring: Option<Task<Vec<Turn>>>,
     entries: Vec<Turn>,
     text: String,
@@ -411,12 +412,17 @@ impl Editor {
     pub(in crate::editor) fn chat_needs_attention(&self) -> bool {
         let chat = &self.tools.design.chat;
         chat.pending.is_some()
-            || chat.settings.as_ref().is_some_and(Settings::editing)
+            || chat
+                .settings
+                .as_ref()
+                .is_some_and(Settings::has_pending_changes)
             || chat.chats.values().any(|sessions| {
-                sessions.warning.is_some()
-                    || sessions.threads.iter().any(|t| {
-                        !t.text.trim().is_empty() || t.image.is_some() || t.loading.is_some()
-                    })
+                sessions.threads.iter().any(|t| {
+                    t.unsaved
+                        || !t.text.trim().is_empty()
+                        || t.image.is_some()
+                        || t.loading.is_some()
+                })
             })
     }
 

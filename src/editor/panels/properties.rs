@@ -1,5 +1,6 @@
 use super::*;
 mod lettering;
+pub(in crate::editor) use lettering::format_label;
 mod structure;
 mod trim;
 

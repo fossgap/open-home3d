@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -525,6 +525,8 @@ def exercise_graphics(root):
 
     if devices:
         with editor("graphics", path) as window:
+            window.click(1171, 26)  # Opening unconfigured chat must not block restart.
+            window.click(1171, 26)
             window.click(258, 26)
             window.click(307, 760)
             window.click(855, 640)  # Edit > Preferences > Graphics
@@ -630,7 +632,23 @@ def exercise_lettering(root):
         window.click(18, 481)
         window.shot("label-transparent")
         window.key("ctrl+s")
-        assert read(path)["notes"][0]["style"]["background"] is None
+        first, = read(path)["notes"]
+        assert first["style"]["background"] is None
+        window.key("ctrl+k")
+        window.key("alt+6")
+        xdo("type", "--delay", "45", "Table")
+        window.key("Tab")
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", "1.25m")
+        window.click(160, 484)  # Toggle underline just for the measured label.
+        window.shot("label-measured-preview")
+        assert read(path)["notes"] == [first]
+        window.click(48, 694)
+        window.key("ctrl+s")
+        original, measured = read(path)["notes"]
+        assert original == first
+        assert measured["text"] == "Table" and measured["pos"] == [1250, 1500], measured
+        assert measured["style"] == {**first["style"], "underline": False}, measured
         xdo("windowsize", window.id, 860, 550)
         time.sleep(.65)
         window.shot("label-compact")
@@ -1502,6 +1520,39 @@ def exercise_chat_storage(root):
             window.click(56, 371)
             assert not record.exists()
             assert path.read_bytes() == original
+
+
+def exercise_chat_retry(root):
+    """Retry a failed local write, migrate on first save, fork on Save as."""
+    folder = root / "state/open-home3d/chats"
+    first = root / "chat-home.oh3d"
+    copy = root / "chat-copy.oh3d"
+    with Provider() as provider, provider.configured(), editor("chat-retry") as window:
+        window.click(1171, 26)
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        assert not folder.exists()
+        # A regular file temporarily prevents creation of the history directory.
+        folder.write_text("temporarily unavailable")
+        submit_chat(window, "advice")
+        time.sleep(.65)
+        window.shot("retry-failed")
+        assert len(provider.requests) == 2
+        folder.unlink()
+        window.click(30, 264)
+        window.shot("retry-available")
+        record, = folder.rglob("*.jsonl")
+        assert record.parent.name == "unsaved" and b"largest room" in record.read_bytes()
+        window.key("ctrl+shift+s")
+        choose_path(window, first, "first-save")
+        path, = folder.rglob("*.jsonl")
+        assert first.exists() and not record.exists() and path.parent.name != "unsaved"
+        assert b"largest room" in path.read_bytes()
+        window.key("ctrl+shift+s")
+        choose_path(window, copy, "second-save")
+        assert copy.exists() and path.exists()
+        files = list(folder.rglob("*.jsonl"))
+        assert len(files) == 2 and all(b"largest room" in r.read_bytes() for r in files)
+        assert len(provider.requests) == 2
 
 
 def exercise_furniture_chat(root):

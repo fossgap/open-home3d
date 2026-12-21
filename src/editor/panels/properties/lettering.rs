@@ -17,6 +17,10 @@ pub(super) fn edit(ui: &mut Ui, text: &mut String, style: &mut LabelStyle, focus
         field.state.store(ui.ctx(), field.response.id);
         field.response.scroll_to_me(Some(Align::Min));
     }
+    format_label(ui, style);
+}
+
+pub(in crate::editor) fn format_label(ui: &mut Ui, style: &mut LabelStyle) {
     ui.separator();
     ui.horizontal(|ui| {
         ui.label(tr("Font"));

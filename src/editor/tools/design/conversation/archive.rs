@@ -171,6 +171,17 @@ impl Thread {
 }
 
 impl Sessions {
+    pub(super) fn show_warning(&mut self, ui: &mut Ui) {
+        if self.current().unsaved {
+            ui.colored_label(RED, tr(WRITE_ERROR));
+            if ui.small_button(tr("Retry")).clicked() {
+                self.save();
+            }
+        } else if let Some(reason) = self.warning {
+            ui.colored_label(RED, tr(reason));
+        }
+    }
+
     fn open(folder: Option<PathBuf>, fresh: bool) -> Self {
         let mut sessions = Self::default();
         let Some(dir) = folder else {
@@ -213,13 +224,12 @@ impl Sessions {
     }
 
     pub(super) fn save(&mut self) {
-        if let Some(dir) = self.folder.clone() {
-            if self.current().write(&dir).is_err() {
-                self.warning = Some(WRITE_ERROR);
-            } else if self.warning == Some(WRITE_ERROR) {
-                self.warning = None;
-            }
-        }
+        // A successful save in a different chat must never clear this one’s
+        // warning or make it safe to restart with unwritten messages.
+        let dir = self.folder.clone();
+        let thread = self.current();
+        thread.unsaved =
+            !thread.entries.is_empty() && dir.is_none_or(|dir| thread.write(&dir).is_err());
     }
 
     pub(super) fn restore(&mut self, ui: &mut Ui) -> bool {
@@ -314,10 +324,10 @@ impl Editor {
                 if thread.entries.is_empty() && thread.saved.is_some() {
                     continue;
                 }
-                let old = thread.saved.clone();
-                if thread.write(&dir).is_err() {
-                    next.warning = Some(WRITE_ERROR);
-                } else if first_save
+                let old = thread.saved.take();
+                thread.unsaved = thread.write(&dir).is_err();
+                if !thread.unsaved
+                    && first_save
                     && let Some(file) = old
                     && file.delete().is_err()
                 {
@@ -348,6 +358,37 @@ mod tests {
             tools: vec![("list_catalog".into(), None)],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn only_unwritten_turns_block_a_restart_when_storage_is_unavailable() {
+        let mut sessions = Sessions::open(None, false);
+        assert!(!sessions.current().unsaved);
+        sessions
+            .current()
+            .entries
+            .push(turn("Where?", Status::Answered));
+        sessions.save();
+        assert!(sessions.current().unsaved);
+        sessions.new_chat();
+        let dir = tempfile::tempdir().unwrap();
+        sessions.folder = Some(dir.path().to_owned());
+        sessions
+            .current()
+            .entries
+            .push(turn("Again?", Status::Answered));
+        sessions.save();
+        assert!(!sessions.current().unsaved);
+        sessions.remove();
+        assert!(sessions.current().unsaved);
+        sessions.save();
+        assert!(!sessions.current().unsaved);
+        assert_eq!(
+            sessions.current().saved.as_ref().unwrap().load().unwrap()[0]
+                .exchange
+                .question,
+            "Where?"
+        );
     }
 
     #[test]

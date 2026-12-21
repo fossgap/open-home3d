@@ -45,6 +45,7 @@ impl Mode {
 
 struct Fields {
     mode: Mode,
+    label_style: LabelStyle,
     values: Vec<(&'static str, String)>,
     choice: usize,
     focus: Option<usize>,
@@ -192,6 +193,7 @@ impl Fields {
         };
         Self {
             mode,
+            label_style: LabelStyle::default(),
             values,
             choice: 0,
             focus: Some(0),
@@ -254,7 +256,7 @@ impl Fields {
                     return Err("Enter the label text.".into());
                 }
                 Command::Note {
-                    style: Default::default(),
+                    style: self.label_style,
                     at: point(1)?,
                     text: get(0).into(),
                     end: None,
@@ -352,7 +354,10 @@ impl Insert {
             ui.horizontal_wrapped(|ui| options(ui, &mut mode));
         }
         if mode != self.fields.mode {
-            self.fields = Fields::new(mode, p, level, self.old_selection.first().copied());
+            self.fields = Fields {
+                label_style: self.fields.label_style,
+                ..Fields::new(mode, p, level, self.old_selection.first().copied())
+            };
         }
         let fields = &mut self.fields;
         let metric = if p.imperial { "in" } else { "mm" };
@@ -436,6 +441,9 @@ impl Insert {
                                 ui.label(sub(unit));
                             }
                         });
+                    }
+                    if mode == Label {
+                        panels::format_label(ui, &mut fields.label_style);
                     }
                     if matches!(mode, Floor | Void) {
                         let count = fields.values.len();
@@ -550,7 +558,10 @@ impl Editor {
             .chain(CATALOG.iter().map(|i| Part::new(i.key, i.name)))
             .collect();
         self.insert = Some(Insert {
-            fields: Fields::new(mode, p, self.level, id),
+            fields: Fields {
+                label_style: self.label_style,
+                ..Fields::new(mode, p, self.level, id)
+            },
             catalogue,
             old_plan: std::mem::take(&mut self.plan),
             old_selection: std::mem::take(&mut self.selection),
@@ -567,6 +578,7 @@ impl Editor {
         self.begin_insert();
         if let Some(insert) = &mut self.insert {
             insert.fields = Fields::new(Void, self.history.project(), self.level, Some(id));
+            insert.fields.label_style = self.label_style;
         }
     }
 
@@ -666,6 +678,9 @@ impl Editor {
             && let Ok(command) = cmd
         {
             if let Some(id) = self.execute(command) {
+                if f.fields.mode == Label {
+                    self.label_style = f.fields.label_style;
+                }
                 self.select(Some(id), false);
                 self.check_clearance(id);
             } else {
@@ -762,6 +777,8 @@ mod tests {
             }
             if mode == Label {
                 f.values[0].1 = "Porch".into();
+                f.label_style.font = LabelFont::LiberationMono;
+                f.label_style.size = 17;
             }
             let c = f
                 .command(p.imperial, Some(&Part::new("bench", "Bench")))
@@ -775,5 +792,8 @@ mod tests {
         assert_eq!(l.rooms.len(), 2);
         assert_eq!(l.notes.len(), 2);
         assert_eq!(l.notes[1].text, "Porch");
+        assert_eq!(l.notes[1].style.font, LabelFont::LiberationMono);
+        assert_eq!(l.notes[1].style.size, 17);
+        assert_eq!(l.notes[0].style, LabelStyle::default());
     }
 }

@@ -22,7 +22,7 @@ The furniture test sent GPT-6 Astra a generated view of a cabinet, its closed me
 
 The OpenAI-compatible Chat Completions path also worked with `gpt-4.1-mini` and an external Ollama server. A small Qwen2.5 1.5B model answered a room query and handled a rename with an explicit ID. It guessed an invalid ID in a combined request. The editor rejected that proposal. Model quality and tool support affect the results.
 
-The desktop `chat_storage` case sends a local fixture image, removes its source, reopens the editor twice, checks the image during review, verifies a follow-up request and deletes the saved conversation. The home stays unchanged throughout.
+The desktop `chat_storage` case sends a local fixture image, removes its source, reopens the editor twice, checks the image during review, verifies a follow-up request and deletes the saved conversation. The home stays unchanged throughout. The `chat_retry` case blocks the history directory, restores access and retries a local write without contacting the provider. It verifies how the first save and Save as carry the conversation to each home.
 
 The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
 
@@ -221,7 +221,7 @@ app=target/release/open-home3d
 python3 scripts/test-cold-render.py "$app" --rounds 32
 python3 scripts/test-video-recovery.py "$app"
 python3 scripts/test-desktop.py "$app"
-python3 scripts/test-desktop.py "$app" --test graphics --test rulers --test lettering --test picture --test chat_storage
+python3 scripts/test-desktop.py "$app" --test graphics --test rulers --test lettering --test picture --test chat_storage --test chat_retry
 cargo test --locked --workspace --test gpu explicit_adapter -- --ignored
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test navigation
