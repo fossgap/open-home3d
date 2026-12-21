@@ -113,6 +113,8 @@ impl Drawing {
         Self::page(p, idx, paper, false, 0)
     }
     pub fn page(p: &Project, idx: usize, paper: Paper, all: bool, number: usize) -> Result<Self> {
+        let visible = p.for_display();
+        let p = visible.as_ref();
         let count = paper.pages(p, all);
         let info = paper.info(p, idx, all, number)?;
         let idx = info.level;

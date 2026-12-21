@@ -216,9 +216,12 @@ impl Opening {
         }
     }
     pub fn walkable(&self) -> bool {
+        self.walkable_at(1800.)
+    }
+    pub(crate) fn walkable_at(&self, clearance: f64) -> bool {
         self.kind != OpeningKind::Window
             && self.sill <= 35.
-            && self.height >= 1800.
+            && self.height >= clearance
             && self
                 .original()
                 .is_none_or(|m| m.rest.is_some() || !m.closed)
@@ -319,7 +322,10 @@ impl Opening {
         }
     }
     pub fn barriers(&self, wall: &Wall) -> Vec<[Point; 2]> {
-        if self.sill >= 1800. || self.sill + self.height <= 35. {
+        self.barriers_below(wall, 1800.)
+    }
+    pub(crate) fn barriers_below(&self, wall: &Wall, clearance: f64) -> Vec<[Point; 2]> {
+        if self.sill >= clearance || self.sill + self.height <= 35. {
             return vec![];
         }
         if self.kind == OpeningKind::Window

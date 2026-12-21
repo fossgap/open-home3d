@@ -14,6 +14,7 @@ impl Item {
             angle: 0.,
             group: None,
             locked: false,
+            hidden: false,
             preset: None,
             ..self.clone()
         }

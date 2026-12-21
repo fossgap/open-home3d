@@ -18,13 +18,19 @@ impl Stairway {
             width: self.path.width * 0.001,
         }
     }
-    pub(crate) fn gate(&self, from: [f64; 2], to: [f64; 2], upstairs: bool) -> Landing {
+    pub(crate) fn gate(
+        &self,
+        from: [f64; 2],
+        to: [f64; 2],
+        upstairs: bool,
+        overhead: f64,
+    ) -> Landing {
         if self.measured() {
             self.trace().landing(from, to, upstairs)
         } else {
             self.path
                 .profile
-                .landing(from, to, upstairs, self.has_underpass())
+                .landing(from, to, upstairs, self.has_clearance(overhead))
         }
     }
 

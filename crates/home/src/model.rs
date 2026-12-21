@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 mod appearance;
 mod baseboard;
 mod horizon;
+mod visibility;
 pub use appearance::{MapChannel, Optics, SurfaceMaps, TextureMapping};
 pub use baseboard::{Baseboard, Baseboards};
 pub use horizon::{Horizon, Landscape};
@@ -237,6 +238,8 @@ pub enum OpeningKind {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Opening {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub kind: OpeningKind,
     pub offset: f64,
     pub width: f64,
@@ -261,6 +264,7 @@ impl Opening {
         };
         Self {
             id,
+            hidden: false,
             kind,
             offset,
             width,
@@ -288,6 +292,8 @@ pub enum WallSide {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Wall {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub a: Point,
     pub b: Point,
     pub thickness: f64,
@@ -309,6 +315,7 @@ impl Wall {
     pub fn new(id: Id, a: Point, b: Point) -> Self {
         Self {
             id,
+            hidden: false,
             a,
             b,
             thickness: THICKNESS,
@@ -485,6 +492,8 @@ impl Wall {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Room {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub name: String,
     pub points: Vec<Point>,
     /// Inner contours in the same world frame as the outside edge.
@@ -521,6 +530,7 @@ impl Room {
     pub fn new(id: Id, name: String, points: Vec<Point>) -> Self {
         Self {
             id,
+            hidden: false,
             name,
             points,
             voids: vec![],
@@ -663,6 +673,8 @@ impl ModelStyle {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub kind: String,
     pub name: String,
     pub pos: Point,
@@ -769,8 +781,11 @@ impl Item {
         self.pads().any(|pad| pad.contains(p))
     }
     pub fn walkable(&self) -> bool {
+        self.walkable_at(1850.)
+    }
+    pub(crate) fn walkable_at(&self, clearance: f64) -> bool {
         self.height + self.elevation < 65.
-            || self.elevation >= 1850.
+            || self.elevation >= clearance
             || (self.kind == "stairs" && self.shaft.is_none())
             || matches!(self.kind.as_str(), "roof" | "outlet" | "switch")
     }
@@ -826,6 +841,8 @@ impl Item {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub pos: Point,
     pub text: String,
     pub end: Option<Point>,
@@ -981,6 +998,7 @@ impl Level {
         let layer = self.layer(id).ok_or("Unknown object")?;
         if self.layers[layer].locked
             || self.layers[layer].hidden
+            || self.object_hidden(id)
             || self.item(id).is_some_and(|i| i.locked)
             || self
                 .wall(id)

@@ -196,6 +196,7 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             let dim = t == "dimensionLine";
             p.levels[index].notes.push(Note {
                 id,
+                hidden: n.attribute("visible") == Some("false"),
                 pos: pos(n, if dim { "Start" } else { "" })?,
                 end: if dim { Some(pos(n, "End")?) } else { None },
                 text: n
@@ -231,6 +232,11 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
         i.elevation = elevation.max(0.);
         i.price = attr(n, "price", 0.)?.max(0.);
         i.locked = n.attribute("movable") == Some("false");
+        i.hidden = n.attribute("visible") == Some("false")
+            || n.ancestors().any(|ancestor| {
+                ancestor.has_tag_name("furnitureGroup")
+                    && ancestor.attribute("visible") == Some("false")
+            });
         i.read_shaft(
             n.attribute("staircaseCutOutShape"),
             n.attribute("modelMirrored") == Some("true"),

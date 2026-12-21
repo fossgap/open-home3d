@@ -110,6 +110,8 @@ impl Clipboard {
     }
 
     fn capture(p: &Project, level: usize, ids: &[Id], interior: bool) -> Result<Self> {
+        let visible = p.for_display();
+        let p = visible.as_ref();
         let l = p.levels.get(level).ok_or("Unknown level")?;
         let ids = ids.iter().copied().collect::<BTreeSet<_>>();
         if ids.is_empty()

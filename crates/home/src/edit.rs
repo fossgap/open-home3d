@@ -537,6 +537,7 @@ impl Command {
                 let id = p.id();
                 p.levels[level].notes.push(Note {
                     id,
+                    hidden: false,
                     pos: *at,
                     text: text.clone(),
                     end: *end,

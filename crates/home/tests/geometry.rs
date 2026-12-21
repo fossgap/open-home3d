@@ -322,3 +322,41 @@ fn extending_in_any_direction_preserves_the_original_room_name_and_material() {
         assert_ne!(l.room(added).unwrap().name, keep.name);
     }
 }
+#[test]
+fn visitor_height_matches_walking_and_plan_placement_clearances() {
+    let mut p = Project::prototype();
+    let opening = &mut p.levels[0].walls[6].openings[0];
+    opening.kind = OpeningKind::Passage;
+    opening.height = 1600.;
+    let shelf = pt(2000., 1800.);
+    p.add_item(0, "sofa", shelf).unwrap();
+    let item = &mut p.levels[0].items[0];
+    item.elevation = 1950.;
+    item.height = 250.;
+    let l = &p.levels[0];
+    let cuts = l.through_cuts();
+    let threshold = l.walls[6].point(l.walls[6].openings[0].offset);
+    let offset = pt(650., 0.);
+    for (height, fits_door, fits_shelf) in [
+        (1200., true, true),
+        (scene::VISITOR_HEIGHT, false, true),
+        (2100., false, false),
+    ] {
+        let visitor = cuts.visitor(height);
+        for (point, fits) in [(threshold, fits_door), (shelf, fits_shelf)] {
+            assert_eq!(visitor.can_walk(l, point, 160.), fits);
+            assert_eq!(p.visitor_landing(&[], 0, point, visitor).is_some(), fits);
+        }
+        let start = threshold - offset;
+        let delta = 2. * offset;
+        let single = visitor.walk(l, start, delta);
+        let (_, building, feet) = p.walk_at_height(&[], (0, start, None), delta, visitor);
+        assert_eq!(single.x > threshold.x, fits_door);
+        assert_eq!(building.x > threshold.x, fits_door);
+        assert_eq!(feet, 0.);
+    }
+    assert_eq!(
+        cuts.can_walk(l, shelf, 160.),
+        cuts.visitor(scene::VISITOR_HEIGHT).can_walk(l, shelf, 160.)
+    );
+}

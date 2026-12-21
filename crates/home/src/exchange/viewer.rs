@@ -195,6 +195,8 @@ pub fn html(p: &Project, level: usize) -> Result<Vec<u8>> {
 /// The exported page contains visible geometry, navigation data and attribution.
 /// Original files, blueprint, edit history and prices stay on the author's machine.
 pub fn tour(p: &Project, level: usize, all_levels: bool) -> Result<Vec<u8>> {
+    let visible = p.for_display();
+    let p = visible.as_ref();
     if level >= p.levels.len() {
         return Err("Unknown floor".into());
     }

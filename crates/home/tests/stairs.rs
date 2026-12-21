@@ -346,6 +346,25 @@ fn crossing_under_the_high_steps_is_limited_by_the_risers_and_beams() {
             ..Default::default()
         })));
         let links = p.stairways();
+        if open {
+            let cuts = p.levels[0].through_cuts();
+            let start = pt(1300., 2000.);
+            let delta = pt(1100., 0.);
+            for (height, fits) in [(1000., true), (2450., false)] {
+                let (_, end, feet) =
+                    p.walk_at_height(&links, (0, start, None), delta, cuts.visitor(height));
+                assert_eq!(
+                    end.distance(start + delta) < 0.01,
+                    fits,
+                    "{height} mm at {end:?}"
+                );
+                assert_eq!(feet, 0.);
+                assert_eq!(
+                    p.visitor_landing(&links, 0, start + delta, cuts.visitor(height)),
+                    fits.then_some(0.)
+                );
+            }
+        }
         for (z, high) in [(1500., true), (3250., false)] {
             let (n, under, height) = p.walk_levels(&links, 0, pt(1300., z), pt(1100., 0.));
             assert_eq!(n, 0);

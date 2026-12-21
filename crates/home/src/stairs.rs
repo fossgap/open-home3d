@@ -65,13 +65,14 @@ impl Stairway {
     pub fn entrance(l: &Level, level: usize, links: &[Self]) -> (Point, f32) {
         Self::entrance_in(l, level, links, &l.through_cuts())
     }
-    pub fn entrance_in(
+    pub fn entrance_in<'a>(
         l: &Level,
         level: usize,
         links: &[Self],
-        cuts: &ThroughCuts,
+        visitor: impl Into<Visitor<'a>>,
     ) -> (Point, f32) {
-        let start = visit_start_in(l, cuts);
+        let visitor = visitor.into();
+        let start = visit_start_in(l, visitor);
         let Some(flight) = links
             .iter()
             .find(|f| f.connects(level) && f.contains(start.0))
@@ -82,7 +83,7 @@ impl Stairway {
         for space in [650., 350., 175.] {
             let at = door - dir * space;
             if l.rooms.iter().any(|r| r.contains(at))
-                && cuts.can_walk(l, at, 160.)
+                && visitor.can_walk(l, at, 160.)
                 && !links.iter().any(|f| f.connects(level) && f.contains(at))
             {
                 let d = door - at;
@@ -220,16 +221,22 @@ impl Stairway {
             || edges(&self.outline).any(|(a, b)| segment_projection(at, a, b).1 < radius)
     }
     pub(crate) fn has_underpass(&self) -> bool {
-        self.underside.iter().any(|&(_, base)| base >= 1850.)
+        self.has_clearance(1850.)
+    }
+    pub(crate) fn has_clearance(&self, overhead: f64) -> bool {
+        self.underside.iter().any(|&(_, base)| base >= overhead)
     }
     pub(crate) fn low_parts(&self) -> impl Iterator<Item = crate::footprint::Pad> + '_ {
+        self.parts_below(1850.)
+    }
+    fn parts_below(&self, overhead: f64) -> impl Iterator<Item = crate::footprint::Pad> + '_ {
         self.underside
             .iter()
-            .filter(|(_, base)| *base < 1850.)
+            .filter(move |(_, base)| *base < overhead)
             .map(|&(p, _)| p)
     }
-    pub(crate) fn blocked_below(&self, at: Point, radius: f64) -> bool {
-        self.low_parts().any(|p| p.blocks(at, radius))
+    pub(crate) fn blocked_below(&self, at: Point, radius: f64, overhead: f64) -> bool {
+        self.parts_below(overhead).any(|p| p.blocks(at, radius))
     }
     pub fn obstruction(&self, level: usize, item: &Item) -> Option<&'static str> {
         if !self.connects(level) || self.item == item.id || item.elevation >= 2000. {
@@ -290,7 +297,7 @@ fn enclosing_room(level: &Level, parts: &[[Point; 4]]) -> Option<Id> {
 }
 impl Project {
     pub fn stairways(&self) -> Vec<Stairway> {
-        self.stair_links(true)
+        self.for_display().stair_links(true)
     }
     /// Costing and placement include the physical openings even with their
     /// drawing layers temporarily hidden.
@@ -371,6 +378,59 @@ impl Project {
         }
         result
     }
+    /// Validate a direct placement from the plan at the same height as a
+    /// walking visitor. A drag can cross walls, but cannot end inside one.
+    pub fn visitor_landing(
+        &self,
+        links: &[Stairway],
+        level: usize,
+        pos: Point,
+        visitor: Visitor<'_>,
+    ) -> Option<f64> {
+        let floor = self.levels.get(level)?;
+        // A plan drop has no approach direction. Prefer a tread on the
+        // active storey's half of the flight. Its far half may instead be
+        // an opening above the flight, or a low beam over the lower floor.
+        let mut blocked = false;
+        let mut tread = None;
+        for flight in links
+            .iter()
+            .filter(|s| s.connects(level) && s.contains(pos))
+        {
+            let upstairs = level == flight.upper;
+            if (flight.progress(pos) >= 0.5) == upstairs {
+                let at = (flight.local(pos) * 0.001).to_array();
+                if !matches!(
+                    flight.gate(at, at, upstairs, visitor.overhead),
+                    Landing::Blocked
+                ) {
+                    tread = Some(flight);
+                    break;
+                }
+                blocked = true;
+            } else if upstairs
+                || !flight.has_clearance(visitor.overhead)
+                || flight.blocked_below(pos, 160., visitor.overhead)
+            {
+                blocked = true;
+            }
+        }
+        if blocked && tread.is_none() {
+            return None;
+        }
+        let height = tread.map_or(floor.elevation, |s| s.height(self, pos));
+        let traced = tread.is_some_and(Stairway::measured);
+        visitor
+            .can_walk_route(
+                floor,
+                pos,
+                160.,
+                links,
+                (level, traced, height - floor.elevation),
+            )
+            .then_some(height)
+    }
+
     /// Walk from a landing, along a flight or across a level. The plan follows
     /// the nearest storey and camera height is continuous between storeys.
     pub fn walk_levels(
@@ -402,13 +462,14 @@ impl Project {
 
     /// The reference elevation keeps a visitor on the same flight when
     /// staircases share the same well on adjacent floors.
-    pub fn walk_at_height(
+    pub fn walk_at_height<'a>(
         &self,
         links: &[Stairway],
         (mut level, mut pos, height): (usize, Point, Option<f64>),
         delta: Point,
-        cuts: &ThroughCuts,
+        visitor: impl Into<Visitor<'a>>,
     ) -> (usize, Point, f64) {
+        let visitor = visitor.into();
         let distance = |s: &Stairway| match height {
             Some(y) => (s.height(self, pos) - y).abs(),
             None => s.trace().distance2((s.local(pos) * 0.001).to_array()),
@@ -449,10 +510,10 @@ impl Project {
                             continue;
                         }
                     }
-                    match link.gate(start, end, level == link.upper) {
+                    match link.gate(start, end, level == link.upper, visitor.overhead) {
                         Landing::Outside => continue,
                         Landing::Beneath => {
-                            if link.blocked_below(to, 160.) {
+                            if link.blocked_below(to, 160., visitor.overhead) {
                                 clear = false;
                                 break;
                             }
@@ -479,7 +540,7 @@ impl Project {
                     break;
                 }
                 if clear
-                    && cuts.can_walk_route(
+                    && visitor.can_walk_route(
                         &self.levels[dest],
                         to,
                         160.,
@@ -499,7 +560,7 @@ impl Project {
             .find(|s| {
                 s.connects(level)
                     && s.contains(pos)
-                    && (!(s.measured() || s.has_underpass())
+                    && (!(s.measured() || s.has_clearance(visitor.overhead))
                         || (s.progress(pos) >= 0.5) == (level == s.upper))
             })
             .map_or(self.levels[level].elevation, |stair| {

@@ -34,6 +34,10 @@ Use the [command interface](automation.md) to create another revision. It update
 
 A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`, optional `blueprint`, optional `shots` and four `layers`. The layer order is architecture, furniture, notes, blueprint. Each layer stores `hidden` and `locked` flags.
 
+Walls, openings, rooms, items and notes can have a boolean `hidden` field. Omission means visible. A hidden wall also conceals its openings, which keep their own flags. Hiding objects affects drawings and visits while preserving dimensions, materials, group membership and costs. Earlier readers may ignore these flags. Hidden geometry and text remain available to anyone who can open the project.
+
+The desktop stores recent paths in `$XDG_STATE_HOME/open-home3d/recent.json` (normally under `~/.local/state`) and visitor height in millimetres in `$XDG_CONFIG_HOME/open-home3d/settings.json` (normally under `~/.config`). Both are local user preferences.
+
 ### Walls, openings and rooms
 
 ```json

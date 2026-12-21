@@ -127,6 +127,7 @@ impl Opening {
             .as_ref()
             .ok_or("Choose a door or window from the library.")?;
         let mut opening = Self::new(piece.id, mount.kind, offset);
+        opening.hidden = piece.hidden;
         opening.width = piece.width;
         opening.height = piece.height;
         opening.sill = piece.elevation;

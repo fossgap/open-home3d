@@ -224,7 +224,7 @@ impl Scene {
     /// Reuse unchanged mesh buffers when the user edits another object.
     /// The caller supplies the previous floor and its associated scene together.
     pub fn update(p: &Project, level: usize, previous: Option<(Level, Self)>) -> Self {
-        Self::update_with_links(p, level, previous, &[])
+        Self::update_with_links(&p.for_display(), level, previous, &[])
     }
     fn update_with_links(
         p: &Project,
@@ -342,6 +342,8 @@ impl Scene {
     /// Build in a selected floor's coordinate frame. Keeping nearby geometry
     /// close to the camera also retains precision when elevations are large.
     pub(crate) fn levels_relative_to(p: &Project, base_mm: f64) -> Self {
+        let visible = p.for_display();
+        let p = visible.as_ref();
         let mut scene = Self::default();
         let links = p.stairways();
         for index in 0..p.levels.len() {
@@ -413,6 +415,16 @@ pub struct Shot {
     pub pose: CameraPose,
     pub cutaway: bool,
 }
+
+/// Standing height in millimetres. Keep the original 1.60 m walking lens
+/// and the articulated figure in proportion when the visitor is resized.
+pub const VISITOR_HEIGHT: f64 = 1740.;
+pub const MIN_VISITOR_HEIGHT: f64 = 500.;
+pub const MAX_VISITOR_HEIGHT: f64 = 2500.;
+pub fn eye_height(height: f64) -> f64 {
+    height * 1600. / VISITOR_HEIGHT
+}
+
 impl CameraPose {
     pub fn raised(mut self, mm: f64) -> Self {
         let rise = mm as f32 * 0.001;
@@ -541,17 +553,28 @@ impl CameraPose {
         Self::walk(p, yaw, -0.14, false, l)
     }
     pub fn walk(p: Point, yaw: f32, pitch: f32, third: bool, l: &Level) -> Self {
+        Self::walk_with_height(p, yaw, pitch, third, l, VISITOR_HEIGHT)
+    }
+    pub fn walk_with_height(
+        p: Point,
+        yaw: f32,
+        pitch: f32,
+        third: bool,
+        l: &Level,
+        height: f64,
+    ) -> Self {
         let dir = vec3(
             yaw.sin() * pitch.cos(),
             pitch.sin(),
             -yaw.cos() * pitch.cos(),
         );
-        let anchor = xyz(p, 1600.);
+        let scale = (height / VISITOR_HEIGHT) as f32;
+        let anchor = xyz(p, eye_height(height));
         let eye = if third {
             let back = vec3(-yaw.sin(), 0.235, yaw.cos());
             let mut q = anchor;
             for step in 1..=24 {
-                let v = anchor + back * step as f32 * 0.1;
+                let v = anchor + back * step as f32 * 0.1 * scale;
                 let at = on_plan(v);
                 let height = v.y as f64 * 1000.;
                 if !l.layers[0].hidden
@@ -583,8 +606,8 @@ impl CameraPose {
         };
         Self {
             eye,
-            target: if third && eye.distance(anchor) > 1.05 {
-                anchor + dir * 1.7 - Vec3::Y * 0.43
+            target: if third && eye.distance(anchor) > 1.05 * scale {
+                anchor + (dir * 1.7 - Vec3::Y * 0.43) * scale
             } else {
                 anchor + dir
             },

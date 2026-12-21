@@ -11,7 +11,7 @@ pub struct ThroughCuts {
     sections: BTreeMap<Id, Section>,
     pub(super) shafts: BTreeMap<Id, Vec<super::slabs::Shaft>>,
     voids: BTreeMap<Id, Vec<Region>>,
-    across: BTreeMap<Id, Vec<Pad>>,
+    across: BTreeMap<Id, Vec<(Pad, f64)>>,
     pub limited: bool,
 }
 #[derive(Default, Debug, Clone, PartialEq)]
@@ -53,11 +53,12 @@ impl ThroughCuts {
                 if sill + i.height <= EPS {
                     continue;
                 }
-                if l.id != destination.id && sill < 1800. && sill + i.height > 35. {
+                let limit = scene::MAX_VISITOR_HEIGHT + DOOR_CLEARANCE;
+                if l.id != destination.id && sill < limit && sill + i.height > 35. {
                     cuts.across
                         .entry(destination.id)
                         .or_default()
-                        .extend(i.frame_pads(sill));
+                        .extend(i.frame_pads(sill, limit).into_iter().map(|pad| (pad, sill)));
                 }
                 for w in &destination.walls {
                     if budget == 0 {
@@ -142,7 +143,18 @@ impl ThroughCuts {
         self.voids.get(&l.id).map_or(&[], Vec::as_slice)
     }
     pub(crate) fn spanning(&self, level: Id) -> impl Iterator<Item = Pad> + '_ {
-        self.across.get(&level).into_iter().flatten().copied()
+        self.spanning_below(level, 1800.)
+    }
+    pub(crate) fn spanning_below(
+        &self,
+        level: Id,
+        clearance: f64,
+    ) -> impl Iterator<Item = Pad> + '_ {
+        self.across
+            .get(&level)
+            .into_iter()
+            .flatten()
+            .filter_map(move |&(pad, sill)| (sill < clearance).then_some(pad))
     }
     /// Visible gaps in plan, clipped to each segment of a spanning frame.
     /// The frame remains one selectable object on its floor of origin.

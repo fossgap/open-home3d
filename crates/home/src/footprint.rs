@@ -273,12 +273,13 @@ impl Item {
         }
         self.pads().any(|a| other.pads().any(|b| a.intersects(b)))
     }
-    pub(crate) fn blocks_at(&self, p: Point, radius: f64, feet: f64) -> bool {
+    pub(crate) fn blocks_at(&self, p: Point, radius: f64, feet: f64, overhead: f64) -> bool {
         let reach = (self.width + self.depth) * 0.5 + radius;
+        let top_limit = feet + overhead;
         (self.mount.is_some() || self.pos.distance_squared(p) <= reach * reach)
-            && self.elevation < feet + 1850.
-            && self.visitor_volumes().any(|(pad, base, top)| {
-                base < feet + 1850. && top >= feet + 65. && pad.blocks(p, radius)
+            && self.elevation < top_limit
+            && self.volumes_below(top_limit).any(|(pad, base, top)| {
+                base < top_limit && top >= feet + 65. && pad.blocks(p, radius)
             })
     }
 }
@@ -357,7 +358,7 @@ impl Item {
         })
     }
 
-    pub(crate) fn frame_pads(&self, sill: f64) -> Vec<Pad> {
+    pub(crate) fn frame_pads(&self, sill: f64, clearance: f64) -> Vec<Pad> {
         let Some(mount) = self.mount.as_ref() else {
             return vec![];
         };
@@ -376,7 +377,7 @@ impl Item {
                 yaw: 0.,
             });
         }
-        o.barriers(&wall)
+        o.barriers_below(&wall, clearance)
             .into_iter()
             .map(|[a, b]| Pad::beam(a, b, 38.))
             .collect()
@@ -387,18 +388,24 @@ impl Item {
             .map(|(pad, _, _)| pad)
     }
     pub(crate) fn visitor_volumes(&self) -> impl Iterator<Item = (Pad, f64, f64)> + '_ {
-        let panels = self
-            .mount
-            .is_some()
-            .then(|| self.frame_pads(self.elevation));
+        self.volumes_below(1850.)
+    }
+    fn volumes_below(&self, clearance: f64) -> impl Iterator<Item = (Pad, f64, f64)> + '_ {
+        let panels = self.mount.is_some().then(|| {
+            self.frame_pads(
+                self.elevation,
+                clearance - OVERHEAD_CLEARANCE + DOOR_CLEARANCE,
+            )
+        });
         let low_balcony = self.kind == "balcony" && self.elevation <= 35.;
-        let field = if !self.walkable() || (self.kind == "roof" && self.elevation < 1850.) {
+        let walkable = self.walkable_at(clearance);
+        let field = if !walkable || (self.kind == "roof" && self.elevation < clearance) {
             self.relief_field()
         } else {
             None
         };
-        let pieces = (panels.is_none() && !low_balcony && !self.walkable() && field.is_none())
-            .then(|| self.pads());
+        let pieces =
+            (panels.is_none() && !low_balcony && !walkable && field.is_none()).then(|| self.pads());
         let rails = low_balcony.then(|| {
             let angle = self.angle.to_radians();
             self.balcony_edges().map(move |[a, b]| {
@@ -480,12 +487,19 @@ impl Wall {
         &'a self,
         cuts: &ThroughCuts,
     ) -> impl Iterator<Item = Pad> + use<'a> {
+        self.pads_below(cuts, 1800.)
+    }
+    pub(crate) fn pads_below<'a>(
+        &'a self,
+        cuts: &ThroughCuts,
+        clearance: f64,
+    ) -> impl Iterator<Item = Pad> + use<'a> {
         let panels = self
             .openings
             .iter()
-            .flat_map(|o| o.barriers(self))
+            .flat_map(move |o| o.barriers_below(self, clearance))
             .map(|[a, b]| Pad::beam(a, b, 38.));
-        panels.chain(self.solid_pads(35., 1800., cuts.cells(self)))
+        panels.chain(self.solid_pads(35., clearance, cuts.cells(self)))
     }
 }
 

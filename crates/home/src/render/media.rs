@@ -126,6 +126,9 @@ impl Settings {
         }
     }
     pub fn default_shot(&self, p: &Project, l: &Level) -> Shot {
+        let visible = p.for_display();
+        let p = visible.as_ref();
+        let l = p.levels.iter().find(|level| level.id == l.id).unwrap_or(l);
         if self.media == Media::Panorama {
             Shot {
                 pose: self.entrance(p, l),

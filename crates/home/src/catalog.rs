@@ -296,6 +296,7 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
         };
         let mut item = Item {
             id,
+            hidden: false,
             preset: None,
             photo_mask: None,
             photo_views: None,

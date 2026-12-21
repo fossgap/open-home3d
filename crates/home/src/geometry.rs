@@ -629,7 +629,48 @@ pub fn can_walk(l: &Level, p: Point, radius: f64) -> bool {
 pub fn walk(l: &Level, p: Point, delta: Point) -> Point {
     l.through_cuts().walk(l, p, delta)
 }
+
+pub(crate) const DOOR_CLEARANCE: f64 = 60.;
+pub(crate) const OVERHEAD_CLEARANCE: f64 = 110.;
+
+/// A visitor borrows the same wall and slab cuts as the view. Height is a
+/// navigation preference and never changes the building or its access audits.
+#[derive(Clone, Copy)]
+pub struct Visitor<'a> {
+    cuts: &'a ThroughCuts,
+    pub(crate) overhead: f64,
+    doorway: f64,
+}
+
+impl<'a> From<&'a ThroughCuts> for Visitor<'a> {
+    fn from(cuts: &'a ThroughCuts) -> Self {
+        cuts.visitor(crate::scene::VISITOR_HEIGHT)
+    }
+}
+
 impl ThroughCuts {
+    pub fn visitor(&self, height_mm: f64) -> Visitor<'_> {
+        // Preserve the usual 1.80 m lintel and 1.85 m overhead clearances
+        // for the default 1.74 m visitor. Allow extra room below furnishings.
+        let height = height_mm.clamp(
+            crate::scene::MIN_VISITOR_HEIGHT,
+            crate::scene::MAX_VISITOR_HEIGHT,
+        );
+        Visitor {
+            cuts: self,
+            overhead: height + OVERHEAD_CLEARANCE,
+            doorway: height + DOOR_CLEARANCE,
+        }
+    }
+    pub fn can_walk(&self, l: &Level, p: Point, radius: f64) -> bool {
+        Visitor::from(self).can_walk(l, p, radius)
+    }
+    pub fn walk(&self, l: &Level, p: Point, delta: Point) -> Point {
+        Visitor::from(self).walk(l, p, delta)
+    }
+}
+
+impl Visitor<'_> {
     pub fn can_walk(&self, l: &Level, p: Point, radius: f64) -> bool {
         self.can_walk_route(l, p, radius, &[], (0, false, 0.))
     }
@@ -646,32 +687,42 @@ impl ThroughCuts {
                 .iter()
                 .find(|s| s.item == id && s.measured() && s.connects(level))
         };
-        !self.over_void(l, p, radius)
-            && !self.over_shaft_except(l, p, radius, |id| on_route && flight(id).is_some())
+        !self.cuts.over_void(l, p, radius)
+            && !self
+                .cuts
+                .over_shaft_except(l, p, radius, |id| on_route && flight(id).is_some())
             && (l.layers[0].hidden
                 || !l.walls.iter().any(|w| {
                     // A wall that supports the next tread can extend one
                     // riser above the current foot position.
-                    !(on_route && feet > 0. && w.height.max(w.end_height) < feet + 200.)
+                    !w.hidden
+                        && !(on_route && feet > 0. && w.height.max(w.end_height) < feet + 200.)
                         && w.may_reach(p, radius)
-                        && w.visitor_pads(self).any(|pad| pad.blocks(p, radius))
+                        && w.pads_below(self.cuts, self.doorway)
+                            .any(|pad| pad.blocks(p, radius))
                 }))
             && (l.layers[1].hidden
                 || !l.items.iter().any(|i| {
+                    if i.hidden {
+                        return false;
+                    }
                     if i.shaft.is_some()
                         && let Some(s) = flight(i.id)
                     {
-                        if s.lower == level && s.has_underpass() {
-                            return !on_route && s.blocked_below(p, radius);
+                        if s.lower == level && s.has_clearance(self.overhead) {
+                            return !on_route && s.blocked_below(p, radius, self.overhead);
                         }
                         return !on_route
                             && (inside(p, &s.outline)
                                 || edges(&s.outline)
                                     .any(|(a, b)| segment_projection(p, a, b).1 < radius));
                     }
-                    i.blocks_at(p, radius, feet)
+                    i.blocks_at(p, radius, feet, self.overhead)
                 }))
-            && !self.spanning(l.id).any(|pad| pad.blocks(p, radius))
+            && !self
+                .cuts
+                .spanning_below(l.id, self.doorway)
+                .any(|pad| pad.blocks(p, radius))
     }
     pub fn walk(&self, l: &Level, mut p: Point, delta: Point) -> Point {
         let steps = (delta.length() / 60.).ceil().clamp(1., 200.) as usize;
@@ -687,19 +738,19 @@ impl ThroughCuts {
     }
 }
 pub fn walk_start(l: &Level) -> Point {
-    walk_start_in(l, &l.through_cuts())
+    walk_start_in(l, (&l.through_cuts()).into())
 }
-fn walk_start_in(l: &Level, cuts: &ThroughCuts) -> Point {
-    for r in l.rooms.iter().filter(|r| !r.floor_hidden) {
+fn walk_start_in(l: &Level, visitor: Visitor<'_>) -> Point {
+    for r in l.rooms.iter().filter(|r| !r.hidden && !r.floor_hidden) {
         let c = r.center();
-        if r.contains(c) && cuts.can_walk(l, c, 200.) {
+        if r.contains(c) && visitor.can_walk(l, c, 200.) {
             return c;
         }
         if let Some((a, b)) = bounds(r.points.iter().copied()) {
             for i in 1..10 {
                 for j in 1..10 {
                     let p = a + (b - a) * pt(i as f64 / 10., j as f64 / 10.);
-                    if r.contains(p) && cuts.can_walk(l, p, 180.) {
+                    if r.contains(p) && visitor.can_walk(l, p, 180.) {
                         return p;
                     }
                 }
@@ -708,7 +759,7 @@ fn walk_start_in(l: &Level, cuts: &ThroughCuts) -> Point {
     }
     let (a, b) = l.bounds();
     let c = (a + b) * 0.5;
-    if cuts.can_walk(l, c, 160.) {
+    if visitor.can_walk(l, c, 160.) {
         c
     } else {
         a - Point::splat(500.)
@@ -726,20 +777,21 @@ pub fn earcutr_poly(flat: &[f64]) -> Result<Vec<u32>> {
 pub fn visit_start(l: &Level) -> (Point, f32) {
     visit_start_in(l, &l.through_cuts())
 }
-pub fn visit_start_in(l: &Level, cuts: &ThroughCuts) -> (Point, f32) {
+pub fn visit_start_in<'a>(l: &Level, visitor: impl Into<Visitor<'a>>) -> (Point, f32) {
+    let visitor = visitor.into();
     let heading = |d: Point| d.x.atan2(-d.y) as f32;
     let mut entry: Option<(f64, Point, f32)> = None;
     let mut internal = vec![];
     if !l.layers[0].hidden && l.walls.iter().any(|w| !w.openings.is_empty()) {
         let runs = l.wall_runs();
         for w in &l.walls {
-            if w.openings.is_empty() {
+            if w.hidden || w.openings.is_empty() {
                 continue;
             }
             for o in w
                 .openings
                 .iter()
-                .filter(|o| o.walkable() && o.width >= 375.)
+                .filter(|o| !o.hidden && o.walkable_at(visitor.doorway) && o.width >= 375.)
             {
                 let mut touching = runs
                     .get(&w.id)
@@ -765,7 +817,7 @@ pub fn visit_start_in(l: &Level, cuts: &ThroughCuts) -> (Point, f32) {
                 'side: for axis in [normal, -normal] {
                     for depth in [1050., 720., 430., 215.] {
                         let p = middle + axis * (depth + w.thickness / 2.);
-                        if !room.contains(p) || !cuts.can_walk(l, p, 195.) {
+                        if !room.contains(p) || !visitor.can_walk(l, p, 195.) {
                             continue;
                         }
                         let dir = axis * 0.52 + (room.center() - p).normalize_or_zero() * 0.48;
@@ -779,7 +831,7 @@ pub fn visit_start_in(l: &Level, cuts: &ThroughCuts) -> (Point, f32) {
     if let Some((_, pos, yaw)) = entry {
         return (pos, yaw);
     }
-    let start = walk_start_in(l, cuts);
+    let start = walk_start_in(l, visitor);
     let dir = internal
         .into_iter()
         .min_by(|a, b| {

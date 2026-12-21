@@ -238,6 +238,8 @@ impl Paper {
     /// Vertical extents come from the meshes, including eaves and flying
     /// stair guards that extend beyond the footprint of their owner.
     pub fn fit_scale(self, p: &Project, idx: usize, all: bool) -> Result<f64> {
+        let visible = p.for_display();
+        let p = visible.as_ref();
         let available = self.available();
         if available.min_element() <= 0. {
             return Err("Use a larger sheet.".into());

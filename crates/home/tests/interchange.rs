@@ -1075,3 +1075,32 @@ fn textured_and_plain_legacy_models_round_trip_with_scoped_credits() {
             && doc.contains("<heading>330</heading>")
     );
 }
+#[test]
+fn import_retains_hidden_furniture_groups_and_fitted_openings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("visibility.sh3d");
+    let xml = br#"<home>
+        <wall xStart="0" yStart="0" xEnd="400" yEnd="0" thickness="12" height="250"/>
+        <doorOrWindow name="Door" x="125" y="0" width="90" height="210" depth="12" visible="false"/>
+        <furnitureGroup visible="false">
+            <pieceOfFurniture name="Desk" x="200" y="200"/>
+            <pieceOfFurniture name="Chair" x="200" y="260" visible="true"/>
+        </furnitureGroup>
+        <pieceOfFurniture name="Sofa" x="120" y="150" visible="false"/>
+        <pieceOfFurniture name="Table" x="325" y="200"/>
+    </home>"#;
+    std::fs::write(&path, archive(&[("Home.xml", xml)])).unwrap();
+    let mut p = import_sh3d(&path).unwrap().project;
+    assert_eq!(p.levels[0].hidden_ids().count(), 4);
+    assert!(p.levels[0].walls[0].openings[0].hidden);
+    {
+        let visible = p.for_display();
+        assert_eq!(visible.levels[0].items.len(), 1);
+        assert_eq!(visible.levels[0].items[0].name, "Table");
+        assert!(visible.levels[0].walls[0].openings.is_empty());
+    }
+    let hidden = p.levels[0].hidden_ids().collect::<Vec<_>>();
+    p.levels[0].set_hidden(&hidden, false).unwrap();
+    assert_eq!(p.levels[0].visible_ids().count(), 6);
+    p.validate().unwrap();
+}
