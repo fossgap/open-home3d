@@ -157,7 +157,9 @@ The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Fil
 
 Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price.
 
-With **Select** active, the move cursor shows where you can drag an object in the plan. In **Orbit**, select the object first, then drag it when the move cursor appears. A blocked cursor means the object, its layer or part of the selection cannot move.
+With **Select** active, a four-way arrow shows where you can drag an object in the plan. In **Orbit**, select the object first, then drag it when the arrow appears. A blocked cursor means the object, its layer or part of the selection cannot move.
+
+![Moving the sofa in the plan](images/cursor-plan-drag.png) ![Moving the same sofa in Orbit](images/cursor-model-drag.png)
 
 Select one piece of furniture in the plan to see its handles.
 
