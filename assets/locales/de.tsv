@@ -1693,3 +1693,4 @@ Choose a GPU	GPU wählen
 Click the graphics indicator in the lower right. Choose a Vulkan device or Automatic. Apply uses it for new renders. Save your work before restarting to switch the 3D view.	Klicken Sie unten rechts auf die Grafikanzeige. Wählen Sie ein Vulkan-Gerät oder Automatisch. Anwenden übernimmt die Auswahl für neue Renderaufträge. Speichern Sie Ihre Arbeit und starten Sie den Editor für die 3D-Ansicht neu.
 Reopen chats and images	Chats und Bilder wieder öffnen
 Open Chats in Assistant to find locally saved conversations. Click an attachment to preview it, scroll to zoom and drag to pan. Esc closes the image. Delete chat removes the local messages and images.	Unter Chats im Assistenten finden Sie lokal gespeicherte Gespräche. Klicken Sie auf einen Anhang, zoomen Sie mit dem Mausrad und verschieben Sie das Bild durch Ziehen. Esc schließt das Bild. Chat löschen entfernt die lokalen Nachrichten und Bilder.
+Clear filter	Filter löschen

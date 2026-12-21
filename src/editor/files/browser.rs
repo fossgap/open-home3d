@@ -6,6 +6,7 @@ use std::time::SystemTime;
 struct Entry {
     path: PathBuf,
     name: String,
+    search: String,
     folder: bool,
 }
 impl Entry {
@@ -19,7 +20,12 @@ impl Entry {
             }
             let folder = path.is_dir();
             if folder || op.accepts(&path) {
-                entries.push(Self { path, name, folder });
+                entries.push(Self {
+                    path,
+                    search: locale::search(&name),
+                    name,
+                    folder,
+                });
             }
         }
         entries.sort_by_cached_key(|e| (!e.folder, e.name.to_lowercase()));
@@ -33,6 +39,8 @@ pub(super) struct Directory {
     modified: Option<SystemTime>,
     checked: Instant,
     entries: Result<Vec<Entry>>,
+    filter: Option<String>,
+    visible: Vec<usize>,
 }
 impl Directory {
     fn ensure(slot: &mut Option<Self>, dir: &Path, op: FileOp) {
@@ -58,7 +66,28 @@ impl Directory {
             modified,
             checked: Instant::now(),
             entries: Entry::list(dir, op),
+            filter: None,
+            visible: Vec::new(),
         });
+    }
+
+    fn filter(&mut self, query: &str) -> bool {
+        if self.filter.as_deref() == Some(query) {
+            return false;
+        }
+        self.filter = Some(query.to_owned());
+        self.visible.clear();
+        if let Ok(rows) = &self.entries {
+            let query = locale::search(query);
+            self.visible
+                .extend(rows.iter().enumerate().filter_map(|(i, row)| {
+                    query
+                        .split_whitespace()
+                        .all(|word| row.search.contains(word))
+                        .then_some(i)
+                }));
+        }
+        true
     }
 }
 impl Files {
@@ -69,12 +98,29 @@ impl Files {
     fn navigate(&mut self, path: PathBuf) {
         self.dir = path;
         self.directory = None;
+        self.filter.clear();
+        if self.op.is_some_and(FileOp::writing) {
+            self.name = self.name.rsplit('/').next().unwrap_or_default().into();
+        } else {
+            self.name.clear();
+        }
         self.changed();
     }
+    // Keep the original base directory while a relative path is being
+    // edited. Backspacing across '/' should take the user back up a level.
+    fn listing(&self) -> (PathBuf, &str) {
+        let query = self.filter.trim();
+        if let Some(pos) = query.rfind('/') {
+            (self.dir.join(&query[..=pos]), &query[pos + 1..])
+        } else {
+            (self.dir.clone(), query)
+        }
+    }
     pub(super) fn browse(&mut self, ui: &mut Ui, op: FileOp) -> bool {
-        ui.horizontal(|ui| {
+        let (dir, _) = self.listing();
+        ui.horizontal_wrapped(|ui| {
             if ui.button(tr("Parent folder")).clicked()
-                && let Some(parent) = self.dir.parent()
+                && let Some(parent) = dir.parent()
             {
                 self.navigate(parent.to_owned());
             }
@@ -88,12 +134,25 @@ impl Files {
             {
                 self.navigate(dir);
             }
+            if !self.filter.is_empty() && ui.button(tr("Clear filter")).clicked() {
+                self.filter.clear();
+                if !op.writing() {
+                    self.name.clear();
+                }
+                self.refocus = true;
+                self.changed();
+            }
         });
-        let path = self.dir.to_string_lossy();
+        let (dir, query) = self.listing();
+        let query = query.to_string();
+        let path = dir.to_string_lossy();
         ui.add(egui::Label::new(sub(&*path)).truncate())
             .on_hover_text(&*path);
-        Directory::ensure(&mut self.directory, &self.dir, op);
-        let entries = &self.directory.as_ref().unwrap().entries;
+        Directory::ensure(&mut self.directory, &dir, op);
+        let directory = self.directory.as_mut().unwrap();
+        let reset = directory.filter(&query);
+        let entries = &directory.entries;
+        let visible = &directory.visible;
         let mut choice = None;
         egui::Frame::new()
             .fill(PAPER)
@@ -102,15 +161,19 @@ impl Files {
             .show(ui, |ui| {
                 ui.set_width(500.);
                 let height = (ui.ctx().content_rect().height() - 420.).clamp(96., 230.);
-                let area = egui::ScrollArea::vertical()
-                    .id_salt(("files", &self.dir))
+                let mut area = egui::ScrollArea::vertical()
+                    .id_salt(("files", &dir))
                     .max_height(height)
                     .auto_shrink([false, false]);
+                if reset {
+                    area = area.vertical_scroll_offset(0.);
+                }
                 if let Ok(rows) = entries
-                    && !rows.is_empty()
+                    && !visible.is_empty()
                 {
-                    area.show_rows(ui, 29., rows.len(), |ui, range| {
-                        for row in &rows[range] {
+                    area.show_rows(ui, 29., visible.len(), |ui, range| {
+                        for &index in &visible[range] {
+                            let row = &rows[index];
                             let label = if row.folder {
                                 RichText::new(format!("{}/", row.name)).color(BLUE)
                             } else {
@@ -135,8 +198,11 @@ impl Files {
             });
         if let Some((entry, double_click)) = choice {
             if entry.folder {
-                self.navigate(entry.path.clone());
+                let path = entry.path.clone();
+                self.navigate(path);
             } else {
+                self.dir = dir;
+                self.filter = query;
                 self.name = entry.name.clone();
                 self.changed();
                 return double_click && !op.writing();
@@ -187,6 +253,7 @@ mod tests {
         fs::create_dir(&other).unwrap();
         let op = FileOp::Capture(render::Media::Still);
         let mut f = Files {
+            op: Some(op),
             dir: dir.path().into(),
             ..Files::default()
         };
@@ -195,6 +262,14 @@ mod tests {
         assert_eq!(rows.len(), 1003);
         assert!(rows[0].folder);
         assert_eq!(rows[1002].name, "image-1001.png");
+        let directory = f.directory.as_mut().unwrap();
+        assert!(directory.filter("1001"));
+        assert_eq!(directory.visible, [1002]);
+        assert!(!directory.filter("1001"));
+        assert!(directory.filter("skip"));
+        assert!(directory.visible.is_empty());
+        assert!(directory.filter(""));
+        assert_eq!(directory.visible.len(), 1003);
         f.name = "image-1001".into();
         assert!(f.target(op).unwrap().is_none() && f.overwrite);
         f.navigate(other.clone());
@@ -203,5 +278,47 @@ mod tests {
         f.name = "missing/still".into();
         assert!(f.target(op).is_err());
         assert_eq!(f.name, "missing/still");
+    }
+
+    #[test]
+    fn filter_uses_the_typed_folder_and_keeps_real_names_and_extensions() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("plans");
+        fs::create_dir(&folder).unwrap();
+        for name in [
+            "Café plan.OH3D",
+            "Café plan.jpg",
+            "Other.sh3d",
+            ".hidden.oh3d",
+        ] {
+            fs::write(folder.join(name), []).unwrap();
+        }
+        fs::create_dir(folder.join("New plans")).unwrap();
+        let mut f = Files {
+            op: Some(FileOp::Open),
+            dir: dir.path().into(),
+            name: "plans/plan CAFE".into(),
+            filter: "plans/plan CAFE".into(),
+            ..Files::default()
+        };
+        let (path, query) = f.listing();
+        assert_eq!(path, folder);
+        let mut cache = None;
+        Directory::ensure(&mut cache, &path, FileOp::Open);
+        let mut cache = cache.unwrap();
+        cache.filter(query);
+        assert_eq!(cache.visible.len(), 1);
+        assert_eq!(
+            cache.entries.as_ref().unwrap()[cache.visible[0]].name,
+            "Café plan.OH3D"
+        );
+        cache.filter("plans");
+        assert_eq!(cache.visible, [0]);
+        cache.filter("");
+        assert_eq!(cache.visible.len(), 3);
+        f.filter = format!("{}/", folder.display());
+        assert_eq!(f.listing(), (folder.clone(), ""));
+        f.navigate(folder);
+        assert!(f.filter.is_empty() && f.name.is_empty());
     }
 }

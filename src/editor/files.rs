@@ -103,6 +103,9 @@ pub(super) struct Files {
     directory: Option<browser::Directory>,
     refocus: bool,
     name: String,
+    // Only text typed by the user filters the list. Suggested save names
+    // and clicking a row must leave neighbours available for browsing.
+    filter: String,
     error: String,
     overwrite: bool,
     recovery: Option<PathBuf>,
@@ -127,6 +130,7 @@ impl Default for Files {
             report: None,
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             name: String::new(),
+            filter: String::new(),
             directory: None,
             refocus: false,
             error: String::new(),
@@ -317,6 +321,7 @@ impl Editor {
     pub(super) fn file(&mut self, op: FileOp) {
         self.files.op = Some(op);
         self.files.directory = None;
+        self.files.filter.clear();
         self.files.refocus = true;
         self.files.changed();
         if let Some(path) = &self.path {
@@ -617,7 +622,9 @@ impl Editor {
                     field.state.store(ui.ctx(), text.id);
                 }
                 if text.changed() {
-                    f.changed()
+                    f.changed();
+                    f.filter.clone_from(&f.name);
+                    ctx.request_repaint();
                 }
                 ui.label(sub(format!(
                     "{}   {}",

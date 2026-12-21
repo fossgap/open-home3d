@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -246,6 +246,45 @@ def exercise_menus(root):
 def visitor_marker(image, x, y):
     pixels = [image.getpixel((u, v)) for u in range(x-8, x+9) for v in range(y-8, y+9)]
     return sum(b > r + 95 and b > g + 55 for r, g, b in pixels)
+
+
+def exercise_filefilter(root):
+    """Filter beyond the visible rows, clear, restore a match and double-click it."""
+    path = prototype(root, "first")
+    for i in range(12):
+        shutil.copyfile(path, root / f"Apartment-{i:02}.oh3d")
+    target = root / "Zulu Café.oh3d"
+    sp.run([binary, "example", target], check=True)
+    (root / "Zulu Café.jpg").write_bytes(b"")
+    with editor("filefilter", path) as window:
+        window.key("ctrl+o")
+        window.wait_file_field("filter-all")
+        xdo("type", "--delay", "65", "cAfE")
+        time.sleep(.65)
+        result = window.shot("filter-result")
+        assert result.crop((470, 380, 660, 540)).getextrema()[0][0] > 200
+        window.click(790, 290)  # Clear filter, returning focus to the name field.
+        all_entries = window.shot("filter-cleared")
+        assert all_entries.crop((470, 380, 660, 540)).getextrema()[0][0] < 100
+        xdo("type", "--delay", "65", "cAfEx")
+        time.sleep(.5)
+        empty = window.shot("filter-empty")
+        window.key("BackSpace")
+        again = window.shot("filter-match")
+        row = (470, 338, 680, 370)
+        assert ImageChops.difference(result.crop(row), again.crop(row)).getbbox() is None
+        assert ImageChops.difference(empty.crop(row), again.crop(row)).getbbox()
+        window.move(504, 354)
+        xdo("click", "--repeat", 2, "--delay", 125, 1)
+        time.sleep(.9)
+        recent = root / "state/open-home3d/recent.json"
+        assert json.loads(recent.read_text())[0] == str(target)
+        original = path.read_bytes()
+        window.key("ctrl+shift+s")
+        choose_path(window, path, "filter-save")
+        window.shot("filter-confirm")
+        window.key("Escape")
+        assert path.read_bytes() == original
 
 
 def exercise_picture(root):
