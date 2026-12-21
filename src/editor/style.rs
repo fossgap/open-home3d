@@ -16,7 +16,10 @@ pub const UV: Rect = Rect {
 pub fn rgb([r, g, b]: Paint) -> Color {
     Color::from_rgb(r, g, b)
 }
-fn font_name(style: LabelStyle) -> String {
+fn font_name(style: &LabelStyle) -> String {
+    if let LabelFont::System(name) = &style.font {
+        return format!("installed:{}:{}:{name}", style.bold, style.italic);
+    }
     format!(
         "{}{}{}",
         style.font.name(),
@@ -25,12 +28,56 @@ fn font_name(style: LabelStyle) -> String {
     )
 }
 
-pub fn label_font(style: LabelStyle) -> FontId {
+type PendingFonts = HashMap<String, FontData>;
+
+fn pending_fonts() -> egui::Id {
+    egui::Id::new("plan typefaces")
+}
+
+pub fn label_font(ctx: &egui::Context, style: &LabelStyle) -> FontId {
+    let name = font_name(style);
+    let mut family = FontFamily::Name(name.as_str().into());
+    if matches!(style.font, LabelFont::System(_))
+        && !ctx.fonts(|f| f.definitions().families.contains_key(&family))
+    {
+        if let Some((bytes, index)) = style.font.resolve(style.bold, style.italic) {
+            ctx.data_mut(|d| {
+                d.get_temp_mut_or_default::<PendingFonts>(pending_fonts())
+                    .entry(name)
+                    .or_insert_with(|| FontData {
+                        index,
+                        ..FontData::from_static(bytes)
+                    });
+            });
+        }
+        // New egui families become available on the next pass. Also use
+        // this matching bundled face if the requested family is absent.
+        let fallback = LabelStyle {
+            bold: style.bold,
+            italic: style.italic,
+            ..Default::default()
+        };
+        family = FontFamily::Name(font_name(&fallback).into());
+    }
     // Match the physical size on a 96 dpi desktop and a 72 pt/in sheet.
-    FontId::new(
-        f32::from(style.size) * (96. / 72.),
-        FontFamily::Name(font_name(style).into()),
-    )
+    FontId::new(f32::from(style.size) * (96. / 72.), family)
+}
+
+/// Install all newly visible faces together so opening a home with many
+/// fonts rebuilds the atlas once and preserves the normal glyph fallbacks.
+pub fn install_label_fonts(ctx: &egui::Context) {
+    let Some(pending) = ctx.data_mut(|d| d.remove_temp::<PendingFonts>(pending_fonts())) else {
+        return;
+    };
+    let mut fonts = ctx.fonts(|f| f.definitions().clone());
+    for (name, data) in pending {
+        let mut list = fonts.families[&FontFamily::Proportional].clone();
+        list.insert(0, name.clone());
+        fonts.font_data.insert(name.clone(), data.into());
+        fonts.families.insert(FontFamily::Name(name.into()), list);
+    }
+    ctx.set_fonts(fonts);
+    ctx.request_repaint();
 }
 pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Lato bold".into()))
@@ -59,15 +106,15 @@ pub fn configure(ctx: &egui::Context) {
     for family in LabelFont::ALL {
         for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
             let style = LabelStyle {
-                font: family,
+                font: family.clone(),
                 bold,
                 italic,
                 ..Default::default()
             };
-            let name = font_name(style);
+            let name = font_name(&style);
             fonts.font_data.insert(
                 name.clone(),
-                FontData::from_static(family.data(bold, italic)).into(),
+                FontData::from_static(family.with_fallback(bold, italic).0).into(),
             );
             let mut list = fallback.clone();
             list.insert(0, name.clone());

@@ -30,6 +30,7 @@ enum Change {
     Ceiling(bool),
     ShowFloor(bool),
     Paint(paint::Edit),
+    Label(lettering::Edit),
 }
 
 impl Change {
@@ -138,6 +139,15 @@ impl Change {
                     _ => return Err("Missing room".into()),
                 }
                 count += 1;
+            }
+        }
+        if let Self::Label(edit) = self {
+            for note in &mut floor.notes {
+                if selected(note.id) && note.end.is_none() {
+                    check(2, note.hidden, false)?;
+                    edit.apply(&mut note.style);
+                    count += 1;
+                }
             }
         }
         if count != ids.len() {
@@ -504,6 +514,21 @@ impl Editor {
                     .map(Change::Price),
                 );
             }
+            if notes == n {
+                let styles: Vec<_> = l
+                    .notes
+                    .iter()
+                    .filter(|note| selected(note.id) && note.end.is_none())
+                    .map(|note| &note.style)
+                    .collect();
+                if styles.len() == n {
+                    changes.extend(
+                        lettering::controls(ui, &styles)
+                            .into_iter()
+                            .map(Change::Label),
+                    );
+                }
+            }
             if notes == 0 {
                 let frames: Vec<_> = openings
                     .iter()
@@ -540,6 +565,7 @@ impl Editor {
             let ids = self.selection.clone();
             let field = match &changes[0] {
                 Change::Paint(edit) => format!("paint-{:?}", std::mem::discriminant(edit)),
+                Change::Label(edit) => format!("label-{:?}", std::mem::discriminant(edit)),
                 change => format!("batch-{:?}", std::mem::discriminant(change)),
             };
             self.modified_field(ui, "Edit selection", &field, move |p, scene| {
@@ -643,6 +669,92 @@ mod tests {
         editor.select(Some(a), false);
         assert_eq!(editor.selection, [a, b]);
         editor
+    }
+
+    #[test]
+    fn multiple_labels_share_font_edits_without_copying_other_attributes_or_changing_dimensions() {
+        use lettering::Edit as Label;
+        let mut p = Project::blank();
+        let mut ids = Vec::new();
+        for (x, text, end) in [
+            (0., "Table", None),
+            (600., "Desk", None),
+            (500., "", Some(pt(1000., 0.))),
+        ] {
+            let style = if x == 0. {
+                LabelStyle {
+                    background: None,
+                    size: 23,
+                    italic: true,
+                    angle: -45.,
+                    ..Default::default()
+                }
+            } else {
+                LabelStyle::default()
+            };
+            ids.push(
+                Command::Note {
+                    text: text.into(),
+                    at: pt(x, 0.),
+                    style,
+                    end,
+                }
+                .apply(&mut p, 0)
+                .unwrap()
+                .unwrap(),
+            );
+        }
+        let mut e = Editor::from_project(p, None);
+        let before = e.floor().notes.clone();
+        let mut expected = before.clone();
+        e.selection = ids[..2].to_vec();
+        let family = LabelFont::System("DejaVu Serif".into());
+        apply(&mut e, Change::Label(Label::Font(family.clone()))).unwrap();
+        for note in &mut expected[..2] {
+            note.style.font = family.clone();
+        }
+        assert_eq!(e.floor().notes, expected);
+        e.history.undo();
+        assert_eq!(e.floor().notes, before);
+        e.history.redo();
+        assert_eq!(e.floor().notes, expected);
+        for change in [
+            Label::Size(23),
+            Label::Bold(false),
+            Label::Italic(true),
+            Label::Underline(true),
+            Label::Colour([42, 34, 111]),
+            Label::Opaque(true),
+            Label::Fill([194, 237, 232]),
+            Label::Align(LabelAlign::Left),
+            Label::Angle(-45.),
+        ] {
+            apply(&mut e, Change::Label(change)).unwrap();
+        }
+        for note in &mut expected[..2] {
+            note.style = LabelStyle {
+                font: family.clone(),
+                size: 23,
+                bold: false,
+                italic: true,
+                underline: true,
+                color: [42, 34, 111],
+                background: Some([194, 237, 232]),
+                align: LabelAlign::Left,
+                angle: -45.,
+            };
+        }
+        assert_eq!(e.floor().notes, expected);
+        e.selection = ids;
+        assert!(apply(&mut e, Change::Label(Label::Reset)).is_err());
+        assert_eq!(e.floor().notes, expected);
+        e.selection.pop();
+        e.change("Lock layer", |p| {
+            p.levels[0].layers[2].locked = true;
+            Ok(())
+        });
+        assert!(apply(&mut e, Change::Label(Label::Reset)).is_err());
+        assert_eq!(e.floor().notes, expected);
     }
 
     #[test]

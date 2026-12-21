@@ -497,7 +497,7 @@ impl Editor {
                 };
                 if let Some(id) = self.execute(Command::Note {
                     at,
-                    style: self.label_style,
+                    style: self.label_style.clone(),
                     text,
                     end: None,
                 }) {

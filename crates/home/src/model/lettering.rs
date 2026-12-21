@@ -1,7 +1,8 @@
-//! Portable plan lettering. Only bundled faces can be named by a home.
+//! Portable plan lettering. System typefaces are stored by family name only.
+mod system;
 use super::*;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LabelFont {
     #[default]
@@ -9,6 +10,7 @@ pub enum LabelFont {
     LiberationSans,
     LiberationSerif,
     LiberationMono,
+    System(String),
 }
 
 impl LabelFont {
@@ -19,16 +21,36 @@ impl LabelFont {
         Self::LiberationMono,
     ];
 
-    pub fn name(self) -> &'static str {
+    /// Installed outline families, excluding the four bundled choices.
+    pub fn installed() -> impl Iterator<Item = &'static str> {
+        system::names()
+    }
+
+    pub fn name(&self) -> &str {
         match self {
             Self::Lato => "Lato",
             Self::LiberationSans => "Liberation Sans",
             Self::LiberationSerif => "Liberation Serif",
             Self::LiberationMono => "Liberation Mono",
+            Self::System(name) => name,
         }
     }
 
-    pub fn data(self, bold: bool, italic: bool) -> &'static [u8] {
+    /// Return the font bytes and collection index for the plan and sheets.
+    /// Keep unavailable family names intact when a home moves computers.
+    pub fn resolve(&self, bold: bool, italic: bool) -> Option<(&'static [u8], u32)> {
+        if let Self::System(name) = self {
+            return system::resolve(name, bold, italic);
+        }
+        Some((self.bundled(bold, italic), 0))
+    }
+
+    pub fn with_fallback(&self, bold: bool, italic: bool) -> (&'static [u8], u32) {
+        self.resolve(bold, italic)
+            .unwrap_or_else(|| (Self::Lato.bundled(bold, italic), 0))
+    }
+
+    fn bundled(&self, bold: bool, italic: bool) -> &'static [u8] {
         macro_rules! family {
             ($face:literal) => {
                 match (bold, italic) {
@@ -50,7 +72,7 @@ impl LabelFont {
             };
         }
         match self {
-            Self::Lato => family!("Lato"),
+            Self::Lato | Self::System(_) => family!("Lato"),
             Self::LiberationSans => family!("LiberationSans"),
             Self::LiberationSerif => family!("LiberationSerif"),
             Self::LiberationMono => family!("LiberationMono"),
@@ -67,7 +89,7 @@ pub enum LabelAlign {
     Right,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LabelStyle {
     pub font: LabelFont,
@@ -106,6 +128,8 @@ impl LabelStyle {
         *self == Self::default()
     }
     pub fn valid(&self) -> bool {
-        Self::SIZES.contains(&self.size) && (-360.0..=360.0).contains(&self.angle)
+        Self::SIZES.contains(&self.size)
+            && (-360.0..=360.0).contains(&self.angle)
+            && system::valid_name(self.font.name())
     }
 }

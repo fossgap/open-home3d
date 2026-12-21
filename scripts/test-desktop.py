@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -837,6 +837,103 @@ def exercise_graphics(root):
         assert "adapter" not in data and data["rulers"]
 
 
+def exercise_systemfonts(root):
+    """Search fonts from a private installation, apply to multiple labels and reopen without it."""
+    from unittest.mock import patch
+    fonts = root / "fonts"
+    fonts.mkdir()
+    bundled = Path(__file__).resolve().parents[1] / "assets/fonts"
+    for family in ("Mono", "Serif"):
+        for face in ("Regular", "Bold", "Italic", "BoldItalic"):
+            shutil.copy(bundled / f"Liberation{family}-{face}.ttf", fonts)
+    config = root / "fontconfig.xml"
+    config.write_text(f"""<fontconfig>
+    <dir>{fonts}</dir>
+    <cachedir>{root}/font-cache</cachedir>
+    <match target="scan">
+      <test name="family"><string>Liberation Mono</string></test>
+      <edit name="family" mode="assign_replace"><string>Studio Mono</string></edit>
+    </match>
+    <match target="scan">
+      <test name="family"><string>Liberation Serif</string></test>
+      <edit name="family" mode="assign_replace"><string>Studio Serif</string></edit>
+    </match>
+    </fontconfig>""")
+
+    path = root / "fonts.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+
+    def type_text(text):
+        xdo("type", "--delay", "45", text)
+        time.sleep(.55)
+
+    with patch.dict(os.environ, FONTCONFIG_FILE=str(config)):
+        with editor("font-menu", path) as window:
+            window.key("t")
+            window.click(570, 474)
+            type_text("Reading nook 123")
+            initial = window.shot("font-lato")
+            window.click(100, 317)
+            type_text("stu")
+            window.key("Down")
+            window.shot("font-families")
+            window.key("Return")
+            window.key("ctrl+s")
+            face = window.shot("font-serif")
+            first, = read(path)["notes"]
+            assert first["style"]["font"] == {"system": "Studio Serif"}
+            assert first["text"] == "Reading nook 123"
+            assert ImageChops.difference(initial, face).crop((492, 458, 648, 490)).getbbox()
+
+            # Selecting with Enter in the popup must not submit the measured label.
+            window.key("ctrl+k")
+            window.key("alt+6")
+            type_text("Measured label")
+            window.click(100, 445)
+            type_text("none")
+            window.shot("font-no-results")
+            window.key("Escape")
+            window.click(100, 445)
+            type_text("mono studio")
+            window.key("Return")
+            window.click(159, 485)
+            window.shot("font-measured")
+            assert read(path)["notes"] == [first]
+            window.click(48, 694)
+            window.key("ctrl+s")
+            before = read(path)["notes"]
+            assert len(before) == 2 and before[0] == first, before
+            assert before[1]["style"]["font"] == {"system": "Studio Mono"}
+            assert before[1]["style"]["underline"] and not first["style"]["underline"]
+            window.key("ctrl+a")
+            window.shot("font-mixed")
+            window.click(104, 241)
+            type_text("studio mono")
+            window.key("Return")
+            window.key("ctrl+s")
+            changed = read(path)["notes"]
+            assert changed[0] == {**first, "style": {**first["style"], "font": {"system": "Studio Mono"}}}
+            assert changed[1] == before[1]
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert read(path)["notes"] == before
+        with editor("fonts-installed", path) as window:
+            used = window.shot("fonts-installed")
+
+    with editor("fonts-unavailable", path) as window:
+        fallback = window.shot("fonts-fallback")
+        assert ImageChops.difference(used, fallback).crop((272, 165, 810, 790)).getbbox()
+        window.key("F6")
+        window.shot("fonts-missing-family")
+        window.key("Right")
+        window.key("ctrl+s")
+        saved = read(path)["notes"]
+        assert [n["style"] for n in saved] == [n["style"] for n in before]
+        assert [n["pos"] for n in saved] != [n["pos"] for n in before]
+        with zipfile.ZipFile(path) as archive:
+            assert not any(n.lower().endswith((".otf", ".ttf", ".ttc")) for n in archive.namelist())
+
+
 def exercise_lettering(root):
     """Format, rotate, grab a line away from its anchor and edit it again."""
     path = root / "labels.oh3d"
@@ -850,7 +947,8 @@ def exercise_lettering(root):
         time.sleep(.65)
         window.click(100, 317)
         window.shot("label-faces")
-        window.click(84, 427)
+        xdo("type", "--delay", "45", "liberation serif")
+        window.key("Return")
         window.click(120, 356)
         window.click(161, 356)
         window.click(37, 357)

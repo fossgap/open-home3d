@@ -2,6 +2,12 @@
 
 The builds target desktop Linux. The main executable contains the furniture catalogue, default fonts, shaders, translation tables, HTML viewer and WebAssembly module. Projects are ordinary files. There is no account, installer service, network permission requirement or update daemon.
 
+## Fonts
+
+The Text tool lists installed TrueType and OpenType outline families, including font collections. Install a font through your desktop font manager, then restart Open Home 3D. The editor uses Fontconfig’s `fc-list` when available. Otherwise it checks the standard system and user font folders, including `~/.local/share/fonts`. The editor reads additional typefaces on demand. A sandboxed build sees the fonts exposed inside its sandbox.
+
+For bold or italic the editor chooses the closest installed face. A family with just one face can look the same in several styles. Use an included family or export to PDF for consistent lettering on another computer.
+
 ## Install from a local build
 
 Choose a package in `dist/`. Run `sha256sum --check SHA256SUMS` in that directory before installing. The checksums describe local build outputs. They are unsigned.

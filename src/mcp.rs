@@ -109,7 +109,10 @@ pub(crate) fn command_schema() -> Value {
     let lettering = json!({
         "type":"object", "additionalProperties":false,
         "properties":{
-            "font":{"enum":LabelFont::ALL},
+            "font":{"oneOf":[{"enum":LabelFont::ALL},{
+                "type":"object","required":["system"],"additionalProperties":false,
+                "properties":{"system":{"type":"string","minLength":1,"maxLength":256,"description":"Installed family name, e.g. DejaVu Serif"}}
+            }]},
             "size":{"type":"integer","minimum":5,"maximum":144,"description":"Font size in points"},
             "bold":{"type":"boolean"}, "italic":{"type":"boolean"}, "underline":{"type":"boolean"},
             "align":{"enum":["left","center","right"]},

@@ -781,7 +781,7 @@ impl Editor {
                 let start = self.plan.focus_label.take() == Some(id);
                 lettering::edit(ui, &mut n.text, &mut n.style, start || focus);
                 if n.style != original.style {
-                    self.label_style = n.style;
+                    self.label_style = n.style.clone();
                 }
             }
             value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);

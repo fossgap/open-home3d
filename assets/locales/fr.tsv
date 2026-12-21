@@ -1719,3 +1719,10 @@ Ctrl+Shift adds   ·   Ctrl+Alt removes	Ctrl+Maj ajoute   ·   Ctrl+Alt retire
 Shift+Ctrl adds   ·   Shift+Alt removes	Maj+Ctrl ajoute   ·   Maj+Alt retire
 Alt+Shift adds   ·   Alt+Ctrl removes	Alt+Maj ajoute   ·   Alt+Ctrl retire
 With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.	Avec l’outil Sélection, maintenez Ctrl et faites glisser dans le plan. Vers la droite, encadrez les objets. Vers la gauche, incluez aussi ceux que vous touchez. Échap annule. Remplacez Ctrl par Maj ou Alt dans Édition → Préférences, ou utilisez le bouton Sélection rectangulaire.
+Search fonts	Rechercher une police
+No matching fonts	Aucune police trouvée
+Included fonts	Polices fournies
+System fonts	Polices du système
+Font unavailable. Using Lato on this computer.	Police indisponible. Lato est utilisée sur cet ordinateur.
+Find and change fonts	Chercher et remplacer une police
+In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.	Dans Détails, ouvrez Police et tapez une partie du nom. Appuyez sur Entrée pour choisir une police. Sélectionnez plusieurs étiquettes pour les mettre en forme ensemble. Lato remplace une police absente jusqu’à ce qu’elle soit de nouveau disponible.

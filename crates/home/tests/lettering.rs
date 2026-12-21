@@ -105,7 +105,7 @@ fn sheets_use_coloured_rotated_multiline_type_and_real_font_variants() {
         let mut variants = std::collections::BTreeSet::new();
         for (bold, italic) in [(true, true), (true, false), (false, true), (false, false)] {
             let style = &mut p.levels[0].notes[0].style;
-            style.font = font;
+            style.font = font.clone();
             style.bold = bold;
             style.italic = italic;
             let d = Drawing::new(&p, 0, Paper::default()).unwrap();
@@ -117,4 +117,66 @@ fn sheets_use_coloured_rotated_multiline_type_and_real_font_variants() {
     let transparent = Drawing::new(&p, 0, Paper::default()).unwrap();
     assert!(!transparent.svg().contains("#f8e1ab"));
     assert_ne!(transparent.pdf(), pdf);
+}
+
+#[test]
+fn unavailable_system_families_round_trip_without_paths_or_font_bytes() {
+    let mut p = Project::blank();
+    label().apply(&mut p, 0).unwrap();
+    let name = "Uninstalled 'Édition' & \"Plan\"";
+    p.levels[0].notes[0].style.font = LabelFont::System(name.into());
+    let saved = serde_json::to_value(&p).unwrap();
+    assert_eq!(
+        saved["levels"][0]["notes"][0]["style"]["font"],
+        json!({"system": name})
+    );
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("label.oh3d");
+    storage::save(&file, &p).unwrap();
+    assert_eq!(storage::load(&file).unwrap(), p);
+    let drawing = Drawing::new(&p, 0, Paper::default()).unwrap();
+    let svg = drawing.svg();
+    let document = roxmltree::Document::parse(&svg).unwrap();
+    let family = document
+        .descendants()
+        .find(|n| n.has_tag_name("text") && n.text() == Some("Séjour & repas"))
+        .unwrap()
+        .attribute("font-family")
+        .unwrap();
+    assert!(family.contains("Édition") && family.contains("& \"Plan\""));
+    p.levels[0].notes[0].style.font = LabelFont::Lato;
+    let fallback = Drawing::new(&p, 0, Paper::default()).unwrap();
+    assert!(drawing.pdf() == fallback.pdf());
+    assert!(drawing.raster(800).unwrap() == fallback.raster(800).unwrap());
+    for name in [
+        "",
+        "  ",
+        "../font.ttf",
+        "/etc/passwd",
+        "Font\nOther",
+        &"X".repeat(257),
+    ] {
+        p.levels[0].notes[0].style.font = LabelFont::System(name.into());
+        assert!(p.validate().is_err());
+    }
+}
+
+#[test]
+fn installed_typefaces_drive_both_sheet_renderers() {
+    let Some(name) = LabelFont::installed()
+        .find(|f| matches!(*f, "DejaVu Serif" | "Noto Serif" | "FreeSerif" | "Georgia"))
+    else {
+        // Minimal headless systems can have no additional typefaces.
+        return;
+    };
+    let mut p = Project::blank();
+    label().apply(&mut p, 0).unwrap();
+    let before = Drawing::new(&p, 0, Paper::default()).unwrap();
+    let style = &mut p.levels[0].notes[0].style;
+    style.font = LabelFont::System(name.into());
+    assert!(style.font.resolve(style.bold, style.italic).is_some());
+    let after = Drawing::new(&p, 0, Paper::default()).unwrap();
+    assert!(after.svg().contains(name));
+    assert!(before.pdf() != after.pdf());
+    assert!(before.raster(1200).unwrap() != after.raster(1200).unwrap());
 }

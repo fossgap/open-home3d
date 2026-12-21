@@ -508,7 +508,11 @@ impl Drawing {
                         style.angle,
                         at.x,
                         at.y,
-                        style.font.name(),
+                        match &style.font {
+                            LabelFont::System(name) =>
+                                escape(&format!("'{}'", name.replace('\'', "\\'"))),
+                            family => family.name().into(),
+                        },
                         fallback,
                         if style.bold { "bold" } else { "normal" },
                         if style.italic { "italic" } else { "normal" },
@@ -628,7 +632,7 @@ impl Drawing {
                     size,
                     style,
                 } => {
-                    let custom = style.map(lettering::font);
+                    let custom = style.as_ref().map(lettering::font);
                     let face = custom.as_ref().unwrap_or(&face);
                     let glyphs: Vec<_> = text
                         .chars()
@@ -666,7 +670,7 @@ impl Drawing {
                             };
                             path = rotated;
                         }
-                        visit(path, Some(style.map_or(INK, |s| s.color)), None)
+                        visit(path, Some(style.as_ref().map_or(INK, |s| s.color)), None)
                     }
                 }
             }

@@ -1718,4 +1718,11 @@ Drag right to enclose or left to cross	Derecha para encerrar, izquierda para cru
 Ctrl+Shift adds   ·   Ctrl+Alt removes	Ctrl+Mayús añade   ·   Ctrl+Alt quita
 Shift+Ctrl adds   ·   Shift+Alt removes	Mayús+Ctrl añade   ·   Mayús+Alt quita
 Alt+Shift adds   ·   Alt+Ctrl removes	Alt+Mayús añade   ·   Alt+Ctrl quita
-With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.	Con Selección, mantenga pulsada la tecla Ctrl y arrastre en el plano. Hacia la derecha se seleccionan los objetos incluidos y hacia la izquierda también los que toque. Esc cancela. Cambie Ctrl por Mayús o Alt en Edición → Preferencias o use el botón Selección rectangular.
+With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.	Con Selección, mantenga pulsada la tecla Ctrl y arrastre en el plano. Hacia la derecha se seleccionan los objetos incluidos y hacia la izquierda también los que toque. Esc cancela. Cambie Ctrl por Mayús o Alt en Editar → Preferencias o use el botón Selección rectangular.
+Search fonts	Buscar fuentes
+No matching fonts	No se encontraron fuentes
+Included fonts	Fuentes incluidas
+System fonts	Fuentes del sistema
+Font unavailable. Using Lato on this computer.	Fuente no disponible. Se usa Lato en este equipo.
+Find and change fonts	Buscar y cambiar fuentes
+In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.	En Detalles, abra Fuente y escriba parte del nombre. Pulse Intro para elegir una fuente. Seleccione varias etiquetas para darles formato a la vez. Si una familia no está disponible, se usará Lato hasta que vuelva a estarlo.

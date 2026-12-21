@@ -5,7 +5,11 @@
 - **File → Open templates** groups the four editable examples. **Open recent** remembers ten projects. **Floor plan picture** saves the plan exactly as displayed.
 - **Ctrl+A** selects visible objects on the active floor. **H** hides the selection. **Edit → Show hidden** restores individual objects and **Shift+H** restores the whole floor.
 - Drag a side handle to change only the width or depth of a piece of furniture. The opposite edge stays in place. Move, resize and rotate cursors follow the desktop theme, including when you move a selection in **Orbit**.
-- **Text** offers four typefaces, point size, bold, italic, underline, alignment, colour, background and rotation. Double-click to edit a label. Formatting follows the label into printed sheets and exports.
+- Type part of a name in a file chooser to filter files and folders as you type.
+- Ctrl-click furniture or Shift-click a range to insert multiple library pieces in one step.
+- Hold Ctrl and drag on the plan to select with a rectangle. Choose Ctrl, Shift or Alt in **Edit → Preferences**. Drag right to enclose or left to include anything you cross.
+- Change shared properties such as locks, colours, finishes and label formatting for the whole selection. Mixed values are marked and a batch edit takes one step to undo.
+- **Text** offers searchable system fonts, four included typefaces, point size, bold, italic, underline, alignment, colour, background and rotation. Double-click to edit a label. Formatting follows the label into printed sheets and exports.
 - Turn on **Rulers** beside **Grid** to read coordinates and track the pointer at any plan zoom.
 - Click the graphics indicator in the status bar or open **Edit → Preferences → Graphics** to select a Vulkan adapter. Apply it to new renders immediately and restart when ready to switch the 3D view.
 - Drag the visitor on the plan to move or turn in **Walk** and **Follow**. Set visitor height in the 3D toolbar or **Edit → Preferences**.

@@ -7,9 +7,9 @@ use egui::{
 
 /// Return the exact local box for pointer tests. A label's insertion point
 /// remains fixed while its type, alignment and direction change.
-pub(super) fn draw(p: &Painter, at: Pos2, text: &str, style: LabelStyle, selected: bool) -> Rect {
+pub(super) fn draw(p: &Painter, at: Pos2, text: &str, style: &LabelStyle, selected: bool) -> Rect {
     let ink = rgb(style.color);
-    let font = label_font(style);
+    let font = label_font(p.ctx(), style);
     let em = font.size;
     let align = match style.align {
         LabelAlign::Left => Align::Min,

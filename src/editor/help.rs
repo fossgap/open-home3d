@@ -101,6 +101,10 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Select inside a rectangle",
         "With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.",
     ),
+    (
+        "Find and change fonts",
+        "In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[

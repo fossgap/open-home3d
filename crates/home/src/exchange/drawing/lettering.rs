@@ -4,7 +4,7 @@ use super::*;
 /// PDF/PNG glyphs use the same insertion point, leading and rotation.
 impl Drawing {
     pub(super) fn note(&mut self, note: &Note) {
-        let style = note.style;
+        let style = &note.style;
         let size = f64::from(style.size) * (25.4 / 72.);
         let angle = style.angle.to_radians();
         let face = font(style);
@@ -55,7 +55,7 @@ impl Drawing {
                 at,
                 text: line.to_string(),
                 size,
-                style: Some(style),
+                style: Some(style.clone()),
             });
             if style.underline {
                 self.marks.push(Mark::Path {
@@ -72,7 +72,7 @@ impl Drawing {
     }
 }
 
-pub(super) fn font(style: LabelStyle) -> ttf_parser::Face<'static> {
-    ttf_parser::Face::parse(style.font.data(style.bold, style.italic), 0)
-        .expect("bundled label font")
+pub(super) fn font(style: &LabelStyle) -> ttf_parser::Face<'static> {
+    let (bytes, index) = style.font.with_fallback(style.bold, style.italic);
+    ttf_parser::Face::parse(bytes, index).expect("validated label font")
 }

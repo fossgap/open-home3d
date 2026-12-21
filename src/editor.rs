@@ -1004,6 +1004,7 @@ impl Editor {
                     }
                 }
             });
+        install_label_fonts(ctx);
         if ctx.input(|i| i.pointer.any_released()) {
             self.library_drag = None
         }

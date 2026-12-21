@@ -76,9 +76,13 @@ The model stores millimetres. Use **Metric** in the status bar to switch to feet
 
 Press **T** or choose **Text**. Type the label in **Inspect**, set its appearance, then click the plan. To choose a position first, click with an empty field and type over the selected placeholder. Press **Enter** for a new line. Double-click an existing label to replace the text, or select it and press **F7**. Drag anywhere on a label to move it.
 
-Choose Lato, Liberation Sans, Liberation Serif or Liberation Mono, a size from 5 to 144 pt, and bold, italic or underline. Alignment sets which edge or centre stays at the X and Y coordinates. **Angle** rotates around that point. Turn off **Background** for transparent lettering, or click either colour to change it. **Reset** restores the formatting and keeps the words and position. The next label uses the most recently edited style. For exact placement, press **Ctrl+K**, then **Alt+6**. Enter the label and its X and Y coordinates, adjust the same formatting controls and click **Insert**.
+Open **Font** and type any part of an installed family name. Click a match, or use the arrow keys and **Enter**. **Esc** closes the list. Lato, Liberation Sans, Liberation Serif and Liberation Mono are included on every computer. The remaining choices come from your [system fonts](linux.md#fonts).
 
-The point size stays constant while zooming and on printed sheets. PDF and PNG render the bundled faces. SVG keeps editable text and names the font, so an external viewer can substitute a local font if the original is missing.
+Choose a size from 5 to 144 pt and apply bold, italic or underline. Alignment sets which edge or centre stays at the X and Y coordinates. **Angle** rotates around that point. Turn off **Background** for transparent lettering, or click either colour to change it. **Reset** restores the formatting and keeps the words and position. The next label uses the most recently edited style. For exact placement, press **Ctrl+K**, then **Alt+6**. Enter the label and its X and Y coordinates, adjust the same formatting controls and click **Insert**.
+
+Select several labels to format them together. A mixed field or a short blue line on a style button indicates different values. Changing one attribute leaves all the others, the text and the positions intact.
+
+The point size stays constant while zooming and on printed sheets. Projects store the family name. If the family is missing, the inspector shows a notice and the app uses Lato while preserving your choice. PDF and PNG draw the local font outlines. SVG keeps editable text and names the font, so an external viewer can substitute a local font if the original is missing.
 
 ### Leave a courtyard or stairwell open
 

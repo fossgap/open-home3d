@@ -256,7 +256,7 @@ impl Fields {
                     return Err("Enter the label text.".into());
                 }
                 Command::Note {
-                    style: self.label_style,
+                    style: self.label_style.clone(),
                     at: point(1)?,
                     text: get(0).into(),
                     end: None,
@@ -355,7 +355,7 @@ impl Insert {
         }
         if mode != self.fields.mode {
             self.fields = Fields {
-                label_style: self.fields.label_style,
+                label_style: self.fields.label_style.clone(),
                 ..Fields::new(mode, p, level, self.old_selection.first().copied())
             };
         }
@@ -559,7 +559,7 @@ impl Editor {
             .collect();
         self.insert = Some(Insert {
             fields: Fields {
-                label_style: self.label_style,
+                label_style: self.label_style.clone(),
                 ..Fields::new(mode, p, self.level, id)
             },
             catalogue,
@@ -578,7 +578,7 @@ impl Editor {
         self.begin_insert();
         if let Some(insert) = &mut self.insert {
             insert.fields = Fields::new(Void, self.history.project(), self.level, Some(id));
-            insert.fields.label_style = self.label_style;
+            insert.fields.label_style = self.label_style.clone();
         }
     }
 
@@ -626,7 +626,8 @@ impl Editor {
         let Some(mut f) = self.insert.take() else {
             return;
         };
-        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        let escape =
+            !egui::Popup::is_any_open(ui.ctx()) && ui.input(|i| i.key_pressed(Key::Escape));
         let (cmd, submit) = f.controls(ui, self.history.project(), self.level);
         if f.previous.as_ref() != Some(&cmd) {
             f.previous = Some(cmd.clone());

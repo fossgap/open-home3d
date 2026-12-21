@@ -553,7 +553,7 @@ impl Command {
                     hidden: false,
                     pos: *at,
                     text: text.clone(),
-                    style: *style,
+                    style: style.clone(),
                     end: *end,
                 });
                 selected = Some(id)
