@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -304,6 +304,86 @@ def exercise_library(root):
         window.key("Escape")
         window.click(450, 499)
         verify()
+
+
+def exercise_batch(root):
+    """Mixed properties, locks, snapshots and shared assets must apply to the entire selection."""
+    path = prototype(root, "batch")
+
+    def save():
+        window.key("ctrl+s")
+        return read(path)["items"]
+
+    def number(y, v):
+        window.click(182, y)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", str(v))
+        window.key("Return")
+
+    with editor("batch", path) as window:
+        window.click(58, 312)
+        xdo("keydown", "ctrl")
+        window.click(64, 434)
+        xdo("keyup", "ctrl")
+        window.click(447, 488)
+        before = save()
+        assert [i["kind"] for i in before] == ["sofa", "coffee"]
+        window.shot("batch-selected")
+        window.click(20, 276)  # Lock both pieces.
+        window.click(110, 746)  # Inert while locked.
+        assert save() == [{**i, "locked": True} for i in before]
+        window.shot("batch-lock")
+        window.click(20, 276)
+        assert save() == before
+        window.click(110, 746)
+        blue = save()
+        assert blue == [{**i, "surface": {**i["surface"], "color": [64, 102, 155]}} for i in before]
+        window.key("ctrl+z")
+        assert save() == before
+        window.key("ctrl+y")
+        assert save() == blue
+        number(352, 2200)  # Same as the first piece, different from the second.
+        assert save() == [{**i, "width": 2200} for i in blue]
+        window.key("ctrl+z")
+        number(476, 2350)  # Change the centre without collapsing the arrangement.
+        shifted = save()
+        assert shifted == [{**i, "pos": [i["pos"][0]+300, i["pos"][1]]} for i in blue], shifted
+        window.click(111, 671)
+        window.click(136, 574)  # Linen, already the first material.
+        linen = save()
+        assert linen == [{**i, "surface": {**i["surface"], "finish": "linen"}} for i in shifted]
+        window.click(64, 817)
+        window.click(92, 742)  # Save current finish
+        assert save() == linen
+        with zipfile.ZipFile(path) as archive:
+            swatch, = json.loads(archive.read("project.json"))["swatches"]
+            assert swatch["surface"] == linen[0]["surface"]
+        window.click(141, 711)
+        window.click(72, 817)
+        window.shot("batch-saved")
+        window.click(104, 784)
+        assert save() == linen
+        window.click(66, 781)
+        window.move(172, 622)
+        xdo("click", "--repeat", "12", "--delay", "100", 5)
+        time.sleep(.8)
+        window.shot("batch-advanced")
+        src = root / "tint.png"
+        Image.new("RGB", (37, 29), (75, 141, 65)).save(src)
+        window.click(92, 719)
+        choose_path(window, src, "batch-texture")
+        textured = save()
+        tex = textured[0]["surface"]["texture"]
+        assert all(i["surface"]["texture"] == tex for i in textured)
+        window.key("ctrl+z")
+        assert save() == linen
+        window.key("ctrl+y")
+        assert save() == textured
+        window.key("ctrl+g")
+        grouped = save()
+        assert grouped[0]["group"] and grouped[0]["group"] == grouped[1]["group"]
+        window.key("ctrl+shift+g")
+        assert save() == textured
 
 
 def exercise_filefilter(root):

@@ -89,6 +89,14 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Reopen chats and images",
         "Open Chats in Assistant to find locally saved conversations. Click an attachment to preview it, scroll to zoom and drag to pan. Esc closes the image. Delete chat removes the local messages and images.",
     ),
+    (
+        "Insert several pieces",
+        "In Library, Ctrl-click pieces or Shift-click a range. Drag a selected tile into either view, or click the plan to place the set. Enter inserts at the centre. Ctrl+Z undoes the entire insertion.",
+    ),
+    (
+        "Edit multiple objects",
+        "Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[

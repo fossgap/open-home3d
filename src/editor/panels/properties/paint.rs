@@ -1,0 +1,170 @@
+//! Collect the property that was set, never a copy of the first surface.
+//! For example a colour change must preserve each object's own maps and grain.
+use super::*;
+use common::{Unit::Number, quantity};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Edit {
+    Finish(Finish),
+    Colour(Paint),
+    Roughness(f32),
+    Metallic(f32),
+    Angle(f32),
+    Offset(usize, f32),
+    Reset,
+    Remove(MapChannel),
+}
+impl Edit {
+    pub fn apply(self, s: &mut Surface) {
+        match self {
+            Self::Finish(finish) => *s = Surface::new(s.color, finish),
+            Self::Colour(color) => s.color = color,
+            Self::Roughness(v) => s.optics = Some(Optics::new(v, s.metallic())),
+            Self::Metallic(v) => s.optics = Some(Optics::new(s.roughness(), v)),
+            Self::Angle(_) | Self::Offset(_, _) => {
+                let mut m = s.mapping.unwrap_or_default();
+                if let Self::Angle(v) = self {
+                    m.angle = v;
+                } else if let Self::Offset(axis, v) = self {
+                    m.offset[axis] = v;
+                }
+                s.mapping = (m != TextureMapping::default()).then_some(m);
+            }
+            Self::Reset => {
+                s.optics = None;
+                s.mapping = None;
+            }
+            Self::Remove(channel) => remove_map(s, channel),
+        }
+    }
+}
+
+pub(super) fn picker(
+    ui: &mut Ui,
+    surfaces: &[&Surface],
+    cache: &mut Samples,
+    tint_only: bool,
+) -> Option<Edit> {
+    let s = surfaces[0];
+    let mixed = surfaces.iter().any(|other| {
+        other.finish != s.finish || other.texture != s.texture || other.maps != s.maps
+    });
+    let same_color = surfaces.iter().all(|other| other.color == s.color);
+    let mut edit = None;
+    ui.separator();
+    ui.horizontal_wrapped(|ui| {
+        if tint_only {
+            ui.label(tr("Tint"));
+        } else {
+            ui.label(tr("Material"));
+            egui::ComboBox::from_id_salt("finish")
+                .width(112.)
+                .selected_text(tr(if mixed { "Mixed" } else { s.finish.label() }))
+                .show_ui(ui, |ui| {
+                    ui.set_min_width(162.);
+                    for entry in Finish::ALL {
+                        ui.horizontal(|ui| {
+                            let (r, response) =
+                                ui.allocate_exact_size(vec2(38., 25.), Sense::click());
+                            sample(ui, cache, r, entry, s.color);
+                            if ui
+                                .selectable_label(
+                                    !mixed
+                                        && s.finish == entry
+                                        && s.texture.is_none()
+                                        && s.maps.is_none(),
+                                    tr(entry.label()),
+                                )
+                                .clicked()
+                                || response.clicked()
+                            {
+                                edit = Some(Edit::Finish(entry));
+                                ui.close();
+                            }
+                        });
+                    }
+                });
+        }
+        if let Some(color) = common::colour(ui, surfaces.iter().map(|s| s.color)) {
+            edit = Some(Edit::Colour(color));
+        }
+    });
+    let side = ((ui.available_width() - 35.) / 8.).floor();
+    for row in PALETTE.chunks(8) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.;
+            for (name, c) in row {
+                let (r, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+                ui.painter().rect_filled(r, 4, rgb(*c));
+                let selected = same_color && s.color == *c;
+                if response.hovered() || selected {
+                    outline(ui.painter(), r.expand(1.5), 5, Stroke::new(1.8_f32, BLUE))
+                }
+                response.widget_info(|| {
+                    egui::WidgetInfo::selected(
+                        egui::WidgetType::SelectableLabel,
+                        ui.is_enabled(),
+                        selected,
+                        tr(name),
+                    )
+                });
+                if response.on_hover_text(tr(name)).clicked() {
+                    edit = Some(Edit::Colour(*c));
+                }
+            }
+        });
+    }
+    edit
+}
+
+pub(super) fn settings(
+    ui: &mut Ui,
+    surfaces: &[&Surface],
+    allow_mapping: bool,
+) -> (Option<Edit>, Option<MapChannel>) {
+    let mut load = None;
+    let mut edit = None;
+    ui.collapsing(tr("Surface settings"), |ui| {
+        let percent = |n: f32| (f64::from(n) * 100.).round();
+        if let Some(n) = quantity(ui,"Roughness",surfaces.iter().map(|s| percent(s.roughness())), 0.0..=100., Number(" %")) {
+            edit = Some(Edit::Roughness(n as f32 * 0.01));
+        }
+        if let Some(n) = quantity(ui,"Metallic",surfaces.iter().map(|s| percent(s.metallic())), 0.0..=100., Number(" %")) {
+            edit = Some(Edit::Metallic(n as f32 * 0.01));
+        }
+        if allow_mapping && surfaces.iter().all(|s| s.has_pattern()) {
+            let mappings = || surfaces.iter().map(|s| s.mapping.unwrap_or_default());
+            if let Some(n) = quantity(ui, "Pattern angle", mappings().map(|m| f64::from(m.angle)), -360.0..=360., Number("°")) {
+                edit = Some(Edit::Angle(n as f32));
+            }
+            for (axis, label) in ["Offset X", "Offset Y"].into_iter().enumerate() {
+                if let Some(n) = quantity(ui,label,mappings().map(|m| f64::from(m.offset[axis])*100.),-1000.0..=1000.,Number(" %")) {
+                    edit = Some(Edit::Offset(axis, n as f32 * 0.01));
+                }
+            }
+        }
+        if surfaces.iter().any(|s| s.optics.is_some() || s.mapping.is_some())
+            && ui.button(tr("Reset surface settings")).clicked()
+        {
+            edit = Some(Edit::Reset);
+        }
+        ui.collapsing(tr("Material maps"), |ui| {
+            for (channel,label,hint) in [
+                (MapChannel::Colour,"Base colour…","Colour image in sRGB."),
+                (MapChannel::Normal,"Normal map…","Surface relief in OpenGL format (+Y)."),
+                (MapChannel::Orm,"ORM map…","Red controls occlusion, green roughness and blue metallic. The sliders multiply these values."),
+                (MapChannel::Emissive,"Emissive map…","Glow colour in sRGB. Black stays dark.")
+            ] {
+                ui.horizontal_wrapped(|ui|{
+                    if ui.button(tr(label)).on_hover_text(tr(hint)).clicked() {
+                        load=Some(channel);
+                    }
+                    if surfaces.iter().any(|s| s.map(channel).is_some()) && ui.small_button(tr("Remove")).on_hover_text(tr(label)).clicked(){
+                        edit = Some(Edit::Remove(channel));
+                    }
+                });
+            }
+        });
+    });
+    (edit, load)
+}

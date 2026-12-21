@@ -24,6 +24,10 @@ Choose **File → Floor plan picture** to capture the plan canvas as a PNG at it
 
 **Edit → Select all** or **Ctrl+A** selects the visible objects on the active floor, including doors, windows and notes. Locks still protect edits. In a text or number field, Ctrl+A selects the text instead. Hold Shift while clicking objects to adjust the selection.
 
+In **Inspect**, a mixed value or split colour swatch means the selected objects differ. Changing a field applies only that property across the selection. For example, colour preserves each piece’s material and maps. Choosing a material preset replaces textures and surface settings. **Centre X** and **Centre Y** move furniture together. **Align X** and **Align Y** line the pieces up with the first selected piece. **Angle** sets each piece’s orientation, while **Rotate 90°** rotates the arrangement.
+
+**Lock position and finish** protects all selected pieces. A dash in the checkbox means only some are locked. Click to lock the entire set or use **Unlock all** before editing. Layer locks still apply. The inspector shows controls common to the selection. Select one piece to edit its individual construction or photo. Each batch change can be undone in one step.
+
 Choose **Hide** beside the object title in **Inspect**, use **Edit → Hide selection**, or press **H**. Groups hide together. Hiding a wall hides its openings. Imported Sweet Home 3D furniture, groups and fitted openings keep their visibility settings. A hidden object stays in the project and its cost estimate. It is omitted from the plan, 3D view, visits and visual exports.
 
 Use **Edit → Show hidden** or **Project → Hidden objects** to bring back one object. **Shift+H** restores all hidden objects on this floor. **Ctrl+F** also finds hidden objects and offers **Show and inspect**. Layer switches in **Project** remain independent. Hiding and showing objects can both be undone.

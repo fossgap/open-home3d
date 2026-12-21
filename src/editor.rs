@@ -796,6 +796,9 @@ impl Editor {
         let pressed = |key| ctx.input(|i| pressed_modifiers(i, key));
         let key = |key| pressed(key).is_some();
         if key(Key::Escape) {
+            if egui::Popup::is_any_open(ctx) {
+                return;
+            }
             if self.cancel_visitor_drag() {
                 return;
             }

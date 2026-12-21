@@ -20,7 +20,7 @@ pub(super) enum FileOp {
     Template,
     Blueprint,
     ChatImage,
-    Texture(Id, SurfacePart, MapChannel),
+    Texture(SurfacePart, MapChannel),
     Photo,
     PhotoSource(PhotoInput),
     Scheme,
@@ -42,10 +42,10 @@ impl FileOp {
             Self::Save => "Save project",
             Self::Blueprint => "Import blueprint",
             Self::ChatImage => "Attach image",
-            Self::Texture(_, _, MapChannel::Colour) => "Import texture",
-            Self::Texture(_, _, MapChannel::Normal) => "Load normal map",
-            Self::Texture(_, _, MapChannel::Orm) => "Load ORM map",
-            Self::Texture(_, _, MapChannel::Emissive) => "Load emissive map",
+            Self::Texture(_, MapChannel::Colour) => "Import texture",
+            Self::Texture(_, MapChannel::Normal) => "Load normal map",
+            Self::Texture(_, MapChannel::Orm) => "Load ORM map",
+            Self::Texture(_, MapChannel::Emissive) => "Load emissive map",
             Self::Photo => "Model furniture from a photo",
             Self::Scheme => "Choose a colour reference",
             Self::Panorama => "Choose a 360° panorama",
@@ -106,6 +106,7 @@ pub(super) struct Files {
     // Only text typed by the user filters the list. Suggested save names
     // and clicking a row must leave neighbours available for browsing.
     filter: String,
+    texture_targets: Vec<Id>,
     error: String,
     overwrite: bool,
     recovery: Option<PathBuf>,
@@ -131,6 +132,7 @@ impl Default for Files {
             dir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             name: String::new(),
             filter: String::new(),
+            texture_targets: vec![],
             directory: None,
             refocus: false,
             error: String::new(),
@@ -322,6 +324,9 @@ impl Editor {
         self.files.op = Some(op);
         self.files.directory = None;
         self.files.filter.clear();
+        if matches!(op, FileOp::Texture(..)) {
+            self.files.texture_targets.clone_from(&self.selection);
+        }
         self.files.refocus = true;
         self.files.changed();
         if let Some(path) = &self.path {
@@ -524,22 +529,28 @@ impl Editor {
                 self.plan = PlanState::default();
                 self.refresh();
             }
-            FileOp::Texture(id, part, channel) => {
+            FileOp::Texture(part, channel) => {
+                let targets = &self.files.texture_targets;
                 self.history.change("Change texture", |p| {
-                    p.levels[idx].editable(id)?;
-                    let key = exchange::load_texture(p, &path)?;
-                    let floor = &p.levels[idx];
-                    let mut paint = floor
-                        .surface_part(id, part)
-                        .cloned()
-                        .or_else(|| floor.opening(id).map(|(_, o)| o.default_surface()))
-                        .ok_or("Select a surface first.")?;
-                    if channel == MapChannel::Colour {
-                        paint.color = [255; 3];
-                        paint.finish = Finish::Matte;
+                    if targets.is_empty() {
+                        return Err("Select a surface first.".into());
                     }
-                    paint.set_map(channel, Some(key));
-                    p.levels[idx].set_surface_part(id, part, paint)
+                    let key = exchange::load_texture(p, &path)?;
+                    let floor = &mut p.levels[idx];
+                    for &id in targets {
+                        let mut paint = floor
+                            .surface_part(id, part)
+                            .cloned()
+                            .or_else(|| floor.opening(id).map(|(_, o)| o.default_surface()))
+                            .ok_or("Select a surface first.")?;
+                        if channel == MapChannel::Colour {
+                            paint.color = [255; 3];
+                            paint.finish = Finish::Matte;
+                        }
+                        paint.set_map(channel, Some(key.clone()));
+                        floor.set_surface_part(id, part, paint)?;
+                    }
+                    Ok(())
                 })?;
                 self.refresh()
             }

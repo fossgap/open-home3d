@@ -1,8 +1,23 @@
 use super::*;
+mod batch;
+mod common;
 mod lettering;
+mod paint;
 pub(in crate::editor) use lettering::format_label;
 mod structure;
 mod trim;
+
+fn set_cut(scene: &Scene, item: &mut Item, enabled: bool) {
+    item.shaft.get_or_insert_with(Default::default).enabled = enabled;
+    if enabled
+        && item.model.is_some()
+        && item.shaft.as_ref().is_some_and(|s| s.treads.is_none())
+        && let Some(scan) = scene.measure_stairs(item)
+        && let Some(shaft) = &mut item.shaft
+    {
+        shaft.treads = Some(scan);
+    }
+}
 
 fn object_heading(ui: &mut Ui, label: impl Into<String>) -> bool {
     ui.horizontal_top(|ui| {
@@ -106,116 +121,15 @@ pub(in crate::editor) fn sample(
     }
 }
 fn finish(ui: &mut Ui, s: &mut Surface, cache: &mut Samples) {
-    ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Material"));
-        egui::ComboBox::from_id_salt("finish")
-            .width(112.)
-            .selected_text(tr(s.finish.label()))
-            .show_ui(ui, |ui| {
-                ui.set_min_width(162.);
-                for entry in Finish::ALL {
-                    ui.horizontal(|ui| {
-                        let (r, response) = ui.allocate_exact_size(vec2(38., 25.), Sense::hover());
-                        sample(ui, cache, r, entry, s.color);
-                        if ui
-                            .selectable_label(
-                                s.finish == entry && s.texture.is_none() && s.maps.is_none(),
-                                tr(entry.label()),
-                            )
-                            .clicked()
-                            || response.hovered() && ui.input(|i| i.pointer.primary_clicked())
-                        {
-                            s.finish = entry;
-                            s.texture = None;
-                            s.maps = None;
-                            s.repeat = None;
-                            s.mapping = None;
-                            s.optics = None;
-                            ui.close();
-                        }
-                    });
-                }
-            });
-        ui.color_edit_button_srgb(&mut s.color);
-    });
-    let side = ((ui.available_width() - 35.) / 8.).floor();
-    for row in PALETTE.chunks(8) {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.;
-            for (name, c) in row {
-                let (r, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
-                ui.painter().rect_filled(r, 4, rgb(*c));
-                if response.hovered() || s.color == *c {
-                    outline(ui.painter(), r.expand(1.5), 5, Stroke::new(1.8_f32, BLUE))
-                }
-                response.widget_info(|| {
-                    egui::WidgetInfo::selected(
-                        egui::WidgetType::SelectableLabel,
-                        ui.is_enabled(),
-                        s.color == *c,
-                        tr(name),
-                    )
-                });
-                if response.on_hover_text(tr(name)).clicked() {
-                    s.color = *c
-                }
-            }
-        });
+    if let Some(edit) = paint::picker(ui, &[s], cache, false) {
+        edit.apply(s);
     }
 }
 fn material_controls(ui: &mut Ui, s: &mut Surface, allow_mapping: bool) -> Option<MapChannel> {
-    let mut load = None;
-    ui.collapsing(tr("Surface settings"), |ui| {
-        let mut roughness = (s.roughness() as f64 * 100.).round();
-        let mut metal = (s.metallic() as f64 * 100.).round();
-        let before = (roughness, metal);
-        number(ui, "Roughness", &mut roughness, 0.0..=100., " %");
-        number(ui, "Metallic", &mut metal, 0.0..=100., " %");
-        if (roughness, metal) != before {
-            s.optics = Some(Optics::new(roughness as f32 * 0.01, metal as f32 * 0.01));
-        }
-        if allow_mapping && s.has_pattern() {
-            let previous = s.mapping.unwrap_or_default();
-            let mut rotation = previous.angle as f64;
-            let [mut x, mut y] = previous.offset.map(|d| d as f64 * 100.);
-            let before = (rotation, x, y);
-            number(ui, "Pattern angle", &mut rotation, -360.0..=360., "°");
-            number(ui, "Offset X", &mut x, -1000.0..=1000., " %");
-            number(ui, "Offset Y", &mut y, -1000.0..=1000., " %");
-            if (rotation, x, y) != before {
-                let map = TextureMapping {
-                    angle: rotation as f32,
-                    offset: [x as f32 * 0.01, y as f32 * 0.01],
-                    ..previous
-                };
-                s.mapping = (map != TextureMapping::default()).then_some(map);
-            }
-        }
-        if (s.optics.is_some() || s.mapping.is_some())
-            && ui.button(tr("Reset surface settings")).clicked()
-        {
-            s.optics = None;
-            s.mapping = None;
-        }
-        ui.collapsing(tr("Material maps"), |ui| {
-            for (channel,label,hint) in [
-                (MapChannel::Colour,"Base colour…","Colour image in sRGB."),
-                (MapChannel::Normal,"Normal map…","Surface relief in OpenGL format (+Y)."),
-                (MapChannel::Orm,"ORM map…","Red controls occlusion, green roughness and blue metallic. The sliders multiply these values."),
-                (MapChannel::Emissive,"Emissive map…","Glow colour in sRGB. Black stays dark.")
-            ] {
-                ui.horizontal_wrapped(|ui|{
-                    if ui.button(tr(label)).on_hover_text(tr(hint)).clicked() {
-                        load=Some(channel);
-                    }
-                    if s.map(channel).is_some() && ui.small_button(tr("Remove")).on_hover_text(tr(label)).clicked(){
-                        remove_map(s, channel);
-                    }
-                });
-            }
-        });
-    });
+    let (edit, load) = paint::settings(ui, &[s], allow_mapping);
+    if let Some(edit) = edit {
+        edit.apply(s);
+    }
     load
 }
 fn remove_map(s: &mut Surface, channel: MapChannel) {
@@ -256,11 +170,20 @@ fn architectural_finish(
 }
 impl Editor {
     fn modified(&mut self, ui: &Ui, label: &str, change: impl FnOnce(&mut Project) -> Result<()>) {
-        let key = format!("{}-{:?}-{}", label, self.selection, self.level);
+        self.modified_field(ui, label, label, |p, _| change(p))
+    }
+    fn modified_field(
+        &mut self,
+        ui: &Ui,
+        label: &str,
+        field: &str,
+        change: impl FnOnce(&mut Project, &Scene) -> Result<()>,
+    ) {
+        let key = format!("{}-{:?}-{}", field, self.selection, self.level);
         let merge = self.undo_key.as_ref() == Some(&key)
             && self.last_edit.elapsed() < Duration::from_millis(650);
         let mut project = self.history.project().clone();
-        if let Err(e) = change(&mut project) {
+        if let Err(e) = change(&mut project, &self.scene) {
             self.fail(e);
             return;
         }
@@ -350,33 +273,8 @@ impl Editor {
         let level = self.level;
         let imp = self.project().imperial;
         let l = self.floor();
-        if self.selection.len() > 1 && self.selection.iter().any(|id| l.item(*id).is_none()) {
-            if object_heading(
-                ui,
-                locale::with_value("{value} selected", self.selection.len()),
-            ) {
-                self.hide_selection();
-                return;
-            }
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(tr("Copy")).clicked() {
-                    self.copy();
-                }
-                if ui.button(tr("Duplicate")).clicked() {
-                    self.duplicate();
-                }
-                if ui.button(tr("Rotate 15°")).clicked() {
-                    self.rotate(15.);
-                }
-            });
-            ui.separator();
-            if ui
-                .button(RichText::new(tr("Delete selection")).color(RED))
-                .clicked()
-            {
-                self.remove_selection();
-            }
-            return;
+        if self.selection.len() > 1 {
+            return self.batch_properties(ui);
         }
         let Some(layer) = l.layer(id) else { return };
         if l.layers[layer].locked || l.layers[layer].hidden {
@@ -396,32 +294,9 @@ impl Editor {
                 .scene
                 .through_cuts()
                 .clearance(l, level, &item, &self.stairs);
-            if object_heading(
-                ui,
-                if self.selection.len() > 1 {
-                    locale::with_value("{value} selected", self.selection.len())
-                } else {
-                    "Furniture".into()
-                },
-            ) {
+            if object_heading(ui, "Furniture") {
                 self.hide_selection();
                 return;
-            }
-            if self.selection.len() > 1 {
-                ui.horizontal_wrapped(|ui| {
-                    if ui.button(tr("Group")).clicked() {
-                        self.group(true)
-                    }
-                    if ui.button(tr("Ungroup")).clicked() {
-                        self.group(false)
-                    }
-                    for (label, column) in [("Align X", true), ("Align Y", false)] {
-                        if ui.button(tr(label)).clicked() {
-                            let ids = self.selection.clone();
-                            self.change("Align", |p| p.align(level, &ids, column));
-                        }
-                    }
-                });
             }
             let lock = ui.checkbox(&mut item.locked, tr("Lock position and finish"));
             if focus && item.locked {
@@ -497,15 +372,7 @@ impl Editor {
                         ))
                         .changed()
                     {
-                        item.shaft.get_or_insert_with(Default::default).enabled = enabled;
-                        if enabled
-                            && item.model.is_some()
-                            && item.shaft.as_ref().is_some_and(|s| s.treads.is_none())
-                            && let Some(scan) = self.scene.measure_stairs(&item)
-                            && let Some(shaft) = &mut item.shaft
-                        {
-                            shaft.treads = Some(scan);
-                        }
+                        set_cut(&self.scene, &mut item, enabled);
                     }
                     if let Some(scan) = item.shaft.as_mut().and_then(|s| s.treads.as_mut()) {
                         ui.checkbox(&mut scan.enabled, tr("Walk on treads"));
@@ -941,7 +808,7 @@ impl Editor {
                 map_choice = Some((face, MapChannel::Colour));
             }
             if let Some((part, channel)) = map_choice {
-                self.file(FileOp::Texture(id, part, channel))
+                self.file(FileOp::Texture(part, channel))
             }
         }
         if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {

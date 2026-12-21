@@ -1698,3 +1698,13 @@ Insert {value}	Insertar ({value})
 Ctrl-click to toggle a piece. Shift-click to select a range.	Ctrl+clic para añadir o quitar un mueble. Mayús+clic para seleccionar un intervalo.
 Insert at the centre of the view    Enter	Insertar en el centro de la vista    Intro
 Ctrl-click to add   ·   Shift-click for a range   ·   Click a view to place	Ctrl+clic para añadir   ·   Mayús+clic para un intervalo   ·   Clic en una vista para colocar
+Centre X	Centro X
+Centre Y	Centro Y
+Mixed	Varios
+Edit selection	Editar selección
+Light colour	Color de la luz
+Unlock all	Desbloquear todo
+Insert several pieces	Insertar varios muebles
+In Library, Ctrl-click pieces or Shift-click a range. Drag a selected tile into either view, or click the plan to place the set. Enter inserts at the centre. Ctrl+Z undoes the entire insertion.	En la biblioteca, selecciona muebles con Ctrl+clic o un intervalo con Mayús+clic. Arrastra una miniatura seleccionada a cualquier vista o pulsa en el plano. Intro inserta en el centro. Ctrl+Z deshace toda la inserción.
+Edit multiple objects	Editar varios objetos
+Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.	Ajusta la selección con Mayús+clic. «Varios» indica valores diferentes. El color conserva cada material. Centro X y Centro Y mueven los muebles juntos. Desbloquea toda la selección antes de editarla.

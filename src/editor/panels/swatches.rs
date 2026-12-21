@@ -17,9 +17,19 @@ impl Editor {
         ui.menu_button(tr("Saved finishes"), |ui| {
             ui.set_width(275.);
             let p = self.history.project();
+            let same = self.selection.iter().skip(1).all(|&target| {
+                let l = &p.levels[level];
+                l.surface_part(target, part).map_or_else(
+                    || {
+                        l.opening(target)
+                            .is_some_and(|(_, o)| o.default_surface() == paint)
+                    },
+                    |s| s == &paint,
+                )
+            });
             let known = p.swatches.iter().any(|entry| entry.surface == paint);
             if ui
-                .add_enabled(!known, egui::Button::new(tr("Save current finish")))
+                .add_enabled(same && !known, egui::Button::new(tr("Save current finish")))
                 .clicked()
             {
                 save = true;
@@ -77,7 +87,7 @@ impl Editor {
                                 }
                             }
                             let btn = egui::Button::new(&entry.name)
-                                .selected(*s == paint)
+                                .selected(same && *s == paint)
                                 .truncate();
                             let hint = if let Some([w, h]) = s.repeat {
                                 format!("{} · {} · {w} × {h} mm", entry.category, entry.name)
@@ -107,8 +117,12 @@ impl Editor {
             );
         });
         if let Some(surface) = chosen {
+            let ids = self.selection.clone();
             self.change("Apply saved finish", |p| {
-                p.levels[level].set_surface_part(id, part, surface)
+                for id in ids {
+                    p.levels[level].set_surface_part(id, part, surface.clone())?;
+                }
+                Ok(())
             });
         } else if let Some(index) = remove {
             self.change("Remove saved finish", |p| {

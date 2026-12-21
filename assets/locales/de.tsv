@@ -1698,3 +1698,13 @@ Insert {value}	Einfügen ({value})
 Ctrl-click to toggle a piece. Shift-click to select a range.	Strg+Klick wählt ein Möbelstück aus oder ab. Umschalt+Klick wählt einen Bereich.
 Insert at the centre of the view    Enter	In der Mitte der Ansicht einfügen    Eingabe
 Ctrl-click to add   ·   Shift-click for a range   ·   Click a view to place	Strg+Klick zum Hinzufügen   ·   Umschalt+Klick für Bereich   ·   In Ansicht platzieren
+Centre X	Mitte X
+Centre Y	Mitte Y
+Mixed	Gemischt
+Edit selection	Auswahl bearbeiten
+Light colour	Lichtfarbe
+Unlock all	Alle entsperren
+Insert several pieces	Mehrere Möbel einfügen
+In Library, Ctrl-click pieces or Shift-click a range. Drag a selected tile into either view, or click the plan to place the set. Enter inserts at the centre. Ctrl+Z undoes the entire insertion.	In der Bibliothek mit Strg+Klick mehrere Möbel oder mit Umschalt+Klick einen Bereich wählen. Eine gewählte Kachel in eine Ansicht ziehen oder auf den Plan klicken. Eingabe fügt in der Mitte ein. Strg+Z macht alles rückgängig.
+Edit multiple objects	Mehrere Objekte bearbeiten
+Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.	Umschalt+Klick ändert die Auswahl. „Gemischt“ steht für unterschiedliche Werte. Die Farbe erhält das jeweilige Material. Mitte X und Mitte Y verschieben die Möbel gemeinsam. Eine teilweise gesperrte Auswahl zuerst vollständig entsperren.
