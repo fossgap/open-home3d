@@ -6,7 +6,7 @@ Press **F1** for the guide. Try typing `door`, `PDF` or `Ctrl+K`. Search covers 
 
 To move an existing project from Sweet Home 3D, open the `.sh3d` archive and check **File → Import report**. Save the editable copy as an `.oh3d` project. See the [migration guide](reference.md#review-the-converted-home) for compatibility details.
 
-In a file dialog, browse folders or enter a file name or full path. The file list shows matching types and updates while you browse. Use **Ctrl+A** in the name field to replace the suggested name. You can enter a folder path and press Enter to browse it. To save in a different folder, choose an existing one. The editor asks before replacing an existing file.
+In a file dialog, browse folders or enter a file name or full path. The file list narrows to matching folders and supported files as you type. You can type part of a name, omit accents or enter words in any order. Double-click a match to open it. **Clear filter** restores the list. Use **Ctrl+A** in the name field to replace the suggested name. You can enter a folder path and press Enter to browse it. To save in a different folder, choose an existing one. The editor asks before replacing an existing file.
 
 When a project folder is read-only or out of space, the editor tries to keep a [local recovery copy](project-format.md) instead. Use **Ctrl+Shift+S** and type a writable destination. File dialogs focus the name field so you can type the full path and press Enter.
 
@@ -166,6 +166,8 @@ Room scope uses the centre of each furnishing. The inner face of a continuous wa
 The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
 
 Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price.
+
+To insert several pieces at once, **Ctrl-click** to add or remove a tile and **Shift-click** to select a range. You can change the search or category between Ctrl-clicks. Drag any selected tile into either view, or move the pointer over the plan to preview the footprints and click to place them. **Insert** or **Enter** uses the centre of the view. Aim at a wall when placing doors and windows. **Clear** or **Esc** cancels the choice. The inserted objects stay selected and **Ctrl+Z** removes the whole set in one step.
 
 With **Select** active, the move cursor shows where you can drag an object in the plan. In **Orbit**, select the object first, then drag it when the move cursor appears. A blocked cursor means the object, its layer or part of the selection cannot move.
 

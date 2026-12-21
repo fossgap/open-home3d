@@ -18,6 +18,7 @@ mod find;
 mod graphics;
 mod help;
 mod insert;
+mod library;
 mod locale;
 mod measure;
 mod media;
@@ -30,6 +31,7 @@ mod tools;
 mod visibility;
 use exchange::Output;
 use files::*;
+use library::LibraryPick;
 use locale::tr;
 use plan::*;
 use style::*;
@@ -64,7 +66,7 @@ enum Tool {
     Dimension,
     Text,
     Floor,
-    Place(String),
+    Place(LibraryPick),
     Calibrate,
 }
 impl Tool {
@@ -79,7 +81,9 @@ impl Tool {
             Self::Dimension => "Choose two points to draw a dimension",
             Self::Text => "Click on the plan to add a label",
             Self::Floor => "Close the outline or press Enter   ·   Shift+Enter cuts a hole",
-            Self::Place(_) => "Click on the plan or 3D floor to place   ·   Esc cancels",
+            Self::Place(_) => {
+                "Ctrl-click to add   ·   Shift-click for a range   ·   Click a view to place"
+            }
             Self::Calibrate => "Pick both ends of a known distance",
         }
     }
@@ -159,7 +163,7 @@ pub struct Editor {
     plan: PlanState,
     model_drag: Option<ModelDrag>,
     clipboard: Option<Clipboard>,
-    drag_key: Option<String>,
+    library_drag: Option<LibraryPick>,
     grid: f64,
     snapping: bool,
     dimensions: bool,
@@ -284,7 +288,7 @@ impl Editor {
             plan: PlanState::default(),
             model_drag: None,
             clipboard: None,
-            drag_key: None,
+            library_drag: None,
             grid: 50.,
             snapping: true,
             dimensions: true,
@@ -519,7 +523,7 @@ impl Editor {
         self.plan.focus_label = None;
         self.anchor = None;
         self.polygon.clear();
-        self.drag_key = None;
+        self.library_drag = None;
         self.plan.drag = None;
         self.model_drag = None;
         if self.draft.take().is_some() {
@@ -827,6 +831,10 @@ impl Editor {
             }
             return;
         }
+        if key(Key::Enter) && self.tool.pick().is_some() && self.side == Side::Catalog {
+            self.insert_pick();
+            return;
+        }
         if key(Key::Delete) || key(Key::Backspace) {
             self.remove_selection()
         }
@@ -975,7 +983,7 @@ impl Editor {
                 }
             });
         if ctx.input(|i| i.pointer.any_released()) {
-            self.drag_key = None
+            self.library_drag = None
         }
         if self.pending_mesh {
             if self.drag_in_motion() {

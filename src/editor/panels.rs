@@ -445,6 +445,7 @@ impl Editor {
                 || locale::search(&i.name).contains(&search)
                 || locale::search(&i.kind).contains(&search)
         });
+        let count = self.tool.pick().map_or(0, |pick| pick.keys.len());
         if entries.is_empty() {
             ui.add_space(15.);
             note_box(
@@ -455,24 +456,23 @@ impl Editor {
                     "No matches. Try a room or a different name."
                 },
             );
-            return;
         }
         let width = ((ui.available_width() - 10.) / 2.).floor();
         let height = 116.;
         let name_w = width - 5.;
         ScrollArea::vertical()
             .id_salt("library")
+            .max_height((ui.available_height() - if count > 0 { 44. } else { 0. }).max(24.))
             .auto_shrink([false, false])
             .show_rows(ui, height, entries.len().div_ceil(2), |ui, range| {
                 for row in range {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 7.;
-                        for item in entries.iter().skip(row * 2).take(2) {
+                        for (index, item) in entries.iter().enumerate().skip(row * 2).take(2) {
                             let (rect, response) = ui
                                 .allocate_exact_size(vec2(width, height), Sense::click_and_drag());
                             let p = ui.painter();
-                            let selected =
-                                matches!(&self.tool,Tool::Place(key)if key==item.library_key());
+                            let selected = self.tool.pick().is_some_and(|p| p.contains(item.library_key()));
                             let bg = if selected {
                                 LIGHT
                             } else if response.hovered() {
@@ -530,15 +530,20 @@ impl Editor {
                                 FontId::proportional(12.),
                                 MUTED,
                             );
-                            if response.clicked() {
-                                self.set_tool(if selected {
-                                    Tool::Select
+                            if response.clicked() || response.drag_started() {
+                                let modifiers = ui.input(|i| i.modifiers);
+                                let next = LibraryPick::choose(
+                                    self.tool.pick(), &entries, index, modifiers.command, modifiers.shift
+                                );
+                                if response.clicked() {
+                                    self.set_tool(next);
                                 } else {
-                                    Tool::Place(item.library_key().into())
-                                })
-                            }
-                            if response.drag_started() {
-                                self.drag_key = Some(item.library_key().into())
+                                    self.library_drag = if selected {
+                                        self.tool.pick().cloned()
+                                    } else {
+                                        next.pick().cloned()
+                                    };
+                                }
                             }
                             response.widget_info(|| {
                                 egui::WidgetInfo::selected(
@@ -556,17 +561,19 @@ impl Editor {
                                     if ui.button(tr("Remove from library")).clicked() {
                                         ui.close();
                                         let key = item.library_key().to_string();
-                                        self.change("Remove preset", |p| {
+                                        if self.change("Remove preset", |p| {
                                             p.custom.retain(|i| i.library_key() != key);
                                             Ok(())
-                                        });
+                                        }).is_some() && selected {
+                                            self.set_tool(LibraryPick::choose(self.tool.pick(), &entries, index, true, false));
+                                        }
                                     }
                                 });
                             }
                             response
                                 .on_hover_cursor(egui::CursorIcon::Grab)
                                 .on_hover_text(format!(
-                                    "{}  ·  {:.0} €\n{} × {} × {}\n{}",
+                                    "{}  ·  {:.0} €\n{} × {} × {}\n{}\n{}",
                                     localized,
                                     item.price,
                                     length_text(item.width, self.project().imperial),
@@ -576,11 +583,26 @@ impl Editor {
                                         "Place the opening on a wall"
                                     } else {
                                         "Drag into either view or click to place"
-                                    })
+                                    }),
+                                    tr("Ctrl-click to toggle a piece. Shift-click to select a range.")
                                 ));
                         }
                     });
                 }
             });
+        if count > 0 {
+            ui.separator();
+            ui.horizontal(|ui| {
+                if primary(ui, &locale::with_value("Insert {value}", count))
+                    .on_hover_text(tr("Insert at the centre of the view    Enter"))
+                    .clicked()
+                {
+                    self.insert_pick();
+                }
+                if ui.button(tr("Clear")).on_hover_text(tr("Cancel")).clicked() {
+                    self.set_tool(Tool::Select);
+                }
+            });
+        }
     }
 }

@@ -738,22 +738,13 @@ impl Editor {
                 pts.push(x);
                 p.add(Shape::line(pts, Stroke::new(2.0_f32, BLUE)));
             }
-            if let Some(key) = self.drag_key.as_ref().or({
-                if let Tool::Place(k) = &self.tool {
-                    Some(k)
-                } else {
-                    None
+            if let Some(pick) = self.placement() {
+                let items = pick.layout(home, l, self.drop_point(cursor));
+                if let Err(message) = &items {
+                    badge(p, x - vec2(0., 24.), tr(message), false);
                 }
-            }) {
-                if let Some(mut item) = make(key, 0, cursor)
-                    .or_else(|| home.custom.iter().find(|i| i.library_key() == key).cloned())
-                {
+                for item in items.unwrap_or_default() {
                     if item.mount.is_some() {
-                        item.pos = if self.snapping {
-                            (cursor / self.grid).round() * self.grid
-                        } else {
-                            cursor
-                        };
                         if let Ok((id, o)) = l.fit_piece(&item, false)
                             && let Some(w) = l.wall(id)
                         {
@@ -774,7 +765,7 @@ impl Editor {
                         }
                     } else {
                         let size = vec2(item.width as f32, item.depth as f32) * map.k;
-                        let rect = Rect::from_center_size(x, size);
+                        let rect = Rect::from_center_size(map.to_px(item.pos), size);
                         p.rect_filled(rect, 2, Color::from_rgba_unmultiplied(25, 92, 190, 43));
                         outline(p, rect, 2, Stroke::new(2.0_f32, BLUE));
                     }

@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -246,6 +246,64 @@ def exercise_menus(root):
 def visitor_marker(image, x, y):
     pixels = [image.getpixel((u, v)) for u in range(x-8, x+9) for v in range(y-8, y+9)]
     return sum(b > r + 95 and b > g + 55 for r, g, b in pixels)
+
+
+def exercise_library(root):
+    """Choose nonadjacent pieces, place, undo, drag a range and insert at centre."""
+    path = prototype(root, "library")
+
+    def modified_click(modifier, x, y):
+        xdo("keydown", modifier)
+        try:
+            window.click(x, y)
+        finally:
+            xdo("keyup", modifier)
+
+    def verify(*keys):
+        window.key("ctrl+s")
+        items = read(path)["items"]
+        assert [i["kind"] for i in items] == list(keys), items
+        for index, a in enumerate(items):
+            for b in items[:index]:
+                assert any(abs(a["pos"][k] - b["pos"][k]) >= (a[size] + b[size]) / 2
+                           for k, size in enumerate(("width", "depth"))), (a, b)
+
+    with editor("library", path) as window:
+        window.click(58, 312)
+        modified_click("ctrl", 176, 319)
+        modified_click("ctrl", 176, 430)
+        modified_click("ctrl", 176, 319)
+        window.move(450, 499)
+        time.sleep(.5)
+        window.shot("multi-place")
+        window.click(450, 499)
+        window.shot("multi-selected")
+        verify("sofa", "plant")
+        window.key("ctrl+z")
+        verify()
+        window.key("ctrl+y")
+        verify("sofa", "plant")
+        window.key("ctrl+z")
+        window.click(58, 313)
+        modified_click("shift", 181, 430)
+        window.shot("multi-range")
+        window.drag(181, 430, 950, 88)
+        window.shot("multi-3d")
+        verify("sofa", "chair", "coffee", "plant")
+        window.key("ctrl+z")
+        window.click(58, 313)
+        window.click(93, 218)  # Keep the first choice while filtering.
+        xdo("type", "palm")
+        time.sleep(.5)
+        modified_click("ctrl", 58, 313)
+        window.shot("multi-filtered")
+        window.click(44, 848)  # Insert 2
+        verify("sofa", "plant")
+        window.key("ctrl+z")
+        window.click(58, 313)
+        window.key("Escape")
+        window.click(450, 499)
+        verify()
 
 
 def exercise_filefilter(root):

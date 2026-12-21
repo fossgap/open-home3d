@@ -74,6 +74,7 @@ pub(super) struct PlanState {
     pan: Vec2,
     fit: Option<(Point, Point)>,
     pub cursor: Option<Point>,
+    pub centre: Point,
     pub focus_label: Option<Id>,
     label_boxes: HashMap<Id, Rect>,
     pub reveal: Option<Point>,
@@ -91,6 +92,7 @@ impl Default for PlanState {
             pan: Vec2::ZERO,
             fit: None,
             cursor: None,
+            centre: pt(3750., 2750.),
             focus_label: None,
             label_boxes: HashMap::new(),
             reveal: None,
@@ -347,22 +349,6 @@ impl Editor {
             p
         }
     }
-    fn drop_item(&mut self, kind: String, at: Point) {
-        let at = if self.snapping {
-            (at / self.grid).round() * self.grid
-        } else {
-            at
-        };
-        if let Some(id) = self.execute(Command::Place {
-            kind,
-            at,
-            angle: 0.,
-        }) {
-            self.set_tool(Tool::Select);
-            self.select(Some(id), false);
-            self.check_clearance(id)
-        }
-    }
     pub(super) fn check_clearance(&mut self, id: Id) {
         if let Some(i) = self.floor().item(id) {
             let warnings =
@@ -444,7 +430,7 @@ impl Editor {
                 let id = self.hit(raw, map).map(|p| p.0);
                 self.select(id, shift)
             }
-            Tool::Place(key) => self.drop_item(key, at),
+            Tool::Place(pick) => self.drop_items(pick, at),
             Tool::Wall | Tool::Room | Tool::Dimension => {
                 if let Some(a) = self.anchor {
                     if a.distance(at) < 10. {
@@ -682,16 +668,16 @@ impl Editor {
         } else {
             None
         };
-        if r.hovered() {
+        if r.hovered() || self.library_drag.is_some() && r.contains_pointer() {
             self.plan.cursor = Some(at)
         } else {
             self.plan.cursor = None
         }
         if r.contains_pointer()
             && released
-            && let Some(key) = self.drag_key.take()
+            && let Some(pick) = self.library_drag.take()
         {
-            self.drop_item(key, at);
+            self.drop_items(pick, at);
             return;
         }
         if r.clicked_by(PointerButton::Secondary) {
@@ -883,6 +869,7 @@ impl Editor {
             }
         }
         let map = self.plan.map(r);
+        self.plan.centre = map.world(r.center());
         let response = panel.allocate_rect(r, Sense::click_and_drag());
         if self.previewing() {
             if response.dragged() {
@@ -1178,7 +1165,7 @@ impl Editor {
                 && let Some(pos) = ctx.input(|i| i.pointer.interact_pos())
                 && (response.clicked()
                     || response.contains_pointer()
-                        && self.drag_key.is_some()
+                        && self.library_drag.is_some()
                         && ctx.input(|i| i.pointer.any_released()))
             {
                 let pose = self.pose();
@@ -1194,18 +1181,15 @@ impl Editor {
                     })
                 };
                 let fitting = self
-                    .drag_key
-                    .as_deref()
-                    .or(match &self.tool {
-                        Tool::Place(key) => Some(key.as_str()),
-                        _ => None,
-                    })
-                    .is_some_and(|key| self.project().fitting(key).is_some());
-                if (matches!(self.tool, Tool::Door | Tool::Window) || fitting)
+                    .placement()
+                    .is_some_and(|pick| pick.fitting(self.project()));
+                let opening_tool =
+                    self.library_drag.is_none() && matches!(self.tool, Tool::Door | Tool::Window);
+                if (opening_tool || fitting)
                     && let Some(at) = wall_target()
                 {
-                    if let Some(key) = self.drag_key.take() {
-                        self.drop_item(key, at);
+                    if let Some(pick) = self.library_drag.take() {
+                        self.drop_items(pick, at);
                     } else {
                         self.place_tool(
                             at,
@@ -1215,15 +1199,9 @@ impl Editor {
                             ctx.input(|i| i.modifiers.alt),
                         );
                     }
-                } else if matches!(self.tool, Tool::Door | Tool::Window) {
+                } else if opening_tool {
                     self.fail("Place the opening on a wall");
-                } else if let Some(key) = self.drag_key.take().or_else(|| {
-                    if let Tool::Place(key) = &self.tool {
-                        Some(key.clone())
-                    } else {
-                        None
-                    }
-                }) {
+                } else if let Some(pick) = self.placement().cloned() {
                     let floor = if self.show_building() {
                         self.floor().elevation as f32 * 0.001
                     } else {
@@ -1233,7 +1211,8 @@ impl Editor {
                         let ground =
                             scene::on_plan(pose.eye - ray * ((pose.eye.y - floor) / ray.y));
                         let mut point = ground;
-                        if let Some(mut item) = make(&key, 0, ground)
+                        if let [key] = pick.keys.as_slice()
+                            && let Some(mut item) = make(key, 0, ground)
                             && item.tabletop()
                             && let Some((id, _)) = self.hit_model(pose, ray)
                             && let Some(surface) =
@@ -1250,7 +1229,7 @@ impl Editor {
                                 surface.pos
                             };
                         }
-                        self.drop_item(key, point)
+                        self.drop_items(pick, point)
                     }
                 } else {
                     let id = self.hit_model(pose, ray).map(|hit| hit.0);
@@ -1278,6 +1257,8 @@ impl Editor {
             "Drag to look around"
         } else if self.view != View::Orbit {
             "WASD to move   ·   Drag to look"
+        } else if !review && self.placement().is_some() {
+            "Click on the plan or 3D floor to place   ·   Esc cancels"
         } else if !review && matches!(self.tool, Tool::Door | Tool::Window) {
             "Place the opening on a wall"
         } else if !review

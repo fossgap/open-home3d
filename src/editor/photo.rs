@@ -270,7 +270,7 @@ impl Photo {
             e.category = "Custom".into();
             e.search.clear();
             e.sidebar = true;
-            e.set_tool(Tool::Place(kind));
+            e.set_tool(Tool::Place(kind.into()));
         }
         Ok(())
     }

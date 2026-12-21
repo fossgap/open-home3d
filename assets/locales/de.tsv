@@ -1694,3 +1694,7 @@ Click the graphics indicator in the lower right. Choose a Vulkan device or Autom
 Reopen chats and images	Chats und Bilder wieder öffnen
 Open Chats in Assistant to find locally saved conversations. Click an attachment to preview it, scroll to zoom and drag to pan. Esc closes the image. Delete chat removes the local messages and images.	Unter Chats im Assistenten finden Sie lokal gespeicherte Gespräche. Klicken Sie auf einen Anhang, zoomen Sie mit dem Mausrad und verschieben Sie das Bild durch Ziehen. Esc schließt das Bild. Chat löschen entfernt die lokalen Nachrichten und Bilder.
 Clear filter	Filter löschen
+Insert {value}	Einfügen ({value})
+Ctrl-click to toggle a piece. Shift-click to select a range.	Strg+Klick wählt ein Möbelstück aus oder ab. Umschalt+Klick wählt einen Bereich.
+Insert at the centre of the view    Enter	In der Mitte der Ansicht einfügen    Eingabe
+Ctrl-click to add   ·   Shift-click for a range   ·   Click a view to place	Strg+Klick zum Hinzufügen   ·   Umschalt+Klick für Bereich   ·   In Ansicht platzieren

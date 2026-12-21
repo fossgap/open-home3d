@@ -232,7 +232,7 @@ impl Editor {
                     self.search.clear();
                     self.sidebar = true;
                     self.refresh();
-                    self.set_tool(Tool::Place(key));
+                    self.set_tool(Tool::Place(key.into()));
                 }
                 Err(message) => self.fail(message),
             }
