@@ -2,7 +2,6 @@
 """Exercise the editor with real mouse events in a private X server.
 
 Requires Pillow, xdotool, ImageMagick import, mutool, Xvfb and xauth.
-The cursor case uses FFmpeg with x11grab to include the native pointer.
 Only sends events to the window of a process this test started.
 """
 import argparse
@@ -32,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "cursor", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -50,8 +49,7 @@ if not os.environ.get("OH3D_ISOLATED_X11"):
     env["OH3D_SIZE"] = "1440x900"
     env["OH3D_LANG"] = "en"
     env["WINIT_UNIX_BACKEND"] = "x11"
-    env["WINIT_X11_SCALE_FACTOR"] = "1"
-    env["XCURSOR_SIZE"] = "24"
+    env["X11_SCALE_FACTOR"] = "1"
     sys.exit(sp.call(["xvfb-run", "-a", "-s", "-screen 0 1920x1080x24 -nolisten tcp",
                       sys.executable, *sys.argv], env=env))
 
@@ -462,52 +460,6 @@ def exercise_handles(root):
         assert item["pos"] != sofa["pos"] and item == {**sofa, "pos": item["pos"]}
         window.key("ctrl+z")
         assert save() == before
-
-
-def exercise_cursor(root):
-    """Check actual pointer pixels. Adwaita names the ordinary arrow 'move'."""
-    path = root / "cursor.oh3d"
-    sp.run([binary, "example", path], check=True)
-
-    def check(x, y, label, expected):
-        window.move(x, y)
-        time.sleep(.45)
-        # ImageMagick's window capture omits the native pointer.
-        capture = out / f"cursor-{label}.png"
-        sp.run(["ffmpeg", "-v", "error", "-nostdin", "-f", "x11grab",
-                "-window_id", window.id, "-draw_mouse", "1", "-video_size", "160x160",
-                "-i", f"{os.environ['DISPLAY']}+{x-80},{y-80}", "-frames:v", "1",
-                "-threads", "1", "-y", capture], check=True, timeout=15)
-        image = Image.open(capture).convert("RGB")
-
-        def arm(dx, dy):
-            # Each arm is white from the hotspot out to a dark arrow tip.
-            line = [image.getpixel((80 + dx*i, 80 + dy*i)) for i in range(16)]
-            return all(min(rgb) > 225 for rgb in line[:11]) and any(
-                max(rgb) < 110 and rgb[2] > rgb[0] + 30 for rgb in line[12:])
-
-        present = all(arm(*d) for d in [(1, 0), (0, 1), (-1, 0), (0, -1)])
-        assert present == expected, label
-
-    def drag(x, y, label):
-        xdo("mousedown", "1")
-        try:
-            time.sleep(.2)
-            check(x, y, label, True)
-        finally:
-            xdo("mouseup", "1")
-        time.sleep(.45)
-        window.key("ctrl+z")
-
-    with editor("cursor", path) as window:
-        check(350, 447, "plan-hover", True)
-        drag(410, 475, "plan-drag")
-        check(350, 387, "resize", False)
-        check(1016, 428, "model-hover", True)
-        drag(1044, 414, "model-drag")
-        check(507, 220, "empty", False)
-        window.click(20, 204)  # Lock the selected sofa.
-        check(350, 447, "locked", False)
 
 
 def exercise_insert(root):

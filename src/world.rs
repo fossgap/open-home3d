@@ -1,7 +1,6 @@
 use crate::editor::{Editor, View};
 mod avatar;
 mod contacts;
-mod cursor;
 mod environment;
 mod gl;
 #[cfg(all(feature = "gles", target_os = "linux"))]
@@ -99,10 +98,6 @@ pub fn launch(editor: Editor) {
                 .in_set(bevy_egui::EguiInputSet::ReadBevyMessages),
         )
         .add_systems(EguiPrimaryContextPass, controls)
-        .add_systems(
-            PostUpdate,
-            cursor::move_pointer.after(bevy_egui::EguiPostUpdateSet::ProcessOutput),
-        )
         .add_systems(
             PostUpdate,
             capture_plan.after(bevy_egui::EguiPostUpdateSet::EndPass),

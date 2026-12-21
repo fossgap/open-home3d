@@ -130,13 +130,13 @@ impl Editor {
         }
         if let Some(mut grab) = self.plan.visitor {
             let at = map.world(mouse);
-            let cursor = match grab.handle {
+            let mut cursor = CursorIcon::Grabbing;
+            match grab.handle {
                 Handle::Turn => {
                     let delta = mouse - map.to_px(self.walker);
                     if delta.length() > 4. {
                         self.heading = turn_angle(delta, shift);
                     }
-                    CursorIcon::Grabbing
                 }
                 Handle::Move => {
                     let next = grab.position + (at - grab.origin);
@@ -144,12 +144,10 @@ impl Editor {
                     let target = map.to_px(next);
                     if !r.rect.contains(target) || !self.position_visitor(next) {
                         grab.blocked = Some(target);
-                        CursorIcon::NotAllowed
-                    } else {
-                        CursorIcon::Move
+                        cursor = CursorIcon::NotAllowed;
                     }
                 }
-            };
+            }
             r.ctx.set_cursor_icon(cursor);
             self.plan.visitor = r.dragged_by(PointerButton::Primary).then_some(grab);
             if self.plan.visitor.is_none() {
