@@ -1708,3 +1708,14 @@ Insert several pieces	Insérer plusieurs meubles
 In Library, Ctrl-click pieces or Shift-click a range. Drag a selected tile into either view, or click the plan to place the set. Enter inserts at the centre. Ctrl+Z undoes the entire insertion.	Dans Mobilier, sélectionnez plusieurs meubles avec Ctrl+clic ou une série avec Maj+clic. Glissez une vignette sélectionnée dans une vue ou cliquez sur le plan. Entrée insère au centre. Ctrl+Z annule toute l’insertion.
 Edit multiple objects	Modifier plusieurs objets
 Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.	Ajustez la sélection avec Maj+clic. Les champs « Divers » indiquent des valeurs différentes. La couleur conserve chaque matériau. Centre X et Centre Y déplacent les meubles ensemble. Déverrouillez toute la sélection avant de la modifier.
+Rectangle selection	Sélection rectangulaire
+Drag right to enclose or left to cross   ·   Shift adds   ·   Ctrl removes	Vers la droite pour englober, vers la gauche pour croiser   ·   Maj ajoute   ·   Ctrl retire
+Select inside a rectangle	Sélectionner dans un rectangle
+Ctrl+drag	Ctrl+glisser
+Shift+drag	Maj+glisser
+Alt+drag	Alt+glisser
+Drag right to enclose or left to cross	Vers la droite pour englober, vers la gauche pour croiser
+Ctrl+Shift adds   ·   Ctrl+Alt removes	Ctrl+Maj ajoute   ·   Ctrl+Alt retire
+Shift+Ctrl adds   ·   Shift+Alt removes	Maj+Ctrl ajoute   ·   Maj+Alt retire
+Alt+Shift adds   ·   Alt+Ctrl removes	Alt+Maj ajoute   ·   Alt+Ctrl retire
+With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.	Avec l’outil Sélection, maintenez Ctrl et faites glisser dans le plan. Vers la droite, encadrez les objets. Vers la gauche, incluez aussi ceux que vous touchez. Échap annule. Remplacez Ctrl par Maj ou Alt dans Édition → Préférences, ou utilisez le bouton Sélection rectangulaire.

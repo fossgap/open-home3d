@@ -97,6 +97,10 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Edit multiple objects",
         "Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.",
     ),
+    (
+        "Select inside a rectangle",
+        "With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.",
+    ),
 ];
 
 pub(super) const SHORTCUTS: &[(&str, &str)] = &[
@@ -164,7 +168,7 @@ impl Help {
         }
     }
 
-    pub fn show(&mut self, ctx: &egui::Context) -> bool {
+    pub fn show(&mut self, ctx: &egui::Context, rectangle_shortcut: &str) -> bool {
         let mut open = true;
         let mut close =
             ctx.input(|i| i.key_pressed(Key::Escape) || !self.opening && i.key_pressed(Key::F1));
@@ -253,7 +257,11 @@ impl Help {
                     }
                     if search || self.shortcuts {
                         let mut first = true;
-                        for &(keys, action) in SHORTCUTS {
+                        for (keys, action) in SHORTCUTS
+                            .iter()
+                            .copied()
+                            .chain([(rectangle_shortcut, "Rectangle selection")])
+                        {
                             if !matches(&query, keys, action) {
                                 continue;
                             }

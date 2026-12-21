@@ -775,7 +775,7 @@ impl Editor {
                 });
         }
         if let Some(help) = &mut self.help
-            && !help.show(ctx)
+            && !help.show(ctx, self.settings.rectangle_key.shortcut())
         {
             self.help = None;
         }

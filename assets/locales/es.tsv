@@ -1708,3 +1708,14 @@ Insert several pieces	Insertar varios muebles
 In Library, Ctrl-click pieces or Shift-click a range. Drag a selected tile into either view, or click the plan to place the set. Enter inserts at the centre. Ctrl+Z undoes the entire insertion.	En la biblioteca, selecciona muebles con Ctrl+clic o un intervalo con Mayús+clic. Arrastra una miniatura seleccionada a cualquier vista o pulsa en el plano. Intro inserta en el centro. Ctrl+Z deshace toda la inserción.
 Edit multiple objects	Editar varios objetos
 Shift-click objects to adjust the selection. Mixed fields show where values differ. Colour preserves each material. Centre X and Centre Y move furniture together. Unlock all before editing a partly locked selection.	Ajusta la selección con Mayús+clic. «Varios» indica valores diferentes. El color conserva cada material. Centro X y Centro Y mueven los muebles juntos. Desbloquea toda la selección antes de editarla.
+Rectangle selection	Selección rectangular
+Drag right to enclose or left to cross   ·   Shift adds   ·   Ctrl removes	Derecha para encerrar, izquierda para cruzar   ·   Mayús añade   ·   Ctrl quita
+Select inside a rectangle	Seleccionar con un rectángulo
+Ctrl+drag	Ctrl+arrastrar
+Shift+drag	Mayús+arrastrar
+Alt+drag	Alt+arrastrar
+Drag right to enclose or left to cross	Derecha para encerrar, izquierda para cruzar
+Ctrl+Shift adds   ·   Ctrl+Alt removes	Ctrl+Mayús añade   ·   Ctrl+Alt quita
+Shift+Ctrl adds   ·   Shift+Alt removes	Mayús+Ctrl añade   ·   Mayús+Alt quita
+Alt+Shift adds   ·   Alt+Ctrl removes	Alt+Mayús añade   ·   Alt+Ctrl quita
+With Select active, hold Ctrl and drag anywhere in the plan. Drag right to enclose objects or left to include anything you cross. Esc cancels. Change Ctrl to Shift or Alt in Edit → Preferences, or use the Rectangle selection button.	Con Selección, mantenga pulsada la tecla Ctrl y arrastre en el plano. Hacia la derecha se seleccionan los objetos incluidos y hacia la izquierda también los que toque. Esc cancela. Cambie Ctrl por Mayús o Alt en Edición → Preferencias o use el botón Selección rectangular.

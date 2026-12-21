@@ -59,6 +59,7 @@ enum Side {
 #[derive(Clone, PartialEq)]
 enum Tool {
     Select,
+    Rectangle,
     Wall,
     Room,
     Door,
@@ -73,6 +74,9 @@ impl Tool {
     fn hint(&self) -> &'static str {
         match self {
             Self::Select => "Select or drag an object   ·   Shift adds to selection",
+            Self::Rectangle => {
+                "Drag right to enclose or left to cross   ·   Shift adds   ·   Ctrl removes"
+            }
             Self::Wall => {
                 "Click successive endpoints   ·   Shift locks angles   ·   Esc ends the chain"
             }
@@ -525,6 +529,7 @@ impl Editor {
         self.polygon.clear();
         self.library_drag = None;
         self.plan.drag = None;
+        self.plan.marquee = None;
         self.model_drag = None;
         if self.draft.take().is_some() {
             self.refresh()
@@ -588,10 +593,17 @@ impl Editor {
     }
     fn select_all(&mut self) {
         self.set_tool(Tool::Select);
-        self.selection = self.floor().visible_ids().collect();
+        let visible = self.floor().visible_ids().collect();
+        self.replace_selection(visible);
+    }
+    fn replace_selection(&mut self, ids: Vec<Id>) {
+        self.tools.wall_part = SurfacePart::Main;
+        self.selection = ids;
         if self.selection.is_empty() {
             self.select(None, false);
-            self.message(tr("No visible objects on this floor."));
+            if self.floor().visible_ids().next().is_none() {
+                self.message(tr("No visible objects on this floor."));
+            }
         } else {
             if self.side != Side::Assistant {
                 self.side = Side::Inspect;
@@ -802,8 +814,15 @@ impl Editor {
             if self.cancel_visitor_drag() {
                 return;
             }
+            if self.plan.marquee.is_some() || self.tool == Tool::Rectangle {
+                self.set_tool(Tool::Select);
+                return;
+            }
             self.set_tool(Tool::Select);
             self.select(None, false);
+            return;
+        }
+        if self.plan.marquee.is_some() {
             return;
         }
         if cmd || !self.shortcuts.is_empty() {

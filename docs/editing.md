@@ -24,6 +24,17 @@ Choose **File → Floor plan picture** to capture the plan canvas as a PNG at it
 
 **Edit → Select all** or **Ctrl+A** selects the visible objects on the active floor, including doors, windows and notes. Locks still protect edits. In a text or number field, Ctrl+A selects the text instead. Hold Shift while clicking objects to adjust the selection.
 
+With **Select** active, hold **Ctrl** and drag with the left mouse button anywhere on the plan. Drag right to enclose objects in a solid blue box. Drag left to include objects that touch the dashed green box. A box inside a room selects its contents. The count updates as you drag. Release to select or press **Esc** to cancel. Plain dragging in empty space still pans.
+
+In **Edit → Preferences → Rectangle selection**, choose the key to hold while dragging. The choice applies when you start the drag. To constrain a move or bypass snapping with a key that you’ve assigned to rectangle selection, start moving first, then hold the key.
+
+| Select with a rectangle | Add to the selection | Remove from the selection |
+| --- | --- | --- |
+| Ctrl+drag (default) | Ctrl+Shift+drag | Ctrl+Alt+drag |
+| Shift+drag | Shift+Ctrl+drag | Shift+Alt+drag |
+| Alt+drag | Alt+Shift+drag | Alt+Ctrl+drag |
+| Rectangle selection button beside plan zoom, then drag | Shift+drag | Ctrl+drag |
+
 In **Inspect**, a mixed value or split colour swatch means the selected objects differ. Changing a field applies only that property across the selection. For example, colour preserves each piece’s material and maps. Choosing a material preset replaces textures and surface settings. **Centre X** and **Centre Y** move furniture together. **Align X** and **Align Y** line the pieces up with the first selected piece. **Angle** sets each piece’s orientation, while **Rotate 90°** rotates the arrangement.
 
 **Lock position and finish** protects all selected pieces. A dash in the checkbox means only some are locked. Click to lock the entire set or use **Unlock all** before editing. Layer locks still apply. The inspector shows controls common to the selection. Select one piece to edit its individual construction or photo. Each batch change can be undone in one step.
@@ -441,6 +452,7 @@ open-home3d render Willow.oh3d lounge.mp4 --all --seconds 5 --fps 24 --width 960
 | Focus the first Inspect field, then move between fields | F7, then Tab or Shift+Tab |
 | Select, wall, measure, text | V, W, M, T in Orbit |
 | Extend or toggle a selection | Shift+click |
+| Select with a rectangle starting anywhere on the plan | Ctrl+drag, configurable in Preferences |
 | Move the selection in Orbit | Arrow keys for 10 mm, Shift+arrows for 100 mm |
 | Rotate furniture by 15° in either direction | R or Shift+R |
 | Cut, copy, paste, duplicate | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D |

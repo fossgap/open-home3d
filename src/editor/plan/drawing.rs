@@ -326,7 +326,12 @@ impl Editor {
                 Color::from_white_alpha((b.opacity * 255.) as u8),
             );
         }
-        let selected = selection_filter(&self.selection);
+        let preview = self
+            .plan
+            .marquee
+            .as_ref()
+            .map_or(&self.selection, |m| &m.proposed);
+        let selected = selection_filter(preview);
         if !l.layers[0].hidden {
             for room in &l.rooms {
                 let c = if selected(room.id) {
@@ -440,7 +445,7 @@ impl Editor {
                 for o in &w.openings {
                     opening(p, map, w, o, selected(o.id))
                 }
-                if selected(w.id) && self.selection.len() == 1 {
+                if selected(w.id) && self.selection.len() == 1 && self.plan.marquee.is_none() {
                     disc(p, map.to_px(w.a), 5.);
                     disc(p, map.to_px(w.b), 5.);
                     badge(
@@ -578,11 +583,11 @@ impl Editor {
                 lettering::draw(p, map.to_px(at), text, self.label_style, true);
             }
         }
-        if !self.selection.is_empty() && !l.layers[1].hidden {
+        if !preview.is_empty() && !l.layers[1].hidden {
             for i in l.items.iter().filter(|i| selected(i.id)) {
                 let pts = i.points().map(|v| map.to_px(v));
                 p.add(Shape::closed_line(pts.to_vec(), Stroke::new(2.0_f32, BLUE)));
-                if self.selection.len() != 1 {
+                if self.selection.len() != 1 || self.plan.marquee.is_some() {
                     continue;
                 }
                 for handle in furniture_handles(i, map) {

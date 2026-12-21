@@ -4,6 +4,7 @@ use egui::{CursorIcon, Painter, PointerButton, Shape};
 mod drawing;
 mod handles;
 mod lettering;
+mod marquee;
 mod rulers;
 mod visitor;
 pub(super) use drawing::*;
@@ -68,6 +69,7 @@ impl Default for RoomDraft {
 pub(super) struct PlanState {
     pub room: RoomDraft,
     pub drag: Option<PlanDrag>,
+    pub marquee: Option<marquee::Marquee>,
     visitor: Option<visitor::Grab>,
     tracked_visitor: Option<(Point, Vec2)>,
     zoom: f32,
@@ -85,6 +87,7 @@ impl Default for PlanState {
     fn default() -> Self {
         Self {
             drag: None,
+            marquee: None,
             visitor: None,
             tracked_visitor: None,
             room: RoomDraft::default(),
@@ -109,6 +112,9 @@ impl PlanState {
             && grab.drag.kind != DragKind::Pan
         {
             return grab.map;
+        }
+        if let Some(rectangle) = &self.marquee {
+            return rectangle.map;
         }
         let (a, b) = self.fit.unwrap_or((Point::ZERO, pt(7500., 5500.)));
         let size = (b - a).as_vec2().max(glam_size(1000., 1000.));
@@ -426,7 +432,10 @@ impl Editor {
     }
     fn place_tool(&mut self, at: Point, raw: Point, map: Map, shift: bool, alt: bool) {
         match self.tool.clone() {
-            Tool::Select => {
+            Tool::Select | Tool::Rectangle => {
+                if self.tool == Tool::Rectangle {
+                    self.set_tool(Tool::Select);
+                }
                 let id = self.hit(raw, map).map(|p| p.0);
                 self.select(id, shift)
             }
@@ -655,9 +664,14 @@ impl Editor {
         let Some(mouse) = pos else {
             if !ctx.input(|i| i.pointer.primary_down()) {
                 self.cancel_visitor_drag();
+                self.plan.marquee = None;
             }
             return;
         };
+        if self.plan.marquee.is_some() {
+            self.drag_rectangle(r, mouse);
+            return;
+        }
         if self.plan.drag.is_none() && self.plan.visitor.is_none() && r.hovered() && scroll != 0. {
             self.plan.zoom((scroll * 0.003).exp(), mouse, r.rect)
         }
@@ -696,7 +710,28 @@ impl Editor {
             self.plan.pan += r.drag_delta();
             return;
         }
-        if self.tool == Tool::Select && !space && self.visitor_input(r, map, mouse, origin, shift) {
+        // A modifier overrides picking at the start of a drag, even on a
+        // resize handle. Once captured, subsequent key changes cannot
+        // switch a move to a rectangle or a rectangle to a move.
+        let key = self.settings.rectangle_key;
+        let mods = ctx.input(|i| i.modifiers);
+        let rectangle =
+            !space && (self.tool == Tool::Rectangle || self.tool == Tool::Select && key.held(mods));
+        if rectangle && r.drag_started_by(PointerButton::Primary) {
+            self.plan.marquee = Some(marquee::Marquee::new(
+                map,
+                r.rect.clamp(start.unwrap_or(mouse)),
+                mods,
+                (self.tool == Tool::Select).then_some(key),
+            ));
+            self.drag_rectangle(r, mouse);
+            return;
+        }
+        if self.tool == Tool::Select
+            && !space
+            && !rectangle
+            && self.visitor_input(r, map, mouse, origin, shift)
+        {
             return;
         }
         if r.clicked() {
@@ -741,6 +776,8 @@ impl Editor {
         } else if r.hovered() && self.tool == Tool::Select {
             if space {
                 ctx.set_cursor_icon(CursorIcon::Grab);
+            } else if rectangle {
+                ctx.set_cursor_icon(CursorIcon::Crosshair);
             } else {
                 let (id, kind) = self.drag_target(raw, map);
                 ctx.set_cursor_icon(self.plan_cursor(id, kind, false));
@@ -825,6 +862,27 @@ impl Editor {
                         self.plan.zoom(0.8, r.center(), r)
                     }
                 }
+                if !self.previewing() && ui.available_width() >= 38. {
+                    ui.add_space(6.);
+                    if control(
+                        ui,
+                        "Rectangle selection",
+                        "",
+                        self.tool == Tool::Rectangle,
+                        false,
+                    )
+                    .on_hover_text(format!(
+                        "{}    {}\n{}\n{}",
+                        tr("Rectangle selection"),
+                        tr(self.settings.rectangle_key.shortcut()),
+                        tr("Drag right to enclose or left to cross"),
+                        tr(self.settings.rectangle_key.hint())
+                    ))
+                    .clicked()
+                    {
+                        self.start_rectangle();
+                    }
+                }
             });
         });
         if self.plan.fit.is_none() {
@@ -853,6 +911,7 @@ impl Editor {
             && visitor != self.plan.tracked_visitor
             && self.plan.visitor.is_none()
             && self.plan.drag.is_none()
+            && self.plan.marquee.is_none()
         {
             self.plan.reveal.get_or_insert(self.walker);
         }
@@ -890,6 +949,9 @@ impl Editor {
             panel.ctx().set_cursor_icon(egui::CursorIcon::Crosshair)
         }
         self.draw_plan(&panel.painter_at(r), r, map);
+        if let Some(rectangle) = &self.plan.marquee {
+            rectangle.draw(&panel.painter_at(r), r);
+        }
         if self.settings.rulers {
             rulers::draw(
                 &panel.painter_at(sheet),

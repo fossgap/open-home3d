@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -386,6 +386,88 @@ def exercise_batch(root):
         assert save() == textured
 
 
+def exercise_rectangle(root):
+    """Preview, modify, cancel and rebind a selection without moving furniture."""
+    path = prototype(root, "rectangle")
+    config = root / "config/open-home3d/settings.json"
+
+    def selected(*kinds):
+        window.key("h")
+        window.key("ctrl+s")
+        level = read(path)
+        assert [i["kind"] for i in level["items"] if i.get("hidden")] == list(kinds), level["items"]
+        assert all(not w.get("hidden") for w in level["walls"] + level["rooms"])
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
+
+    with editor("rectangle", path) as window:
+        window.click(58, 312)
+        xdo("keydown", "ctrl")
+        window.click(64, 434)
+        xdo("keyup", "ctrl")
+        window.click(447, 488)
+        window.key("ctrl+s")
+        before = read(path)
+        window.key("Escape")
+        xdo("keydown", "ctrl")
+        window.move(330, 427)
+        xdo("mousedown", 1)
+        time.sleep(.2)
+        window.move(508, 528)
+        time.sleep(.25)
+        xdo("keyup", "ctrl")  # Capture lasts until release.
+        window.move(569, 546)
+        time.sleep(.5)
+        drag = window.shot("rectangle-drag")
+        xdo("mouseup", 1)
+        time.sleep(.65)
+        done = window.shot("rectangle-selected")
+        assert ImageChops.difference(drag, done).crop((337, 430, 567, 545)).getbbox()
+        selected("sofa", "coffee")
+        xdo("keydown", "ctrl")
+        window.drag(330, 422, 156, 122)
+        xdo("keydown", "shift")
+        window.drag(482, 436, 84, 105)
+        xdo("keyup", "shift")
+        xdo("keydown", "alt")
+        window.drag(330, 422, 156, 122)
+        xdo("keyup", "alt")
+        xdo("keyup", "ctrl")
+        selected("coffee")
+        window.click(398, 490)
+        xdo("keydown", "ctrl")
+        window.move(529, 480)  # Start on a piece, even though it is movable.
+        xdo("mousedown", 1)
+        time.sleep(.2)
+        window.move(447, 501)
+        time.sleep(.5)
+        window.shot("rectangle-crossing")
+        xdo("keyup", "ctrl")
+        window.key("Escape")
+        xdo("mouseup", 1)
+        time.sleep(.35)
+        selected("sofa")
+        window.click(682, 126)  # Plan toolbar
+        window.drag(529, 480, -82, 21)
+        selected("sofa", "coffee")
+        window.click(258, 26)
+        window.click(307, 760)
+        window.click(744, 528)
+        window.shot("rectangle-choices")
+        window.click(730, 598)
+        window.shot("rectangle-rebind")
+        window.click(650, 664)
+        settings = json.loads(config.read_text())
+        assert settings["rectangle_key"] == "shift", settings
+
+    with editor("rectangle-reopen", path) as window:
+        xdo("keydown", "shift")
+        window.drag(529, 480, -82, 21)
+        xdo("keyup", "shift")
+        selected("sofa", "coffee")
+
+
 def exercise_filefilter(root):
     """Filter beyond the visible rows, clear, restore a match and double-click it."""
     path = prototype(root, "first")
@@ -585,8 +667,8 @@ def exercise_visitor(root):
         window.click(258, 26)
         window.click(307, 760)  # Edit > Preferences
         window.shot("visitor-preferences")
-        window.click(865, 590)  # Reset height
-        window.click(648, 640)  # Apply
+        window.click(865, 613)  # Reset height
+        window.click(648, 664)  # Apply
         assert json.loads(settings.read_text())["visitor_height"] == 1740
         assert path.read_bytes() == original
 
@@ -706,7 +788,7 @@ def exercise_graphics(root):
             window.click(1171, 26)
             window.click(258, 26)
             window.click(307, 760)
-            window.click(855, 640)  # Edit > Preferences > Graphics
+            window.click(855, 664)  # Edit > Preferences > Graphics
             auto, apply = buttons(window, "graphics-preferences")
             window.click(494, auto + 36)
             window.shot("graphics-device")

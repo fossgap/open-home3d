@@ -1,6 +1,8 @@
 //! Interface language is an application preference. Names, file formats,
 //! dimensions, keyboard shortcuts and automation commands stay portable.
 use super::*;
+mod rectangle;
+pub(super) use rectangle::RectangleKey;
 use serde::{Deserialize, Serialize};
 use std::sync::{
     OnceLock,
@@ -106,6 +108,8 @@ pub(super) struct Settings {
     contrast: bool,
     #[serde(default)]
     pub(super) rulers: bool,
+    #[serde(default)]
+    pub(super) rectangle_key: RectangleKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) adapter: Option<String>,
     zoom: f32,
@@ -166,6 +170,7 @@ impl Settings {
                     .map_or(Language::English, Language::parse),
                 contrast: false,
                 rulers: false,
+                rectangle_key: RectangleKey::default(),
                 adapter: None,
                 zoom: 1.,
                 visitor_height: standing_height(),
@@ -268,7 +273,7 @@ impl Editor {
         }
         let mut cancel = false;
         let mut save = false;
-        egui::Window::new(tr("Preferences"))
+        dialog(ctx, "Preferences", 485.)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .collapsible(false)
             .resizable(false)
@@ -293,10 +298,12 @@ impl Editor {
                     "Scaling is limited by the window size. Use Tab to move between controls and Enter to activate them.",
                 ));
                 ui.separator();
+                pending.rectangle_key.choose(ui);
+                ui.separator();
                 height_controls(ui, &mut pending.visitor_height, self.project().imperial);
                 ui.separator();
                 ui.horizontal(|ui| {
-                    cancel = ui.button(tr("Cancel")).clicked() || ctx.input(|i| i.key_pressed(Key::Escape));
+                    cancel = ui.button(tr("Cancel")).clicked() || !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(Key::Escape));
                     save = primary(ui, "Apply").clicked();
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(tr("Graphics…")).clicked() {
