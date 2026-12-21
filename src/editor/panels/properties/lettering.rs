@@ -206,7 +206,9 @@ pub(super) fn controls(ui: &mut Ui, styles: &[&LabelStyle]) -> Vec<Edit> {
     ui.horizontal(|ui| {
         ui.label(tr("Text colour"));
         ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-            edits.extend(common::colour(ui, styles.iter().map(|s| s.color)).map(Edit::Colour));
+            edits.extend(
+                common::colour(ui, "Text colour", styles.iter().map(|s| s.color)).map(Edit::Colour),
+            );
         });
     });
     ui.horizontal(|ui| {
@@ -222,7 +224,8 @@ pub(super) fn controls(ui: &mut Ui, styles: &[&LabelStyle]) -> Vec<Edit> {
         if styles.iter().all(|s| s.background.is_some()) {
             ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                 edits.extend(
-                    common::colour(ui, styles.iter().filter_map(|s| s.background)).map(Edit::Fill),
+                    common::colour(ui, "Background", styles.iter().filter_map(|s| s.background))
+                        .map(Edit::Fill),
                 );
             });
         }

@@ -55,12 +55,13 @@ pub(super) fn controls(ui: &mut Ui, list: &[(&Wall, &Opening)]) -> Option<Edit> 
         let same = fittings().all(|o| o.joinery.style == style);
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Type"));
-            egui::ComboBox::from_id_salt("leaf-style")
-                .selected_text(if same {
-                    style_label(style)
-                } else {
-                    tr("Mixed")
-                })
+            let current = if same {
+                style_label(style)
+            } else {
+                tr("Mixed")
+            };
+            let popup = egui::ComboBox::from_id_salt("leaf-style")
+                .selected_text(current)
                 .show_ui(ui, |ui| {
                     for choice in [
                         DoorStyle::Hinged,
@@ -76,6 +77,7 @@ pub(super) fn controls(ui: &mut Ui, list: &[(&Wall, &Opening)]) -> Option<Edit> 
                         }
                     }
                 });
+            accessibility::choice(&popup.response, "Type", current);
         });
         if same {
             if style != DoorStyle::Double {

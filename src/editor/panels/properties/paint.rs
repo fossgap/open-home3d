@@ -59,9 +59,10 @@ pub(super) fn picker(
             ui.label(tr("Tint"));
         } else {
             ui.label(tr("Material"));
-            egui::ComboBox::from_id_salt("finish")
+            let current = tr(if mixed { "Mixed" } else { s.finish.label() });
+            let popup = egui::ComboBox::from_id_salt("finish")
                 .width(112.)
-                .selected_text(tr(if mixed { "Mixed" } else { s.finish.label() }))
+                .selected_text(current)
                 .show_ui(ui, |ui| {
                     ui.set_min_width(162.);
                     for entry in Finish::ALL {
@@ -86,8 +87,9 @@ pub(super) fn picker(
                         });
                     }
                 });
+            accessibility::choice(&popup.response, "Material", current);
         }
-        if let Some(color) = common::colour(ui, surfaces.iter().map(|s| s.color)) {
+        if let Some(color) = common::colour(ui, "Tint", surfaces.iter().map(|s| s.color)) {
             edit = Some(Edit::Colour(color));
         }
     });

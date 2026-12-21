@@ -215,7 +215,7 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
         }
         ui.horizontal(|ui| {
             ui.label(tr("Light colour"));
-            if let Some(color) = common::colour(ui, lamps.iter().map(|i| i.color)) {
+            if let Some(color) = common::colour(ui, "Light colour", lamps.iter().map(|i| i.color)) {
                 changes.push(Change::Light(color));
             }
         });

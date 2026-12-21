@@ -148,6 +148,7 @@ pub(super) fn choose(ui: &mut Ui, current: Option<&LabelFont>) -> Option<LabelFo
     if popup.inner.is_none() {
         ui.data_mut(|d| d.remove::<Search>(id));
     }
+    accessibility::choice(&popup.response, "Font", name);
     popup.response.on_hover_text(name);
     chosen
 }

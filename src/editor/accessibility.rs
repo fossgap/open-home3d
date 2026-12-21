@@ -190,6 +190,14 @@ pub(super) fn field(response: &egui::Response, label: &str, focus: bool) {
     }
 }
 
+/// AT-SPI exposes the name of a combo box or colour well separately from
+/// its heading. Include the current choice for clients without a text value.
+pub(super) fn choice(response: &egui::Response, label: &str, value: impl std::fmt::Display) {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_label(format!("{} · {value}", tr(label)));
+    });
+}
+
 pub(super) fn announce(response: &egui::Response, text: &str) {
     response.ctx.accesskit_node_builder(response.id, |node| {
         node.set_role(Role::Status);

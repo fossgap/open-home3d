@@ -18,10 +18,20 @@ pub(super) fn check(
     field.changed().then_some(value)
 }
 
-pub(super) fn colour(ui: &mut Ui, mut values: impl Iterator<Item = Paint>) -> Option<Paint> {
+pub(super) fn colour(
+    ui: &mut Ui,
+    label: &str,
+    mut values: impl Iterator<Item = Paint>,
+) -> Option<Paint> {
     let mut color = values.next()?;
     let other = values.find(|v| *v != color);
     let field = ui.color_edit_button_srgb(&mut color);
+    if other.is_some() && !field.changed() {
+        accessibility::choice(&field, label, tr("Mixed"));
+    } else {
+        let [r, g, b] = color;
+        accessibility::choice(&field, label, format_args!("#{r:02X}{g:02X}{b:02X}"));
+    }
     if field.changed() {
         return Some(color);
     }
