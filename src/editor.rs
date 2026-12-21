@@ -29,6 +29,7 @@ mod rectify;
 mod style;
 mod tools;
 mod visibility;
+mod wall_finishes;
 use exchange::Output;
 use files::*;
 use library::LibraryPick;
@@ -559,8 +560,8 @@ impl Editor {
         self.reset_camera()
     }
     fn select(&mut self, id: Option<Id>, extend: bool) {
-        if id != self.selection.first().copied() {
-            self.tools.wall_part = SurfacePart::Main;
+        if self.selection.len() > 1 || id != self.selection.first().copied() {
+            self.tools.finish_part = SurfacePart::Main;
         }
         if !extend {
             self.selection.clear()
@@ -597,7 +598,7 @@ impl Editor {
         self.replace_selection(visible);
     }
     fn replace_selection(&mut self, ids: Vec<Id>) {
-        self.tools.wall_part = SurfacePart::Main;
+        self.tools.finish_part = SurfacePart::Main;
         self.selection = ids;
         if self.selection.is_empty() {
             self.select(None, false);
@@ -704,7 +705,7 @@ impl Editor {
             clip.paste_on(p, index, offset, target)
         }) {
             self.set_tool(Tool::Select);
-            self.tools.wall_part = SurfacePart::Main;
+            self.tools.finish_part = SurfacePart::Main;
             self.selection = ids;
             self.side = Side::Inspect;
             self.sidebar = true;

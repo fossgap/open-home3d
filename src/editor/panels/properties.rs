@@ -472,10 +472,10 @@ impl Editor {
                 })
                 .collect::<Vec<_>>();
             rooms.sort_by(|a, b| a.1.cmp(&b.1));
-            if let SurfacePart::Room(room) = self.tools.wall_part
+            if let SurfacePart::Room(room) = self.tools.finish_part
                 && !rooms.iter().any(|entry| entry.0 == room)
             {
-                self.tools.wall_part = SurfacePart::Main;
+                self.tools.finish_part = SurfacePart::Main;
             }
             let mut local_paint = None;
             if object_heading(ui, "Wall") {
@@ -503,15 +503,19 @@ impl Editor {
                 ui.separator();
                 ui.label(RichText::new(tr("Wall finish")).font(bold(14.)));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Main, tr("Both"));
-                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Left, tr("Left"));
-                    ui.selectable_value(&mut self.tools.wall_part, SurfacePart::Right, tr("Right"));
+                    ui.selectable_value(&mut self.tools.finish_part, SurfacePart::Main, tr("Both"));
+                    ui.selectable_value(&mut self.tools.finish_part, SurfacePart::Left, tr("Left"));
+                    ui.selectable_value(
+                        &mut self.tools.finish_part,
+                        SurfacePart::Right,
+                        tr("Right"),
+                    );
                     if !rooms.is_empty() {
                         ui.menu_button(tr("Room"), |ui| {
                             for (room, name, _, _) in &rooms {
                                 if ui
                                     .selectable_value(
-                                        &mut self.tools.wall_part,
+                                        &mut self.tools.finish_part,
                                         SurfacePart::Room(*room),
                                         format!("{name}  #{room}"),
                                     )
@@ -523,7 +527,7 @@ impl Editor {
                         });
                     }
                 });
-                let part = self.tools.wall_part;
+                let part = self.tools.finish_part;
                 let side = match part {
                     SurfacePart::Left => Some(WallSide::Left),
                     SurfacePart::Right => Some(WallSide::Right),
@@ -799,11 +803,11 @@ impl Editor {
         }
         if surface {
             let face = if self.floor().wall(id).is_some() {
-                self.tools.wall_part
+                self.tools.finish_part
             } else {
                 SurfacePart::Main
             };
-            self.saved_finishes(ui, id, face);
+            self.saved_finishes(ui, id, face, true);
             if ui.button(tr("Load texture…")).clicked() {
                 map_choice = Some((face, MapChannel::Colour));
             }
@@ -1080,29 +1084,46 @@ fn opening_slider(ui: &mut Ui, open: &mut u8) {
     });
 }
 
+fn set_imported(o: &mut Opening, original: bool) {
+    let rest = o.mount().and_then(|m| m.rest);
+    let j = &mut o.joinery;
+    j.original = original;
+    if original {
+        j.open = rest.unwrap_or(100);
+    } else if o.kind != OpeningKind::Door {
+        *j = Joinery {
+            price: j.price,
+            ..Default::default()
+        };
+    } else if rest.is_none() {
+        j.open = 100;
+    }
+}
+
+fn style_label(style: DoorStyle) -> &'static str {
+    tr(match style {
+        DoorStyle::Hinged => "Hinged",
+        DoorStyle::Double => "Double doors",
+        DoorStyle::Sliding => "Sliding",
+        DoorStyle::Folding => "Folding",
+    })
+}
+
 fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Option<MapChannel> {
     let visible_columns = o.columns();
     let original = o
         .mount()
         .filter(|m| m.kind == o.kind)
         .map(|m| (m.rest, m.closed));
-    let j = &mut o.joinery;
     if let Some((rest, closed)) = original {
+        let mut original = o.joinery.original;
         if ui
-            .checkbox(&mut j.original, tr("Use imported model"))
+            .checkbox(&mut original, tr("Use imported model"))
             .changed()
         {
-            if j.original {
-                j.open = rest.unwrap_or(100);
-            } else if o.kind != OpeningKind::Door {
-                *j = Joinery {
-                    price: j.price,
-                    ..Default::default()
-                };
-            } else if rest.is_none() {
-                j.open = 100;
-            }
+            set_imported(o, original);
         }
+        let j = &mut o.joinery;
         if j.original {
             if rest.is_some() {
                 opening_slider(ui, &mut j.open);
@@ -1115,15 +1136,8 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
             ui.checkbox(&mut o.flip, tr("Opposite face"));
         }
     }
+    let j = &mut o.joinery;
     if o.kind == OpeningKind::Door && !j.original {
-        let style_label = |style| {
-            tr(match style {
-                DoorStyle::Hinged => "Hinged",
-                DoorStyle::Double => "Double doors",
-                DoorStyle::Sliding => "Sliding",
-                DoorStyle::Folding => "Folding",
-            })
-        };
         ui.horizontal_wrapped(|ui| {
             ui.label(tr("Type"));
             egui::ComboBox::from_id_salt("leaf-style")

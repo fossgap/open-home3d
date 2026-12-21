@@ -2,6 +2,7 @@
 """Exercise the editor with real mouse events in a private X server.
 
 Requires Pillow, xdotool, ImageMagick import, mutool, Xvfb and xauth.
+The systemfonts case also needs Fontconfig's fc-list.
 Only sends events to the window of a process this test started.
 """
 import argparse
@@ -31,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -335,6 +336,29 @@ def exercise_batch(root):
         window.shot("batch-lock")
         window.click(20, 276)
         assert save() == before
+
+        # Create a mixed lock, unlock in one click and use the colour
+        # picker itself, in addition to the palette and material controls.
+        window.key("Escape")
+        window.click(400, 495)
+        window.click(19, 206)
+        assert [i["locked"] for i in save()] == [True, False]
+        xdo("keydown", "shift")
+        window.click(505, 488)
+        xdo("keyup", "shift")
+        window.shot("batch-partly-locked")
+        window.click(51, 306)
+        assert save() == before
+        window.click(211, 673)
+        window.shot("batch-colour")
+        window.click(418, 407)
+        window.key("Escape")
+        picked = save()
+        color = picked[0]["surface"]["color"]
+        assert color not in [i["surface"]["color"] for i in before]
+        assert picked == [{**i, "surface": {**i["surface"], "color": color}} for i in before]
+        window.key("ctrl+z")
+        assert save() == before
         window.click(110, 746)
         blue = save()
         assert blue == [{**i, "surface": {**i["surface"], "color": [64, 102, 155]}} for i in before]
@@ -384,6 +408,76 @@ def exercise_batch(root):
         assert grouped[0]["group"] and grouped[0]["group"] == grouped[1]["group"]
         window.key("ctrl+shift+g")
         assert save() == textured
+
+
+def exercise_batch_arch(root):
+    """Paint just the selected room or wall surfaces, then change two doors together."""
+    path = prototype(root, "arch-batch")
+    with zipfile.ZipFile(path) as src:
+        project = json.loads(src.read("project.json"))
+    walls = project["levels"][0]["walls"]
+    door, = walls[6]["openings"]
+    walls[0]["openings"].append({**door, "id": project["next_id"], "offset": 2060., "width": 740.})
+    project["next_id"] += 1
+    with zipfile.ZipFile(path, "w") as out_file:
+        out_file.writestr("project.json", json.dumps(project))
+
+    def select_pair(a, b):
+        window.click(*a)
+        xdo("keydown", "shift")
+        window.click(*b)
+        xdo("keyup", "shift")
+
+    def number(y, text):
+        window.click(182, y)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", str(text))
+        window.key("Return")
+
+    def saved():
+        window.key("ctrl+s")
+        return read(path)
+
+    blue = [64, 102, 155]
+    with editor("arch-batch", path) as window:
+        before = read(path)
+        select_pair((428, 505), (679, 499))
+        window.click(102, 354)
+        window.shot("batch-ceiling")
+        window.click(111, 474)
+        painted = saved()
+        assert painted["rooms"] == [{**r, "ceiling": {**r["ceiling"], "color": blue}}
+                                    for r in before["rooms"]]
+        assert painted["walls"] == before["walls"]
+        select_pair((336, 405), (662, 405))
+        window.click(88, 363)
+        window.shot("batch-left")
+        window.click(111, 509)
+        left = saved()
+        assert left["walls"] == [
+            {**w, "left": {**w["surface"], "color": blue}} if i < 2 else w
+            for i, w in enumerate(before["walls"])]
+        assert left["rooms"] == painted["rooms"]
+        select_pair((449, 405), (581, 503))
+        number(498, 37)
+        window.click(20, 461)
+        number(569, 4)
+        number(606, 2)
+        window.shot("batch-panes")
+        result = saved()
+        originals = [o for w in left["walls"] for o in w["openings"]]
+        changed = [o for w in result["walls"] for o in w["openings"]]
+        assert len(changed) == 2 and changed[0]["width"] != changed[1]["width"]
+        for a, b in zip(originals, changed):
+            assert b == {**a, "joinery": {"style": "hinged", "right": False, "glazed": True,
+                                           "columns": 4, "rows": 2, "open": 37, "price": 0.}}, b
+        window.key("ctrl+z")
+        for wall in saved()["walls"]:
+            for fitting in wall["openings"]:
+                assert fitting["joinery"]["rows"] == 1
+                assert fitting["joinery"]["columns"] == 4
+        window.key("ctrl+y")
+        assert saved() == result
 
 
 def exercise_rectangle(root):

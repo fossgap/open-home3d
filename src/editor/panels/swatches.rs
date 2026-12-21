@@ -1,7 +1,7 @@
 use super::*;
 
 impl Editor {
-    pub(super) fn saved_finishes(&mut self, ui: &mut Ui, id: Id, part: SurfacePart) {
+    pub(super) fn saved_finishes(&mut self, ui: &mut Ui, id: Id, part: SurfacePart, same: bool) {
         let Some(paint) = self
             .floor()
             .surface_part(id, part)
@@ -17,16 +17,6 @@ impl Editor {
         ui.menu_button(tr("Saved finishes"), |ui| {
             ui.set_width(275.);
             let p = self.history.project();
-            let same = self.selection.iter().skip(1).all(|&target| {
-                let l = &p.levels[level];
-                l.surface_part(target, part).map_or_else(
-                    || {
-                        l.opening(target)
-                            .is_some_and(|(_, o)| o.default_surface() == paint)
-                    },
-                    |s| s == &paint,
-                )
-            });
             let known = p.swatches.iter().any(|entry| entry.surface == paint);
             if ui
                 .add_enabled(same && !known, egui::Button::new(tr("Save current finish")))

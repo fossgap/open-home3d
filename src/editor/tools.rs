@@ -8,7 +8,7 @@ mod plugins;
 mod printing;
 mod timeline;
 pub(super) struct Tools {
-    pub wall_part: SurfacePart,
+    pub finish_part: SurfacePart,
     pub capture: bool,
     pub output: render::Settings,
     pub preview: Option<media::Preview>,
@@ -39,7 +39,7 @@ impl Default for Tools {
             capture: false,
             preview: None,
             viewpoint: None,
-            wall_part: SurfacePart::Main,
+            finish_part: SurfacePart::Main,
             output: Default::default(),
             paper: Default::default(),
             sheet: None,

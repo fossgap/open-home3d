@@ -662,7 +662,7 @@ impl Editor {
             } else {
                 mid
             };
-            let part = self.tools.wall_part;
+            let part = self.tools.finish_part;
             let selected_room = if let SurfacePart::Room(id) = part {
                 l.room(id)
             } else {

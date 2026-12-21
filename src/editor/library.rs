@@ -193,7 +193,7 @@ impl Editor {
         };
         self.set_tool(Tool::Select);
         self.selection = ids;
-        self.tools.wall_part = SurfacePart::Main;
+        self.tools.finish_part = SurfacePart::Main;
         if self.side != Side::Assistant {
             self.sidebar = true;
             self.side = Side::Inspect;

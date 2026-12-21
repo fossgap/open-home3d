@@ -28,7 +28,7 @@ The desktop `profiles` case switches between two private test servers advertisin
 
 ### Plan labels, rulers and graphics preferences
 
-The `library`, `batch`, `rectangle` and `filefilter` cases check multi-item placement, mixed settings, the stored modifier for rectangle selection and live file filtering. They also check undo, cancellation and the saved project.
+The `library`, `batch`, `batch_arch`, `rectangle` and `filefilter` cases check multi-item placement, mixed settings, the stored modifier for rectangle selection and live file filtering. They also check which wall faces, ceilings and door properties changed, plus undo, cancellation and the saved project.
 
 The `systemfonts` case uses Fontconfig’s `fc-list` and a temporary, private installation of two families. It tests typing to filter, keyboard selection, measured placement, multi-edit, reopening with missing fonts and preserving the chosen names. The `lettering` desktop case styles a multiline label, moves it and checks the saved formatting. The [drawing tests](../crates/home/tests/lettering.rs) cover editing, serialization and styled sheet output. The `rulers` case follows the pointer, changes units and zoom, then checks the saved preference. The `picture` case compares the exact plan pixels at two interface scales.
 
@@ -223,7 +223,7 @@ app=target/release/open-home3d
 python3 scripts/test-cold-render.py "$app" --rounds 32
 python3 scripts/test-video-recovery.py "$app"
 python3 scripts/test-desktop.py "$app"
-python3 scripts/test-desktop.py "$app" --test library --test batch --test rectangle --test filefilter --test systemfonts
+python3 scripts/test-desktop.py "$app" --test library --test batch --test batch_arch --test rectangle --test filefilter --test systemfonts
 python3 scripts/test-desktop.py "$app" --test graphics --test rulers --test lettering --test picture --test chat_storage --test chat_retry
 cargo test --locked --workspace --test gpu explicit_adapter -- --ignored
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example

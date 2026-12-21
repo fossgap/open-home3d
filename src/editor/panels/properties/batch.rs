@@ -2,6 +2,8 @@
 //! Each edit carries the one value to set. Placement, identity, grouping
 //! and object-specific geometry stay with the original objects.
 use super::*;
+mod openings;
+mod surfaces;
 use common::{
     Unit::{Length, Number},
     quantity,
@@ -29,7 +31,9 @@ enum Change {
     Sill(f64),
     Ceiling(bool),
     ShowFloor(bool),
-    Paint(paint::Edit),
+    Paint(SurfacePart, paint::Edit),
+    Opening(openings::Edit),
+    Rise(f64),
     Label(lettering::Edit),
 }
 
@@ -55,7 +59,7 @@ impl Change {
                     .ok_or("Select furniture first.")?
                     .enabled = enabled;
             }
-            Self::Paint(edit) => edit.apply(&mut item.surface),
+            Self::Paint(SurfacePart::Main, edit) => edit.apply(&mut item.surface),
             _ => return Err("Select furniture first.".into()),
         }
         Ok(())
@@ -94,16 +98,13 @@ impl Change {
                     Self::Thickness(t) => wall.thickness = t,
                     Self::StartHeight(h) => wall.height = h,
                     Self::EndHeight(h) => wall.end_height = h,
-                    Self::Paint(edit) => {
-                        edit.apply(&mut wall.surface);
-                        for face in wall.left.iter_mut().chain(&mut wall.right) {
-                            edit.apply(face);
-                        }
-                        for room in &mut floor.rooms {
-                            if let Some(s) = room.wall_finishes.get_mut(&wall.id) {
-                                edit.apply(s);
-                            }
-                        }
+                    Self::Paint(
+                        part @ (SurfacePart::Main | SurfacePart::Left | SurfacePart::Right),
+                        edit,
+                    ) => {
+                        wall_finishes::edit_wall(wall, &mut floor.rooms, part, |surface| {
+                            edit.apply(surface)
+                        });
                     }
                     _ => return Err("Select a wall first.".into()),
                 }
@@ -117,7 +118,8 @@ impl Change {
                         Self::Height(v) => opening.height = v,
                         Self::Price(v) => opening.joinery.price = v,
                         Self::Sill(v) => opening.sill = v,
-                        Self::Paint(edit) => edit.apply(opening.finish_mut()),
+                        Self::Paint(SurfacePart::Main, edit) => edit.apply(opening.finish_mut()),
+                        Self::Opening(edit) => edit.apply(opening),
                         _ => return Err("Unknown opening".into()),
                     }
                     count += 1;
@@ -135,7 +137,13 @@ impl Change {
                     }
                     Self::Ceiling(false) => room.ceiling = None,
                     Self::ShowFloor(v) => room.floor_hidden = !v,
-                    Self::Paint(edit) => edit.apply(&mut room.surface),
+                    Self::Paint(SurfacePart::Main, edit) => edit.apply(&mut room.surface),
+                    Self::Paint(SurfacePart::Ceiling, edit) => edit.apply(
+                        room.ceiling
+                            .as_mut()
+                            .ok_or("Enable a ceiling in this room first.")?,
+                    ),
+                    Self::Rise(rise) => room.slope = rise,
                     _ => return Err("Missing room".into()),
                 }
                 count += 1;
@@ -371,6 +379,8 @@ impl Editor {
         let mut lock = None;
         let tint_only = items.iter().any(|i| i.kind.starts_with("photo-"));
         let mut shared_surface = false;
+        let mut same_finish = false;
+        let mut part = SurfacePart::Main;
         if all_items {
             ui.add_enabled_ui(editable, |ui| {
                 let size = vec2(
@@ -471,6 +481,18 @@ impl Editor {
                     )
                     .map(Change::ShowFloor),
                 );
+                if rooms.iter().all(|r| r.ceiling.is_some()) {
+                    changes.extend(
+                        quantity(
+                            ui,
+                            "Ceiling rise",
+                            rooms.iter().map(|r| r.slope),
+                            -2000.0..=10000.,
+                            Length(imp),
+                        )
+                        .map(Change::Rise),
+                    );
+                }
             } else if openings.len() == n {
                 let max_width = openings.iter().map(|(w, _)| w.length()).fold(1e6, f64::min);
                 changes.extend(
@@ -513,6 +535,7 @@ impl Editor {
                     )
                     .map(Change::Price),
                 );
+                changes.extend(openings::controls(ui, &openings).map(Change::Opening));
             }
             if notes == n {
                 let styles: Vec<_> = l
@@ -530,6 +553,12 @@ impl Editor {
                 }
             }
             if notes == 0 {
+                part = surfaces::target(
+                    ui,
+                    &mut self.tools.finish_part,
+                    walls.len() == n,
+                    rooms.len() == n && rooms.iter().all(|r| r.ceiling.is_some()),
+                );
                 let frames: Vec<_> = openings
                     .iter()
                     .map(|(_, o)| o.finish.clone().unwrap_or_else(|| o.default_surface()))
@@ -537,24 +566,31 @@ impl Editor {
                 let mut surfaces: Vec<_> = items
                     .iter()
                     .map(|i| &i.surface)
-                    .chain(rooms.iter().map(|r| &r.surface))
+                    .chain(rooms.iter().map(|r| {
+                        if part == SurfacePart::Ceiling {
+                            r.ceiling.as_ref().unwrap()
+                        } else {
+                            &r.surface
+                        }
+                    }))
                     .chain(&frames)
                     .collect();
                 for wall in &walls {
-                    surfaces.push(&wall.surface);
-                    surfaces.extend(wall.left.iter().chain(&wall.right));
-                    surfaces.extend(l.rooms.iter().filter_map(|r| r.wall_finishes.get(&wall.id)));
+                    wall_finishes::wall_faces(wall, &l.rooms, part, &mut surfaces);
                 }
                 shared_surface = !tint_only;
-                changes.extend(
-                    paint::picker(ui, &surfaces, &mut self.cache, tint_only).map(Change::Paint),
-                );
+                same_finish = surfaces.iter().all(|s| *s == surfaces[0]);
+                let paint = |edit| Change::Paint(part, edit);
+                changes.extend(paint::picker(ui, &surfaces, &mut self.cache, tint_only).map(paint));
                 if shared_surface {
                     let mapped = items
                         .iter()
                         .all(|i| i.model.is_none() || i.surface.repeat.is_some());
                     let (edit, channel) = paint::settings(ui, &surfaces, mapped);
-                    changes.extend(edit.map(Change::Paint));
+                    changes.extend(edit.map(paint));
+                    if items.is_empty() {
+                        changes.extend(surfaces::tile_size(ui, &surfaces, imp).map(paint));
+                    }
                     load = channel;
                 }
             }
@@ -564,7 +600,14 @@ impl Editor {
         if !changes.is_empty() {
             let ids = self.selection.clone();
             let field = match &changes[0] {
-                Change::Paint(edit) => format!("paint-{:?}", std::mem::discriminant(edit)),
+                Change::Paint(part, edit) => {
+                    let axis = match edit {
+                        paint::Edit::Repeat(i, _) | paint::Edit::Offset(i, _) => *i,
+                        _ => 0,
+                    };
+                    format!("paint-{part:?}-{:?}-{axis}", std::mem::discriminant(edit))
+                }
+                Change::Opening(edit) => format!("opening-{:?}", std::mem::discriminant(edit)),
                 Change::Label(edit) => format!("label-{:?}", std::mem::discriminant(edit)),
                 change => format!("batch-{:?}", std::mem::discriminant(change)),
             };
@@ -582,12 +625,12 @@ impl Editor {
         }
         if shared_surface && editable {
             let first = self.selection[0];
-            self.saved_finishes(ui, first, SurfacePart::Main);
+            self.saved_finishes(ui, first, part, same_finish);
             if ui.button(tr("Load texture…")).clicked() {
                 load = Some(MapChannel::Colour);
             }
             if let Some(channel) = load {
-                self.file(FileOp::Texture(SurfacePart::Main, channel));
+                self.file(FileOp::Texture(part, channel));
             }
         }
         if all_items && ui.button(tr("Save to custom library")).clicked() {
@@ -777,9 +820,9 @@ mod tests {
             Change::Angle(90.),
             Change::Name("Library set".into()),
             Change::Move(pt(100., 50.)),
-            Change::Paint(Colour([10, 240, 54])),
-            Change::Paint(Offset(0, 0.1)),
-            Change::Paint(Roughness(0.8)),
+            Change::Paint(SurfacePart::Main, Colour([10, 240, 54])),
+            Change::Paint(SurfacePart::Main, Offset(0, 0.1)),
+            Change::Paint(SurfacePart::Main, Roughness(0.8)),
         ] {
             apply(&mut e, change).unwrap();
         }
@@ -799,7 +842,11 @@ mod tests {
             item.surface.optics = Some(Optics::new(0.8, item.surface.metallic()));
         }
         assert_eq!(e.floor().items, expected);
-        apply(&mut e, Change::Paint(Finish(home_model::Finish::Oak))).unwrap();
+        apply(
+            &mut e,
+            Change::Paint(SurfacePart::Main, Finish(home_model::Finish::Oak)),
+        )
+        .unwrap();
         for item in &mut expected[..2] {
             item.surface = Surface::new([10, 240, 54], home_model::Finish::Oak);
         }
@@ -816,7 +863,7 @@ mod tests {
             })
             .unwrap();
         let before = e.project().clone();
-        assert!(apply(&mut e, Change::Paint(Colour([8, 1, 7]))).is_err());
+        assert!(apply(&mut e, Change::Paint(SurfacePart::Main, Colour([8, 1, 7]))).is_err());
         assert_eq!(e.project(), &before);
         apply(&mut e, Change::Lock(true)).unwrap();
         assert!(e.floor().items[..2].iter().all(|i| i.locked));
@@ -865,6 +912,131 @@ mod tests {
     }
 
     #[test]
+    fn wall_side_edits_preserve_the_other_side_and_each_room_override() {
+        let mut p = Project::prototype();
+        let floor = &mut p.levels[0];
+        let wall = floor.walls[6].id;
+        let other = floor.walls[1].id;
+        let right = Surface::new([2, 4, 6], home_model::Finish::Oak);
+        floor.walls[6].right = Some(right.clone());
+        for room in &mut floor.rooms {
+            room.wall_finishes
+                .insert(wall, Surface::new([7, 8, 9], home_model::Finish::Gloss));
+        }
+        let mut e = Editor::from_project(p, None);
+        e.selection = vec![wall, other];
+        let before = e.floor().clone();
+        let color = [99, 101, 193];
+        apply(&mut e, Change::Paint(SurfacePart::Left, Colour(color))).unwrap();
+        for id in &e.selection {
+            let w = e.floor().wall(*id).unwrap();
+            let original = before.wall(*id).unwrap();
+            assert_eq!(w.face(WallSide::Left).color, color);
+            assert_eq!(w.surface, original.surface);
+            assert_eq!(w.right, original.right);
+        }
+        for r in &e.floor().rooms {
+            let w = e.floor().wall(wall).unwrap();
+            let updated = w.room_side(r) == WallSide::Left;
+            assert_eq!(
+                r.wall_finishes[&wall].color,
+                if updated { color } else { [7, 8, 9] }
+            );
+            assert_eq!(r.wall_finishes[&wall].finish, home_model::Finish::Gloss);
+        }
+        assert!(e.history.undo());
+        assert_eq!(e.floor(), &before);
+    }
+
+    #[test]
+    fn ceiling_edits_change_only_the_chosen_component_and_reject_missing_ceilings() {
+        let mut p = Project::prototype();
+        let mut ids = Vec::new();
+        for (i, room) in p.levels[0].rooms.iter_mut().enumerate() {
+            ids.push(room.id);
+            let mut surface = Surface::new([20, 40, 60], home_model::Finish::Oak);
+            surface.repeat = Some([500., 700. + i as f32 * 100.]);
+            room.ceiling = Some(surface);
+        }
+        let mut e = Editor::from_project(p, None);
+        e.selection = ids;
+        let before = e.floor().rooms.clone();
+        apply(&mut e, Change::Rise(120.)).unwrap();
+        apply(&mut e, Change::Paint(SurfacePart::Ceiling, Repeat(0, 960.))).unwrap();
+        for (now, old) in e.floor().rooms.iter().zip(&before) {
+            assert_eq!(now.surface, old.surface);
+            assert_eq!(now.slope, 120.);
+            let mut expected = old.ceiling.clone().unwrap();
+            expected.repeat.as_mut().unwrap()[0] = 960.;
+            assert_eq!(now.ceiling.as_ref(), Some(&expected));
+        }
+        e.change("Remove ceiling", |p| {
+            p.levels[0].rooms[1].ceiling = None;
+            Ok(())
+        });
+        let before = e.floor().clone();
+        assert!(
+            apply(
+                &mut e,
+                Change::Paint(SurfacePart::Ceiling, Colour([1, 2, 3]))
+            )
+            .is_err()
+        );
+        assert_eq!(e.floor(), &before);
+    }
+
+    #[test]
+    fn opening_edits_preserve_per_window_automatic_columns_and_each_lintel() {
+        use openings::Edit as Fitting;
+        let mut p = Project::prototype();
+        let a = p.id();
+        let b = p.id();
+        for (i, id) in [a, b].into_iter().enumerate() {
+            let mut o = Opening::new(id, OpeningKind::Window, 1600.);
+            o.width = if i == 0 { 800. } else { 1450. };
+            o.sill += i as f64 * 70.;
+            p.levels[0].walls[i].openings.push(o);
+        }
+        let mut e = Editor::from_project(p, None);
+        e.selection = vec![a, b];
+        let original = e.floor().clone();
+        apply(&mut e, Change::Opening(Fitting::Auto(false))).unwrap();
+        assert_eq!(e.floor().opening(a).unwrap().1.joinery.columns, 1);
+        assert_eq!(e.floor().opening(b).unwrap().1.joinery.columns, 2);
+        apply(&mut e, Change::Opening(Fitting::Across(3))).unwrap();
+        apply(&mut e, Change::Opening(Fitting::Rows(2))).unwrap();
+        for id in [a, b] {
+            let (_, o) = e.floor().opening(id).unwrap();
+            assert_eq!((o.columns(), o.joinery.rows), (3, 2));
+        }
+        for edit in [
+            Fitting::Convert(OpeningKind::Door),
+            Fitting::Style(DoorStyle::Sliding),
+            Fitting::Right(true),
+            Fitting::Open(42),
+        ] {
+            apply(&mut e, Change::Opening(edit)).unwrap();
+        }
+        for id in [a, b] {
+            let (_, before) = original.opening(id).unwrap();
+            let (_, o) = e.floor().opening(id).unwrap();
+            assert_eq!(o.width, before.width);
+            assert_eq!(o.height, before.sill + before.height);
+            assert_eq!(
+                (o.kind, o.joinery.style, o.joinery.right, o.joinery.open),
+                (OpeningKind::Door, DoorStyle::Sliding, true, 42)
+            );
+        }
+        e.change("Lock a wall", |p| {
+            p.levels[0].walls[1].locked = true;
+            Ok(())
+        });
+        let before = e.floor().clone();
+        assert!(apply(&mut e, Change::Opening(Fitting::Open(90))).is_err());
+        assert_eq!(e.floor(), &before);
+    }
+
+    #[test]
     fn painting_a_mixed_selection_preserves_wall_sides_opening_and_room_finishes() {
         let mut p = Project::prototype();
         let id = p.add_item(0, "sofa", pt(2000., 1000.)).unwrap();
@@ -879,7 +1051,7 @@ mod tests {
         let mut e = Editor::from_project(p, None);
         e.selection = vec![id, room, door, wall];
         let color = [99, 100, 103];
-        apply(&mut e, Change::Paint(Colour(color))).unwrap();
+        apply(&mut e, Change::Paint(SurfacePart::Main, Colour(color))).unwrap();
         for id in &e.selection {
             assert_eq!(e.floor().finish_at(*id, None).unwrap().color, color);
         }

@@ -39,6 +39,8 @@ In **Inspect**, a mixed value or split colour swatch means the selected objects 
 
 **Lock position and finish** protects all selected pieces. A dash in the checkbox means only some are locked. Click to lock the entire set or use **Unlock all** before editing. Layer locks still apply. The inspector shows controls common to the selection. Select one piece to edit its individual construction or photo. Each batch change can be undone in one step.
 
+With multiple walls selected, choose **Both**, **Left** or **Right** before applying a finish. Left and right follow each wall from start to end. Select rooms with ceilings to switch the material controls between **Floor** and **Ceiling**. For several doors or windows, the inspector shows shared options such as door type, **Open by**, glazing and pane counts. An automatic pane count follows each window’s own width. Converting a set of openings keeps each lintel at its original height.
+
 Choose **Hide** beside the object title in **Inspect**, use **Edit → Hide selection**, or press **H**. Groups hide together. Hiding a wall hides its openings. Imported Sweet Home 3D furniture, groups and fitted openings keep their visibility settings. A hidden object stays in the project and its cost estimate. It is omitted from the plan, 3D view, visits and visual exports.
 
 Use **Edit → Show hidden** or **Project → Hidden objects** to bring back one object. **Shift+H** restores all hidden objects on this floor. **Ctrl+F** also finds hidden objects and offers **Show and inspect**. Layer switches in **Project** remain independent. Hiding and showing objects can both be undone.

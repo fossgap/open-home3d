@@ -536,18 +536,37 @@ impl Editor {
                         return Err("Select a surface first.".into());
                     }
                     let key = exchange::load_texture(p, &path)?;
-                    let floor = &mut p.levels[idx];
-                    for &id in targets {
-                        let mut paint = floor
-                            .surface_part(id, part)
-                            .cloned()
-                            .or_else(|| floor.opening(id).map(|(_, o)| o.default_surface()))
-                            .ok_or("Select a surface first.")?;
+                    let assign = |paint: &mut Surface| {
                         if channel == MapChannel::Colour {
                             paint.color = [255; 3];
                             paint.finish = Finish::Matte;
                         }
                         paint.set_map(channel, Some(key.clone()));
+                    };
+                    let floor = &mut p.levels[idx];
+                    for &id in targets {
+                        if targets.len() > 1
+                            && matches!(
+                                part,
+                                SurfacePart::Main | SurfacePart::Left | SurfacePart::Right
+                            )
+                            && let Some(index) = floor.walls.iter().position(|w| w.id == id)
+                        {
+                            floor.editable(id)?;
+                            wall_finishes::edit_wall(
+                                &mut floor.walls[index],
+                                &mut floor.rooms,
+                                part,
+                                assign,
+                            );
+                            continue;
+                        }
+                        let mut paint = floor
+                            .surface_part(id, part)
+                            .cloned()
+                            .or_else(|| floor.opening(id).map(|(_, o)| o.default_surface()))
+                            .ok_or("Select a surface first.")?;
+                        assign(&mut paint);
                         floor.set_surface_part(id, part, paint)?;
                     }
                     Ok(())
@@ -779,5 +798,56 @@ impl Editor {
         {
             self.help = None;
         }
+    }
+}
+
+#[cfg(test)]
+mod texture_tests {
+    use super::*;
+
+    #[test]
+    fn multi_wall_maps_keep_other_faces_and_the_target_set_captured_at_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let image = dir.path().join("normal.png");
+        image::RgbImage::from_pixel(8, 8, image::Rgb([120, 132, 254]))
+            .save(&image)
+            .unwrap();
+        let mut p = Project::prototype();
+        let floor = &mut p.levels[0];
+        let first = floor.walls[6].id;
+        let second = floor.walls[0].id;
+        floor.walls[6].right = Some(Surface::new([2, 4, 6], Finish::Oak));
+        for room in &mut floor.rooms {
+            room.wall_finishes
+                .insert(first, Surface::new([7, 8, 9], Finish::Gloss));
+        }
+        let mut editor = Editor::from_project(p, None);
+        let before = editor.floor().clone();
+        editor.selection = vec![first, second];
+        let op = FileOp::Texture(SurfacePart::Left, MapChannel::Normal);
+        editor.file(op);
+        editor.selection = vec![before.walls[1].id];
+        editor.perform_file(op, image).unwrap();
+        let edited = editor.floor();
+        let key = edited.walls[6]
+            .face(WallSide::Left)
+            .map(MapChannel::Normal)
+            .unwrap();
+        assert_eq!(
+            edited.walls[0].face(WallSide::Left).map(MapChannel::Normal),
+            Some(key)
+        );
+        assert_eq!(edited.walls[1], before.walls[1]);
+        assert_eq!(edited.walls[6].surface, before.walls[6].surface);
+        assert_eq!(edited.walls[6].right, before.walls[6].right);
+        for room in &edited.rooms {
+            let paint = &room.wall_finishes[&first];
+            let left = edited.walls[6].room_side(room) == WallSide::Left;
+            assert_eq!(paint.map(MapChannel::Normal), left.then_some(key));
+            assert_eq!(paint.color, [7, 8, 9]);
+            assert_eq!(paint.finish, Finish::Gloss);
+        }
+        assert!(editor.history.undo());
+        assert_eq!(editor.floor(), &before);
     }
 }

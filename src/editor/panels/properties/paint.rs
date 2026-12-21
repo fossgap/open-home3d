@@ -11,6 +11,7 @@ pub(super) enum Edit {
     Metallic(f32),
     Angle(f32),
     Offset(usize, f32),
+    Repeat(usize, f32),
     Reset,
     Remove(MapChannel),
 }
@@ -30,6 +31,7 @@ impl Edit {
                 }
                 s.mapping = (m != TextureMapping::default()).then_some(m);
             }
+            Self::Repeat(axis, value) => s.repeat.get_or_insert([1000.; 2])[axis] = value,
             Self::Reset => {
                 s.optics = None;
                 s.mapping = None;
