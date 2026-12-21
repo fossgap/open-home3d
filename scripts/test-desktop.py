@@ -243,6 +243,11 @@ def exercise_menus(root):
         verify_project(path, 250)
 
 
+def visitor_marker(image, x, y):
+    pixels = [image.getpixel((u, v)) for u in range(x-8, x+9) for v in range(y-8, y+9)]
+    return sum(b > r + 95 and b > g + 55 for r, g, b in pixels)
+
+
 def exercise_picture(root):
     path = root / "picture.oh3d"
     sp.run([binary, "example", path], check=True)
@@ -278,6 +283,10 @@ def exercise_picture(root):
                 window.move(x, y)
                 time.sleep(.5)
                 reference = window.shot("picture-plan-reference").crop((258, 147, 1440, 866))
+                # Widening the plan at 205% zoom used to lose both grips.
+                x0, y0 = reference.width // 2, reference.height // 2
+                assert visitor_marker(reference, x0, y0) > 65
+                assert visitor_marker(reference, x0 - 12, y0 - 37) > 25
                 window.click(1400, 76)   # 3D only
                 window.shot("picture-3d")
                 window.click(x, y)
@@ -359,20 +368,16 @@ def exercise_visitor(root):
         region = (875, 175, 1400, 780)
         return sum(ImageStat.Stat(ImageChops.difference(a.crop(region), b.crop(region))).mean)
 
-    def marker(image, x, y):
-        pixels = [image.getpixel((u, v)) for u in range(x-8, x+9) for v in range(y-8, y+9)]
-        return sum(b > r + 95 and b > g + 55 for r, g, b in pixels)
-
     with editor("visitor", path) as window:
         window.click(1008, 124)  # Walk
-        first = window.wait_for("visitor-walk", lambda im: marker(im, 449, 506) > 65)
+        first = window.wait_for("visitor-walk", lambda im: visitor_marker(im, 449, 506) > 65)
         window.drag(449, 506, -40, -47)
         moved = window.shot("visitor-moved")
-        assert marker(moved, 409, 459) > 65 and marker(moved, 449, 506) < 10
+        assert visitor_marker(moved, 409, 459) > 65 and visitor_marker(moved, 449, 506) < 10
         assert changes(first, moved) > 10
         window.drag(448, 459, -39, 39)
         turned = window.shot("visitor-turned")
-        assert marker(turned, 409, 498) > 25 and marker(turned, 448, 459) < 10
+        assert visitor_marker(turned, 409, 498) > 25 and visitor_marker(turned, 448, 459) < 10
         assert changes(moved, turned) > 15
         window.click(1327, 123)
         window.click(1301, 161)
@@ -387,7 +392,7 @@ def exercise_visitor(root):
         window.click(1070, 124)  # Follow
         window.drag(409, 459, 35, 44)
         follow = window.shot("visitor-follow")
-        assert marker(follow, 444, 503) > 65
+        assert visitor_marker(follow, 444, 503) > 65
         assert changes(shorter, follow) > 5
         window.move(444, 503)
         xdo("mousedown", "1")
@@ -397,7 +402,7 @@ def exercise_visitor(root):
         window.key("Escape")
         xdo("mouseup", "1")
         time.sleep(.4)
-        assert marker(window.shot("visitor-cancelled"), 444, 503) > 65
+        assert visitor_marker(window.shot("visitor-cancelled"), 444, 503) > 65
         assert path.read_bytes() == original
     with editor("visitor-prefs", path) as window:
         window.click(258, 26)

@@ -76,6 +76,7 @@ pub(super) struct PlanState {
     pub room: RoomDraft,
     pub drag: Option<PlanDrag>,
     visitor: Option<visitor::Grab>,
+    tracked_visitor: Option<(Point, Vec2)>,
     zoom: f32,
     pan: Vec2,
     fit: Option<(Point, Point)>,
@@ -89,6 +90,7 @@ impl Default for PlanState {
         Self {
             drag: None,
             visitor: None,
+            tracked_visitor: None,
             room: RoomDraft::default(),
             zoom: 1.,
             pan: Vec2::ZERO,
@@ -800,6 +802,18 @@ impl Editor {
             }
             self.plan.fit = Some(bounds)
         }
+        // A wider sheet changes the fitted scale even at the same zoom.
+        // Follow a walk or a layout change without undoing a deliberate pan.
+        let visitor = (self.view != View::Orbit && self.tool == Tool::Select && !self.previewing())
+            .then_some((self.walker, r.size()));
+        if visitor.is_some()
+            && visitor != self.plan.tracked_visitor
+            && self.plan.visitor.is_none()
+            && self.plan.drag.is_none()
+        {
+            self.plan.reveal.get_or_insert(self.walker);
+        }
+        self.plan.tracked_visitor = visitor;
         if let Some(position) = self.plan.reveal.take() {
             let at = self.plan.map(r).to_px(position);
             let margin = if self.view == View::Orbit {
