@@ -107,7 +107,20 @@ fn run() -> Result<()> {
             }
             editor = editor.benchmark(started, frames);
         }
-        world::launch(editor);
+        if let Some(args) = world::launch(editor) {
+            // Return from the event loop first so the renderer and project
+            // lease are released before opening the same home again.
+            let mut command =
+                std::process::Command::new(std::env::current_exe().map_err(storage::err)?);
+            command.args(args);
+            #[cfg(unix)]
+            {
+                use std::os::unix::process::CommandExt;
+                return Err(storage::err(command.exec()));
+            }
+            #[cfg(not(unix))]
+            command.spawn().map_err(storage::err)?;
+        }
         Ok(())
     }
     #[cfg(not(feature = "desktop"))]

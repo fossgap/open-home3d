@@ -115,3 +115,55 @@ fn vulkan_traces_tiled_views_and_stops_before_publishing() {
     assert!(outcome.unwrap_err().contains("cancelled"));
     assert_eq!(before, fs::read(&path).unwrap());
 }
+
+#[test]
+#[ignore = "needs a Vulkan compute device, software is sufficient"]
+fn explicit_adapter_controls_both_previews_and_exports() {
+    if std::env::var_os("OH3D_GPU").is_some() {
+        // The environment selects the card in this case.
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::prototype();
+    let path = dir.path().join("view.png");
+    let settings = Settings {
+        width: 96,
+        height: 54,
+        samples: 1,
+        device: RenderDevice::Gpu,
+        ..Default::default()
+    };
+    let shot = settings.default_shot(&p, &p.levels[0]);
+    let progress = Progress::default();
+    let adapter = &vulkan_adapters()[0].name;
+    let request = |name| RenderRequest {
+        settings,
+        adapter: Some(name),
+    };
+    render_frame(&p, 0, shot, request(adapter), 0, &progress).unwrap();
+    assert!(progress.backend().contains(adapter));
+    assert!(
+        capture_checked(
+            &p,
+            0,
+            shot,
+            request("Disconnected"),
+            &path,
+            &progress,
+            false
+        )
+        .is_err()
+    );
+    assert!(!path.exists());
+    capture_checked(&p, 0, shot, request(adapter), &path, &progress, false).unwrap();
+    assert!(progress.backend().contains(adapter) && path.is_file());
+    let cpu = RenderRequest {
+        settings: Settings {
+            device: RenderDevice::Cpu,
+            ..settings
+        },
+        adapter: Some("Disconnected"),
+    };
+    render_frame(&p, 0, shot, cpu, 0, &progress).unwrap();
+    assert_eq!(progress.backend(), "CPU");
+}

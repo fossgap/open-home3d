@@ -113,8 +113,13 @@ impl Editor {
         let shot = self.capture_shot(settings);
         let p = self.project().clone();
         let index = self.level;
+        let adapter = self.settings.adapter.clone();
         self.start_job(Kind::Render, path, move |target, progress| {
-            render::capture_checked(&p, index, shot, settings, target, progress, replace)
+            let request = render::RenderRequest {
+                settings,
+                adapter: adapter.as_deref(),
+            };
+            render::capture_checked(&p, index, shot, request, target, progress, replace)
         })
     }
     pub(super) fn start_export(
@@ -291,7 +296,15 @@ impl Editor {
                 });
         });
         ui.horizontal(|ui| {
-            ui.label(tr("Render device"));
+            ui.label(tr("Render device")).on_hover_text(format!(
+                "{}  ·  {}",
+                tr("Preferred GPU"),
+                std::env::var("OH3D_GPU")
+                    .ok()
+                    .as_deref()
+                    .or(self.settings.adapter.as_deref())
+                    .unwrap_or_else(|| tr("Automatic"))
+            ));
             for (device, label) in [
                 (RenderDevice::Auto, "Automatic"),
                 (RenderDevice::Cpu, "CPU"),

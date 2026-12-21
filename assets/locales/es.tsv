@@ -1661,3 +1661,27 @@ Italic	Cursiva
 Underline	Subrayado
 Text colour	Color del texto
 Reset formatting	Restablecer el formato
+Graphics…	Gráficos…
+Graphics	Gráficos
+Active renderer	Motor de renderizado activo
+Preferred GPU	GPU preferida
+Dedicated GPU	GPU dedicada
+Integrated GPU	GPU integrada
+Virtual GPU	GPU virtual
+Software · CPU	Software · CPU
+Vulkan	Vulkan
+Refresh	Actualizar
+Could not list Vulkan devices.	No se pudieron enumerar los dispositivos Vulkan.
+Unavailable · {value}	No disponible · {value}
+No Vulkan devices found. Automatic uses the system default.	No se detectaron dispositivos Vulkan. El modo automático usa el predeterminado del sistema.
+Preferred GPU unavailable. Using the system default.	GPU preferida no disponible. Se usa la predeterminada del sistema.
+Save this home before restarting.	Guarda el proyecto antes de reiniciar.
+Finish pending edits, chats and exports before restarting.	Finaliza los cambios, chats y exportaciones pendientes antes de reiniciar.
+{value} overrides the editor GPU.	{value} determina la GPU del editor.
+OH3D_GPU overrides the GPU for exports.	OH3D_GPU determina la GPU para las exportaciones.
+New renders use this preference immediately. Restart the editor to switch the 3D view.	Los nuevos renderizados usan esta opción de inmediato. Reinicia el editor para cambiar la vista 3D.
+Restart reopens this home and clears undo history.	Al reiniciar se vuelve a abrir este proyecto y se borra el historial de deshacer.
+Apply and restart	Aplicar y reiniciar
+The saved home changed or is missing. Save a copy before restarting.	El archivo guardado cambió o no está disponible. Guarda una copia antes de reiniciar.
+GPU saved. Restart the editor to switch the 3D view.	GPU guardada. Reinicia el editor para cambiar la vista 3D.
+No matching Vulkan compute adapter. Choose Automatic in Graphics or run render-devices to list available devices.	No hay un dispositivo de cálculo Vulkan compatible. Elige Automático en Gráficos o ejecuta render-devices para ver los dispositivos disponibles.

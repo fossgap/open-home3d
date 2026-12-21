@@ -1661,3 +1661,27 @@ Italic	Italique
 Underline	Souligné
 Text colour	Couleur du texte
 Reset formatting	Réinitialiser la mise en forme
+Graphics…	Graphismes…
+Graphics	Graphismes
+Active renderer	Moteur de rendu actif
+Preferred GPU	Carte graphique préférée
+Dedicated GPU	GPU dédié
+Integrated GPU	GPU intégré
+Virtual GPU	GPU virtuel
+Software · CPU	Logiciel · CPU
+Vulkan	Vulkan
+Refresh	Actualiser
+Could not list Vulkan devices.	Impossible de lister les périphériques Vulkan.
+Unavailable · {value}	Indisponible · {value}
+No Vulkan devices found. Automatic uses the system default.	Aucun périphérique Vulkan détecté. Le mode automatique utilise le périphérique par défaut du système.
+Preferred GPU unavailable. Using the system default.	Carte graphique préférée indisponible. Utilisation de la carte par défaut.
+Save this home before restarting.	Enregistrez le projet avant de redémarrer.
+Finish pending edits, chats and exports before restarting.	Terminez les modifications, discussions et exports en cours avant de redémarrer.
+{value} overrides the editor GPU.	{value} contrôle le choix de la carte graphique de l’éditeur.
+OH3D_GPU overrides the GPU for exports.	OH3D_GPU impose le choix de la carte graphique pour les exports.
+New renders use this preference immediately. Restart the editor to switch the 3D view.	Les prochains rendus utiliseront ce choix immédiatement. Redémarrez l’éditeur pour l’appliquer à la vue 3D.
+Restart reopens this home and clears undo history.	Le redémarrage rouvre ce projet et efface l’historique d’annulation.
+Apply and restart	Appliquer et redémarrer
+The saved home changed or is missing. Save a copy before restarting.	Le fichier enregistré a été modifié ou déplacé. Enregistrez une copie avant de redémarrer.
+GPU saved. Restart the editor to switch the 3D view.	Carte graphique enregistrée. Redémarrez l’éditeur pour l’appliquer à la vue 3D.
+No matching Vulkan compute adapter. Choose Automatic in Graphics or run render-devices to list available devices.	Aucun périphérique de calcul Vulkan compatible. Choisissez Automatique dans Graphismes ou lancez render-devices pour voir les périphériques disponibles.

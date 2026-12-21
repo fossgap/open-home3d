@@ -100,12 +100,14 @@ fn config() -> Option<PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .map(|dir| dir.join("open-home3d/settings.json"))
 }
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Settings {
     language: Language,
     contrast: bool,
     #[serde(default)]
     pub(super) rulers: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) adapter: Option<String>,
     zoom: f32,
     #[serde(default = "standing_height")]
     pub(super) visitor_height: f64,
@@ -144,6 +146,7 @@ impl Settings {
             object["language"] = serde_json::json!(if french { "fr" } else { "en" });
         }
         let mut settings: Self = serde_json::from_value(object).ok()?;
+        settings.adapter = settings.adapter.filter(|name| graphics::valid_name(name));
         settings.zoom = settings.zoom.clamp(1., 1.5);
         settings.visitor_height = settings
             .visitor_height
@@ -163,6 +166,7 @@ impl Settings {
                     .map_or(Language::English, Language::parse),
                 contrast: false,
                 rulers: false,
+                adapter: None,
                 zoom: 1.,
                 visitor_height: standing_height(),
             });
@@ -172,10 +176,10 @@ impl Settings {
         settings.language.activate();
         settings
     }
-    pub fn translated(self) -> bool {
+    pub fn translated(&self) -> bool {
         self.language != Language::English
     }
-    pub(super) fn save(self) -> Result<()> {
+    pub(super) fn save(&self) -> Result<()> {
         let path = config().ok_or("Missing configuration folder")?;
         std::fs::create_dir_all(storage::parent(&path)).map_err(storage::err)?;
         storage::atomic_write(
@@ -183,7 +187,7 @@ impl Settings {
             &serde_json::to_vec_pretty(&self).map_err(storage::err)?,
         )
     }
-    pub fn apply(self, ctx: &egui::Context) {
+    pub fn apply(&self, ctx: &egui::Context) {
         self.language.activate();
         configure(ctx);
         if self.contrast {
@@ -255,9 +259,13 @@ impl Editor {
         self.settings.zoom.min((w / 860.).min(h / 550.).max(1.))
     }
     pub(super) fn preferences_window(&mut self, ctx: &egui::Context) {
-        let Some(mut pending) = self.preferences else {
+        let Some(mut pending) = self.preferences.take() else {
             return;
         };
+        if self.graphics.choosing() {
+            self.graphics_window(ctx, pending);
+            return;
+        }
         let mut cancel = false;
         let mut save = false;
         egui::Window::new(tr("Preferences"))
@@ -290,22 +298,35 @@ impl Editor {
                 ui.horizontal(|ui| {
                     cancel = ui.button(tr("Cancel")).clicked() || ctx.input(|i| i.key_pressed(Key::Escape));
                     save = primary(ui, "Apply").clicked();
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(tr("Graphics…")).clicked() {
+                            self.choose_graphics(true);
+                        }
+                    });
                 });
             });
         if save {
-            if self.view != View::Orbit && self.visitor_height() != pending.visitor_height {
-                self.framing = None;
-            }
-            self.settings = pending;
-            self.settings.apply(ctx);
-            self.preferences = None;
-            if let Err(e) = self.settings.save() {
+            if let Err(e) = self.apply_preferences(ctx, pending) {
                 self.fail(e)
             }
-            ctx.request_repaint()
         } else {
             self.preferences = (!cancel).then_some(pending)
         }
+    }
+
+    pub(super) fn apply_preferences(
+        &mut self,
+        ctx: &egui::Context,
+        pending: Settings,
+    ) -> Result<()> {
+        pending.save()?;
+        if self.view != View::Orbit && self.visitor_height() != pending.visitor_height {
+            self.framing = None;
+        }
+        self.settings = pending;
+        self.settings.apply(ctx);
+        ctx.request_repaint();
+        Ok(())
     }
 }
 
@@ -405,10 +426,20 @@ mod tests {
         assert_eq!(old.language, Language::French);
         assert!(old.contrast && old.zoom == 1.25);
         assert_eq!(old.visitor_height, scene::VISITOR_HEIGHT);
-        let mut custom = old;
+        assert!(old.adapter.is_none());
+        let mut custom = old.clone();
         custom.visitor_height = 1530.;
+        custom.adapter = Some("Integrated GPU (Mesa)".into());
         let bytes = serde_json::to_vec(&custom).unwrap();
         assert_eq!(Settings::decode(&bytes).unwrap().visitor_height, 1530.);
+        assert_eq!(Settings::decode(&bytes).unwrap().adapter, custom.adapter);
+        custom.adapter = Some("Invalid\ncard".into());
+        assert!(
+            Settings::decode(&serde_json::to_vec(&custom).unwrap())
+                .unwrap()
+                .adapter
+                .is_none()
+        );
         let back = Settings::decode(&serde_json::to_vec(&old).unwrap()).unwrap();
         assert_eq!(back.language, old.language);
         assert_eq!(Language::parse("de_CH.UTF-8"), Language::German);

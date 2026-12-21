@@ -4,9 +4,10 @@
 
 - **File → Open templates** groups the four editable examples. **Open recent** remembers ten projects. **Floor plan picture** saves the plan exactly as displayed.
 - **Ctrl+A** selects visible objects on the active floor. **H** hides the selection. **Edit → Show hidden** restores individual objects and **Shift+H** restores the whole floor.
-- Drag a side handle to change only the width or depth of a piece of furniture. The opposite edge stays in place. The cursor shows when you can move, resize or turn a piece, including when you can move a selection in **Orbit**.
+- Drag a side handle to change only the width or depth of a piece of furniture. The opposite edge stays in place. Move, resize and rotate cursors follow the desktop theme, including when you move a selection in **Orbit**.
 - **Text** offers four typefaces, point size, bold, italic, underline, alignment, colour, background and rotation. Double-click to edit a label. Formatting follows the label into printed sheets and exports.
 - Turn on **Rulers** beside **Grid** to read coordinates and track the pointer at any plan zoom.
+- Click the graphics indicator in the status bar or open **Edit → Preferences → Graphics** to select a Vulkan adapter. Apply it to new renders immediately and restart when ready to switch the 3D view.
 - Drag the visitor on the plan to move or turn in **Walk** and **Follow**. Set visitor height in the 3D toolbar or **Edit → Preferences**.
 
 - [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.

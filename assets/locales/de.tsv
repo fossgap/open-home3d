@@ -1661,3 +1661,27 @@ Italic	Kursiv
 Underline	Unterstrichen
 Text colour	Textfarbe
 Reset formatting	Formatierung zurücksetzen
+Graphics…	Grafik…
+Graphics	Grafik
+Active renderer	Aktiver Renderer
+Preferred GPU	Bevorzugte GPU
+Dedicated GPU	Dedizierte GPU
+Integrated GPU	Integrierte GPU
+Virtual GPU	Virtuelle GPU
+Software · CPU	Software · CPU
+Vulkan	Vulkan
+Refresh	Aktualisieren
+Could not list Vulkan devices.	Vulkan-Geräte konnten nicht aufgelistet werden.
+Unavailable · {value}	Nicht verfügbar · {value}
+No Vulkan devices found. Automatic uses the system default.	Keine Vulkan-Geräte gefunden. Die Automatik verwendet die Systemvorgabe.
+Preferred GPU unavailable. Using the system default.	Bevorzugte GPU nicht verfügbar. Die Systemvorgabe wird verwendet.
+Save this home before restarting.	Speichern Sie dieses Projekt vor dem Neustart.
+Finish pending edits, chats and exports before restarting.	Schließen Sie vor dem Neustart laufende Änderungen, Chats und Exporte ab.
+{value} overrides the editor GPU.	{value} bestimmt die GPU für den Editor.
+OH3D_GPU overrides the GPU for exports.	OH3D_GPU bestimmt die GPU für Exporte.
+New renders use this preference immediately. Restart the editor to switch the 3D view.	Neue Renderaufträge übernehmen die Auswahl sofort. Starten Sie den Editor für die 3D-Ansicht neu.
+Restart reopens this home and clears undo history.	Beim Neustart wird dieses Projekt erneut geöffnet und der Rückgängig-Verlauf gelöscht.
+Apply and restart	Anwenden und neu starten
+The saved home changed or is missing. Save a copy before restarting.	Die gespeicherte Datei wurde geändert oder fehlt. Speichern Sie vor dem Neustart eine Kopie.
+GPU saved. Restart the editor to switch the 3D view.	GPU gespeichert. Starten Sie den Editor für die 3D-Ansicht neu.
+No matching Vulkan compute adapter. Choose Automatic in Graphics or run render-devices to list available devices.	Kein passendes Vulkan-Rechengerät. Wählen Sie unter Grafik die Automatik oder führen Sie render-devices aus, um verfügbare Geräte aufzulisten.

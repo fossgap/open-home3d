@@ -42,6 +42,32 @@ pub fn devices() -> Vec<serde_json::Value> {
     }
 }
 
+/// Same devices and order as render-devices, without parsing the CLI's JSON.
+#[cfg(feature = "gpu")]
+pub fn vulkan_adapters() -> Vec<wgpu::AdapterInfo> {
+    super::trace::gpu::adapters()
+        .iter()
+        .map(wgpu::Adapter::get_info)
+        .collect()
+}
+
+/// A device preference belongs to the machine running the job. Keep it
+/// separate from saved render settings and the recovery file's frame key,
+/// which already includes the actual renderer used.
+pub struct RenderRequest<'a> {
+    pub settings: Settings,
+    pub adapter: Option<&'a str>,
+}
+
+impl From<Settings> for RenderRequest<'_> {
+    fn from(settings: Settings) -> Self {
+        Self {
+            settings,
+            adapter: None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub device: RenderDevice,
@@ -189,12 +215,13 @@ struct Renderer<'a> {
     gpu: Option<super::trace::gpu::Gpu>,
 }
 impl<'a> Renderer<'a> {
-    fn new(world: &'a World<'a>, cfg: Settings, progress: &Progress) -> Result<Self> {
+    fn new(world: &'a World<'a>, request: RenderRequest<'_>, progress: &Progress) -> Result<Self> {
+        let cfg = request.settings;
         let device = cfg.device;
         progress.check()?;
         #[cfg(feature = "gpu")]
         if device != RenderDevice::Cpu {
-            match super::trace::gpu::Gpu::new(world, cfg) {
+            match super::trace::gpu::Gpu::new(world, cfg, request.adapter) {
                 Ok(Some(gpu)) => {
                     progress.report(gpu.description.clone());
                     return Ok(Self {
@@ -573,21 +600,23 @@ fn movie(
 /// Render exactly one frame with the same camera interpolation, floor
 /// selection, material evaluation and colour conversion used for final
 /// output. A zero-based movie frame can be inspected without an encoder.
-pub fn render_frame(
+pub fn render_frame<'a>(
     p: &Project,
     idx: usize,
     shot: Shot,
-    cfg: Settings,
+    request: impl Into<RenderRequest<'a>>,
     frame: u32,
     progress: &Progress,
 ) -> Result<RgbaImage> {
+    let request = request.into();
+    let cfg = request.settings;
     let (scene, level) = prepare_job(p, idx, shot, cfg, Some(frame), progress)?;
     let world = World::new(p, &scene)?;
     let shot = match cfg.media {
         Media::Movie => movie_shot(p, level, cfg, frame),
         _ => shot,
     };
-    Renderer::new(&world, cfg, progress)?.frame(shot, cfg, progress)
+    Renderer::new(&world, request, progress)?.frame(shot, cfg, progress)
 }
 
 fn movie_shot(p: &Project, level: &Level, cfg: Settings, frame: u32) -> Shot {
@@ -643,18 +672,20 @@ pub fn capture(
 ) -> Result<()> {
     capture_checked(p, idx, shot, cfg, path, progress, true)
 }
-pub fn capture_checked(
+pub fn capture_checked<'a>(
     p: &Project,
     idx: usize,
     shot: Shot,
-    cfg: Settings,
+    request: impl Into<RenderRequest<'a>>,
     path: &Path,
     progress: &Progress,
     replace: bool,
 ) -> Result<()> {
+    let request = request.into();
+    let cfg = request.settings;
     let (s, l) = prepare_job(p, idx, shot, cfg, None, progress)?;
     let world = World::new(p, &s)?;
-    let mut renderer = Renderer::new(&world, cfg, progress)?;
+    let mut renderer = Renderer::new(&world, request, progress)?;
     if cfg.media == Media::Movie {
         return movie(&mut renderer, p, l, cfg, path, progress, replace);
     }

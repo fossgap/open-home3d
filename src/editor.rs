@@ -15,6 +15,7 @@ mod accessibility;
 mod benchmark;
 mod files;
 mod find;
+mod graphics;
 mod help;
 mod insert;
 mod locale;
@@ -174,6 +175,7 @@ pub struct Editor {
     bench: Option<benchmark::Benchmark>,
     job: Option<media::Job>,
     pub exit: bool,
+    pub(crate) restart: std::sync::Arc<std::sync::OnceLock<Vec<std::ffi::OsString>>>,
     pending: Option<Pending>,
     files: Files,
     tools: Tools,
@@ -190,6 +192,7 @@ pub struct Editor {
     settings: locale::Settings,
     height_changed: bool,
     preferences: Option<locale::Settings>,
+    graphics: graphics::Graphics,
     finder: Option<find::Finder>,
     insert: Option<insert::Insert>,
 }
@@ -297,6 +300,7 @@ impl Editor {
             bench: None,
             job: None,
             exit: false,
+            restart: Default::default(),
             pending: None,
             files: Files::default(),
             tools: Tools::default(),
@@ -310,6 +314,7 @@ impl Editor {
             frame_time: 0.,
             help: None,
             all_levels: false,
+            graphics: Default::default(),
             settings,
             height_changed: false,
             preferences: None,

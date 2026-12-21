@@ -408,6 +408,18 @@ impl Chat {
 }
 
 impl Editor {
+    pub(in crate::editor) fn chat_needs_attention(&self) -> bool {
+        let chat = &self.tools.design.chat;
+        chat.pending.is_some()
+            || chat.settings.as_ref().is_some_and(Settings::editing)
+            || chat.chats.values().any(|sessions| {
+                sessions.warning.is_some()
+                    || sessions.threads.iter().any(|t| {
+                        !t.text.trim().is_empty() || t.image.is_some() || t.loading.is_some()
+                    })
+            })
+    }
+
     pub(in crate::editor) fn reset_project_tools(&mut self) {
         // Keep session credentials, drop conversations and cancel any job
         // before another project can reuse the same revision or selection.

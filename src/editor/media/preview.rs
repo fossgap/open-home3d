@@ -75,11 +75,16 @@ impl Preview {
         self.progress = Arc::default();
         let progress = self.progress.clone();
         let p = editor.project().clone();
+        let adapter = editor.settings.adapter.clone();
         let (level, shot, cfg, index) = (self.level, self.shot, self.cfg, self.frame - 1);
         match std::thread::Builder::new()
             .name("render-preview".into())
             .spawn(move || {
-                let image = render::render_frame(&p, level, shot, cfg, index, &progress)?;
+                let request = render::RenderRequest {
+                    settings: cfg,
+                    adapter: adapter.as_deref(),
+                };
+                let image = render::render_frame(&p, level, shot, request, index, &progress)?;
                 Ok(egui::ColorImage::from_rgba_unmultiplied(
                     [image.width() as usize, image.height() as usize],
                     image.as_raw(),

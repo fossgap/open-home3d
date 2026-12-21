@@ -10,7 +10,7 @@ use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
 use wgpu::{self as w, BufferUsages as Usage, util::DeviceExt};
 
-fn adapters() -> Vec<w::Adapter> {
+pub(crate) fn adapters() -> Vec<w::Adapter> {
     let instance = w::Instance::new(&w::InstanceDescriptor {
         backends: w::Backends::VULKAN,
         ..Default::default()
@@ -25,6 +25,36 @@ fn adapters() -> Vec<w::Adapter> {
     });
     list
 }
+fn select_adapter(
+    list: &[w::AdapterInfo],
+    forced: bool,
+    preferred: Option<&str>,
+    env: Option<&str>,
+) -> Option<usize> {
+    let hardware = |i: &w::AdapterInfo| {
+        matches!(
+            i.device_type,
+            w::DeviceType::IntegratedGpu | w::DeviceType::DiscreteGpu | w::DeviceType::VirtualGpu
+        )
+    };
+    // Keep OH3D_GPU's substring matching for scripts. A choice in the
+    // editor is an exact name, so similarly named cards cannot swap places.
+    if let Some(value) = env {
+        let value = value.to_lowercase();
+        return list
+            .iter()
+            .position(|i| (forced || hardware(i)) && i.name.to_lowercase().contains(&value));
+    }
+    if let Some(name) = preferred {
+        match list.iter().position(|i| i.name.eq_ignore_ascii_case(name)) {
+            Some(index) => return (forced || hardware(&list[index])).then_some(index),
+            None if forced => return None,
+            None => (),
+        }
+    }
+    list.iter().position(|i| forced || hardware(i))
+}
+
 pub(crate) fn devices() -> Vec<serde_json::Value> {
     adapters()
         .iter()
@@ -89,26 +119,19 @@ fn buffer(device: &w::Device, label: &str, usage: Usage, size: u64) -> w::Buffer
 const FIRST_PANE: usize = 9;
 const CAMERA_WORDS: usize = FIRST_PANE + daylight::MAX_PANES * 2;
 impl Gpu {
-    pub fn new(world: &World<'_>, cfg: Settings) -> Result<Option<Self>> {
+    pub fn new(world: &World<'_>, cfg: Settings, preferred: Option<&str>) -> Result<Option<Self>> {
         let forced = cfg.device == crate::render::RenderDevice::Gpu;
-        let name = std::env::var("OH3D_GPU").unwrap_or_default().to_lowercase();
-        let adapter = adapters().into_iter().find(|a| {
-            let i = a.get_info();
-            let hardware = matches!(
-                i.device_type,
-                w::DeviceType::IntegratedGpu
-                    | w::DeviceType::DiscreteGpu
-                    | w::DeviceType::VirtualGpu
-            );
-            (forced || hardware) && i.name.to_lowercase().contains(&name)
-        });
-        let Some(adapter) = adapter else {
+        let mut list = adapters();
+        let infos: Vec<_> = list.iter().map(w::Adapter::get_info).collect();
+        let env = std::env::var("OH3D_GPU").ok();
+        let Some(index) = select_adapter(&infos, forced, preferred, env.as_deref()) else {
             if forced {
-                return Err("No matching Vulkan compute adapter. Run render-devices to list available devices.".into());
+                return Err("No matching Vulkan compute adapter. Choose Automatic in Graphics or run render-devices to list available devices.".into());
             }
             return Ok(None);
         };
-        let info = adapter.get_info();
+        let adapter = list.swap_remove(index);
+        let info = &infos[index];
         let cpu = info.device_type == w::DeviceType::Cpu;
         let batch = if cpu { 8192 } else { 131072 };
         let description = format!("Vulkan · {} · {:?}", info.name, info.device_type);
@@ -507,4 +530,36 @@ fn compute_kernel_validates_without_a_device() {
     Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .unwrap_or_else(|e| panic!("{}", e.emit_to_string(text)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_gpu_preferences_coexist_with_environment_overrides_and_automatic_fallback() {
+        let adapter = |name: &str, device_type| w::AdapterInfo {
+            name: name.into(),
+            device_type,
+            backend: w::Backend::Vulkan,
+            vendor: 0,
+            device: 0,
+            driver: String::new(),
+            driver_info: String::new(),
+        };
+        let list = [
+            adapter("Card Pro", w::DeviceType::DiscreteGpu),
+            adapter("Card", w::DeviceType::IntegratedGpu),
+            adapter("Software", w::DeviceType::Cpu),
+        ];
+        let choose = |forced, name, env| select_adapter(&list, forced, name, env);
+        assert_eq!(choose(false, None, None), Some(0));
+        assert_eq!(choose(false, Some("CARD"), None), Some(1));
+        assert_eq!(choose(true, Some("Card"), Some("prO")), Some(0));
+        assert_eq!(choose(false, Some("Card"), Some("Missing")), None);
+        assert_eq!(choose(false, Some("Disconnected"), None), Some(0));
+        assert_eq!(choose(true, Some("Disconnected"), None), None);
+        assert_eq!(choose(false, Some("Software"), None), None);
+        assert_eq!(choose(true, Some("Software"), None), Some(2));
+        assert_eq!(select_adapter(&[], true, None, None), None);
+    }
 }

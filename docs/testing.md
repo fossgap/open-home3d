@@ -26,6 +26,12 @@ The desktop `chat_storage` case sends a local fixture image, removes its source,
 
 The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
 
+### Plan labels, rulers and graphics preferences
+
+The `lettering` desktop case styles a multiline label, moves it and checks the saved formatting. The [drawing tests](../crates/home/tests/lettering.rs) cover editing, serialization and styled sheet output. The `rulers` case follows the pointer, changes units and zoom, then checks the saved preference. The `picture` case compares the exact plan pixels at two interface scales.
+
+Run the `graphics` desktop case with Vulkan to pick a listed device through Preferences, relaunch the same file, guard unsaved edits and select Automatic after a simulated disconnection. With `WGPU_BACKEND=gl` the same check saves a preference for offline output while the display stays on OpenGL. The [Vulkan integration test](../crates/home/tests/gpu.rs) exercises an exact adapter choice for preview and export. The hardware-independent selection test covers multiple devices with similar names. A software Vulkan device verifies the selection path, while a physical multi-GPU system is needed to verify a live change between hardware adapters.
+
 ### Linux OpenGL rebuild
 
 The [Linux OpenGL rebuild](rtx-5070.md) passed 330 desktop Rust tests, 289 headless tests and the separate drawing-reader test. The additional desktop tests cover system graphics selection, a failed presentation trial and the OpenGL shadow shader. Both graphics backends passed all 46 editing scenarios on the RTX 5070. The Vulkan-only desktop configuration also passed its build check.
@@ -215,6 +221,8 @@ app=target/release/open-home3d
 python3 scripts/test-cold-render.py "$app" --rounds 32
 python3 scripts/test-video-recovery.py "$app"
 python3 scripts/test-desktop.py "$app"
+python3 scripts/test-desktop.py "$app" --test graphics --test rulers --test lettering --test picture --test chat_storage
+cargo test --locked --workspace --test gpu explicit_adapter -- --ignored
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test example
 WGPU_BACKEND=gl python3 scripts/test-desktop.py "$app" --cold --test navigation
 scripts/test-wayland.sh "$app"

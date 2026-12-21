@@ -36,7 +36,9 @@ use home_model::{
 use resources::Cache;
 use std::{collections::HashMap, time::Duration};
 
-pub fn launch(editor: Editor) {
+pub fn launch(mut editor: Editor) -> Option<Vec<std::ffi::OsString>> {
+    let restart = editor.restart.clone();
+    let renderer = editor.renderer_settings();
     let size = std::env::var("OH3D_SIZE")
         .ok()
         .and_then(|s| {
@@ -56,6 +58,10 @@ pub fn launch(editor: Editor) {
         })
         .add_plugins(
             DefaultPlugins
+                .set(bevy::render::RenderPlugin {
+                    render_creation: renderer.into(),
+                    ..default()
+                })
                 .set(WindowPlugin {
                     primary_window: Some(Window {
                         title: "Open Home 3D".into(),
@@ -117,6 +123,7 @@ pub fn launch(editor: Editor) {
                 .before(bevy::camera::visibility::VisibilitySystems::CalculateBounds),
         )
         .run();
+    restart.get().cloned()
 }
 #[derive(Component)]
 struct Viewer;
@@ -155,6 +162,7 @@ fn graphics(
     editor.driver = format!("{} {}", info.driver, info.driver_info);
     editor.device_type = format!("{:?}", info.device_type);
     editor.software = info.device_type == wgpu::DeviceType::Cpu;
+    editor.graphics_started(&info);
     editor.window_pass = std::env::var("OH3D_COMPOSITE").map_or(editor.software, |s| s == "1");
     editor.direct_walk = !std::env::var("OH3D_FAST_WALK").is_ok_and(|s| s == "0");
     let automatic = matches!(

@@ -80,7 +80,7 @@ impl Editor {
         self.plugin_menu(ui);
         self.external_tools_menu(ui);
         action(ui, "Preferences…", || {
-            self.preferences = Some(self.settings)
+            self.preferences = Some(self.settings.clone())
         });
     }
 }

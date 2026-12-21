@@ -219,18 +219,25 @@ impl Editor {
                     ui.separator();
                     ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                         let backend = self.adapter.split('·').next().unwrap_or("").trim();
-                        ui.label(sub(if self.software {
+                        let label = if self.software {
                             format!("{backend} · CPU")
                         } else {
                             format!("{backend} · GPU")
-                        }))
-                        .on_hover_text(format!(
-                            "{}\n{} · {}\n{} triangles",
-                            self.adapter,
-                            self.display,
-                            self.driver,
-                            self.scene.triangles()
-                        ));
+                        };
+                        if ui
+                            .small_button(sub(label).color(BLUE))
+                            .on_hover_text(format!(
+                                "{}\n{} · {}\n{} triangles\n{}",
+                                self.adapter,
+                                self.display,
+                                self.driver,
+                                self.scene.triangles(),
+                                tr("Graphics…")
+                            ))
+                            .clicked()
+                        {
+                            self.choose_graphics(false)
+                        }
                         ui.separator();
                         if ui
                             .small_button(if unit { "ft / in" } else { tr("Metric") })

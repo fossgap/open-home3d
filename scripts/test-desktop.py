@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -498,6 +498,82 @@ def exercise_rulers(root):
         window.click(1232, 883)
         assert not json.loads(config.read_text())["rulers"]
         assert path.read_bytes() == original
+
+
+def exercise_graphics(root):
+    """Pick a real Vulkan device, relaunch a home and protect unsaved edits."""
+    path = prototype(root, "graphics")
+    original = path.read_bytes()
+    config = root / "config/open-home3d/settings.json"
+    devices = json.loads(sp.check_output([binary, "render-devices"]))
+    override = (os.environ.get("WGPU_BACKEND") == "gl"
+                or "WGPU_ADAPTER_NAME" in os.environ
+                or os.environ.get("WGPU_FORCE_FALLBACK_ADAPTER", "") not in ("", "false", "0"))
+
+    def buttons(window, label):
+        # The number of adapters and driver line lengths vary. Find the
+        # first radio and the filled Apply button after layout settles.
+        window.move(1100, 326)
+        time.sleep(.45)
+        frame = window.shot(label)
+        radio = next(y for y in range(340, 575)
+                     if all(frame.getpixel((x, y + delta)) == (225, 232, 241)
+                            for x in [490, 498] for delta in [-3, 0, 3]))
+        primary = [y for y in range(500, 822) if frame.getpixel((563, y)) == (30, 93, 196)]
+        assert len(primary) > 10, label
+        return radio, (primary[0] + primary[-1]) // 2
+
+    if devices:
+        with editor("graphics", path) as window:
+            window.click(258, 26)
+            window.click(307, 760)
+            window.click(855, 640)  # Edit > Preferences > Graphics
+            auto, apply = buttons(window, "graphics-preferences")
+            window.click(494, auto + 36)
+            window.shot("graphics-device")
+            if override:
+                window.click(575, apply)
+            else:
+                window.click(700, apply)  # Apply and restart
+                # exec keeps the PID. Wait for the new window to be created.
+                log = out / "graphics.log"
+                deadline = time.monotonic() + 25
+                while log.read_text().count("Creating new window") < 2:
+                    assert time.monotonic() < deadline, "No graphics restart"
+                    time.sleep(.15)
+                window = Window(window.process)
+            assert json.loads(config.read_text())["adapter"] == devices[0]["name"]
+            assert original == path.read_bytes()
+            window.click(1395, 883)
+            auto, apply = buttons(window, "graphics-active")
+            window.key("Escape")
+            window.key("ctrl+a")
+            window.key("Delete")
+            window.click(1395, 883)
+            window.click(494, auto)
+            _, apply = buttons(window, "graphics-unsaved")
+            if not override:
+                window.click(700, apply)
+                assert json.loads(config.read_text())["adapter"] == devices[0]["name"]
+            window.click(575, apply)  # Save the preference even with unsaved edits
+            assert "adapter" not in json.loads(config.read_text())
+            window.key("ctrl+s")
+            assert not read(path)["walls"]
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            verify_project(path, 0)
+
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(json.dumps({"language": "en", "contrast": False, "zoom": 1.0,
+                                  "rulers": True, "adapter": "Disconnected GPU"}))
+    with editor("graphics-missing", path) as window:
+        window.click(1395, 883)
+        auto, _ = buttons(window, "graphics-fallback")
+        window.click(494, auto)
+        _, apply = buttons(window, "graphics-automatic")
+        window.click(575, apply)
+        data = json.loads(config.read_text())
+        assert "adapter" not in data and data["rulers"]
 
 
 def exercise_lettering(root):
