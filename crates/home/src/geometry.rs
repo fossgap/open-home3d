@@ -9,6 +9,16 @@ pub use measured::measured_corner;
 pub use rings::Region;
 pub(crate) use rings::{disjoint, floor_regions, separate};
 pub const JOIN: f64 = 0.5;
+
+impl Wall {
+    /// Does this drag carry an adjoining wall's endpoint along with it?
+    pub fn moves_joint(&self, p: Point, endpoint: Option<bool>) -> bool {
+        p.distance(self.a) <= JOIN && endpoint != Some(true)
+            || p.distance(self.b) <= JOIN && endpoint != Some(false)
+            || endpoint.is_none() && self.project(p).1 <= JOIN
+    }
+}
+
 pub fn rotate(v: Point, radians: f64) -> Point {
     Point::from_angle(radians).rotate(v)
 }
@@ -497,10 +507,7 @@ impl Project {
         let w = l.wall(id).ok_or("Select a wall")?.clone();
         for other in &mut l.walls {
             let delta = |p: Point| {
-                if p.distance(w.a) <= JOIN && endpoint != Some(true)
-                    || p.distance(w.b) <= JOIN && endpoint != Some(false)
-                    || endpoint.is_none() && w.project(p).1 <= JOIN
-                {
+                if w.moves_joint(p, endpoint) {
                     d
                 } else {
                     Point::ZERO

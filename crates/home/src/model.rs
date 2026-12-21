@@ -994,22 +994,6 @@ impl Level {
             None
         }
     }
-    pub fn editable(&self, id: Id) -> Result<()> {
-        let layer = self.layer(id).ok_or("Unknown object")?;
-        if self.layers[layer].locked
-            || self.layers[layer].hidden
-            || self.object_hidden(id)
-            || self.item(id).is_some_and(|i| i.locked)
-            || self
-                .wall(id)
-                .or_else(|| self.opening(id).map(|(w, _)| w))
-                .is_some_and(|w| w.locked)
-        {
-            Err("Unlock and show this object and layer first".into())
-        } else {
-            Ok(())
-        }
-    }
     pub fn ids(&self) -> impl Iterator<Item = Id> + '_ {
         std::iter::once(self.id)
             .chain(

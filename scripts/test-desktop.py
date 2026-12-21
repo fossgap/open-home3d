@@ -31,7 +31,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "picture", "visibility", "visitor", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "picture", "visibility", "visitor", "handles", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -412,6 +412,54 @@ def exercise_visitor(root):
         window.click(648, 640)  # Apply
         assert json.loads(settings.read_text())["visitor_height"] == 1740
         assert path.read_bytes() == original
+
+
+def exercise_handles(root):
+    """Resize the rotated Alder sofa across each axis and move it by its body."""
+    path = root / "handles.oh3d"
+    sp.run([binary, "example", path], check=True)
+    before = read(path)
+    sofa = next(i for i in before["items"] if i["kind"] == "sofa")
+    assert sofa["angle"] == -90
+
+    def save():
+        window.key("ctrl+s")
+        return read(path)
+
+    with editor("handles", path) as window:
+        window.click(350, 447)
+        window.shot("handles-selected")
+        # Each drag deliberately includes motion perpendicular to the grip.
+        # The width of this piece runs north-south, its depth east-west.
+        for x, y, dx, dy, dimension, axis, sign in [
+            (350, 387, 11, -19, "width", 1, -1),
+            (350, 506, -12, 16, "width", 1, 1),
+            (326, 447, 10, 9, "depth", 0, -1),
+            (375, 447, 17, 11, "depth", 0, 1),
+        ]:
+            window.drag(x, y, dx, dy)
+            level = save()
+            (item,) = [b for a, b in zip(before["items"], level["items"]) if a != b]
+            change = item[dimension] - sofa[dimension]
+            assert change * sign * (dx, dy)[axis] > 0, item
+            position = sofa["pos"].copy()
+            position[axis] += sign * change / 2
+            assert item == {**sofa, dimension: sofa[dimension] + change, "pos": position}, item
+            window.key("ctrl+z")
+            assert save() == before
+
+        window.drag(375, 387, 12, -16)
+        level = save()
+        item = next(i for i in level["items"] if i["id"] == sofa["id"])
+        assert item["pos"] == sofa["pos"]
+        assert item["width"] > sofa["width"] and item["depth"] > sofa["depth"]
+        window.key("ctrl+z")
+        window.drag(350, 447, 17, 11)
+        level = save()
+        item = next(i for i in level["items"] if i["id"] == sofa["id"])
+        assert item["pos"] != sofa["pos"] and item == {**sofa, "pos": item["pos"]}
+        window.key("ctrl+z")
+        assert save() == before
 
 
 def exercise_insert(root):

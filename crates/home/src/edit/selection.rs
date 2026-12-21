@@ -18,10 +18,34 @@ impl Level {
                 .filter(|i| i.group.is_some_and(|g| groups.contains(&g)))
                 .map(|i| i.id),
         );
-        for &id in &selected {
-            self.editable(id)?;
-        }
+        self.check_editable(selected.len(), |id| selected.contains(&id))?;
         Ok(selected)
+    }
+
+    /// Check the same constraints as a drag without cloning or moving the home.
+    pub fn can_move_selection(&self, ids: &[Id]) -> bool {
+        self.moving_set(ids).is_ok()
+    }
+
+    fn moving_set(&self, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<&Wall>)> {
+        let ids = self.editable_set(ids)?;
+        if self
+            .rooms
+            .iter()
+            .any(|r| ids.contains(&r.id) && r.boundary.iter().any(|id| !ids.contains(id)))
+        {
+            return Err("Move a boundary wall to resize this room".into());
+        }
+        let moving: Vec<_> = self.walls.iter().filter(|w| ids.contains(&w.id)).collect();
+        if self.walls.iter().any(|w| {
+            w.locked
+                && moving
+                    .iter()
+                    .any(|other| other.moves_joint(w.a, None) || other.moves_joint(w.b, None))
+        }) {
+            return Err("A joined wall is locked".into());
+        }
+        Ok((ids, moving))
     }
 }
 
@@ -42,7 +66,7 @@ impl Project {
         degrees: f64,
     ) -> Result<()> {
         let l = self.levels.get(level).ok_or("Unknown level")?;
-        let ids = l.editable_set(ids)?;
+        let (ids, moving) = l.moving_set(ids)?;
         let center = if degrees != 0. {
             let footprint = l
                 .rooms
@@ -81,16 +105,8 @@ impl Project {
         };
         let mut draft = self.clone();
         let dst = &mut draft.levels[level];
-        let moving = l
-            .walls
-            .iter()
-            .filter(|w| ids.contains(&w.id))
-            .collect::<Vec<_>>();
         for r in &mut dst.rooms {
             if ids.contains(&r.id) {
-                if r.boundary.iter().any(|id| !ids.contains(id)) {
-                    return Err("Move a boundary wall to resize this room".into());
-                }
                 for layout in &mut r.layouts {
                     layout.turn = (layout.turn + degrees).rem_euclid(360.);
                 }
@@ -101,11 +117,8 @@ impl Project {
         }
         for (original, w) in l.walls.iter().zip(&mut dst.walls) {
             let joined =
-                |p| ids.contains(&w.id) || moving.iter().any(|other| other.project(p).1 <= JOIN);
+                |p| ids.contains(&w.id) || moving.iter().any(|other| other.moves_joint(p, None));
             let (a, b) = (joined(w.a), joined(w.b));
-            if (a || b) && w.locked {
-                return Err("A joined wall is locked".into());
-            }
             if a {
                 w.a = transform(w.a);
             }

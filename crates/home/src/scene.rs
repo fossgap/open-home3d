@@ -160,7 +160,10 @@ impl Part {
         )
     }
     pub fn intersect(&self, eye: Vec3, dir: Vec3) -> Option<f32> {
-        let (a, b) = self.bounds();
+        self.intersect_with_bounds(eye, dir, self.bounds())
+    }
+    /// Reuse this part's bounds across pointer rays while the mesh is unchanged.
+    pub fn intersect_with_bounds(&self, eye: Vec3, dir: Vec3, (a, b): (Vec3, Vec3)) -> Option<f32> {
         let lo = (a - eye) / dir;
         let hi = (b - eye) / dir;
         if lo.min(hi).max_element() > lo.max(hi).min_element() {

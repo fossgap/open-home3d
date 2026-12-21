@@ -2,8 +2,10 @@ use super::*;
 use egui::{CursorIcon, Painter, PointerButton, Shape};
 
 mod drawing;
+mod handles;
 mod visitor;
 pub(super) use drawing::*;
+use handles::{Grip, furniture_handles};
 
 #[derive(Clone, Copy)]
 pub(super) struct Map {
@@ -26,19 +28,8 @@ enum DragKind {
     Body,
     Start,
     End,
-    Rotate,
-    Resize,
+    Handle(Grip),
     Pan,
-}
-fn resize_cursor(degrees: f64) -> CursorIcon {
-    // The local south-east corner turns with the item. Quantize to the
-    // nearest of the four bidirectional system cursors.
-    match (degrees.rem_euclid(180.) / 45.).round() as i32 {
-        1 => CursorIcon::ResizeVertical,
-        2 => CursorIcon::ResizeNeSw,
-        3 => CursorIcon::ResizeHorizontal,
-        _ => CursorIcon::ResizeNwSe,
-    }
 }
 #[derive(Clone, Copy)]
 pub(super) struct Drag {
@@ -182,7 +173,9 @@ impl Editor {
         let slop = 7. / map.k as f64;
         let l = self.display_floor();
         if let &[id] = self.selection.as_slice() {
-            if let Some(w) = l.wall(id) {
+            if !l.layers[0].hidden
+                && let Some(w) = l.wall(id)
+            {
                 if p.distance(w.a) < slop {
                     return Some((id, DragKind::Start));
                 }
@@ -190,30 +183,67 @@ impl Editor {
                     return Some((id, DragKind::End));
                 }
             }
-            if let Some(i) = l.item(id) {
-                let rotate_at = i.pos
-                    + rotate(
-                        pt(0., -i.depth / 2. - 25. / map.k as f64),
-                        i.angle.to_radians(),
-                    );
-                if p.distance(rotate_at) < slop {
-                    return Some((id, DragKind::Rotate));
-                }
-                if p.distance(i.points()[2]) < slop {
-                    return Some((id, DragKind::Resize));
-                }
+            if !l.layers[1].hidden
+                && let Some(i) = l.item(id)
+            {
+                let at = map.to_px(p);
+                return furniture_handles(i, map)
+                    .into_iter()
+                    .map(|h| (DragKind::Handle(h.grip), h.at.distance(at)))
+                    .filter(|&(_, distance)| distance < 7.)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(kind, _)| (id, kind));
             }
         }
         None
     }
+    fn drag_target(&self, point: Point, map: Map) -> (Id, DragKind) {
+        self.hit(point, map)
+            .filter(|&(id, _)| !self.pans_room(id))
+            .unwrap_or((0, DragKind::Pan))
+    }
+    // A detected room only moves together with its boundary walls.
+    // Dragging inside it normally pans the sheet.
+    fn pans_room(&self, id: Id) -> bool {
+        self.floor().room(id).is_some_and(|room| {
+            !room.boundary.is_empty()
+                && (!self.selection.contains(&id)
+                    || room.boundary.iter().any(|w| !self.selection.contains(w)))
+        })
+    }
+    fn can_drag(&self, id: Id, kind: DragKind) -> bool {
+        let floor = self.floor();
+        if kind == DragKind::Body {
+            if self.selection.len() > 1 && self.selection.contains(&id) {
+                return floor.can_move_selection(&self.selection);
+            }
+            // A press also picks up the rest of a group or the adjoining walls.
+            if floor.wall(id).is_some() || floor.item(id).is_some_and(|i| i.group.is_some()) {
+                return floor.can_move_selection(&[id]);
+            }
+        } else if matches!(kind, DragKind::Start | DragKind::End)
+            && let Some(wall) = floor.wall(id)
+        {
+            let endpoint = Some(kind == DragKind::End);
+            if floor.walls.iter().any(|w| {
+                w.locked && (wall.moves_joint(w.a, endpoint) || wall.moves_joint(w.b, endpoint))
+            }) {
+                return false;
+            }
+        }
+        floor.editable(id).is_ok()
+    }
     fn plan_cursor(&self, id: Id, kind: DragKind, active: bool) -> CursorIcon {
-        if kind != DragKind::Pan && self.floor().editable(id).is_err() {
+        if kind != DragKind::Pan && !self.can_drag(id, kind) {
             return CursorIcon::NotAllowed;
         }
         match kind {
-            DragKind::Rotate if !active => CursorIcon::Grab,
-            DragKind::Rotate | DragKind::Pan => CursorIcon::Grabbing,
-            DragKind::Resize => resize_cursor(self.floor().item(id).map_or(0., |i| i.angle)),
+            DragKind::Pan if !active => CursorIcon::Default,
+            DragKind::Handle(Grip::Turn) if !active => CursorIcon::Grab,
+            DragKind::Handle(Grip::Turn) | DragKind::Pan => CursorIcon::Grabbing,
+            DragKind::Handle(grip) => {
+                grip.resize_cursor(self.floor().item(id).map_or(0., |i| i.angle))
+            }
             DragKind::Start | DragKind::End | DragKind::Body => CursorIcon::Move,
         }
     }
@@ -530,13 +560,15 @@ impl Editor {
                     }
                     p.move_wall(level, id, to - start, Some(end))?
                 }
-                DragKind::Rotate | DragKind::Resize => {
+                DragKind::Handle(grip) => {
                     let item = p.levels[level]
                         .items
                         .iter_mut()
                         .find(|i| i.id == id)
                         .ok_or("Unknown furniture")?;
-                    if drag.kind == DragKind::Rotate {
+                    if grip != Grip::Turn {
+                        grip.resize(item, raw - drag.start, grid);
+                    } else {
                         let step = if shift {
                             45.
                         } else if free {
@@ -547,10 +579,6 @@ impl Editor {
                         item.angle = (((raw - item.pos).to_angle().to_degrees() + 90.) / step)
                             .round()
                             * step;
-                    } else {
-                        let size = (item.local(raw).abs() * 2. / grid).round() * grid;
-                        item.width = size.x.max(10.);
-                        item.depth = size.y.max(10.);
                     }
                 }
                 DragKind::Body => {
@@ -658,37 +686,15 @@ impl Editor {
             self.plan.pan += r.drag_delta();
             return;
         }
-        if self.tool == Tool::Select {
-            if self.visitor_input(r, map, mouse, origin, shift) {
-                return;
-            }
-            if let Some(PlanDrag { drag, .. }) = self.plan.drag {
-                ctx.set_cursor_icon(self.plan_cursor(drag.id, drag.kind, true));
-            } else if r.hovered()
-                && let Some((id, kind)) = self.handle(raw, map)
-            {
-                ctx.set_cursor_icon(self.plan_cursor(id, kind, false));
-            }
+        if self.tool == Tool::Select && !space && self.visitor_input(r, map, mouse, origin, shift) {
+            return;
         }
         if r.clicked() {
             self.place_tool(at, raw, map, shift, alt)
         }
         if r.drag_started_by(PointerButton::Primary) {
             if self.tool == Tool::Select {
-                let hit = self.hit(origin, map);
-                let (id, kind) = hit.unwrap_or((0, DragKind::Pan));
-                let kind = if self.floor().room(id).is_some_and(|room| {
-                    !room.boundary.is_empty()
-                        && (!self.selection.contains(&id)
-                            || room
-                                .boundary
-                                .iter()
-                                .any(|wall| !self.selection.contains(wall)))
-                }) {
-                    DragKind::Pan
-                } else {
-                    kind
-                };
+                let (id, kind) = self.drag_target(origin, map);
                 if kind != DragKind::Pan && !self.selection.contains(&id) {
                     self.select(Some(id), shift)
                 }
@@ -706,6 +712,16 @@ impl Editor {
             ) && self.anchor.is_none()
             {
                 self.anchor = Some(self.snapped(origin, map, shift, alt))
+            }
+        }
+        if let Some(PlanDrag { drag, .. }) = self.plan.drag {
+            ctx.set_cursor_icon(self.plan_cursor(drag.id, drag.kind, true));
+        } else if r.hovered() && self.tool == Tool::Select {
+            if space {
+                ctx.set_cursor_icon(CursorIcon::Grab);
+            } else {
+                let (id, kind) = self.drag_target(raw, map);
+                ctx.set_cursor_icon(self.plan_cursor(id, kind, false));
             }
         }
         if (r.dragged() && r.drag_delta() != Vec2::ZERO
@@ -856,11 +872,20 @@ impl Editor {
     fn hit_model(&self, pose: CameraPose, ray: bevy::math::Vec3) -> Option<(Id, f32)> {
         let cut = self.view == View::Orbit && self.cutaway;
         let normal = (pose.eye - pose.target).normalize_or_zero();
+        // Hover uses the same visible triangles as a click. Scan the vertices
+        // for bounding boxes only once per scene, not on every mouse move.
+        let bounds = self
+            .pick_bounds
+            .get_or_init(|| self.scene.parts.iter().map(scene::Part::bounds).collect());
         self.scene
             .parts
             .iter()
-            .filter(|part| part.visible(normal, cut) || self.inspecting_roof(part.id))
-            .filter_map(|part| part.intersect(pose.eye, ray).map(|d| (part.id, d)))
+            .zip(bounds)
+            .filter(|(part, _)| part.visible(normal, cut) || self.inspecting_roof(part.id))
+            .filter_map(|(part, &bounds)| {
+                part.intersect_with_bounds(pose.eye, ray, bounds)
+                    .map(|d| (part.id, d))
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1))
     }
     fn drag_model(&mut self, response: &egui::Response) -> bool {
@@ -876,23 +901,27 @@ impl Editor {
                 i.modifiers.alt,
             )
         });
-        if response.drag_started_by(PointerButton::Primary)
+        let starting = response.drag_started_by(PointerButton::Primary);
+        if self.model_drag.is_none()
+            && !self.selection.is_empty()
             && !shift
-            && let Some(origin) = origin
+            && (starting || response.hovered() && !response.dragged())
+            && let Some(at) = (if starting { origin } else { pos })
         {
             let pose = self.pose();
-            let ray = self.ray_at(pose, origin);
+            let ray = self.ray_at(pose, at);
             if let Some((id, distance)) = self.hit_model(pose, ray)
                 && self.selection.contains(&id)
-                && (self.floor().item(id).is_some()
-                    || self.floor().wall(id).is_some()
-                    || self.floor().opening(id).is_some()
-                    || self
-                        .floor()
-                        .room(id)
-                        .is_some_and(|r| r.boundary.iter().all(|w| self.selection.contains(w))))
-                && self.floor().editable(id).is_ok()
+                && !self.pans_room(id)
             {
+                if !self.can_drag(id, DragKind::Body) {
+                    ctx.set_cursor_icon(CursorIcon::NotAllowed);
+                    return false;
+                }
+                if !starting {
+                    ctx.set_cursor_icon(CursorIcon::Move);
+                    return false;
+                }
                 let hit = pose.eye + ray * distance;
                 let drag = Drag {
                     start: scene::on_plan(hit),
@@ -910,7 +939,7 @@ impl Editor {
         let Some(grab) = self.model_drag else {
             return false;
         };
-        ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        ctx.set_cursor_icon(CursorIcon::Move);
         if let Some(pos) = pos {
             let ray = self.ray_at(grab.pose, pos);
             if ray.y.abs() > 0.015 {
@@ -1240,6 +1269,212 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_map() -> Map {
+        Map {
+            screen: pos2(250., 275.),
+            focus: Point::ZERO,
+            k: 0.1,
+        }
+    }
+
+    #[test]
+    fn hover_reports_movement_only_where_a_drag_would_edit() {
+        let mut p = Project::blank();
+        let id = p.add_item(0, "sofa", Point::ZERO).unwrap();
+        let mut editor = Editor::from_project(p, None);
+        editor.pitch = 1.53;
+        let map = test_map();
+        let ctx = egui::Context::default();
+        let canvas = Rect::from_center_size(map.screen, vec2(430., 460.));
+        let hover = |editor: &mut Editor, model: bool, pos, shift| {
+            let input = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(pos)],
+                modifiers: egui::Modifiers {
+                    shift,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let response = ui.allocate_rect(canvas, Sense::click_and_drag());
+                    if model {
+                        editor.viewport = canvas;
+                        assert!(!editor.drag_model(&response));
+                    } else {
+                        editor.input_plan(&response, map);
+                    }
+                });
+            })
+            .platform_output
+            .cursor_icon
+        };
+        // The first pass establishes the widget's hit rectangle.
+        hover(&mut editor, false, map.screen, false);
+        assert_eq!(
+            hover(&mut editor, false, map.screen, false),
+            CursorIcon::Move
+        );
+        assert_eq!(
+            hover(&mut editor, false, canvas.min + vec2(5., 5.), false),
+            CursorIcon::Default
+        );
+        assert_eq!(
+            hover(&mut editor, true, map.screen, false),
+            CursorIcon::Default
+        );
+        editor.select(Some(id), false);
+        assert_eq!(
+            hover(&mut editor, true, map.screen, false),
+            CursorIcon::Move
+        );
+        assert_eq!(
+            hover(&mut editor, true, map.screen, true),
+            CursorIcon::Default
+        );
+        let right = map.to_px(pt(editor.floor().item(id).unwrap().width * 0.5, 0.));
+        assert_eq!(
+            hover(&mut editor, false, right, false),
+            CursorIcon::ResizeHorizontal
+        );
+        assert!(!editor.history.can_undo());
+    }
+
+    #[test]
+    fn visible_grips_are_pickable_without_covering_the_move_target() {
+        let mut p = Project::blank();
+        let id = p.add_item(0, "sofa", Point::ZERO).unwrap();
+        p.levels[0].items[0].angle = -37.;
+        let mut editor = Editor::from_project(p, None);
+        assert_eq!(
+            editor.drag_target(Point::ZERO, test_map()),
+            (id, DragKind::Body)
+        );
+        editor.select(Some(id), false);
+        for k in [0.002, 0.02, 0.1, 0.8] {
+            let map = Map { k, ..test_map() };
+            for h in furniture_handles(editor.floor().item(id).unwrap(), map) {
+                assert_eq!(
+                    editor.drag_target(map.world(h.at), map),
+                    (id, DragKind::Handle(h.grip))
+                );
+            }
+            assert_eq!(editor.drag_target(Point::ZERO, map), (id, DragKind::Body));
+            assert_eq!(
+                editor.plan_cursor(id, DragKind::Body, false),
+                CursorIcon::Move
+            );
+        }
+    }
+
+    #[test]
+    fn side_drag_preserves_the_grab_offset_previews_and_undoes_as_one_edit() {
+        let mut p = Project::blank();
+        let id = p.add_item(0, "sofa", Point::ZERO).unwrap();
+        let item = &mut p.levels[0].items[0];
+        item.angle = -90.;
+        item.width = 1200.;
+        item.depth = 835.;
+        let mut editor = Editor::from_project(p.clone(), None);
+        editor.select(Some(id), false);
+        editor.grid = 50.;
+        editor.snapping = true;
+        let map = test_map();
+        let start = pt(10., -640.);
+        let (_, kind) = editor.drag_target(start, map);
+        assert_eq!(kind, DragKind::Handle(Grip::Right));
+        assert_eq!(
+            editor.plan_cursor(id, kind, true),
+            CursorIcon::ResizeVertical
+        );
+        let drag = Drag { start, id, kind };
+        editor.plan.drag = Some(PlanDrag { drag, map });
+        let end = start + pt(390., -113.);
+        editor.drag_preview(drag, end, false, false);
+        assert_eq!(editor.floor().item(id).unwrap().width, 1300.);
+        assert_eq!(editor.history.project(), &p);
+        editor.drag_preview(drag, end, false, true);
+        let preview = editor.project().clone();
+        let item = editor.floor().item(id).unwrap();
+        assert_eq!((item.width, item.depth), (1313., 835.));
+        assert!(item.pos.distance(pt(0., -56.5)) < 1e-8);
+        editor.finish_drag();
+        assert_eq!(editor.history.revision_count(), 2);
+        editor.travel(false);
+        assert_eq!(editor.project(), &p);
+        editor.travel(true);
+        assert_eq!(editor.project(), &preview);
+    }
+
+    #[test]
+    fn cursor_distinguishes_panning_movement_and_locked_geometry() {
+        let mut p = Project::prototype();
+        let id = p.add_item(0, "sofa", pt(2000., 1800.)).unwrap();
+        p.levels[0].items[0].locked = true;
+        let mut editor = Editor::from_project(p.clone(), None);
+        let map = test_map();
+        let cursor = |at| {
+            let (id, kind) = editor.drag_target(at, map);
+            editor.plan_cursor(id, kind, false)
+        };
+        assert_eq!(cursor(pt(5500., 1500.)), CursorIcon::Default);
+        assert_eq!(cursor(pt(0., 1400.)), CursorIcon::Move);
+        assert_eq!(cursor(pt(2000., 1800.)), CursorIcon::NotAllowed);
+        editor.select(Some(id), false);
+        for h in furniture_handles(editor.floor().item(id).unwrap(), map) {
+            assert_eq!(
+                editor.plan_cursor(id, DragKind::Handle(h.grip), false),
+                CursorIcon::NotAllowed
+            );
+            let start = map.world(h.at);
+            let drag = Drag {
+                id,
+                start,
+                kind: DragKind::Handle(h.grip),
+            };
+            editor.drag_preview(drag, start + pt(250., 150.), false, false);
+            assert!(editor.draft.is_none());
+            assert_eq!(editor.project(), &p);
+        }
+        editor.select_all();
+        let (id, kind) = editor.drag_target(pt(5500., 1500.), map);
+        assert_eq!(kind, DragKind::Body);
+        assert_eq!(editor.plan_cursor(id, kind, false), CursorIcon::NotAllowed);
+    }
+
+    #[test]
+    fn move_cursor_respects_group_and_joint_locks_before_selection() {
+        let mut p = Project::blank();
+        let a = p.add_item(0, "sofa", pt(2000., 1800.)).unwrap();
+        let b = p.add_item(0, "sofa", pt(2000., 3600.)).unwrap();
+        p.group(0, &[a, b], true).unwrap();
+        p.levels[0].items[1].locked = true;
+        let w = p.add_wall(0, Point::ZERO, pt(5000., 0.));
+        p.add_wall(0, Point::ZERO, pt(0., 5000.));
+        p.levels[0].walls[1].locked = true;
+        let mut editor = Editor::from_project(p, None);
+        for id in [a, w] {
+            assert_eq!(
+                editor.plan_cursor(id, DragKind::Body, false),
+                CursorIcon::NotAllowed
+            );
+            editor.select(Some(id), false);
+            assert_eq!(
+                editor.plan_cursor(id, DragKind::Body, true),
+                CursorIcon::NotAllowed
+            );
+        }
+        assert_eq!(
+            editor.plan_cursor(w, DragKind::Start, false),
+            CursorIcon::NotAllowed
+        );
+        assert_eq!(
+            editor.plan_cursor(w, DragKind::End, false),
+            CursorIcon::Move
+        );
+    }
+
     #[test]
     fn handles_use_rotated_resize_cursors_and_grab_while_turning() {
         for (degrees, expected) in [
@@ -1249,7 +1484,7 @@ mod tests {
             (-45., CursorIcon::ResizeHorizontal),
             (179., CursorIcon::ResizeNwSe),
         ] {
-            assert_eq!(resize_cursor(degrees), expected);
+            assert_eq!(Grip::Corner.resize_cursor(degrees), expected);
         }
         let mut editor = Editor::from_project(Project::example(), None);
         let item = editor
@@ -1266,17 +1501,20 @@ mod tests {
             k: 0.1,
         };
         let turn = item.pos + rotate(pt(0., -item.depth * 0.5 - 250.), item.angle.to_radians());
-        assert_eq!(editor.hit(turn, map), Some((item.id, DragKind::Rotate)));
         assert_eq!(
-            editor.hit(item.points()[2], map),
-            Some((item.id, DragKind::Resize))
+            editor.hit(turn, map),
+            Some((item.id, DragKind::Handle(Grip::Turn)))
         );
         assert_eq!(
-            editor.plan_cursor(item.id, DragKind::Rotate, false),
+            editor.hit(item.points()[2], map),
+            Some((item.id, DragKind::Handle(Grip::Corner)))
+        );
+        assert_eq!(
+            editor.plan_cursor(item.id, DragKind::Handle(Grip::Turn), false),
             CursorIcon::Grab
         );
         assert_eq!(
-            editor.plan_cursor(item.id, DragKind::Rotate, true),
+            editor.plan_cursor(item.id, DragKind::Handle(Grip::Turn), true),
             CursorIcon::Grabbing
         );
     }

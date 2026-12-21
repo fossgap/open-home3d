@@ -155,7 +155,17 @@ Room scope uses the centre of each furnishing. The inner face of a continuous wa
 
 The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
 
-Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price. The rotation handle sits outside the footprint and the opposite corner resizes it. Inspect shows possible overlaps, blocked passages and door swings. A closed door reserves its full swing for furniture placement. Visitors encounter the panels where they actually stand. Slide or fold a door open before trying the route in Walk.
+Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price.
+
+With **Select** active, the move cursor shows where you can drag an object in the plan. In **Orbit**, select the object first, then drag it when the move cursor appears. A blocked cursor means the object, its layer or part of the selection cannot move.
+
+Select one piece of furniture in the plan to see its handles.
+
+- Drag a rectangular handle at the middle of an edge to change width or depth. The opposite edge stays fixed. The handles and resize cursors turn with the piece.
+- Drag the round corner handle to change both dimensions around the centre.
+- Drag the circle outside the outline to rotate. Hold **Shift** to turn in 45° steps.
+
+Hold **Alt** while resizing for millimetre precision. **Escape** cancels a drag and **Ctrl+Z** undoes a completed one. Use **Inspect** for exact measurements and to check possible overlaps, blocked passages and door swings. A closed door reserves its full swing for furniture placement. Visitors encounter the panels where they actually stand. Slide or fold a door open before trying the route in Walk.
 
 The plan, drawing exports and tours follow the curved edges of round and oval pieces and the open returns of corner desks, cabinets and sofas. The placement check compares occupied heights with sills, lintels and sloping wall tops. Imported meshes use their overall dimensions for clearance. Review intentional overlaps, such as a chair tucked under a table, in both views.
 

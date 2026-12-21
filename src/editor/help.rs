@@ -11,7 +11,7 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     ),
     (
         "Furnish a room",
-        "Drag furniture from the library into either view, or select a piece and click the floor. Set exact dimensions in Inspect. Drag the round top handle to rotate and the lower corner to resize.",
+        "Drag furniture from the library into either view. In the plan, drag a side handle to change width or depth, the corner to change both, or the outer circle to rotate. Enter exact sizes in Inspect.",
     ),
     (
         "Navigate",

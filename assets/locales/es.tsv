@@ -355,7 +355,7 @@ Using Open Home 3D	Uso de Open Home 3D
 Draw and furnish	Dibujar y amueblar
 Navigate	Navegar
 Choose Room and click two opposite corners. To draw connected walls, choose Wall. To close a custom Floor, click the first corner. Choose Door or Window and click a wall to add an opening.	Elige Sala y marca dos esquinas opuestas. Pared traza una cadena de segmentos. Pulsa la esquina inicial para cerrar un Suelo personalizado. Con Puerta o Ventana, pulsa una pared para abrir un hueco.
-Drag furniture from the library into either view, or select a piece and click the floor. Set exact dimensions in Inspect. Drag the round top handle to rotate and the lower corner to resize.	Arrastra muebles del catálogo a cualquier vista o pulsa el mueble y después el suelo. Ajusta las medidas en Detalles. Arrastra el tirador redondo superior para girar y la esquina inferior para cambiar el tamaño.
+Drag furniture from the library into either view. In the plan, drag a side handle to change width or depth, the corner to change both, or the outer circle to rotate. Enter exact sizes in Inspect.	Arrastra muebles del catálogo a cualquier vista. En el plano, arrastra un tirador lateral para cambiar el ancho o el fondo, la esquina para cambiar ambos o el círculo exterior para girar. Introduce las medidas exactas en Detalles.
 Drag the plan with the middle button or hold Space and drag. Scroll to zoom. Drag in 3D to orbit. In Walk or Follow, move with WASD or the arrow keys and drag to look around.	Arrastra con el botón central o la barra espaciadora para desplazar. La rueda cambia el zoom. Arrastra para girar la vista 3D. En Caminar y Seguir usa WASD o las flechas y arrastra para mirar.
 Find object	Buscar objeto
 Find object…    Ctrl+F	Buscar objeto…    Ctrl+F

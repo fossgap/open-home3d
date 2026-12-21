@@ -4,28 +4,61 @@ use super::*;
 use std::borrow::Cow;
 
 impl Level {
-    fn visibility(&self) -> impl Iterator<Item = (Id, usize, bool)> + '_ {
+    // Keep host locks and visibility together. Pointer feedback for a large
+    // selection should not need a full scan for each individual ID.
+    fn visibility(&self) -> impl Iterator<Item = (Id, usize, bool, bool)> + '_ {
         self.walls
             .iter()
             .flat_map(|w| {
-                std::iter::once((w.id, 0, w.hidden))
-                    .chain(w.openings.iter().map(|o| (o.id, 0, w.hidden || o.hidden)))
+                std::iter::once((w.id, 0, w.hidden, w.locked)).chain(
+                    w.openings
+                        .iter()
+                        .map(|o| (o.id, 0, w.hidden || o.hidden, w.locked)),
+                )
             })
-            .chain(self.rooms.iter().map(|r| (r.id, 0, r.hidden)))
-            .chain(self.items.iter().map(|i| (i.id, 1, i.hidden)))
-            .chain(self.notes.iter().map(|n| (n.id, 2, n.hidden)))
+            .chain(self.rooms.iter().map(|r| (r.id, 0, r.hidden, false)))
+            .chain(self.items.iter().map(|i| (i.id, 1, i.hidden, i.locked)))
+            .chain(self.notes.iter().map(|n| (n.id, 2, n.hidden, false)))
+    }
+
+    pub fn editable(&self, id: Id) -> Result<()> {
+        self.check_editable(1, |key| key == id)
+    }
+
+    pub(crate) fn check_editable(
+        &self,
+        mut remaining: usize,
+        selected: impl Fn(Id) -> bool,
+    ) -> Result<()> {
+        for (id, layer, hidden, locked) in self.visibility() {
+            if !selected(id) {
+                continue;
+            }
+            if hidden || locked || self.layers[layer].hidden || self.layers[layer].locked {
+                return Err("Unlock and show this object and layer first".into());
+            }
+            remaining -= 1;
+            if remaining == 0 {
+                return Ok(());
+            }
+        }
+        if remaining != 0 {
+            return Err("Unknown object".into());
+        }
+        Ok(())
     }
 
     /// Does not include the level ID or the tracing image.
     pub fn visible_ids(&self) -> impl Iterator<Item = Id> + '_ {
-        self.visibility()
-            .filter_map(|(id, layer, hidden)| (!hidden && !self.layers[layer].hidden).then_some(id))
+        self.visibility().filter_map(|(id, layer, hidden, _)| {
+            (!hidden && !self.layers[layer].hidden).then_some(id)
+        })
     }
 
     /// Includes openings concealed by their host wall, ignores layer switches.
     pub fn hidden_ids(&self) -> impl Iterator<Item = Id> + '_ {
         self.visibility()
-            .filter_map(|(id, _, hidden)| hidden.then_some(id))
+            .filter_map(|(id, _, hidden, _)| hidden.then_some(id))
     }
 
     pub fn object_hidden(&self, id: Id) -> bool {
@@ -39,7 +72,7 @@ impl Level {
         let ids: BTreeSet<_> = ids.iter().copied().collect();
         if self
             .visibility()
-            .filter(|(id, _, _)| ids.contains(id))
+            .filter(|(id, _, _, _)| ids.contains(id))
             .count()
             != ids.len()
         {

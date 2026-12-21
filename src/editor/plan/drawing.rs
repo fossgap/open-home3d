@@ -565,18 +565,35 @@ impl Editor {
                 }
             }
         }
-        if !self.selection.is_empty() {
+        if !self.selection.is_empty() && !l.layers[1].hidden {
             for i in l.items.iter().filter(|i| selected(i.id)) {
                 let pts = i.points().map(|v| map.to_px(v));
                 p.add(Shape::closed_line(pts.to_vec(), Stroke::new(2.0_f32, BLUE)));
                 if self.selection.len() != 1 {
                     continue;
                 }
-                let a = pts[0].lerp(pts[1], 0.5);
-                let b = a + (a - map.to_px(i.pos)).normalized() * 25.;
-                line(p, a, b, 1.4, BLUE);
-                disc(p, b, 5.);
-                disc(p, pts[2], 4.);
+                for handle in furniture_handles(i, map) {
+                    if handle.base != handle.at {
+                        line(p, handle.base, handle.at, 1.4, BLUE);
+                    }
+                    match handle.grip {
+                        Grip::Turn => disc(p, handle.at, 5.),
+                        Grip::Corner => disc(p, handle.at, 4.),
+                        side => {
+                            let size = match side {
+                                Grip::Left | Grip::Right => pt(6., 10.),
+                                _ => pt(10., 6.),
+                            };
+                            let corners = rectangle(Point::ZERO, size, i.angle.to_radians())
+                                .map(|v| handle.at + vec2(v.x as f32, v.y as f32));
+                            p.add(Shape::convex_polygon(
+                                corners.to_vec(),
+                                WHITE,
+                                Stroke::new(1.7_f32, BLUE),
+                            ));
+                        }
+                    }
+                }
             }
         }
         if self.view != View::Orbit {

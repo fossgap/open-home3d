@@ -112,6 +112,7 @@ pub struct Editor {
     // the only source for edits, recovery, cost calculations and saves.
     displayed: Option<Box<Project>>,
     pub scene: Scene,
+    pick_bounds: std::sync::OnceLock<Vec<(bevy::math::Vec3, bevy::math::Vec3)>>,
     pub generation: u64,
     pub(crate) shortcuts: Vec<(char, bool)>,
     pub adapter: String,
@@ -232,6 +233,7 @@ impl Editor {
             level: 0,
             path,
             scene,
+            pick_bounds: Default::default(),
             generation: 1,
             shortcuts: vec![],
             adapter: String::new(),
@@ -446,6 +448,7 @@ impl Editor {
         self.pending_mesh = false;
         self.level = self.level.min(self.project().levels.len() - 1);
         self.generation = self.generation.wrapping_add(1);
+        self.pick_bounds.take();
         let previous = self
             .rendered_floor
             .take()
