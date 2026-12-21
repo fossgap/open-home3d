@@ -23,11 +23,11 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     ),
     (
         "Trace a drawing",
-        "Choose File → Blueprint from image, SVG or PDF. Pick a page. In Project, calibrate from two points a known distance apart. Review the walls and openings before applying them.",
+        "Choose Project → Import blueprint. Open an image, SVG or PDF page. Calibrate with two points a known distance apart, then review the walls and openings before applying them.",
     ),
     (
         "Add a storey",
-        "Add a level in Project. Place stairs on the lower floor from Structure. In Inspect choose Fit height to next floor. Leave both landings clear.",
+        "Choose Project → Levels → Add. Click the pencil beside a level to set its elevation. Place stairs on the lower floor and choose Fit height to next floor in Inspect. Keep both landings clear.",
     ),
     (
         "Try a layout",
@@ -43,7 +43,7 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     ),
     (
         "Print and share",
-        "Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Save walkthrough. The HTML file opens offline in a browser.",
+        "Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Walkthrough → Save walkthrough. The HTML file opens offline in a browser.",
     ),
     (
         "Recover a design",
@@ -104,6 +104,14 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     (
         "Find and change fonts",
         "In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.",
+    ),
+    (
+        "Edit a selection",
+        "In Inspect, use the eye to hide the selection or open Actions to copy or duplicate it. For a wall, pick a side or room under Wall finish. For a room, choose Floor or Ceiling before applying a finish or texture.",
+    ),
+    (
+        "Choose an export format",
+        "In Export, use Images and video for a render, Drawings for scaled sheets or a plan picture, 3D model for file exchange and Project details for CSV or JSON. Cancel the file chooser to return to the settings.",
     ),
 ];
 

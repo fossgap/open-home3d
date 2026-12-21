@@ -233,7 +233,7 @@ impl Editor {
         ctx.request_repaint_after(Duration::from_millis(100));
     }
     fn output_controls(&self, ui: &mut Ui, cfg: &mut Settings) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (value, name) in [
                 (Media::Still, "Still image"),
                 (Media::Panorama, "360° panorama"),
@@ -270,32 +270,41 @@ impl Editor {
         } else {
             cfg.all_levels = false;
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Width"));
-            egui::ComboBox::from_id_salt("render_width")
-                .width(94.)
+            let width = egui::ComboBox::from_id_salt("render_width")
+                .width(100.)
+                .height(274.)
                 .selected_text(format!("{} px", cfg.width))
                 .show_ui(ui, |ui| {
                     for size in [640, 960, 1280, 1920, 2560, 3840, 4096] {
                         ui.selectable_value(&mut cfg.width, size, format!("{size} px"));
                     }
                 });
+            accessibility::choice(&width.response, "Width", format_args!("{} px", cfg.width));
+            ui.add_space(6.);
             ui.label(tr("Samples"));
-            egui::ComboBox::from_id_salt("samples")
-                .width(110.)
-                .selected_text(cfg.samples.to_string())
+            let choices = [
+                (1, "1   Draft"),
+                (4, "4   Standard"),
+                (16, "16   Fine"),
+                (64, "64   High"),
+            ];
+            let selected = choices.iter().find(|(n, _)| *n == cfg.samples).map_or_else(
+                || cfg.samples.to_string(),
+                |(_, label)| tr(label).to_owned(),
+            );
+            let samples = egui::ComboBox::from_id_salt("samples")
+                .width(141.)
+                .selected_text(&selected)
                 .show_ui(ui, |ui| {
-                    for (n, label) in [
-                        (1, "1   Draft"),
-                        (4, "4   Standard"),
-                        (16, "16   Fine"),
-                        (64, "64   High"),
-                    ] {
+                    for (n, label) in choices {
                         ui.selectable_value(&mut cfg.samples, n, tr(label));
                     }
                 });
+            accessibility::choice(&samples.response, "Samples", selected);
         });
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label(tr("Render device")).on_hover_text(format!(
                 "{}  ·  {}",
                 tr("Preferred GPU"),
@@ -332,10 +341,19 @@ impl Editor {
                         .range(1..=60)
                         .suffix(" fps"),
                 );
-                let size=cfg.checkpoint_bytes().div_ceil(1024*1024);
-                let storage=if size>=1024{format!("{:.1} GiB",size as f64/1024.)}else{format!("{size} MiB")};
-                ui.checkbox(&mut cfg.resume, locale::with_value("Recovery   {value}", storage))
-                    .on_hover_text(tr("Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success."));
+                let size = cfg.checkpoint_bytes().div_ceil(1024 * 1024);
+                let storage = if size >= 1024 {
+                    format!("{:.1} GiB", size as f64 / 1024.)
+                } else {
+                    format!("{size} MiB")
+                };
+                ui.checkbox(
+                    &mut cfg.resume,
+                    locale::with_value("Recovery   {value}", storage),
+                )
+                .on_hover_text(tr(
+                    "Keep completed frames beside the video if interrupted. Repeat with the same project, name and settings. Recovery data is removed on success.",
+                ));
             });
         }
     }
@@ -351,14 +369,28 @@ impl Editor {
     }
 
     fn viewpoints(&mut self, ui: &mut Ui) {
-        ui.label(title("Saved viewpoints"));
+        section(ui, "Saved viewpoints");
         let level = self.level;
         let shots = self.floor().shots.clone();
+        if ui.button(tr("Save current view")).clicked() {
+            let shot = self.current_viewpoint();
+            if self
+                .change("Save viewpoint", |p| {
+                    p.levels[level].shots.push(shot);
+                    Ok(())
+                })
+                .is_some()
+            {
+                self.message(tr("View saved. Move the camera to add another one."));
+                self.tools.export = false;
+            }
+        }
         if !shots.is_empty() {
-            let max = (ui.ctx().content_rect().height() - 478.).clamp(72., 185.);
-            egui::ScrollArea::vertical().max_height(max).show(ui, |ui| {
+            ui.scope(|ui| {
+                ui.spacing_mut().item_spacing = vec2(4., 4.);
+                ui.spacing_mut().button_padding.x = 6.;
                 for (idx, shot) in shots.iter().enumerate() {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let name = tr(if framing::mode(*shot) == View::Walk {
                             "Walk"
                         } else {
@@ -367,8 +399,11 @@ impl Editor {
                         let coordinates =
                             format!("{:.1}, {:.1} m", shot.pose.eye.x, shot.pose.eye.z);
                         let text = format!("{}   {name}   {coordinates}", idx + 1);
-                        ui.add_sized(vec2(141., 27.), egui::Label::new(&text).truncate())
-                            .on_hover_text(&text);
+                        ui.add_sized(
+                            vec2((ui.available_width() - 310.).clamp(104., 157.), 27.),
+                            egui::Label::new(&text).truncate(),
+                        )
+                        .on_hover_text(&text);
                         if ui.button(tr("Visit")).clicked() {
                             self.recall(*shot);
                         }
@@ -376,12 +411,15 @@ impl Editor {
                             self.tools.viewpoint = Some(Viewpoint::new(self, idx));
                         }
                         for (step, glyph, hint) in [
-                            (-1, "↑", "Move viewpoint earlier"),
-                            (1, "↓", "Move viewpoint later"),
+                            (-1, "Up", "Move viewpoint earlier"),
+                            (1, "Down", "Move viewpoint later"),
                         ] {
                             let other = idx.checked_add_signed(step).filter(|&j| j < shots.len());
-                            let response =
-                                ui.add_enabled(other.is_some(), egui::Button::new(glyph));
+                            let response = ui
+                                .add_enabled_ui(other.is_some(), |ui| {
+                                    control(ui, glyph, "", false, false)
+                                })
+                                .inner;
                             accessibility::field(&response, hint, false);
                             if response.on_hover_text(tr(hint)).clicked()
                                 && let Some(j) = other
@@ -402,77 +440,40 @@ impl Editor {
                 }
             });
         }
-        if ui.button(tr("Save current view")).clicked() {
-            let shot = self.current_viewpoint();
-            if self
-                .change("Save viewpoint", |p| {
-                    p.levels[level].shots.push(shot);
-                    Ok(())
-                })
-                .is_some()
-            {
-                self.message(tr("View saved. Move the camera to add another one."));
-                self.tools.capture = false;
-            }
-        }
     }
 
-    pub(super) fn capture_window(&mut self, ctx: &egui::Context) {
+    /// A preview or viewpoint editor temporarily replaces the export panel.
+    pub(super) fn render_dialog(&mut self, ctx: &egui::Context) -> bool {
         if let Some(mut draft) = self.tools.viewpoint.take() {
             if draft.show(ctx, self) {
                 self.tools.viewpoint = Some(draft);
             }
-            return;
+            return true;
         }
         if let Some(mut preview) = self.tools.preview.take() {
             if preview.show(ctx, self) {
                 self.tools.preview = Some(preview);
             }
-            return;
+            return true;
         }
-        let mut open = true;
-        dialog(ctx, "Render a view", 620.)
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0., 0.])
-            .show(ctx, |ui| {
-                ui.set_width(425.);
-                let mut cfg = self.tools.output;
-                self.output_controls(ui, &mut cfg);
-                self.tools.output = cfg;
-                ui.separator();
-                self.viewpoints(ui);
-                ui.separator();
-                ui.horizontal_wrapped(|ui| {
-                    let label = if cfg.media == Media::Movie {
-                        "Render MP4"
-                    } else {
-                        "Render PNG"
-                    };
-                    if ui
-                        .add_enabled_ui(self.job.is_none(), |ui| primary(ui, label))
-                        .inner
-                        .clicked()
-                    {
-                        self.tools.capture = false;
-                        self.file(FileOp::Capture(cfg.media));
-                    }
-                    if ui
-                        .add_enabled(self.job.is_none(), egui::Button::new(tr("Preview")))
-                        .clicked()
-                    {
-                        self.tools.preview = Some(Preview::new(self));
-                    }
-                    ui.label(sub(format!(
-                        "{} × {} px   ·   {}",
-                        cfg.width,
-                        cfg.height,
-                        tr("Ray tracing")
-                    )));
-                });
-            });
-        self.tools.capture &= open && !ctx.input(|i| i.key_pressed(Key::Escape));
+        false
+    }
+
+    pub(super) fn render_options(&mut self, ui: &mut Ui) {
+        ui.horizontal(|ui| {
+            ui.label(title("Render a view"));
+            let name = locale::display_name(&self.floor().name);
+            ui.add(egui::Label::new(sub(name)).truncate())
+                .on_hover_text(name);
+        });
+        let mut cfg = self.tools.output;
+        self.output_controls(ui, &mut cfg);
+        self.tools.output = cfg;
+        self.viewpoints(ui);
+    }
+
+    pub(super) fn render_preview(&mut self) {
+        self.tools.preview = Some(Preview::new(self));
     }
 }
 

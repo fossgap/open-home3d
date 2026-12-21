@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Project** lists floors in elevation order. Use the pencil for a level’s settings and preview. Add a new floor or copy above the house, add a basement below it, or open a separate workspace for the blueprint.
+- **Inspect** keeps the selection and **Actions** in view as you scroll. Choose a wall face, adjoining room, floor or ceiling before applying a finish or texture.
+- **Export** groups walkthroughs, images and video, drawings, 3D models and project details. Check the floors included and the output before saving. Cancelling the file chooser returns to the settings.
 - **File → Open templates** groups the four editable examples. **Open recent** remembers ten projects. **Floor plan picture** saves the plan exactly as displayed.
 - **Ctrl+A** selects visible objects on the active floor. **H** hides the selection. **Edit → Show hidden** restores individual objects and **Shift+H** restores the whole floor.
 - Drag a side handle to change only the width or depth of a piece of furniture. The opposite edge stays in place. Move, resize and rotate cursors follow the desktop theme, including when you move a selection in **Orbit**.

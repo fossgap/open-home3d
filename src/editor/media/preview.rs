@@ -239,7 +239,6 @@ impl Preview {
                     .inner
                     .clicked()
                 {
-                    editor.tools.capture = false;
                     editor.file(FileOp::Capture(full.media));
                     back = true;
                 }

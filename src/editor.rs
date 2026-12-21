@@ -339,6 +339,14 @@ impl Editor {
     pub(crate) fn floor(&self) -> &Level {
         &self.project().levels[self.level]
     }
+    /// The project list and export previews read like a stack of floors.
+    /// Keep the file order and all references to level indices unchanged.
+    fn level_order(&self) -> Vec<usize> {
+        let floors = &self.project().levels;
+        let mut order: Vec<_> = (0..floors.len()).collect();
+        order.sort_by(|&a, &b| floors[b].elevation.total_cmp(&floors[a].elevation));
+        order
+    }
     fn display_copy(project: &Project) -> Option<Box<Project>> {
         match project.for_display() {
             std::borrow::Cow::Owned(view) => Some(Box::new(view)),
@@ -817,6 +825,14 @@ impl Editor {
             }
             if self.plan.marquee.is_some() || self.tool == Tool::Rectangle {
                 self.set_tool(Tool::Select);
+                return;
+            }
+            if self.sidebar
+                && self.side == Side::House
+                && self.tool == Tool::Select
+                && self.tools.project_page != panels::ProjectPage::Overview
+            {
+                self.project_overview();
                 return;
             }
             self.set_tool(Tool::Select);

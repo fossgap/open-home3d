@@ -2,6 +2,8 @@ use super::*;
 use egui::{Align, Frame, Layout as Flow, Margin, ScrollArea};
 mod properties;
 pub(super) use properties::{format_label, number, sample, value};
+mod project;
+pub(super) use project::ProjectPage;
 mod swatches;
 
 mod menus;
@@ -86,8 +88,7 @@ impl Editor {
                             self.help = Some(help::Help::new())
                         }
                         if control(ui, "Export", "Export", true, true).clicked() {
-                            self.tools.tour_all = false;
-                            self.tools.export = true
+                            self.open_export()
                         }
                         if control(ui, "Save", "Save", false, true)
                             .on_hover_text(tr("Save project   Ctrl+S"))
@@ -330,35 +331,27 @@ impl Editor {
                 self.protect_workspace(ui);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.;
+                    if ui.available_width() < 225. {
+                        ui.spacing_mut().button_padding.x = 6.;
+                    }
                     for (side, name) in [
                         (Side::Catalog, "Library"),
                         (Side::Inspect, "Inspect"),
                         (Side::House, "Project"),
                     ] {
                         if control(ui, "", name, self.side == side, false).clicked() {
-                            self.side = side
+                            if side == Side::House {
+                                self.project_overview();
+                            }
+                            self.side = side;
                         }
                     }
                 });
                 ui.separator();
                 match self.side {
                     Side::Catalog => self.catalogue(ui),
-                    Side::Inspect => {
-                        ScrollArea::vertical()
-                            .id_salt((
-                                "properties",
-                                self.tool == Tool::Room,
-                                self.selection.first().copied(),
-                            ))
-                            .show(ui, |ui| self.properties(ui))
-                            .inner
-                    }
-                    Side::House => {
-                        ScrollArea::vertical()
-                            .id_salt("house")
-                            .show(ui, |ui| self.house(ui))
-                            .inner
-                    }
+                    Side::Inspect => self.inspect_panel(ui),
+                    Side::House => self.project_panel(ui),
                     Side::Assistant => self.assistant(ui),
                 }
             });
@@ -605,4 +598,54 @@ impl Editor {
             });
         }
     }
+}
+
+/// Keep scrolling controls clear of the overlay scrollbar, including
+/// while hovering it. The tab strip and any context header stay in place.
+fn sidebar_scroll(ui: &mut Ui, id: impl std::hash::Hash, content: impl FnOnce(&mut Ui)) {
+    ScrollArea::vertical()
+        .id_salt(id)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_width((ui.available_width() - 5.).max(1.));
+            ui.spacing_mut().item_spacing.y = 4.;
+            content(ui);
+            ui.add_space(8.);
+        });
+}
+
+fn action_row(ui: &mut Ui, glyph: &str, label: &str) -> egui::Response {
+    let text = tr(label);
+    let width = ui.available_width();
+    let caption = ui.painter().layout_job(egui::text::LayoutJob::simple(
+        text.to_owned(),
+        FontId::proportional(14.5),
+        Color::PLACEHOLDER,
+        (width - 50.).max(1.),
+    ));
+    let height = (caption.size().y + 8.).max(31.);
+    let (r, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
+    row_background(ui, r, &response, false);
+    let hot = response.hovered() || response.has_focus();
+    let fg = if hot { BLUE } else { INK };
+    icon(
+        ui.painter(),
+        Rect::from_center_size(r.left_center() + vec2(12., 0.), Vec2::splat(18.)),
+        glyph,
+        if hot { BLUE } else { MUTED },
+    );
+    ui.painter().galley(
+        r.left_center() + vec2(29., -0.5 * caption.size().y),
+        caption,
+        fg,
+    );
+    icon(
+        ui.painter(),
+        Rect::from_center_size(r.right_center() - vec2(10., 0.), Vec2::splat(14.)),
+        "Next",
+        MUTED,
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), text));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }

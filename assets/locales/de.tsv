@@ -1368,16 +1368,16 @@ Furnish a room	Einen Raum einrichten
 Work without a mouse	Ohne Maus arbeiten
 Use Ctrl+K to insert by measurement. F6 selects the next object. F7 opens Inspect. Use Tab to move between fields and Enter to confirm a value.	Mit Strg+K fügen Sie nach Maß ein. F6 wählt das nächste Objekt aus. F7 öffnet die Details. Wechseln Sie mit Tab das Feld und bestätigen Sie den Wert mit der Eingabetaste.
 Trace a drawing	Einen Grundriss nachzeichnen
-Choose File → Blueprint from image, SVG or PDF. Pick a page. In Project, calibrate from two points a known distance apart. Review the walls and openings before applying them.	Wählen Sie Datei → Grundriss aus Bild, SVG oder PDF und dann eine Seite. Kalibrieren Sie unter Projekt die Strecke zwischen zwei Punkten mit bekanntem Abstand. Prüfen Sie vor der Übernahme Wände und Öffnungen.
+Choose Project → Import blueprint. Open an image, SVG or PDF page. Calibrate with two points a known distance apart, then review the walls and openings before applying them.	Wählen Sie Projekt → Planvorlage importieren. Öffnen Sie ein Bild, eine SVG-Datei oder eine PDF-Seite. Legen Sie den Maßstab mit zwei Punkten in bekanntem Abstand fest. Prüfen Sie Wände und Öffnungen vor dem Übernehmen.
 Add a storey	Ein Geschoss hinzufügen
-Add a level in Project. Place stairs on the lower floor from Structure. In Inspect choose Fit height to next floor. Leave both landings clear.	Fügen Sie unter Projekt eine Ebene hinzu. Platzieren Sie im unteren Geschoss eine Treppe aus Bauwerk. Wählen Sie unter Details die Option Höhe bis zum nächsten Geschoss. Halten Sie beide Podeste frei.
+Choose Project → Levels → Add. Click the pencil beside a level to set its elevation. Place stairs on the lower floor and choose Fit height to next floor in Inspect. Keep both landings clear.	Wählen Sie Projekt → Geschosse → Hinzufügen. Ändern Sie die Höhenlage mit dem Stift neben dem Geschoss. Platzieren Sie die Treppe unten und wählen Sie in Details die Option Höhe bis zum nächsten Geschoss. Halten Sie beide Podeste frei.
 Try a layout	Raumvarianten ausprobieren
 Model a piece from photos	Möbel aus Fotos modellieren
 Choose File → Furniture from photo. Mark the front outline and set the real width. Add a side view or a depth map to shape recesses.	Wählen Sie Datei → Möbel aus Foto. Markieren Sie den Umriss in der Vorderansicht und geben Sie die tatsächliche Breite ein. Für Vertiefungen fügen Sie eine Seitenansicht oder Tiefenkarte hinzu.
 Estimate costs	Kosten schätzen
 Open Project → Costs & shopping list. Set rates for finishes and check quantities, waste, labour and tax before exporting a CSV.	Öffnen Sie Projekt → Kosten und Einkaufsliste. Geben Sie die Preise der Oberflächen ein. Prüfen Sie Mengen, Verschnitt, Arbeitskosten und Steuern vor dem CSV-Export.
 Print and share	Drucken und teilen
-Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Save walkthrough. The HTML file opens offline in a browser.	Prüfen Sie mit Strg+P das Papierformat, den Maßstab und die PDF-Seiten. Für einen Rundgang wählen Sie Exportieren → Rundgang speichern. Die HTML-Datei lässt sich offline im Browser öffnen.
+Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Walkthrough → Save walkthrough. The HTML file opens offline in a browser.	Drücken Sie Strg+P, um Papierformat, Maßstab und PDF-Blätter zu prüfen. Wählen Sie Export → Rundgang → Rundgang speichern. Die HTML-Datei lässt sich offline im Browser öffnen.
 Recover a design	Eine Version wiederherstellen
 Press Ctrl+H to preview earlier edits and saves. Save a copy before restoring a different version.	Mit Strg+H sehen Sie frühere Änderungen und Speicherstände. Speichern Sie eine Kopie, bevor Sie eine andere Version wiederherstellen.
 New blank home	Leeres Haus anlegen
@@ -1726,3 +1726,61 @@ System fonts	Systemschriften
 Font unavailable. Using Lato on this computer.	Schrift fehlt. Auf diesem Computer wird Lato verwendet.
 Find and change fonts	Schriften suchen und ändern
 In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.	Öffnen Sie unter Details die Liste Schriftart und geben Sie einen Teil des Namens ein. Mit der Eingabetaste übernehmen Sie den Treffer. Sie können mehrere Beschriftungen gemeinsam formatieren. Bei fehlender Schrift wird vorübergehend Lato verwendet.
+Project name	Projektname
+Visible	Sichtbar
+Show	Einblenden
+Unlock	Entsperren
+Back to project	Zurück zum Projekt
+Level settings	Geschoss bearbeiten
+Level name	Geschossname
+Floor {value}	Etage {value}
+Project tools	Projektwerkzeuge
+Edit blueprint	Planvorlage bearbeiten
+New floor above	Neues Geschoss darüber
+Remove “{value}” and its contents?	„{value}“ samt Inhalt entfernen?
+Show blueprint	Planvorlage einblenden
+Scale and position	Maßstab und Position
+Wall detection	Wanderkennung
+Replace blueprint…	Planvorlage ersetzen…
+Actions	Aktionen
+Dimensions	Maße
+Position	Position
+Finish	Oberfläche
+Endpoints	Endpunkte
+Both sides	Beide Seiten
+Left side	Linke Seite
+Right side	Rechte Seite
+Select an object	Objekt auswählen
+Next object	Nächstes Objekt
+Open layers	Ebenen öffnen
+Custom texture	Eigene Textur
+Inside bounds	Innenmaße
+Joinery	Ausführung
+Wall side	Wandseite
+Cabinet layout	Schrankaufteilung
+Room tools	Raumwerkzeuge
+These objects have no common fields. Open Actions to work with the selection.	Diese Objekte haben keine gemeinsamen Felder. Bearbeiten Sie die Auswahl über Aktionen.
+Automatic pane count	Scheiben automatisch
+Empty floor	Leeres Geschoss
+Texture…	Textur…
+Export {value}	{value} exportieren
+Drawings	Zeichnungen
+Walkthrough	Rundgang
+Images and video	Bilder und Video
+Format	Format
+One file with geometry, materials and textures.	Geometrie, Materialien und Texturen in einer Datei.
+Save PNG	PNG speichern
+Include textures in a ZIP file	Texturen in einer ZIP-Datei mitliefern
+Include project coordinates and north direction	Projektkoordinaten und Nordrichtung einbetten
+Open the file in a browser to explore the home in 3D.	Öffnen Sie die Datei im Browser für einen 3D-Rundgang.
+Capture the plan exactly as shown, including zoom, grid and labels.	Übernimmt die aktuelle Planansicht mit Zoom, Raster und Beschriftungen.
+Set scale, paper size and floors in print preview. Save a PDF or export one sheet as SVG or PNG.	Maßstab, Papierformat und Geschosse in der Druckvorschau wählen. Als PDF speichern oder ein Blatt als SVG oder PNG exportieren.
+Project data for other tools. Images and 3D file contents are excluded.	Projektdaten für andere Programme, ohne Inhalte der Bild- und 3D-Dateien.
+Quantities, dimensions and costs for the whole project.	Mengen, Maße und Kosten des gesamten Projekts.
+Copy current floor	Aktuelles Geschoss kopieren
+{value} objects	{value} Objekte
+Back to export	Zurück zum Export
+Edit a selection	Auswahl bearbeiten
+In Inspect, use the eye to hide the selection or open Actions to copy or duplicate it. For a wall, pick a side or room under Wall finish. For a room, choose Floor or Ceiling before applying a finish or texture.	In Details blenden Sie die Auswahl mit dem Auge aus. Unter Aktionen können Sie sie kopieren oder duplizieren. Wählen Sie unter Wandoberfläche eine Seite oder einen Raum. Im Raum wählen Sie vor dem Auftragen von Material oder Textur Boden oder Decke.
+Choose an export format	Exportformat wählen
+In Export, use Images and video for a render, Drawings for scaled sheets or a plan picture, 3D model for file exchange and Project details for CSV or JSON. Cancel the file chooser to return to the settings.	Wählen Sie im Export Bilder und Video für Renderings, Zeichnungen für maßstäbliche Pläne oder ein Bild, 3D-Modell für den Austausch und Projektdetails für CSV oder JSON. Brechen Sie die Dateiauswahl ab, um zu den Einstellungen zurückzukehren.

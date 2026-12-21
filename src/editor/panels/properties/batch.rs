@@ -181,24 +181,23 @@ fn name(
     } else {
         first.as_ref().to_string()
     };
-    let hint = if mixed {
-        format!("{} · {}", tr(label), tr("Mixed"))
-    } else {
-        tr(label).into()
-    };
-    let field = ui.add(
-        egui::TextEdit::singleline(&mut name)
-            .desired_width(f32::INFINITY)
-            .hint_text(RichText::new(hint).color(MUTED)),
-    );
-    accessibility::field(&field, label, false);
-    if field.changed() {
+    if name_input(ui, label, &mut name, mixed, false) {
         changes.push(Change::Name(name));
     }
 }
 
 fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>) {
     name(ui, "Furniture name", items.iter().map(|i| &i.name), changes);
+    changes.extend(
+        quantity(
+            ui,
+            "Price",
+            items.iter().map(|i| i.price),
+            0.0..=1e9,
+            Number(" €"),
+        )
+        .map(Change::Price),
+    );
     if let Some(lamps) = items
         .iter()
         .map(|i| i.lighting())
@@ -220,7 +219,7 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
             }
         });
     }
-    ui.separator();
+    section(ui, "Dimensions");
     changes.extend(
         quantity(
             ui,
@@ -266,7 +265,7 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
     ) {
         changes.push(Change::Sections(n.round() as u8));
     }
-    ui.separator();
+    section(ui, "Position");
     let (a, b) = bounds(items.iter().flat_map(|i| i.points())).unwrap();
     let centre = (a + b) * 0.5;
     let mut to = centre;
@@ -294,16 +293,6 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
             Number("°"),
         )
         .map(Change::Angle),
-    );
-    changes.extend(
-        quantity(
-            ui,
-            "Price",
-            items.iter().map(|i| i.price),
-            0.0..=1e9,
-            Number(" €"),
-        )
-        .map(Change::Price),
     );
     if items
         .iter()
@@ -336,11 +325,6 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
 impl Editor {
     pub(super) fn batch_properties(&mut self, ui: &mut Ui) {
         let n = self.selection.len();
-        if object_heading(ui, locale::with_value("{value} selected", n)) {
-            self.hide_selection();
-            return;
-        }
-
         let p = self
             .draft
             .as_ref()
@@ -381,6 +365,27 @@ impl Editor {
         let mut shared_surface = false;
         let mut same_finish = false;
         let mut part = SurfacePart::Main;
+        if locked_layer {
+            // Keep shared values available for inspection while the layer
+            // prevents changes. Only leave the form on explicit navigation.
+            if Self::locked_layer_help(ui) {
+                drop(selected);
+                self.project_overview();
+                return;
+            }
+        } else if items.len() + walls.len() == n {
+            lock = common::check(
+                ui,
+                "Lock position and finish",
+                locks(),
+                ui.input(|i| i.key_pressed(Key::F7)),
+            );
+            if any_locked && !locks().all(|v| v) && ui.small_button(tr("Unlock all")).clicked() {
+                lock = Some(false);
+            }
+        } else if any_locked {
+            note_box(ui, "Unlock and show this object and layer first");
+        }
         if all_items {
             ui.add_enabled_ui(editable, |ui| {
                 let size = vec2(
@@ -409,28 +414,11 @@ impl Editor {
                 });
             });
         }
-        if locked_layer {
-            note_box(
-                ui,
-                "This layer is locked or hidden. Open Project to change it.",
-            );
-        } else if items.len() + walls.len() == n {
-            lock = common::check(
-                ui,
-                "Lock position and finish",
-                locks(),
-                ui.input(|i| i.key_pressed(Key::F7)),
-            );
-            if any_locked && !locks().all(|v| v) && ui.small_button(tr("Unlock all")).clicked() {
-                lock = Some(false);
-            }
-        } else if any_locked {
-            note_box(ui, "Unlock and show this object and layer first");
-        }
         ui.add_enabled_ui(editable, |ui| {
             if all_items {
                 furniture(ui, &items, imp, &mut changes);
             } else if walls.len() == n {
+                section(ui, "Dimensions");
                 changes.extend(
                     quantity(
                         ui,
@@ -463,15 +451,7 @@ impl Editor {
                 );
             } else if rooms.len() == n {
                 name(ui, "Room name", rooms.iter().map(|r| &r.name), &mut changes);
-                changes.extend(
-                    common::check(
-                        ui,
-                        "Show ceiling on visits",
-                        rooms.iter().map(|r| r.ceiling.is_some()),
-                        false,
-                    )
-                    .map(Change::Ceiling),
-                );
+                section(ui, "Floor and ceiling");
                 changes.extend(
                     common::check(
                         ui,
@@ -480,6 +460,15 @@ impl Editor {
                         false,
                     )
                     .map(Change::ShowFloor),
+                );
+                changes.extend(
+                    common::check(
+                        ui,
+                        "Show ceiling on visits",
+                        rooms.iter().map(|r| r.ceiling.is_some()),
+                        false,
+                    )
+                    .map(Change::Ceiling),
                 );
                 if rooms.iter().all(|r| r.ceiling.is_some()) {
                     changes.extend(
@@ -494,6 +483,7 @@ impl Editor {
                     );
                 }
             } else if openings.len() == n {
+                section(ui, "Dimensions");
                 let max_width = openings.iter().map(|(w, _)| w.length()).fold(1e6, f64::min);
                 changes.extend(
                     quantity(
@@ -535,7 +525,18 @@ impl Editor {
                     )
                     .map(Change::Price),
                 );
+                section(ui, "Joinery");
                 changes.extend(openings::controls(ui, &openings).map(Change::Opening));
+            }
+            if notes > 0
+                && (notes != n
+                    || l.notes
+                        .iter()
+                        .any(|note| selected(note.id) && note.end.is_some()))
+            {
+                ui.label(sub(
+                    "These objects have no common fields. Open Actions to work with the selection.",
+                ));
             }
             if notes == n {
                 let styles: Vec<_> = l
@@ -553,12 +554,15 @@ impl Editor {
                 }
             }
             if notes == 0 {
-                part = surfaces::target(
-                    ui,
-                    &mut self.tools.finish_part,
-                    walls.len() == n,
-                    rooms.len() == n && rooms.iter().all(|r| r.ceiling.is_some()),
-                );
+                part = if walls.len() == n {
+                    paint::wall_target(ui, &mut self.tools.finish_part, std::iter::empty())
+                } else {
+                    paint::room_target(
+                        ui,
+                        &mut self.tools.finish_part,
+                        rooms.len() == n && rooms.iter().all(|r| r.ceiling.is_some()),
+                    )
+                };
                 let frames: Vec<_> = openings
                     .iter()
                     .map(|(_, o)| o.finish.clone().unwrap_or_else(|| o.default_surface()))
@@ -625,60 +629,12 @@ impl Editor {
         }
         if shared_surface && editable {
             let first = self.selection[0];
-            self.saved_finishes(ui, first, part, same_finish);
-            if ui.button(tr("Load texture…")).clicked() {
+            if self.finish_actions(ui, first, part, same_finish) {
                 load = Some(MapChannel::Colour);
             }
             if let Some(channel) = load {
                 self.file(FileOp::Texture(part, channel));
             }
-        }
-        if all_items && ui.button(tr("Save to custom library")).clicked() {
-            let ids = self.selection.clone();
-            if self
-                .change("Save furnishing", move |p| {
-                    for id in ids {
-                        let item = p.levels[level]
-                            .item(id)
-                            .ok_or("Select furniture first.")?
-                            .clone();
-                        p.remember(&item)?;
-                    }
-                    Ok(())
-                })
-                .is_some()
-            {
-                self.message("Saved to Library → Custom.");
-            }
-        }
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button(tr("Copy")).clicked() {
-                self.copy();
-            }
-            if ui.button(tr("Duplicate")).clicked() {
-                self.duplicate();
-            }
-            let (label, degrees) = if all_items {
-                ("Rotate 90°", 90.)
-            } else {
-                ("Rotate 15°", 15.)
-            };
-            if ui
-                .add_enabled(editable, egui::Button::new(tr(label)))
-                .clicked()
-            {
-                self.rotate(degrees);
-            }
-        });
-        if ui
-            .add_enabled(
-                editable,
-                egui::Button::new(RichText::new(tr("Delete selection")).color(RED)),
-            )
-            .clicked()
-        {
-            self.remove_selection();
         }
     }
 }

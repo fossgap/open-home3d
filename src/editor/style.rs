@@ -88,6 +88,46 @@ pub fn title(s: impl Into<String>) -> RichText {
 pub fn sub(s: impl Into<String>) -> RichText {
     RichText::new(tr(&s.into())).size(13.).color(MUTED)
 }
+
+/// A rule after the caption keeps related fields together without boxing
+/// each group. Its length follows the translated text and the sidebar width.
+pub fn section(ui: &mut Ui, label: &str) {
+    ui.add_space(8.);
+    let response = ui.label(RichText::new(tr(label)).font(bold(14.)).color(INK));
+    let y = response.rect.center().y;
+    let left = response.rect.right() + 10.;
+    if ui.max_rect().right() > left {
+        ui.painter().line_segment(
+            [pos2(left, y), pos2(ui.max_rect().right(), y)],
+            Stroke::new(1.0_f32, DIVIDER),
+        );
+    }
+    ui.add_space(2.);
+}
+
+/// Only elide the drawn caption. The accessible name and hover text on
+/// the parent control must retain the full name.
+pub fn row_text(ui: &Ui, rect: Rect, text: &str, font: FontId, color: Color) {
+    let width = rect.width().max(1.);
+    let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, width);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width);
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        rect.left_center() - vec2(0., galley.size().y * 0.5),
+        galley,
+        color,
+    );
+}
+
+pub fn row_background(ui: &Ui, r: Rect, response: &egui::Response, selected: bool) {
+    if selected || response.hovered() || response.has_focus() {
+        ui.painter()
+            .rect_filled(r, 5, if selected { LIGHT } else { PAPER });
+    }
+    if response.has_focus() {
+        outline(ui.painter(), r, 5, Stroke::new(1.5_f32, BLUE));
+    }
+}
 /// Keep the title bar and closing control visible at minimum window height.
 /// Only the longer dialogs need their own scroll region on small screens.
 pub fn dialog<'a>(ctx: &egui::Context, label: &str, natural_height: f32) -> egui::Window<'a> {
@@ -198,6 +238,121 @@ pub fn icon(p: &egui::Painter, rect: Rect, name: &str, color: Color) {
         p.line_segment([pt(x1, y1), pt(x2, y2)], s);
     };
     match name {
+        "Show" | "Hide" => {
+            path(&[
+                (2., 12.),
+                (5., 8.),
+                (8., 6.),
+                (12., 5.),
+                (16., 6.),
+                (19., 8.),
+                (22., 12.),
+                (19., 16.),
+                (16., 18.),
+                (12., 19.),
+                (8., 18.),
+                (5., 16.),
+                (2., 12.),
+            ]);
+            circle(12., 12., 3.2);
+            if name == "Hide" {
+                line(3., 3., 21., 21.);
+            }
+        }
+        "Locked" | "Unlocked" => {
+            outline(p, Rect::from_min_max(pt(5., 10.), pt(19., 21.)), 2, s);
+            path(&[
+                (8., 10.),
+                (8., 6.),
+                (9., 4.),
+                (12., 3.),
+                (15., 4.),
+                (16., 6.),
+            ]);
+            if name == "Locked" {
+                line(16., 6., 16., 10.);
+            }
+            line(12., 14., 12., 17.);
+        }
+        "Pencil" => {
+            path(&[
+                (4., 16.),
+                (17., 3.),
+                (21., 7.),
+                (8., 20.),
+                (3., 21.),
+                (4., 16.),
+            ]);
+            line(14., 6., 18., 10.);
+        }
+        "Previous" => path(&[(15., 5.), (8., 12.), (15., 19.)]),
+        "Next" => path(&[(9., 5.), (16., 12.), (9., 19.)]),
+        "Up" => path(&[(5., 15.), (12., 8.), (19., 15.)]),
+        "Down" => path(&[(5., 9.), (12., 16.), (19., 9.)]),
+        "Check" => path(&[(4., 12.), (10., 18.), (20., 6.)]),
+        "History" => {
+            path(&[(3., 5.), (3., 10.), (8., 10.)]);
+            path(&[
+                (3., 10.),
+                (5., 6.),
+                (8., 4.),
+                (12., 3.),
+                (16., 4.),
+                (19., 6.),
+                (21., 10.),
+                (21., 14.),
+                (19., 18.),
+                (16., 20.),
+                (12., 21.),
+                (8., 20.),
+                (5., 18.),
+            ]);
+            path(&[(12., 7.), (12., 12.), (16., 14.)]);
+        }
+        "Costs" => {
+            outline(p, Rect::from_min_max(pt(5., 3.), pt(19., 21.)), 2, s);
+            line(8., 7., 16., 7.);
+            for x in [8.5, 12., 15.5] {
+                for y in [11., 14., 17.] {
+                    p.circle_filled(pt(x, y), size * 1.1, color);
+                }
+            }
+        }
+        "Files" => {
+            path(&[(8., 6.), (8., 2.), (20., 2.), (20., 18.), (16., 18.)]);
+            outline(p, Rect::from_min_max(pt(4., 6.), pt(16., 22.)), 1, s);
+            line(7., 11., 13., 11.);
+            line(7., 15., 12., 15.);
+        }
+        "Camera" => {
+            path(&[
+                (2., 7.),
+                (7., 7.),
+                (9., 4.),
+                (15., 4.),
+                (17., 7.),
+                (22., 7.),
+                (22., 20.),
+                (2., 20.),
+                (2., 7.),
+            ]);
+            circle(12., 13., 4.);
+        }
+        "Tour" => {
+            circle(12., 12., 9.);
+            line(3., 12., 21., 12.);
+            path(&[
+                (12., 3.),
+                (15., 7.),
+                (16., 12.),
+                (15., 17.),
+                (12., 21.),
+                (9., 17.),
+                (8., 12.),
+                (9., 7.),
+                (12., 3.),
+            ]);
+        }
         "Visitor height" => {
             circle(8., 4.5, 2.5);
             path(&[
@@ -457,13 +612,18 @@ pub fn icon(p: &egui::Painter, rect: Rect, name: &str, color: Color) {
 pub fn control(ui: &mut Ui, name: &str, label: &str, on: bool, dark: bool) -> egui::Response {
     let label = tr(label);
     let font = bold(14.);
+    let pad = if name.is_empty() {
+        ui.spacing().button_padding.x + 1.
+    } else {
+        10.
+    };
     let w = if label.is_empty() {
         30.
     } else {
         let text = ui
             .painter()
             .layout_no_wrap(label.to_string(), font.clone(), INK);
-        text.size().x + if name.is_empty() { 20. } else { 41. }
+        text.size().x + if name.is_empty() { pad * 2. } else { 41. }
     };
     let (r, response) = ui.allocate_exact_size(vec2(w, 31.), Sense::click());
     response.widget_info(|| {
@@ -520,7 +680,7 @@ pub fn control(ui: &mut Ui, name: &str, label: &str, on: bool, dark: bool) -> eg
     }
     if !label.is_empty() {
         ui.painter().text(
-            pos2(r.right() - 10., r.center().y),
+            pos2(r.right() - pad, r.center().y),
             Align2::RIGHT_CENTER,
             label,
             font,
@@ -537,7 +697,7 @@ pub fn primary(ui: &mut Ui, label: &str) -> egui::Response {
             .min_size(vec2(68., 32.)),
     )
 }
-pub fn area(ui: &mut Ui, id: &str, r: Rect) -> Ui {
+pub fn area(ui: &mut Ui, id: impl std::hash::Hash, r: Rect) -> Ui {
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt(id)

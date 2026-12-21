@@ -4,12 +4,14 @@ mod daylight;
 use std::path::Path;
 mod assets;
 mod design;
+mod outputs;
 mod plugins;
 mod printing;
 mod timeline;
 pub(super) struct Tools {
+    pub project_page: panels::ProjectPage,
     pub finish_part: SurfacePart,
-    pub capture: bool,
+    outputs: outputs::Options,
     pub output: render::Settings,
     pub preview: Option<media::Preview>,
     pub viewpoint: Option<media::Viewpoint>,
@@ -18,7 +20,7 @@ pub(super) struct Tools {
     print_all: bool,
     sheet_number: usize,
     export_all: bool,
-    pub tour_all: bool,
+    tour_all: bool,
     pub light: bool,
     pub panorama: Option<String>,
     pub print: bool,
@@ -28,7 +30,7 @@ pub(super) struct Tools {
     versions: Option<timeline::Timeline>,
     pub reference: f64,
     pub trace: exchange::TraceOptions,
-    pub selected_page: Option<(u64, u32)>,
+    pub selected_page: Option<(Id, u64, u32)>,
     design: design::Panel,
     assets: Option<assets::AssetManager>,
     plugin: Option<plugins::Dialog>,
@@ -36,7 +38,8 @@ pub(super) struct Tools {
 impl Default for Tools {
     fn default() -> Self {
         Self {
-            capture: false,
+            project_page: panels::ProjectPage::Overview,
+            outputs: Default::default(),
             preview: None,
             viewpoint: None,
             finish_part: SurfacePart::Main,
@@ -77,8 +80,7 @@ impl Tools {
         self.design.inbox.is_some()
     }
     pub fn blocking(&self) -> bool {
-        self.capture
-            || self.export
+        self.export
             || self.print
             || self.budget
             || self.reviewing()
@@ -106,14 +108,15 @@ impl Editor {
         if self.tools.budget {
             self.costs(ctx)
         }
-        if self.tools.export {
-            self.export_options(ctx)
-        }
+    }
+
+    /// A scaled drawing can be opened from either File or Export. Keep
+    /// the parent alive so Back returns to the same category and settings.
+    pub(super) fn output_dialog(&mut self, ctx: &egui::Context) {
         if self.tools.print {
             self.print_preview(ctx)
-        }
-        if self.tools.capture {
-            self.capture_window(ctx)
+        } else if self.tools.export {
+            self.export_options(ctx)
         }
     }
 }

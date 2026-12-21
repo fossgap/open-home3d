@@ -22,6 +22,23 @@ impl Level {
         Ok(selected)
     }
 
+    fn deletion_set(&self, ids: &[Id]) -> Result<BTreeSet<Id>> {
+        let ids = self.editable_set(ids)?;
+        if self.rooms.iter().any(|r| {
+            ids.contains(&r.id)
+                && !r.boundary.is_empty()
+                && !r.boundary.iter().any(|id| ids.contains(id))
+        }) {
+            return Err("Remove a boundary wall to open this room".into());
+        }
+        Ok(ids)
+    }
+
+    /// Keep inspector actions consistent with group, layer and boundary checks.
+    pub fn can_delete_selection(&self, ids: &[Id]) -> bool {
+        !ids.is_empty() && self.deletion_set(ids).is_ok()
+    }
+
     /// Check the same constraints as a drag without cloning or moving the home.
     pub fn can_move_selection(&self, ids: &[Id]) -> bool {
         self.moving_set(ids).is_ok()
@@ -177,14 +194,7 @@ impl Project {
 
     pub fn delete_selection(&mut self, level: usize, ids: &[Id]) -> Result<()> {
         let l = self.levels.get(level).ok_or("Unknown level")?;
-        let ids = l.editable_set(ids)?;
-        if l.rooms.iter().any(|r| {
-            ids.contains(&r.id)
-                && !r.boundary.is_empty()
-                && !r.boundary.iter().any(|id| ids.contains(id))
-        }) {
-            return Err("Remove a boundary wall to open this room".into());
-        }
+        let ids = l.deletion_set(ids)?;
         let mut draft = self.clone();
         let dst = &mut draft.levels[level];
         dst.items.retain(|i| !ids.contains(&i.id));

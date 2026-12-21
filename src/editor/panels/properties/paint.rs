@@ -41,6 +41,71 @@ impl Edit {
     }
 }
 
+pub(super) fn wall_target<'a>(
+    ui: &mut Ui,
+    current: &mut SurfacePart,
+    rooms: impl Iterator<Item = (Id, &'a str)>,
+) -> SurfacePart {
+    use SurfacePart::{Left, Main, Right, Room};
+    section(ui, "Wall finish");
+    let mut choices = vec![
+        (Main, tr("Both sides").to_owned()),
+        (Left, tr("Left side").to_owned()),
+        (Right, tr("Right side").to_owned()),
+    ];
+    choices.extend(rooms.map(|(id, name)| (Room(id), format!("{} · {name}  #{id}", tr("Room")))));
+    let (active, label) = choices
+        .iter()
+        .find(|(part, _)| part == current)
+        .unwrap_or(&choices[0]);
+    *current = *active;
+    let popup = egui::ComboBox::from_id_salt("wall-side")
+        .width(ui.available_width())
+        .selected_text(label)
+        .truncate()
+        .show_ui(ui, |ui| {
+            ui.set_max_width(320.);
+            for (part, name) in &choices {
+                if ui.selectable_value(current, *part, name).clicked() {
+                    ui.close();
+                }
+            }
+        });
+    accessibility::choice(&popup.response, "Wall side", label);
+    popup.response.on_hover_text(label);
+    if matches!(*current, Left | Right) {
+        ui.label(sub("Looking from start to end."));
+    }
+    *current
+}
+
+pub(super) fn room_target(ui: &mut Ui, current: &mut SurfacePart, ceiling: bool) -> SurfacePart {
+    use SurfacePart::{Ceiling, Main};
+    section(ui, "Finish");
+    if !ceiling {
+        *current = Main;
+        return Main;
+    }
+    if *current != Ceiling {
+        *current = Main;
+    }
+    ui.horizontal(|ui| {
+        let w = (ui.available_width() - ui.spacing().item_spacing.x) * 0.5;
+        for (part, label) in [(Main, "Floor"), (Ceiling, "Ceiling")] {
+            if ui
+                .add_sized(
+                    vec2(w, 29.),
+                    egui::Button::selectable(*current == part, tr(label)),
+                )
+                .clicked()
+            {
+                *current = part;
+            }
+        }
+    });
+    *current
+}
+
 pub(super) fn picker(
     ui: &mut Ui,
     surfaces: &[&Surface],
@@ -53,16 +118,25 @@ pub(super) fn picker(
     });
     let same_color = surfaces.iter().all(|other| other.color == s.color);
     let mut edit = None;
-    ui.separator();
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         if tint_only {
             ui.label(tr("Tint"));
         } else {
-            ui.label(tr("Material"));
-            let current = tr(if mixed { "Mixed" } else { s.finish.label() });
+            let current = tr(if mixed {
+                "Mixed"
+            } else if s.texture.is_some() {
+                "Custom texture"
+            } else {
+                s.finish.label()
+            });
             let popup = egui::ComboBox::from_id_salt("finish")
-                .width(112.)
+                .width(
+                    ui.available_width()
+                        - ui.spacing().interact_size.x
+                        - ui.spacing().item_spacing.x,
+                )
                 .selected_text(current)
+                .truncate()
                 .show_ui(ui, |ui| {
                     ui.set_min_width(162.);
                     for entry in Finish::ALL {
@@ -88,12 +162,15 @@ pub(super) fn picker(
                     }
                 });
             accessibility::choice(&popup.response, "Material", current);
+            popup
+                .response
+                .on_hover_text(format!("{} · {current}", tr("Material")));
         }
         if let Some(color) = common::colour(ui, "Tint", surfaces.iter().map(|s| s.color)) {
             edit = Some(Edit::Colour(color));
         }
     });
-    let side = ((ui.available_width() - 35.) / 8.).floor();
+    let side = (ui.available_width() - 35.) / 8.;
     for row in PALETTE.chunks(8) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
@@ -101,7 +178,16 @@ pub(super) fn picker(
                 let (r, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
                 ui.painter().rect_filled(r, 4, rgb(*c));
                 let selected = same_color && s.color == *c;
-                if response.hovered() || selected {
+                if selected {
+                    let [red, green, blue] = c.map(u32::from);
+                    let contrast = if 299 * red + 587 * green + 114 * blue > 149000 {
+                        NAVY
+                    } else {
+                        WHITE
+                    };
+                    icon(ui.painter(), r.shrink(2.), "Check", contrast);
+                }
+                if response.hovered() || response.has_focus() || selected {
                     outline(ui.painter(), r.expand(1.5), 5, Stroke::new(1.8_f32, BLUE))
                 }
                 response.widget_info(|| {
@@ -112,7 +198,11 @@ pub(super) fn picker(
                         tr(name),
                     )
                 });
-                if response.on_hover_text(tr(name)).clicked() {
+                if response
+                    .on_hover_text(tr(name))
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .clicked()
+                {
                     edit = Some(Edit::Colour(*c));
                 }
             }

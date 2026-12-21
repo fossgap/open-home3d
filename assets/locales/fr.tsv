@@ -1368,16 +1368,16 @@ Furnish a room	Meubler une pièce
 Work without a mouse	Travailler sans souris
 Use Ctrl+K to insert by measurement. F6 selects the next object. F7 opens Inspect. Use Tab to move between fields and Enter to confirm a value.	Ctrl+K insère un objet par ses mesures. F6 sélectionne l’objet suivant. F7 ouvre Détails. Tab passe au champ suivant et Entrée valide la valeur.
 Trace a drawing	Reproduire un plan
-Choose File → Blueprint from image, SVG or PDF. Pick a page. In Project, calibrate from two points a known distance apart. Review the walls and openings before applying them.	Choisissez Fichier → Importer un plan, SVG ou PDF. Sélectionnez une page. Dans Projet, étalonnez la distance entre deux points connus. Vérifiez les murs et les ouvertures avant de valider.
+Choose Project → Import blueprint. Open an image, SVG or PDF page. Calibrate with two points a known distance apart, then review the walls and openings before applying them.	Dans Projet, cliquez sur Importer un plan de fond. Ouvrez une image, un SVG ou une page PDF. Étalonnez le plan avec deux points de distance connue, puis vérifiez les murs et les ouvertures avant de valider.
 Add a storey	Ajouter un étage
-Add a level in Project. Place stairs on the lower floor from Structure. In Inspect choose Fit height to next floor. Leave both landings clear.	Ajoutez un niveau dans Projet. Dans Structure, choisissez un escalier et placez-le au niveau inférieur. Dans Détails, sélectionnez Ajuster à l’étage supérieur. Dégagez les deux paliers.
+Choose Project → Levels → Add. Click the pencil beside a level to set its elevation. Place stairs on the lower floor and choose Fit height to next floor in Inspect. Keep both landings clear.	Choisissez Projet → Niveaux → Ajouter. Le crayon permet de régler l’altitude du niveau. Placez l’escalier au niveau inférieur. Dans Détails, sélectionnez Ajuster à l’étage supérieur. Dégagez les deux paliers.
 Try a layout	Essayer un aménagement
 Model a piece from photos	Créer un meuble à partir de photos
 Choose File → Furniture from photo. Mark the front outline and set the real width. Add a side view or a depth map to shape recesses.	Choisissez Fichier → Créer un meuble depuis une photo. Tracez le contour de face et indiquez la largeur réelle. Ajoutez une vue de côté ou une carte de profondeur pour former les creux.
 Estimate costs	Estimer le budget
 Open Project → Costs & shopping list. Set rates for finishes and check quantities, waste, labour and tax before exporting a CSV.	Ouvrez Projet → Budget et liste d’achats. Saisissez les tarifs des revêtements. Vérifiez les quantités, les chutes, la main-d’œuvre et les taxes avant d’exporter le CSV.
 Print and share	Imprimer et partager
-Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Save walkthrough. The HTML file opens offline in a browser.	Ctrl+P permet de vérifier le format du papier, l’échelle et les feuilles PDF. Pour une visite, choisissez Exporter → Enregistrer la visite. Le fichier HTML s’ouvre hors ligne dans un navigateur.
+Press Ctrl+P to check the paper size, scale and PDF sheets. For a tour, choose Export → Walkthrough → Save walkthrough. The HTML file opens offline in a browser.	Appuyez sur Ctrl+P pour vérifier le papier, l’échelle et les feuilles PDF. Choisissez Exporter → Visite → Enregistrer la visite pour créer un fichier HTML à ouvrir hors ligne dans un navigateur.
 Recover a design	Retrouver une version du projet
 Press Ctrl+H to preview earlier edits and saves. Save a copy before restoring a different version.	Ctrl+H affiche les modifications et les versions enregistrées. Enregistrez une copie avant de restaurer une autre version.
 New blank home	Nouveau logement vide
@@ -1726,3 +1726,61 @@ System fonts	Polices du système
 Font unavailable. Using Lato on this computer.	Police indisponible. Lato est utilisée sur cet ordinateur.
 Find and change fonts	Chercher et remplacer une police
 In Inspect, open Font and type part of a family name. Press Enter to use a match. Select several labels to format them together. If a family is missing, Lato is used until the original is available again.	Dans Détails, ouvrez Police et tapez une partie du nom. Appuyez sur Entrée pour choisir une police. Sélectionnez plusieurs étiquettes pour les mettre en forme ensemble. Lato remplace une police absente jusqu’à ce qu’elle soit de nouveau disponible.
+Project name	Nom du projet
+Visible	Visible
+Show	Afficher
+Unlock	Déverrouiller
+Back to project	Retour au projet
+Level settings	Réglages du niveau
+Level name	Nom du niveau
+Floor {value}	Étage {value}
+Project tools	Outils du projet
+Edit blueprint	Modifier le plan de fond
+New floor above	Niveau vierge au-dessus
+Remove “{value}” and its contents?	Supprimer « {value} » et tout son contenu ?
+Show blueprint	Afficher le plan de fond
+Scale and position	Échelle et position
+Wall detection	Détection des murs
+Replace blueprint…	Remplacer le plan de fond…
+Actions	Actions
+Dimensions	Dimensions
+Position	Position
+Finish	Finition
+Endpoints	Extrémités
+Both sides	Les deux faces
+Left side	Face gauche
+Right side	Face droite
+Select an object	Sélectionnez un objet
+Next object	Objet suivant
+Open layers	Ouvrir les calques
+Custom texture	Texture importée
+Inside bounds	Cotes intérieures
+Joinery	Menuiserie
+Wall side	Face du mur
+Cabinet layout	Agencement du meuble
+Room tools	Outils de la pièce
+These objects have no common fields. Open Actions to work with the selection.	Ces objets n’ont aucun réglage en commun. Ouvrez Actions pour modifier la sélection.
+Automatic pane count	Nombre de vitres auto.
+Empty floor	Niveau vide
+Texture…	Texture…
+Export {value}	Exporter en {value}
+Drawings	Plans et coupes
+Walkthrough	Visite
+Images and video	Images et vidéo
+Format	Format
+One file with geometry, materials and textures.	Un seul fichier pour la géométrie, les matériaux et les textures.
+Save PNG	Enregistrer en PNG
+Include textures in a ZIP file	Inclure les textures dans une archive ZIP
+Include project coordinates and north direction	Inclure les coordonnées du projet et la direction du nord
+Open the file in a browser to explore the home in 3D.	Ouvrez le fichier dans un navigateur pour visiter le logement en 3D.
+Capture the plan exactly as shown, including zoom, grid and labels.	Reproduisez le plan tel qu’il apparaît à l’écran, avec le zoom, la grille et les libellés.
+Set scale, paper size and floors in print preview. Save a PDF or export one sheet as SVG or PNG.	Réglez l’échelle, le papier et les niveaux dans l’aperçu avant impression. Enregistrez en PDF ou exportez une seule feuille en SVG ou en PNG.
+Project data for other tools. Images and 3D file contents are excluded.	Données du projet pour d’autres outils, sans le contenu des images et fichiers 3D.
+Quantities, dimensions and costs for the whole project.	Quantités, dimensions et coûts de tout le projet.
+Copy current floor	Copier le niveau actif
+{value} objects	{value} objets
+Back to export	Retour à l’export
+Edit a selection	Modifier une sélection
+In Inspect, use the eye to hide the selection or open Actions to copy or duplicate it. For a wall, pick a side or room under Wall finish. For a room, choose Floor or Ceiling before applying a finish or texture.	Dans Détails, cliquez sur l’œil pour masquer la sélection ou ouvrez Actions pour la copier ou la dupliquer. Pour un mur, choisissez une face ou une pièce dans Finition du mur. Pour une pièce, choisissez Sol ou Plafond avant d’appliquer une finition ou une texture.
+Choose an export format	Choisir un format d’export
+In Export, use Images and video for a render, Drawings for scaled sheets or a plan picture, 3D model for file exchange and Project details for CSV or JSON. Cancel the file chooser to return to the settings.	Dans Exporter, choisissez Images et vidéo pour un rendu, Plans et coupes pour un document à l’échelle ou une image du plan, Modèle 3D pour les échanges et Détails du projet pour le CSV ou le JSON. Annulez le choix du fichier pour revenir aux réglages.

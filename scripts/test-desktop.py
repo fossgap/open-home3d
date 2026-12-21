@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -93,6 +93,15 @@ class Window:
             if time.monotonic() >= deadline:
                 raise AssertionError(f"Editor did not reach {label}")
             time.sleep(.15)
+
+    def export(self, page):
+        """Open a category even when the editor remembers the previous selection."""
+        self.click(1357, 27)
+        rows = {"tour": 295, "render": 362, "drawings": 429, "model": 496, "details": 563}
+        self.click(430, rows[page])
+
+    def export_primary(self):
+        self.click(1035, 664)
 
     def wait_file_field(self, label):
         # The file chooser can take an extra frame to measure its contents
@@ -330,28 +339,28 @@ def exercise_batch(root):
         before = save()
         assert [i["kind"] for i in before] == ["sofa", "coffee"]
         window.shot("batch-selected")
-        window.click(20, 276)  # Lock both pieces.
-        window.click(110, 746)  # Inert while locked.
+        window.click(20, 215)  # Lock both pieces.
+        window.click(110, 778)  # Inert while locked.
         assert save() == [{**i, "locked": True} for i in before]
         window.shot("batch-lock")
-        window.click(20, 276)
+        window.click(20, 215)
         assert save() == before
 
         # Create a mixed lock, unlock in one click and use the colour
         # picker itself, in addition to the palette and material controls.
         window.key("Escape")
         window.click(400, 495)
-        window.click(19, 206)
+        window.click(19, 215)
         assert [i["locked"] for i in save()] == [True, False]
         xdo("keydown", "shift")
         window.click(505, 488)
         xdo("keyup", "shift")
         window.shot("batch-partly-locked")
-        window.click(51, 306)
+        window.click(51, 241)
         assert save() == before
-        window.click(211, 673)
+        window.click(221, 711)
         window.shot("batch-colour")
-        window.click(418, 407)
+        window.click(418, 445)
         window.key("Escape")
         picked = save()
         color = picked[0]["surface"]["color"]
@@ -359,42 +368,42 @@ def exercise_batch(root):
         assert picked == [{**i, "surface": {**i["surface"], "color": color}} for i in before]
         window.key("ctrl+z")
         assert save() == before
-        window.click(110, 746)
+        window.click(110, 778)
         blue = save()
         assert blue == [{**i, "surface": {**i["surface"], "color": [64, 102, 155]}} for i in before]
         window.key("ctrl+z")
         assert save() == before
         window.key("ctrl+y")
         assert save() == blue
-        number(352, 2200)  # Same as the first piece, different from the second.
+        number(412, 2200)  # Same as the first piece, different from the second.
         assert save() == [{**i, "width": 2200} for i in blue]
         window.key("ctrl+z")
-        number(476, 2350)  # Change the centre without collapsing the arrangement.
+        number(545, 2350)  # Change the centre without collapsing the arrangement.
         shifted = save()
         assert shifted == [{**i, "pos": [i["pos"][0]+300, i["pos"][1]]} for i in blue], shifted
-        window.click(111, 671)
-        window.click(136, 574)  # Linen, already the first material.
+        window.click(111, 711)
+        window.click(111, 615)  # Linen, already the first material.
         linen = save()
         assert linen == [{**i, "surface": {**i["surface"], "finish": "linen"}} for i in shifted]
-        window.click(64, 817)
-        window.click(92, 742)  # Save current finish
+        window.click(64, 844)
+        window.click(92, 769)  # Save current finish
         assert save() == linen
         with zipfile.ZipFile(path) as archive:
             swatch, = json.loads(archive.read("project.json"))["swatches"]
             assert swatch["surface"] == linen[0]["surface"]
-        window.click(141, 711)
-        window.click(72, 817)
+        window.click(141, 744)
+        window.click(72, 844)
         window.shot("batch-saved")
-        window.click(104, 784)
+        window.click(104, 810)
         assert save() == linen
-        window.click(66, 781)
+        window.click(66, 811)
         window.move(172, 622)
         xdo("click", "--repeat", "12", "--delay", "100", 5)
         time.sleep(.8)
         window.shot("batch-advanced")
         src = root / "tint.png"
         Image.new("RGB", (37, 29), (75, 141, 65)).save(src)
-        window.click(92, 719)
+        window.click(151, 840)
         choose_path(window, src, "batch-texture")
         textured = save()
         tex = textured[0]["surface"]["texture"]
@@ -442,27 +451,28 @@ def exercise_batch_arch(root):
     with editor("arch-batch", path) as window:
         before = read(path)
         select_pair((428, 505), (679, 499))
-        window.click(102, 354)
+        window.click(181, 409)
         window.shot("batch-ceiling")
-        window.click(111, 474)
+        window.click(111, 508)
         painted = saved()
         assert painted["rooms"] == [{**r, "ceiling": {**r["ceiling"], "color": blue}}
                                     for r in before["rooms"]]
         assert painted["walls"] == before["walls"]
         select_pair((336, 405), (662, 405))
-        window.click(88, 363)
+        window.click(88, 412)
+        window.click(88, 485)  # Left side
         window.shot("batch-left")
-        window.click(111, 509)
+        window.click(111, 531)
         left = saved()
         assert left["walls"] == [
             {**w, "left": {**w["surface"], "color": blue}} if i < 2 else w
             for i, w in enumerate(before["walls"])]
         assert left["rooms"] == painted["rooms"]
         select_pair((449, 405), (581, 503))
-        number(498, 37)
-        window.click(20, 461)
-        number(569, 4)
-        number(606, 2)
+        number(546, 37)
+        window.click(20, 512)
+        number(613, 4)
+        number(647, 2)
         window.shot("batch-panes")
         result = saved()
         originals = [o for w in left["walls"] for o in w["openings"]]
@@ -688,7 +698,7 @@ def exercise_visibility(root):
         initial = window.shot("visible")
         find()
         window.shot("visibility-inspect")
-        window.click(224, 171)  # Hide
+        window.click(160, 179)  # Hide
         hidden = save()
         assert [i["id"] for i in hidden["items"] if i.get("hidden")] == [sofa["id"]]
         frame = window.shot("visibility-hidden")
@@ -857,6 +867,13 @@ def exercise_rulers(root):
         inches = window.shot("rulers-inches")
         assert ImageChops.difference(inches.crop(top), feet.crop(top)).getbbox()[2] > 420
         window.key("ctrl+z")
+        # A slow zoom can span the autosave interval. Let the editor clear
+        # the undone unit change before this fixture terminates the process.
+        journal = Path(str(path) + ".autosave")
+        deadline = time.monotonic() + 6
+        while journal.exists() and time.monotonic() < deadline:
+            time.sleep(.1)
+        assert not journal.exists()
         assert path.read_bytes() == original
     with editor("rulers-reopen", path) as window:
         reopened = window.shot("rulers-reopened")
@@ -1289,10 +1306,10 @@ def exercise_openings(root):
     with editor("doors", path) as window:
         window.click(581, 506)
         before = window.shot("door-before")
-        window.click(130, 375)
-        window.click(95, 446)
-        window.click(20, 447)
-        window.click(20, 483)
+        window.click(130, 467)
+        window.click(95, 540)
+        window.click(20, 533)
+        window.click(20, 566)
         window.key("ctrl+s")
         opened = window.shot("door-glazed")
         door = current()
@@ -1300,7 +1317,7 @@ def exercise_openings(root):
         delta = ImageChops.difference(before, opened)
         for rect in [(478,427,692,588), (1060,380,1280,655)]:
             assert sum(ImageStat.Stat(delta.crop(rect)).mean) > .3, rect
-        window.drag(175, 410, -100, 0)
+        window.drag(161, 500, -116, 0)
         window.key("ctrl+s")
         window.shot("door-closed")
         assert current()["joinery"]["open"] == 0, current()
@@ -1413,11 +1430,11 @@ f 11 12 13 14""")
         assert door["source"]["name"] == "Oak door"
         assert door["joinery"]["original"] and door["joinery"]["open"] == 0
         assert door["joinery"]["price"] == 198.5
-        window.drag(82, 410, 104, 0)
+        window.drag(80, 500, 140, 0)
         window.key("ctrl+s")
         raised, = current()
         assert raised["joinery"]["open"] == 100, raised
-        window.click(20, 447)
+        window.click(20, 533)
         window.key("ctrl+s")
         mirrored, = current()
         assert mirrored["joinery"]["right"] and mirrored["source"] == door["source"]
@@ -2419,16 +2436,77 @@ def exercise_concurrent(root):
         assert len(backups) == 2, backups
 
 
+def exercise_outputs(root):
+    """Run the new export routes and check actual content, scope and KMZ privacy."""
+    from xml.etree import ElementTree
+    path = prototype(root, "export-source")
+    source = path.read_bytes()
+    with zipfile.ZipFile(path) as data:
+        original = json.loads(data.read("project.json"))
+
+    def write(filename):
+        destination = root / filename
+        window.export_primary()
+        choose_path(window, destination, "outputs-" + filename + "-chooser")
+        deadline = time.monotonic() + 15
+        while not destination.exists() and time.monotonic() < deadline:
+            time.sleep(.15)
+        assert destination.exists(), filename
+        return destination
+
+    def coordinates(filename):
+        with zipfile.ZipFile(write(filename)) as data:
+            kml, = [name for name in data.namelist() if name.endswith(".kml")]
+            xml = ElementTree.fromstring(data.read(kml))
+            return tuple(float(xml.find(".//{*}" + field).text) for field in ("latitude", "longitude"))
+
+    with editor("outputs", path) as window:
+        reference = window.shot("outputs-original").crop((258, 147, 840, 866))
+        window.export("drawings")
+        window.export_primary()
+        window.shot("outputs-print")
+        window.key("Escape")  # Back to Drawings, with no new Export click
+        window.click(788, 307)  # Exact plan picture
+        window.export_primary()
+        window.wait_file_field("outputs-cancel-picture")
+        window.key("Escape")  # Cancel only the file chooser, keep Picture selected
+        picture = Image.open(write("screen.png")).convert("RGB")
+        assert picture.size == reference.size
+        assert ImageChops.difference(picture, reference).getbbox() is None
+
+        window.export("model")
+        window.click(945, 306)
+        window.click(681, 524)  # KMZ
+        window.click(600, 342)  # Explicitly include coordinates on this export
+        window.shot("outputs-located")
+        location = coordinates("located.kmz")
+        assert location == (original["sun"]["latitude"], original["sun"]["longitude"])
+        window.export("model")
+        window.shot("outputs-neutral")
+        assert coordinates("anonymous.kmz") == (0., 0.)
+
+        window.export("details")
+        rows = list(csv.reader(write("list.csv").read_text().splitlines()))
+        assert rows and len(rows[0]) > 5
+        window.export("details")
+        window.click(812, 307)
+        data = json.loads(write("details.json").read_text())
+        assert data["name"] == original["name"] and data["levels"] == original["levels"]
+        assert path.read_bytes() == source
+
+
 def exercise_exchange(root):
     """Use the desktop export menu, measured file review and catalogue transaction."""
     house = root / "Scene.oh3d"
     sp.run([binary, "example", house, "--duplex"], check=True)
     with editor("exchange-menu", house) as window:
-        window.click(1347, 27)
-        window.click(837, 632)
+        window.export("model")
+        window.click(904, 307)
         window.shot("exchange-formats")
-        window.click(880, 343)
-        window.shot("exchange-file")
+        window.click(754, 452)  # COLLADA
+        window.click(600, 341)  # ZIP with textures
+        window.export_primary()
+        window.wait_file_field("exchange-file")
         window.key("Return")
         with zipfile.ZipFile(house) as z:
             dest = root / (json.loads(z.read("project.json"))["name"] + ".dae.zip")
@@ -2844,13 +2922,9 @@ def exercise_cameras(root):
     lamp_panel(reference, project)
     source, = read(project)["shots"]
 
-    def settings(window):
-        window.click(1357, 27)
-        window.click(600, 421)
-
-    def visit(window, y, name):
-        settings(window)
-        window.click(675, y)
+    def visit(window, name):
+        window.export("render")
+        window.click(775, 517)
         time.sleep(1.1)
         image = window.shot(name)
         for x in (903, 1112, 1345):
@@ -2859,13 +2933,13 @@ def exercise_cameras(root):
                 assert r > max(135, g*1.35, b*1.35), (x, yy, r, g, b)
 
     with editor("cameras", project) as window:
-        visit(window, 520, "cameras-panel")
-        settings(window)
-        window.click(571, 555)  # Record that exact view as a second stop.
+        visit(window, "cameras-panel")
+        window.export("render")
+        window.click(670, 481)  # Record that exact view as a second stop.
         window.key("ctrl+s")
         assert read(project)["shots"] == [source, source]
-        settings(window)
-        window.click(744, 502)
+        window.export("render")
+        window.click(830, 517)
         time.sleep(.8)
         window.shot("cameras-draft")
         window.click(1025, 518)
@@ -2873,7 +2947,7 @@ def exercise_cameras(root):
         time.sleep(.9)
         window.shot("cameras-lens")
         window.click(404, 608)
-        window.click(835, 502)  # Move the edited view to second place.
+        window.click(914, 517)  # Move the edited view to second place.
         window.shot("cameras-reordered")
         window.key("Escape")
         window.key("ctrl+s")
@@ -2892,7 +2966,7 @@ def exercise_cameras(root):
         window.key("ctrl+s")
         assert read(project)["shots"] == [first, second]
     with editor("cameras-reopened", project) as window:
-        visit(window, 502, "cameras-restored")
+        visit(window, "cameras-restored")
         assert read(project)["shots"] == [first, second]
 
 
@@ -2916,14 +2990,13 @@ def exercise_preview(root):
             time.sleep(.4)
 
     with editor("preview", project) as window:
-        window.click(1357, 27)
-        window.click(600, 421)
-        window.click(717, 445)  # Make comparisons independent of the installed adapters.
-        window.click(642, 642)
+        window.export("render")
+        window.click(802, 446)  # Make comparisons independent of the installed adapters.
+        window.click(945, 664)
         verify(window, "orbit", 229, "--samples", "4")
         window.click(618, 698)  # Back to settings
-        window.click(763, 297)
-        window.click(642, 660)
+        window.click(835, 317)
+        window.click(945, 664)
         first = verify(window, "first", 193, "--samples", "1", "--shot", "1")
         # Supersede an in-flight frame and check that stale work is discarded.
         window.click(639, 646)
@@ -2933,8 +3006,8 @@ def exercise_preview(root):
         window.click(411, 610)
         verify(window, "first-again", 193, "--samples", "1", "--shot", "1")
         window.key("Escape")
-        window.click(640, 280)
-        window.click(642, 642)
+        window.click(736, 317)
+        window.click(945, 664)
         verify(window, "panorama", 251, "--samples", "1", "--panorama")
         window.click(418, 676)  # Use original export settings, not preview size.
         destination = root / "full.png"
@@ -2959,18 +3032,17 @@ def exercise_movie(root):
     stride = 960*540*4+32
 
     def begin(window):
-        window.click(1357, 27)
-        window.click(600, 421)
-        window.click(717, 445)  # CPU
-        window.click(763, 297)  # Video
-        window.click(724, 462)  # Recovery
-        window.click(595, 389)
-        window.click(600, 465)  # 960 pixels
-        window.click(589, 461)
+        window.export("render")
+        window.click(802, 446)  # CPU
+        window.click(835, 317)  # Video
+        window.click(810, 499)  # Recovery
+        window.click(693, 427)
+        window.click(679, 500)  # 960 pixels
+        window.click(676, 499)
         xdo("key", "--delay", "80", "ctrl+a", "1", "Return")
         time.sleep(.5)
         window.shot("movie-setup")
-        window.click(541, 660)
+        window.export_primary()
         window.click(632, 592)
         window.key("ctrl+a")
         xdo("type", "--delay", "20", str(path))
@@ -3045,11 +3117,9 @@ def exercise_slabs(root):
     with editor("slabs", path) as window:
         opened = visit_loft("opening")
         window.click(176, 124)
-        bottom()
-        window.click(47, 821)
-        bottom()
+        window.click(225, 273)  # Edit Loft
         window.shot("slab-settings")
-        window.click(180, 746)
+        window.click(180, 335)
         window.key("ctrl+a")
         xdo("type", "--delay", "48", "235")
         window.key("Return")
@@ -3065,7 +3135,7 @@ def exercise_slabs(root):
         window.key("Return")
         bottom()
         window.shot("slab-inspect")
-        window.click(20, 627)
+        window.click(20, 614)
         verify(False, 235)
         closed = visit_loft("closed")
         for rect in [(451, 423, 536, 568), (992, 421, 1270, 620)]:
@@ -3103,7 +3173,7 @@ def exercise_treads(root):
         choose()
         verify(True)
         before = window.shot("connected-treads")
-        window.click(19, 568)  # Walk on treads, no false chest warning
+        window.click(19, 581)  # Walk on treads, no false chest warning
         verify(False)
         after = window.shot("off-treads")
         region = (417, 270, 675, 735)
@@ -3147,10 +3217,10 @@ def exercise_duplex(root):
         time.sleep(.5)
         restored = window.shot("duplex-return").crop(viewport)
         assert difference(orbit, restored) < 5, "Orbit did not return to the ground floor"
-        window.click(1357, 27)
-        window.click(532, 284)  # Include all levels
+        window.export("tour")
+        window.click(600, 388)  # Include all levels
         window.shot("duplex-export")
-        window.click(586, 344)
+        window.export_primary()
         window.click(630, 592)
         window.key("ctrl+a")
         path = root / "tour.html"
@@ -3170,11 +3240,10 @@ def exercise_duplex(root):
 
         # Orbit at the default angle. The interactive render dialog and CLI
         # must agree on camera framing, floor scope, lighting and settings.
-        window.click(1357, 27)
-        window.click(600, 421)
-        window.click(515, 373)  # Include all levels for the still, too.
+        window.export("render")
+        window.click(600, 375)  # Include all levels for the still, too.
         window.shot("duplex-render")
-        window.click(550, 642)
+        window.export_primary()
         window.click(630, 592)
         # Key down and up can both arrive in one editor update. A missing
         # folder must leave the field ready to correct without another click.
@@ -3217,7 +3286,7 @@ def exercise_structure(root):
     with editor("rowan", path) as window:
         find(window, "Hall stairs")
         before = window.shot("rowan-hall")
-        window.click(19, 548)
+        window.click(19, 620)
         window.key("ctrl+s")
         assert not hall()["open_risers"]
         after = window.shot("rowan-solid")
@@ -3227,8 +3296,8 @@ def exercise_structure(root):
         window.key("ctrl+z")
         window.key("ctrl+s")
         assert hall()["open_risers"]
-        window.click(230, 415)
-        window.click(104, 631)
+        window.click(218, 499)
+        window.click(104, 715)
         window.key("ctrl+s")
         assert hall()["layout"] == "spiral_right" and hall()["flight_width"] == 900
         spiral = window.shot("rowan-spiral")
@@ -3285,6 +3354,89 @@ def exercise_sheets(root):
         assert cli.read_bytes() == pdf.read_bytes()
 
 
+def exercise_project(root):
+    """Persist the overview, floor-specific settings and separate layer toggles."""
+    path = prototype(root, "storeys")
+
+    def saved():
+        window.key("ctrl+s")
+        with zipfile.ZipFile(path) as data:
+            return json.loads(data.read("project.json"))
+
+    def replace(x, y, text):
+        window.click(x, y)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "45", text)
+        window.key("Return")
+
+    with editor("project", path) as window:
+        window.click(170, 125)
+        replace(72, 196, "Garden house")
+        window.click(188, 403)  # Furniture visibility
+        window.click(225, 403)  # Furniture lock
+        first = saved()
+        assert first["name"] == "Garden house"
+        ground, = first["levels"]
+        assert ground["layers"][1] == {"hidden": True, "locked": True}
+        assert all(layer == {"hidden": False, "locked": False} for layer in ground["layers"][2:])
+        window.click(188, 403)
+        window.click(225, 403)
+        window.click(18, 307)  # Show all levels before a second floor exists.
+        window.click(216, 240)  # Add
+        window.shot("project-add")
+        window.click(239, 348)  # Copy floor
+        original, copied = saved()["levels"]
+        assert original["id"] != copied["id"] and copied["elevation"] == 2800
+        assert len(copied["rooms"]) == len(original["rooms"]) > 0
+        view = (870, 170, 1400, 815)
+        both = window.shot("project-overview").crop(view)
+        window.click(18, 342)
+        upper_only = window.shot("project-one-visible").crop(view)
+        assert sum(ImageStat.Stat(ImageChops.difference(both, upper_only)).mean) > 10
+        assert saved()["levels"] == [original, copied]
+        window.click(225, 272)  # The new upper level is first in elevation order.
+        replace(78, 235, "Studio")
+        replace(188, 269, "3100")
+        window.click(19, 369)  # Explicit ceiling height
+        replace(188, 401, "2400")
+        window.shot("project-level")
+        edited = saved()
+        lower, upper = edited["levels"]
+        assert lower == original and upper["name"] == "Studio" and upper["elevation"] == 3100
+        assert upper["storey"]["ceiling"] == 2400
+        window.key("Escape")
+        window.click(225, 272)
+        window.click(65, 641)
+        window.shot("project-delete-confirmation")
+        window.click(45, 704)  # Cancel
+        assert saved() == edited
+        window.click(65, 641)
+        window.click(120, 704)
+        assert saved()["levels"] == [original]
+        window.key("ctrl+z")
+        assert saved() == edited
+
+    with editor("project-reopen", path) as window:
+        window.click(170, 125)
+        window.click(92, 271)
+        window.shot("project-switch")
+        assert saved() == edited
+
+        # Add below the lowest and above the highest even when starting
+        # on the opposite floor. The fifth row scrolls past the first four.
+        for y in [313, 313, 277]:
+            window.click(216, 240)
+            window.click(235, y)
+        growing = saved()["levels"]
+        assert [floor["elevation"] for floor in growing] == [0, 3100, -2800, -5600, 5900]
+        assert len({floor["name"] for floor in growing}) == 5
+        window.shot("project-five-floors")
+        window.click(214, 272)  # Edit the active top level beside the scrollbar
+        replace(76, 234, "Roof terrace")
+        growing[-1]["name"] = "Roof terrace"
+        assert saved()["levels"] == growing
+
+
 def exercise_costs(root):
     path = root / "rates.oh3d"
     dest = root / "rates.csv"
@@ -3297,10 +3449,7 @@ def exercise_costs(root):
 
     def open_editor(window):
         window.click(173, 125)
-        window.move(90, 708)
-        xdo("click", "--repeat", "6", "5")
-        time.sleep(.8)
-        window.click(83, 675)  # Costs & shopping list, above Design history
+        window.click(83, 668)  # Costs & shopping list
 
     def number(x, y, value):
         window.click(x, y)
@@ -3395,15 +3544,15 @@ def exercise_cabinet(root):
         xdo("type", "--delay", "35", "Wardrobe")
         time.sleep(.4)
         window.key("Return")
-        window.click(92, 428)
-        window.click(20, 438)
-        window.click(36, 655)
+        window.click(92, 481)
+        window.click(20, 513)
+        window.click(36, 715)
         window.key("ctrl+s")
         inner = wardrobe()["construction"]
         assert inner["type"] == "cabinet" and not inner["show_doors"], inner
         assert [b["rail"] for b in inner["bays"]] == [False, True, True], inner
         window.shot("cabinet-open")
-        window.click(79, 789)
+        window.click(79, 833)
         window.key("ctrl+s")
         assert not any(b["rail"] for b in wardrobe()["construction"]["bays"])
         window.key("ctrl+z")
@@ -3413,6 +3562,97 @@ def exercise_cabinet(root):
             window.key("ctrl+z")
         window.key("ctrl+s")
         assert wardrobe() == before
+
+
+def exercise_inspector(root):
+    """Direct edits, swatches and imported textures all follow the chosen room face."""
+    path = prototype(root, "ceiling")
+    src = root / "overhead.png"
+    Image.new("RGB", (37, 29), (213, 232, 241)).save(src)
+
+    def room():
+        return next(r for r in read(path)["rooms"] if r["name"] == "Living room")
+
+    def save():
+        window.key("ctrl+s")
+        return room()
+
+    initial = room()
+    with editor("inspector", path) as window:
+        window.click(442, 440)
+        window.click(176, 463)  # Ceiling
+        window.click(112, 562)
+        painted = save()
+        assert painted == {**initial, "ceiling": {**initial["ceiling"], "color": [64, 102, 155]}}
+        window.shot("ceiling-painted")
+        window.click(89, 632)  # Saved finishes
+        window.click(96, 666)
+        assert save() == painted
+        with zipfile.ZipFile(path) as data:
+            swatch, = json.loads(data.read("project.json"))["swatches"]
+            assert swatch["surface"] == painted["ceiling"]
+        window.click(140, 529)
+        assert save()["ceiling"] != painted["ceiling"]
+        window.click(89, 632)
+        window.shot("ceiling-swatches")
+        window.click(112, 712)
+        assert save() == painted
+        window.click(149, 632)
+        choose_path(window, src, "ceiling-texture")
+        textured = save()
+        assert textured["surface"] == initial["surface"]
+        assert textured["ceiling"]["texture"]
+        window.key("ctrl+z")
+        assert save() == painted
+        window.click(56, 463)  # Floor
+        window.click(141, 529)
+        result = save()
+        assert result["ceiling"] == painted["ceiling"]
+        assert result["surface"] != painted["surface"]
+        window.key("ctrl+z")
+        assert save() == painted
+        window.shot("floor-restored")
+
+    # The pinned Actions menu must keep the selection and affect only its members.
+    path = prototype(root, "action-menu")
+    with editor("actions", path) as window:
+        def saved():
+            window.key("ctrl+s")
+            with zipfile.ZipFile(path) as data:
+                return json.loads(data.read("project.json"))
+
+        def invoke(y):
+            window.click(211, 178)
+            window.click(216, y)
+            return saved()
+
+        window.click(53, 307)
+        window.click(407, 488)
+        original, = saved()["levels"][0]["items"]
+        duplicate = invoke(251)
+        first, second = duplicate["levels"][0]["items"]
+        assert first == original and second["id"] != original["id"]
+        rotated = invoke(286)
+        first, turned = rotated["levels"][0]["items"]
+        assert first == original and turned["id"] == second["id"]
+        assert (turned["angle"] - second["angle"]) % 360 == 90
+        preset = invoke(323)
+        stored, = preset["custom"]
+        assert stored["angle"] == 0 and stored["surface"] == turned["surface"]
+        assert preset["levels"] == rotated["levels"]
+        assert invoke(373)["levels"][0]["items"] == [original]
+        window.key("ctrl+z")
+        assert saved() == preset
+        window.shot("actions-reverted")
+        window.click(416, 471)
+        window.key("h")
+        window.click(173, 125)
+        hidden = saved()["levels"][0]["items"]
+        assert [item["id"] for item in hidden if item.get("hidden")] == [turned["id"]]
+        window.click(84, 500)
+        window.shot("project-restore")
+        window.click(129, 589)
+        assert saved() == preset
 
 
 def exercise_finishes(root):
@@ -3425,8 +3665,9 @@ def exercise_finishes(root):
     before = partition()
     with editor("finishes", path) as window:
         window.click(581, 445)
-        window.click(89, 632)  # Left viewed from the start of this wall
-        window.click(111, 786)
+        window.click(89, 532)
+        window.click(89, 606)  # Left viewed from the start of this wall
+        window.click(111, 651)
         window.key("ctrl+s")
         blue = {**before, "left": {"color": [64, 102, 155], "finish": "matte"}}
         assert partition() == blue, partition()
@@ -3434,16 +3675,17 @@ def exercise_finishes(root):
         window.key("ctrl+s")
         assert partition() == before
         window.key("ctrl+y")
-        window.click(142, 633)
-        window.click(141, 748)
+        window.click(142, 532)
+        window.click(142, 642)
+        window.click(141, 618)
         window.shot("partition")
         window.key("ctrl+s")
         both = partition()
         assert "right" in both and both["right"] != both["left"], both
         assert {k: v for k, v in both.items() if k != "right"} == blue
-        window.click(202, 632)  # Room > Bedroom
-        window.click(213, 671)
-        window.click(142, 742)  # Terracotta on this stretch only
+        window.click(202, 532)  # Room > Bedroom
+        window.click(142, 678)
+        window.click(142, 618)  # Terracotta on this stretch only
         window.key("ctrl+s")
         rooms = {r["name"]: r for r in read(path)["rooms"]}
         assert rooms["Bedroom"]["wall_finishes"]["8"]["color"] != both["left"]["color"]
@@ -3471,11 +3713,11 @@ def exercise_trim(root):
         window.click(85, 698)
         scroll(window)
         window.shot("trim-before")
-        window.click(179, 314)
+        window.click(179, 445)
         window.key("ctrl+a")
         xdo("type", "--delay", "45", "850")
         window.key("Return")
-        window.click(105, 668)
+        window.click(105, 764)
         window.key("ctrl+s")
         saved = boards()
         assert saved["left"] == saved["right"] and saved["left"]["height"] == 850, saved
@@ -3486,7 +3728,7 @@ def exercise_trim(root):
         window.key("ctrl+y")
         window.key("ctrl+s")
         assert boards() == saved
-        window.click(108, 704)
+        window.click(108, 798)
         window.key("ctrl+s")
         assert boards() is None, boards()
         verify_project(path, 0)
@@ -3500,9 +3742,9 @@ def exercise_surfaces(root):
     default = floor()
     with editor("surface", path) as window:
         window.click(442, 440)
-        window.click(71, 443)
+        window.click(71, 594)
         before = window.shot("surface-default")
-        for y, value in [(479, 18), (516, 45), (552, 90), (590, 25)]:
+        for y, value in [(628, 18), (662, 45), (696, 90), (730, 25)]:
             window.click(186, y)
             window.key("ctrl+a")
             xdo("type", "--delay", "45", str(value))
@@ -3522,9 +3764,9 @@ def exercise_surfaces(root):
         assert floor() == saved
     with editor("surface-reopen", path) as window:
         window.click(442, 440)
-        window.click(71, 443)
+        window.click(71, 594)
         window.shot("surface-reopened")
-        window.click(112, 665)
+        window.click(112, 798)
         window.key("ctrl+s")
         assert floor() == default, floor()
 
@@ -3539,16 +3781,19 @@ def exercise_maps(root):
 
     def show(window):
         window.click(442, 440)
-        window.click(71, 443)
-        window.click(75, 662)
+        window.click(71, 594)
+        window.click(75, 797)
+        window.move(156, 625)
+        xdo("click", "--repeat", 10, "--delay", 80, 5)
+        time.sleep(.8)
 
     layers = {}
     with editor("maps", path) as window:
         show(window)
         before = window.shot("maps-before")
         for i, (name, y, colour) in enumerate([
-            ("normal", 735, (137, 186, 239)), ("orm", 771, (255, 170, 81)),
-            ("emissive", 808, (150, 18, 60)), ("texture", 699, (28, 33, 72))
+            ("normal", 528, (137, 186, 239)), ("orm", 561, (255, 170, 81)),
+            ("emissive", 594, (150, 18, 60)), ("texture", 495, (28, 33, 72))
         ]):
             src = root / (name + ".png")
             Image.new("RGB", (10+i*7, 17+i*3), colour).save(src)
@@ -3571,7 +3816,7 @@ def exercise_maps(root):
         diff = ImageChops.difference(after, before).crop((850, 150, 1438, 866))
         assert sum(ImageStat.Stat(diff).mean) > 3, "The material must change in 3D"
         saved = floor()
-        window.click(180, 735)
+        window.click(180, 528)
         window.key("ctrl+s")
         assert "normal" not in floor()["maps"] and floor()["texture"] == saved["texture"]
         window.key("ctrl+z")
@@ -3584,7 +3829,7 @@ def exercise_maps(root):
         reopened = window.shot("maps-reopened")
         diff = ImageChops.difference(reopened, after).crop((850, 150, 1438, 866))
         assert sum(ImageStat.Stat(diff).mean) < 3, ImageStat.Stat(diff).mean
-        window.click(185, 699)
+        window.click(185, 428)
         window.key("ctrl+s")
         assert floor().get("texture") is None and floor()["maps"] == layers, floor()
         verify_project(path, 0)
@@ -3767,25 +4012,25 @@ def exercise_ink(root):
     path, image = scan_fixture(root, True)
     with editor("ink", path) as window:
         load_scan(window, image)
-        window.click(19, 482)
-        window.click(54, 519)
+        window.click(19, 619)
+        window.click(54, 652)
         window.move(119, 750)
         xdo("click", "--repeat", 14, "--delay", 80, 5)
         time.sleep(.9)
         region = (286, 192, 800, 809)
         automatic = window.shot("ink-automatic").crop(region)
-        window.click(190, 375)
-        window.click(148, 443)  # Dark lines
+        window.click(190, 578)
+        window.click(148, 651)  # Dark lines
         dark = window.shot("ink-dark").crop(region)
-        window.click(190, 375)
-        window.click(145, 477)  # Light lines
+        window.click(190, 578)
+        window.click(145, 687)  # Light lines
         light = window.shot("ink-light").crop(region)
         # Count wall pixels darker than the grid. Blank space occupies
         # most of the canvas and would dilute a whole-image average.
         assert ImageChops.difference(automatic, light).getbbox() is None
         assert sum(light.convert("L").histogram()[:190]) > 4000
         assert sum(dark.convert("L").histogram()[:190]) == 0
-        window.click(69, 551)
+        window.click(69, 744)
         time.sleep(.8)
         window.shot("ink-review")
         window.click(46, 218)
@@ -3804,8 +4049,50 @@ def exercise_blueprint(root):
     guarded.mkdir()
     path, image = scan_fixture(guarded, False)
     with editor("corrected-scan", path) as window:
+        def save():
+            window.key("ctrl+s")
+            return read(path)
+
         load_scan(window, image)
-        window.click(92, 553)
+        original = save()
+        window.click(200, 421)  # Percentage input must accept fractional precision.
+        xdo("key", "ctrl+a")
+        xdo("type", "--delay", "60", "37.25")
+        window.key("Return")
+        assert math.isclose(save()["blueprint"]["opacity"], .3725, abs_tol=1e-6)
+        window.key("ctrl+z")
+        assert save() == original
+
+        # A layer lock blocks editing. Hiding the drawing still permits
+        # measuring a known span on the underlying plan.
+        window.key("Escape")
+        window.click(225, 470)  # Lock blueprint
+        locked = save()
+        assert locked["layers"][3]["locked"]
+        window.click(96, 602)
+        window.shot("blueprint-locked")
+        window.drag(170, 395, 45, 0)
+        assert save() == locked
+        window.click(47, 280)  # Unlock
+        assert save() == original
+        window.key("Escape")
+        window.click(185, 470)  # Hide blueprint
+        hidden = save()
+        assert hidden["layers"][3]["hidden"]
+        window.click(96, 602)
+        window.click(81, 487)  # Calibrate
+        window.click(450, 476)
+        window.click(580, 476)
+        window.click(53, 556)  # Set scale
+        scaled = save()
+        assert math.isclose(scaled["blueprint"]["width"], 3600., abs_tol=1.)
+        assert scaled["layers"] == hidden["layers"]
+        window.key("ctrl+z")
+        assert save() == hidden
+        window.click(57, 256)  # Show blueprint
+        assert save() == original
+
+        window.click(92, 686)
         time.sleep(.8)
         window.click(19, 304)  # Correct a candidate before opening inference.
         window.move(1, 150)
@@ -3824,7 +4111,7 @@ def exercise_blueprint(root):
     with editor("blueprint", path) as window:
         load_scan(window, image)
         window.shot("scan-loaded")
-        window.click(92, 553)
+        window.click(92, 686)
         time.sleep(.8)
         first = window.shot("gaps-open")
         window.click(106, 250)  # Find doors and windows from the first review
@@ -3894,25 +4181,22 @@ def exercise_pages(root):
         time.sleep(.25)
         window.click(560, 667)
         time.sleep(.55)
-        window.move(130, 777)
-        xdo("click", "--repeat", 16, "--delay", 70, 5)
-        time.sleep(.8)
         window.shot("second-plan")
         window.key("ctrl+s")
         second = read(path)["blueprint"]
         assert second["pdf"] == {"page": 2, "pages": 9}, second
         pdf.rename(root / "moved-book.pdf")
-        window.click(132, 554)
+        window.click(69, 256)
         xdo("key", "ctrl+a", "3", "Return")
         time.sleep(.3)
-        window.click(211, 552)
+        window.click(140, 256)
         time.sleep(.45)
         window.shot("third-plan")
         window.key("ctrl+s")
         third = read(path)["blueprint"]
         assert third["pdf"]["page"] == 3 and third["asset"] != second["asset"], third
         assert third["original"] == second["original"]
-        window.click(104, 591)
+        window.click(104, 288)
         window.shot("adjust-page")
         window.drag(454, 228, 134, 64)
         window.drag(985, 228, -134, 64)
@@ -3940,21 +4224,16 @@ def exercise_pages(root):
         assert read(path)["blueprint"] == fixed
     with editor("reopen-page", path) as window:
         window.click(170, 127)
-        window.move(130, 777)
-        xdo("click", "--repeat", 16, "--delay", 70, 5)
-        time.sleep(.8)
+        window.click(98, 602)  # Edit the blueprint on this level
         window.shot("corrected-reopen")
-        window.click(105, 555)
+        window.click(105, 289)
         xdo("windowsize", window.id, 860, 550)
         time.sleep(.8)
         assert window.shot("page-compact").size == (860, 550)
         window.key("Escape")
         xdo("windowsize", window.id, 1440, 900)
         time.sleep(.8)
-        window.move(130, 777)
-        xdo("click", "--repeat", 16, "--delay", 70, 5)
-        time.sleep(.8)
-        window.click(110, 591)
+        window.click(110, 322)
         window.key("ctrl+s")
         assert read(path)["blueprint"] == third
 

@@ -320,6 +320,20 @@ impl Editor {
     pub(super) fn photo_source_dialog(&self) -> bool {
         matches!(self.files.op, Some(FileOp::PhotoSource(_)))
     }
+    pub(super) fn suggested_filename(&self, op: FileOp) -> String {
+        if !op.writing() {
+            return String::new();
+        }
+        let name = &self.project().name;
+        match op {
+            FileOp::PlanPicture => {
+                format!("{name} - {}.png", locale::display_name(&self.floor().name))
+            }
+            FileOp::SaveLibrary => format!("{name} furniture.oh3d"),
+            _ => format!("{name}.{}", op.extensions()[0]),
+        }
+        .replace(['/', '\\'], "-")
+    }
     pub(super) fn file(&mut self, op: FileOp) {
         self.files.op = Some(op);
         self.files.directory = None;
@@ -332,29 +346,7 @@ impl Editor {
         if let Some(path) = &self.path {
             self.files.dir = storage::parent(path).to_owned()
         }
-        self.files.name = if op.writing() {
-            format!(
-                "{}.{}",
-                self.project().name.replace(['/', '\\'], "-"),
-                op.extensions()[0]
-            )
-        } else {
-            String::new()
-        };
-        if op == FileOp::SaveLibrary {
-            self.files.name = format!(
-                "{} furniture.oh3d",
-                self.project().name.replace(['/', '\\'], "-")
-            )
-        }
-        if op == FileOp::PlanPicture {
-            self.files.name = format!(
-                "{} - {}.png",
-                self.project().name,
-                locale::display_name(&self.floor().name)
-            )
-            .replace(['/', '\\'], "-");
-        }
+        self.files.name = self.suggested_filename(op);
         self.files.page = 1;
         self.files.width = if op == FileOp::Blueprint {
             10000.
@@ -497,13 +489,7 @@ impl Editor {
             }
             FileOp::Template => {
                 let other = crate::read_home(&path)?;
-                let new_height = self
-                    .project()
-                    .levels
-                    .iter()
-                    .map(|l| l.elevation)
-                    .fold(f64::NEG_INFINITY, f64::max)
-                    + 2800.;
+                let new_height = self.next_level_elevation(false);
                 let dest = self.history.change("Import floor template", |p| {
                     p.import_floor(&other.project, 0, new_height)
                 })?;
@@ -525,6 +511,7 @@ impl Editor {
                     exchange::set_blueprint_page(p, idx, &path, width, page)
                 })?;
                 self.side = Side::House;
+                self.tools.project_page = panels::ProjectPage::Blueprint;
                 self.sidebar = true;
                 self.plan = PlanState::default();
                 self.refresh();
@@ -618,6 +605,13 @@ impl Editor {
                 self.message(locale::with_value("Saved {value}", path.display()));
             }
             FileOp::Capture(kind) => self.start_render(kind, path, self.files.overwrite)?,
+        }
+        if matches!(
+            op,
+            FileOp::Output(_) | FileOp::Capture(_) | FileOp::PlanPicture
+        ) {
+            self.tools.print = false;
+            self.tools.export = false;
         }
         Ok(())
     }
@@ -721,6 +715,9 @@ impl Editor {
             self.file_dialog(ctx, op);
             return;
         }
+        // The chooser takes precedence, including on the frame where Esc
+        // cancels it. Closing it returns to the exact export settings.
+        self.output_dialog(ctx);
         if self.files.recovery.is_none() {
             self.import_report(ctx);
         }

@@ -238,23 +238,23 @@ impl Editor {
         let mut load = None;
         if let Some(sheet) = pdf.filter(|s| s.pages > 1) {
             let revision = self.history.revision();
+            let floor = self.floor().id;
             let mut selected = self
                 .tools
                 .selected_page
-                .filter(|(r, _)| *r == revision)
-                .map_or(sheet.page, |(_, n)| n);
+                .filter(|(id, r, _)| *id == floor && *r == revision)
+                .map_or(sheet.page, |(_, _, n)| n);
             ui.horizontal_wrapped(|ui| {
-                ui.label(format!(
-                    "{} {} / {}",
-                    tr("PDF page"),
-                    sheet.page,
-                    sheet.pages
-                ));
-                ui.add(
+                ui.spacing_mut().item_spacing.x = 5.;
+                ui.spacing_mut().button_padding.x = 6.;
+                ui.label("PDF");
+                let field = ui.add(
                     egui::DragValue::new(&mut selected)
                         .speed(1.)
                         .range(1..=sheet.pages),
                 );
+                accessibility::field(&field, "PDF page", false);
+                ui.label(sub(format!("/ {}", sheet.pages)));
                 if ui
                     .add_enabled(selected != sheet.page, egui::Button::new(tr("Load page")))
                     .clicked()
@@ -262,7 +262,15 @@ impl Editor {
                     load = Some(selected);
                 }
             });
-            self.tools.selected_page = Some((revision, selected));
+            if selected != sheet.page && load.is_none() {
+                ui.label(sub(format!(
+                    "{} {} / {}",
+                    tr("PDF page"),
+                    sheet.page,
+                    sheet.pages
+                )));
+            }
+            self.tools.selected_page = Some((floor, revision, selected));
         } else if older_pdf && ui.button(tr("Read PDF pages")).clicked() {
             load = Some(1);
         }

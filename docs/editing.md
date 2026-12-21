@@ -18,7 +18,13 @@ When a project folder is read-only or out of space, the editor tries to keep a [
 
 Switch on **Rulers** next to **Grid** in the status bar. The top and left edges show the coordinates of the plan in metres or feet, switching to inches at high zoom in imperial mode. Blue marks follow the pointer. The rulers move with the plan and work independently of the grid and snapping. Their visibility is remembered on this device.
 
-Choose **File → Floor plan picture** to capture the plan canvas as a PNG at its current pixel size. The picture includes the current zoom, pan, grid, rulers, blueprint, labels, dimensions, selection handles and visitor if visible. The toolbar, sidebar and 3D view stay outside the image. From 3D alone, the command opens Plan first. Press **Esc** to clear a selection before capturing or choose **Orbit** to hide the visitor. For a scaled sheet with paper margins, use **Print preview**.
+Choose **File → Floor plan picture** or **Export → Drawings → Floor plan picture** to capture the plan canvas as a PNG at its current pixel size. The picture includes the current zoom, pan, grid, rulers, blueprint, labels, dimensions, selection handles and visitor if visible. The toolbar, sidebar and 3D view stay outside the image. From 3D alone, the command opens Plan first. Press **Esc** to clear a selection before capturing or choose **Orbit** to hide the visitor. For a scaled sheet with paper margins, use **Print preview**.
+
+## Find project and level settings
+
+Open **Project** to rename the home or change floors. The list runs from the highest level down to the lowest. A check marks the active floor. Select a row to work on that floor, or click the pencil to open its name, elevation, slab, ceiling and plan preview. Use the back arrow or **Esc** to return to the overview.
+
+Under **Layers**, click a layer name or its eye to change visibility on this floor. Use the padlock to prevent edits. Under **Floor plan**, choose whether the plan shows room names and inside dimensions, or open the [blueprint tools](#trace-a-blueprint). **Project tools** opens the budget, daylight, history and embedded file credits.
 
 ## Select, hide and show objects
 
@@ -35,13 +41,15 @@ In **Edit → Preferences → Rectangle selection**, choose the key to hold whil
 | Alt+drag | Alt+Shift+drag | Alt+Ctrl+drag |
 | Rectangle selection button beside plan zoom, then drag | Shift+drag | Ctrl+drag |
 
-In **Inspect**, a mixed value or split colour swatch means the selected objects differ. Changing a field applies only that property across the selection. For example, colour preserves each piece’s material and maps. Choosing a material preset replaces textures and surface settings. **Centre X** and **Centre Y** move furniture together. **Align X** and **Align Y** line the pieces up with the first selected piece. **Angle** sets each piece’s orientation, while **Rotate 90°** rotates the arrangement.
+Press **F7** or open **Inspect**. The object type and number, or the number of selected objects, stay visible as you scroll. **Actions** offers commands that apply to the selection, including copy, duplicate, rotate, save to the custom library and delete. Select a fitted opening to save its fitting to the library.
+
+A mixed value or split colour swatch means the selected objects differ. Changing a field applies only that property across the selection. For example, colour preserves each piece’s material and maps. Choosing a material preset replaces textures and surface settings. **Centre X** and **Centre Y** move furniture together. **Align X** and **Align Y** line the pieces up with the first selected piece. **Angle** sets each piece’s orientation, while **Rotate 90°** rotates the arrangement.
 
 **Lock position and finish** protects all selected pieces. A dash in the checkbox means only some are locked. Click to lock the entire set or use **Unlock all** before editing. Layer locks still apply. The inspector shows controls common to the selection. Select one piece to edit its individual construction or photo. Each batch change can be undone in one step.
 
-With multiple walls selected, choose **Both**, **Left** or **Right** before applying a finish. Left and right follow each wall from start to end. Select rooms with ceilings to switch the material controls between **Floor** and **Ceiling**. For several doors or windows, the inspector shows shared options such as door type, **Open by**, glazing and pane counts. An automatic pane count follows each window’s own width. Converting a set of openings keeps each lintel at its original height.
+With multiple walls selected, choose **Both sides**, **Left side** or **Right side** before applying a finish. Left and right follow each wall from start to end. Select rooms with ceilings to switch the material controls between **Floor** and **Ceiling**. For several doors or windows, the inspector shows shared options such as door type, **Open by**, glazing and pane counts. An automatic pane count follows each window’s own width. Converting a set of openings keeps each lintel at its original height.
 
-Choose **Hide** beside the object title in **Inspect**, use **Edit → Hide selection**, or press **H**. Groups hide together. Hiding a wall hides its openings. Imported Sweet Home 3D furniture, groups and fitted openings keep their visibility settings. A hidden object stays in the project and its cost estimate. It is omitted from the plan, 3D view, visits and visual exports.
+Click the eye beside the object title in **Inspect**, use **Edit → Hide selection**, or press **H**. Groups hide together. Hiding a wall hides its openings. Imported Sweet Home 3D furniture, groups and fitted openings keep their visibility settings. A hidden object stays in the project and its cost estimate. It is omitted from the plan, 3D view, visits and visual exports.
 
 Use **Edit → Show hidden** or **Project → Hidden objects** to bring back one object. **Shift+H** restores all hidden objects on this floor. **Ctrl+F** also finds hidden objects and offers **Show and inspect**. Layer switches in **Project** remain independent. Hiding and showing objects can both be undone.
 
@@ -63,9 +71,9 @@ Select an entry to preview the whole project. Change floors in the sidebar and d
 
 ## Draw freely or trace a plan
 
-- **Wall** draws connected segments. Click to set successive endpoints and press Esc to finish. Select a wall to edit its endpoints, centreline length, thickness, arc or end heights. Moving a connected endpoint also moves the neighbouring ends.
+- **Wall** draws connected segments. Click to set successive endpoints and press Esc to finish. Select a wall to edit its centreline length, thickness, arc or end heights. Expand **Endpoints** for exact start and end coordinates. Moving a connected endpoint also moves the neighbouring ends.
 - Set a wall’s **Start height** or **End height** to zero for a triangular gable or the side of a ramp. The other end must be at least 10 mm tall.
-- **Inspect → Wall finish** can change both faces or just one. Left and Right are relative to the direction from the wall's start to its end. The plan marks the two sides. Choose **Room** to finish just the stretch inside a particular room. The paint line follows the partition as you move it. **Use wall finish** restores the face underneath. Replacing the whole face also clears individual room finishes on that side. Use **Load texture** for a picture and set the real width and height of a single repeating tile. **Use base finish** removes the override for one face.
+- **Inspect → Wall finish** can change both faces or just one. Left and Right are relative to the direction from the wall's start to its end. The plan marks the two sides. Choose the room by name in the same list to finish just the stretch inside that room. The paint line follows the partition as you move it. **Use wall finish** restores the face underneath. Replacing the whole face also clears individual room finishes on that side. Use **Texture…** for a picture and set the real width and height of a single repeating tile. **Use base finish** removes the override for one face.
 - **Room** also works by clicking opposite corners or dragging a rectangle. These gestures define wall centrelines. The numeric Add room fields specify the finished **inside** size. The four direction buttons refer to the plan on screen.
 - **Floor** draws a custom floor without walls. Click the first point again or press Enter to close a simple polygon. Click within a room to change its name, flooring, ceiling colour and rise.
 - **Door** and **Window** cut an existing wall. The preview snaps to the midpoint within eight screen pixels, capped at 100 mm. Adjust the opening in Inspect. If a change would put it beyond the end of the wall or overlap a second opening, the editor keeps the last valid design.
@@ -94,7 +102,7 @@ The opening passes through the floor and its ceiling. It moves with the room. Ke
 
 ### Set floor thickness and cut a service shaft
 
-On each level, expand **Project → Floor and ceiling**. **Slab thickness** measures down from the walking surface. Choose **Follow wall heights** for rooms of different heights. Clear it to set a common **Ceiling height**. The room's own slope still applies.
+In **Project**, click the pencil beside a level and find **Floor and ceiling**. **Slab thickness** measures down from the walking surface. Choose **Follow wall heights** for rooms of different heights. Clear it to set a common **Ceiling height**. The room's own slope still applies.
 
 Place a **Custom block** or an imported model on the lowest level. In **Inspect**, set its height to reach the underside of the floor above and enable **Cut floors above**. A tall shaft can pass through several storeys. Moving, turning or resizing it also changes the opening. The ceiling is cut where it meets the shaft, even if it slopes. Clearing the option closes the openings and keeps any saved outline.
 
@@ -112,7 +120,7 @@ To add a fanlight over a 2,100 mm door, select the door and press **Ctrl+K**, th
 
 Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line shows the current position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use its current position. Open the doors on your route before exporting.
 
-In Orbit, select **Door** or **Window**, then click a visible wall on the current floor. Drag an already selected opening along its wall. Drag a selected wall to move it perpendicular to its length. Hold Alt to move the wall freely. Dragging elsewhere rotates the view. [Imported library doors and windows](reference.md#furniture-and-texture-libraries) also fit directly into either view. **Save fitting to library** keeps the model for another wall.
+In Orbit, select **Door** or **Window**, then click a visible wall on the current floor. Drag an already selected opening along its wall. Drag a selected wall to move it perpendicular to its length. Hold Alt to move the wall freely. Dragging elsewhere rotates the view. [Imported library doors and windows](reference.md#furniture-and-texture-libraries) also fit directly into either view. **Inspect → Actions → Save fitting to library** keeps the model for another wall.
 
 Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. A price above zero adds this fitting to **Costs → Furniture** and the shopping CSV. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
 
@@ -128,8 +136,8 @@ New objects get fresh IDs and independent locks. A copy carries original models,
 
 ## Trace a blueprint
 
-1. Choose **File → Blueprint from image, SVG or PDF**. The [Linux packages](linux.md#include-the-offline-plan-reader) include a reader for PDF and self-contained vector SVG files. Enter the **PDF page** number if the drawing is part of a set. An out-of-range page number leaves the current drawing in place and shows the available range. Change it later with **Load page** on the Project tab. Each floor has its own tracing layer. The width in the file chooser refers to the whole page, including its margins.
-2. In **Project → Blueprint**, click **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Set opacity to make the drawing easy to see. Adjust **Threshold** for faint lines and **Min. wall** to exclude short marks.
+1. Choose **Project → Import blueprint** or **File → Blueprint from image, SVG or PDF**. The [Linux packages](linux.md#include-the-offline-plan-reader) include a reader for PDF and self-contained vector SVG files. Enter the **PDF page** number if the drawing is part of a set. An out-of-range page number leaves the current drawing in place and shows the available range. Change it later with **Project → Edit blueprint → Load page**. Each floor has its own tracing layer. The width in the file chooser refers to the whole page, including its margins.
+2. The blueprint settings open after import. Click **Calibrate from two points**, click the ends of a known span and enter its real length. Choose **Set scale**. Set opacity to make the drawing easy to see. Adjust **Threshold** for faint lines and **Min. wall** to exclude short marks.
 3. Expand **Scan settings**. **Line colour** detects dark or light lines automatically. If lettering, a border or a shadow confuses it, choose **Dark lines** or **Light lines** to match the walls in the original. The editor displays light lines as dark strokes for tracing, including white strokes on a transparent CAD drawing. It finds angled walls and removes isolated speckles by default. Clear **Find angled walls** for a strictly horizontal and vertical drawing. Use **Correct paper shadows** if lighting varies across a photographed page. These options leave the saved image, origin and scale intact.
 4. **Estimate wall thickness** uses the width of filled strokes and can combine a pair of thin outlines. Turn it off to use 120 mm walls. For a clean plan with breaks between aligned walls, enable **Find doors and windows**. **Recognise symbols locally** reads rails, swing arcs, hinge positions and paired leaves. An empty gap can suggest a door or wider passage. Check it against the original.
 5. Choose **Preview traced walls**. Hover over each row to highlight its wall. The local model leaves likely furniture outlines, dimension lines and graduated scale bars unchecked. If the first pass finds aligned gaps, choose **Find doors and windows** from the review to scan again before making corrections. After a manual edit, this shortcut is disabled. Choose **Cancel** to discard the preview and start over. Click to restore a candidate or exclude a wall. Hover over the wall or opening width to see its match score. The score describes the scanned mark and can be wrong. Drag the plan to pan and scroll to zoom. Drag the 3D view to check the cutouts. Click **…** alongside a wall for its endpoint coordinates, opening sizes and door swing controls. Shared corners move together. The centre is the distance from the wall’s start. **Edit as commands** also opens the proposed geometry in millimetres. **Refresh preview** validates changes to the commands.
@@ -206,7 +214,7 @@ Drop a laptop, TV, book collection, table lamp, vase or small appliance fully on
 
 Moving an individual piece from one support to another adjusts its height. An elevation you set manually takes precedence. Use a group to carry objects with a table. Placement leaves the dimensions and elevation of each piece editable.
 
-Select a lamp and use **Light** in **Inspect** to set brightness from 0% (off) to 300% and choose a colour. The bulb or translucent shade glows separately from the housing. Choose **Export → Still image / Panorama / Video → Preview** from Walk to check the light at eye level. Use the sun controls to compare daytime and night.
+Select a lamp and use **Light** in **Inspect** to set brightness from 0% (off) to 300% and choose a colour. The bulb or translucent shade glows separately from the housing. Choose **Export → Images and video → Preview** from Walk to check the light at eye level. Use the sun controls to compare daytime and night.
 
 Imported light fixtures retain their individual bulb positions and colours. Changing **Light** affects the whole fitting. Setting it to 0% leaves the fixture in place. Imported lamps that use a named luminous material keep that surface separate from the surrounding housing.
 
@@ -277,7 +285,7 @@ Choose **Library → Import → Import a 3D model…** or drop a model onto the 
 3. Check width, depth and height. Leave **m** for glTF, COLLADA and these exports. For a unitless OBJ or 3DS, choose the source unit. For example, an OBJ measuring 120 by 33 by 84 in centimetres becomes 1,200 × 330 × 840 mm. **Enter dimensions instead** fits a known size independently along each axis.
 4. Choose **Add to library and place**. Click the plan or 3D view to place a copy. Cancel during review to leave the library unchanged.
 
-Open **Export** and choose the current level or all levels. The **3D model** row offers GLB, glTF, vertex-coloured OBJ and an OBJ bundle with PNG textures. **More…** opens additional choices. Extract an entire ZIP before opening the model inside it.
+Open **Export → 3D model**. Choose a **Format** and check the level preview. Select **Include all levels** to export the entire building. For OBJ, COLLADA or 3DS, enable **Include textures in a ZIP file** to keep colour maps. Extract an entire ZIP before opening the model inside it.
 
 | Format | CLI suffix | Contents |
 | --- | --- | --- |
@@ -288,7 +296,7 @@ Open **Export** and choose the current level or all levels. The **3D model** row
 | Standalone | `.obj`, `.dae` or `.3ds` | Geometry and colours without companion images |
 | KMZ | `.kmz` | `doc.kml`, local COLLADA models and textures. Open the whole file in a map viewer. |
 
-By default KMZ places the home at 0°, 0°. To share a real location, verify latitude, longitude and north in **Sun**, then choose the KMZ entry showing those coordinates or pass `--location`. This places the drawing origin at the supplied position. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
+By default KMZ places the home at 0°, 0°. To share a real location, verify latitude, longitude and north in **Project → Daylight & shadows**. In the KMZ options, select **Include project coordinates and north direction** and check the displayed position. The option resets when you reopen Export. On the command line, pass `--location`. This places the drawing origin at the supplied position. Review **Project → Embedded files & credits** before sharing. Only use assets that you have the right to redistribute.
 
 These commands create a measured library piece from a Z-up OBJ authored in centimetres and export the result with its colour maps.
 
@@ -301,7 +309,9 @@ Use `--size 1200,330,840` in place of `--unit` to fit exact millimetres. A model
 
 ### Working with storeys
 
-Use **Project** to add a storey, copy a floor or create a basement. Set elevation in millimetres. A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
+Choose **Project → Levels → Add** to create a blank floor, copy the active floor or import the first floor of a saved home. These appear 2.8 m above the highest floor. **Basement** adds a level 2.8 m below the lowest one. Use the pencil beside a level to set its elevation in the project units. To remove an entire floor and its contents, choose **Remove floor** below the plan preview and confirm the level name. You can undo removal.
+
+A flight of stairs on the lower floor connects to the closest higher floor when both rooms contain its footprint and its top is within 100 mm of the landing. Use a width of at least 400 mm, depth of at least 500 mm and base elevation of at most 35 mm. Keep the landings clear. Overlapping flights on the same storey do not connect. Walk and Follow use the openings in the floors and ceilings.
 
 A connected flight has an arrow pointing up on the lower plan and down on the upper plan. The printed sheets use **UP** and **DN**. Move or turn the stairs on the lower level to reposition the opening and landing guard. The editor warns about furniture placed across the flight or its landing. Automatic layouts reserve the stair opening and 720 mm of approach space at each end. These are editing aids. Room labels give the area inside the walls after manual cutouts and shafts. Flooring estimates also deduct the upper stair opening.
 
@@ -328,7 +338,7 @@ Select a wall, scroll below **Wall finish** and expand **Baseboards**. Looking f
 
 ### Choose a material
 
-Select a room, a wall or an item, then open **Material** in **Inspect**. Scroll through the tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. Rooms have a separate **Ceiling finish**. Use **Saved finishes** to reuse a combination.
+Select a room, wall or item. Under **Finish** in **Inspect**, choose **Floor** or **Ceiling** for a room. Under **Wall finish**, choose the side or adjoining room. Use the material menu to browse tinted samples. Colour and finish are independent. Changing a built-in finish replaces the old texture on that surface. **Pattern size** sets the width and height of a complete repeat. A subway tile repeat has four columns and eight courses. A standard square tile repeat is two tiles wide and two high. Set both repeat dimensions to 600 mm for 300 mm square tiles. **Saved finishes** and **Texture…** apply to the selected surface.
 
 On the lounge sofa, **Material** changes the upholstery. Its walnut feet and two throw pillows keep their own finishes. Similar details include the metal fittings on cabinets, worktops, taps, books and ceramic pots. Each piece moves, appears in the estimate and takes part in Undo as one object. Seat pads and loose pillows have different profiles, with curved faces and sewn edges visible at close range.
 
@@ -336,7 +346,7 @@ Grazing light brings out the grain of oak, the weave of linen and the joints bet
 
 In **Inspect → Surface settings**, increase **Roughness** to broaden reflections or decrease it to sharpen highlights. Increase **Metallic** for a metal surface. A setting on an entire imported piece overrides the responses of its individual parts. **Reset surface settings** restores the original response and pattern alignment.
 
-To use your own material, open **Surface settings → Material maps**. Load one or more PNG, JPEG or WebP images. Pick the face or room first when painting a shared wall. For a ceiling or baseboard, open its own finish settings. All images use the same coordinates, so align the details in the source files. The pixel dimensions can differ.
+To use your own material, open **Surface settings → Material maps**. Load one or more PNG, JPEG or WebP images. Pick the face or room first when painting a shared wall. For a ceiling, select **Ceiling** under **Finish**. For a baseboard, open **Trim finish**. All images use the same coordinates, so align the details in the source files. The pixel dimensions can differ.
 
 | Map | What the image controls |
 |---|---|
@@ -362,7 +372,7 @@ Choose **Structure** in the catalogue or open **File → Open templates → Thre
 
 Open **File → Open templates → Two-storey house** for Willow house. Choose **Walk** and hold W to walk up the central flight. The plan follows you to the top floor. Release W and hold S to go back down. On this route the walls stay in place and the floor and ceiling have a matching stairwell. In **Orbit**, select one floor to work on its furniture and room layout.
 
-Choose **Export → Save walkthrough**. The default HTML file includes the active floor, visible surfaces, room names, saved viewpoints, lighting and credits. Select **Include all levels** in the walkthrough section to include every floor with visible geometry. This option is separate from the model export. The file contains a copy of the scene and can be inspected or forwarded by a recipient. Check the names, viewpoints, materials and credits before sharing it.
+Choose **Export → Walkthrough → Save walkthrough**. The default HTML file includes the active floor, visible surfaces, room names, saved viewpoints, lighting and credits. Select **Include all levels** in the walkthrough section to include every floor with visible geometry. This option is separate from the model export. The file contains a copy of the scene and can be inspected or forwarded by a recipient. Check the names, viewpoints, materials and credits before sharing it.
 
 In Rowan, hold W from the front door until you reach the first flat landing. Release W and hold D to go up the right-hand flight. Return using A, then S. The second staircase on the opposite side of the studio leads up to the top floor. The same routes work in an all-levels HTML tour.
 
@@ -411,11 +421,21 @@ open-home3d export Rowan.oh3d crossing.png --view section --angle 45 --section 0
 
 ## Export while you edit
 
+Choose a destination in **Export**. Floor previews follow the same elevation order as **Project**. Check the filename, or the render dimensions for images and video. Cancelling the file chooser returns to the same settings. In **Drawings → Scale drawing**, press **Esc** in the print preview to go back to Drawings.
+
+| To save | Choose |
+| --- | --- |
+| A self-contained HTML tour | **Walkthrough** |
+| A still, panorama or MP4 | **Images and video** |
+| A scaled PDF, SVG or PNG, or an exact picture of the plan | **Drawings** |
+| A model for another application | **3D model** |
+| A project-wide shopping list (CSV) or design data without embedded files (JSON) | **Project details** |
+
 Drawings, tours, models, project JSON, shopping lists and renders use a snapshot of the home when you confirm the file name. You can continue editing while the file is prepared. Those later changes appear in the next export. One export runs at a time.
 
 Choose **Cancel export** or **Cancel render** in the progress window to stop. Building a large scene can take a moment to finish the current step. Closing the editor during export lets you keep editing or stop the export and quit. The editor still checks for unsaved changes.
 
-Choose **Export → Still image / Panorama / Video**. Choose **Still image** to render the current angle or **360° panorama** from Walk. Follow captures a first-person view at eye level. From Orbit, a panorama starts at a clear position in a room. For interiors, choose four samples or more to include light from the sky and up to two bounces from nearby surfaces. The renderer samples exterior windows separately so a narrow opening can still light the opposite wall. Use 16 or 32 samples for cleaner shadows from lamps and sunlit edges. One sample is quicker for checking a camera path. Cutaways use studio lighting.
+Choose **Export → Images and video**. Choose **Still image** to render the current angle or **360° panorama** from Walk. Follow captures a first-person view at eye level. From Orbit, a panorama starts at a clear position in a room. For interiors, choose four samples or more to include light from the sky and up to two bounces from nearby surfaces. The renderer samples exterior windows separately so a narrow opening can still light the opposite wall. Use 16 or 32 samples for cleaner shadows from lamps and sunlit edges. One sample is quicker for checking a camera path. Cutaways use studio lighting.
 
 Choose **Preview** to check the selected camera, floor scope, sky and reflections without creating a file. The preview uses the same ray tracer and caps the width at 704 pixels and the sample count at eight. For video, drag **Frame**, type a frame number, or jump to **First frame** or **Last frame**. Previewing a frame works without FFmpeg. Use **Back to settings** or **Esc** to adjust the export. **Render PNG** or **Render MP4** uses your full width and sample count.
 

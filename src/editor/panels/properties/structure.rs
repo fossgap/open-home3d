@@ -3,8 +3,9 @@ use super::*;
 fn choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, choices: &[(T, &str)]) {
     let selected = choices.iter().find(|(v, _)| *v == *value).unwrap().1;
     ui.label(tr(label));
-    egui::ComboBox::from_id_salt(label)
+    let popup = egui::ComboBox::from_id_salt(label)
         .width(ui.available_width())
+        .truncate()
         .height((choices.len() as f32 * 36. + 16.).min(ui.ctx().content_rect().height() * 0.6))
         .selected_text(tr(selected))
         .show_ui(ui, |ui| {
@@ -12,6 +13,8 @@ fn choice<T: Copy + PartialEq>(ui: &mut Ui, label: &str, value: &mut T, choices:
                 ui.selectable_value(value, v, tr(name));
             }
         });
+    accessibility::choice(&popup.response, label, tr(selected));
+    popup.response.on_hover_text(tr(selected));
 }
 fn railing(ui: &mut Ui, style: &mut Railing) {
     choice(
@@ -28,17 +31,19 @@ fn railing(ui: &mut Ui, style: &mut Railing) {
 }
 fn fraction(ui: &mut Ui, label: &str, v: &mut f64) {
     let mut percent = *v * 100.;
-    if ui
-        .add(
+    ui.horizontal(|ui| {
+        ui.label(tr(label));
+        ui.spacing_mut().slider_width = (ui.available_width() - 66.).clamp(56., 115.);
+        let slider = ui.add(
             egui::Slider::new(&mut percent, 10.0..=90.0)
                 .integer()
-                .suffix(" %")
-                .text(tr(label)),
-        )
-        .changed()
-    {
-        *v = percent / 100.;
-    }
+                .suffix(" %"),
+        );
+        accessibility::field(&slider, label, false);
+        if slider.changed() {
+            *v = percent / 100.;
+        }
+    });
 }
 fn stairs(editor: &Editor, ui: &mut Ui, i: &mut Item, imp: bool) {
     use StairLayout::*;
@@ -214,6 +219,9 @@ pub(super) fn controls(editor: &Editor, ui: &mut Ui, i: &mut Item, imp: bool) {
     if i.model.is_some() {
         return;
     }
+    if matches!(i.kind.as_str(), "stairs" | "roof" | "balcony") {
+        section(ui, "Structure");
+    }
     match i.kind.as_str() {
         "stairs" => stairs(editor, ui, i, imp),
         "roof" => roof(ui, i, imp),
@@ -234,17 +242,11 @@ pub(super) fn cabinet(ui: &mut Ui, i: &mut Item, imp: bool) {
         }
         return;
     };
-    ui.separator();
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Compartments"));
-        let mut count = c.bays.len();
-        if ui
-            .add(egui::DragValue::new(&mut count).range(1..=20))
-            .changed()
-        {
-            c.bays.resize(count, *c.bays.last().unwrap());
-        }
-    });
+    section(ui, "Cabinet layout");
+    let mut count = c.bays.len() as u8;
+    if count_input(ui, "Compartments", &mut count, 1..=20) {
+        c.bays.resize(usize::from(count), *c.bays.last().unwrap());
+    }
     ui.checkbox(&mut c.show_doors, tr("Show doors"));
     ui.collapsing(tr("Boards and handles"), |ui| {
         value(ui, "Board", &mut c.board, 3.0..=120., imp);
@@ -276,10 +278,7 @@ pub(super) fn cabinet(ui: &mut Ui, i: &mut Item, imp: bool) {
                     ("Shelves", &mut bay.shelves, 0..=16),
                     ("Drawers", &mut bay.drawers, 0..=20),
                 ] {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.add(egui::DragValue::new(amount).range(range));
-                        ui.label(tr(name));
-                    });
+                    count_input(ui, name, amount, range);
                 }
                 ui.checkbox(&mut bay.rail, tr("Clothes rail"));
                 choice(

@@ -43,6 +43,8 @@ pub(super) fn colour(
             Stroke::NONE,
         ));
         field.on_hover_text(tr("Mixed"));
+    } else {
+        field.on_hover_text(tr(label));
     }
     None
 }
@@ -69,7 +71,7 @@ pub(super) fn quantity(
     };
     let mut edit = None;
     ui.horizontal(|ui| {
-        ui.label(tr(label));
+        field_label(ui, label);
         ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
             let mut field = egui::DragValue::from_get_set(|input| {
                 if let Some(n) = input {

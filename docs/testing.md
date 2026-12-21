@@ -26,6 +26,17 @@ The desktop `chat_storage` case sends a local fixture image, removes its source,
 
 The desktop `profiles` case switches between two private test servers advertising the same model ID and checks that credentials, project access and conversations stay separate. The `commands` case checks invalid input, discard, approval and undo with no configured model.
 
+### Project, Inspect and Export
+
+The [desktop suite](../scripts/test-desktop.py) covers 73 workflows. Run `--test project --test inspector --test outputs` together for the three redesigned views.
+
+- `project` renames a home, toggles visibility and locking independently, enables the 3D building view before copying the first storey and compares both views. It edits elevation and ceiling height, cancels and confirms removal, undoes the change, then reopens the project. It also checks that a fifth level scrolls into view with its edit control accessible.
+- `blueprint` saves 37.25% opacity, checks the layer lock, calibrates against the plan with the image hidden and undoes the change before tracing. `pages` switches PDF pages and restores the original after perspective correction.
+- `inspector` checks the floor and ceiling independently. It saves and reapplies a ceiling finish, loads an image and confirms that the floor is unchanged. The same test duplicates a sofa, rotates it, saves it to the library, deletes and restores it, then hides it and brings it back through Project.
+- `outputs` returns from print preview, cancels a save and tries again. It compares the PNG pixel for pixel with the plan, checks KMZ coordinates before and after reopening Export, reads the CSV and JSON files and verifies that the original home is unchanged.
+
+The [AT-SPI check](../scripts/test-a11y.py) opens a level, returns to the project overview, locks the furniture layer, reads shared properties in Inspect and restores the layer settings. It also switches export categories and uses the inspector actions. Run it in English, French, German and Spanish. On a compact display, verify that the selected object count, layer controls and export action remain visible with long names and larger interface text.
+
 ### Plan labels, rulers and graphics preferences
 
 The `library`, `batch`, `batch_arch` and `filefilter` cases check multi-item placement, mixed settings and live file filtering. They also check which wall faces, ceilings and door properties changed, plus undo and the saved project.

@@ -102,7 +102,9 @@ Use square canvas corners, 5 px control corners and 9 px dialog corners. Keep ou
 
 - **Furniture tile.** Use a rendered three-quarter view, the item name and its actual width and depth. The plan uses the same item from above. Keep the entire tile draggable.
 - **Plan.** Wall strokes, openings and door arcs carry the drawing. Keep grid lines light. Place room name and area together in clear space. Keep a north arrow and scale visible when zooming.
-- **Inspector.** Locate the same selection in both views. Show the dimensions and finish next to the object being edited. Preserve context when switching floors and editing a proposal.
+- **Project.** List floors by elevation and mark the active one with a check. Keep visibility and locking in aligned columns. Level and blueprint settings open in the sidebar with a fixed back control.
+- **Inspector.** Keep the selection identity, visibility and actions above the scrolling fields. Group related measurements with aligned value fields. Put the surface choice directly above the material, colour and texture controls. Show only shared controls for multiple objects.
+- **Export.** Choose the output on the left and configure it on the right. When space is tight, replace the list with a single selector. Keep the primary action and filename or render dimensions visible below the scrolling options. Use the current plan geometry for level previews.
 - **Dialogs.** Keep the title and close control visible. Scroll tall content at small heights. Use a single main action with a verb that describes what will happen.
 - **Tour.** Mark the active camera with a white button in the dark header. In Walk, keep the map near the upper left and movement controls near the lower right.
 

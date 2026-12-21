@@ -520,6 +520,7 @@ impl Editor {
                     self.plan.reference = raw.distance(a);
                     self.set_tool(Tool::Select);
                     self.side = Side::House;
+                    self.tools.project_page = panels::ProjectPage::Blueprint;
                     self.sidebar = true;
                     self.message("Enter the known distance under Blueprint")
                 } else {

@@ -907,25 +907,107 @@ pub(in crate::editor) fn room_preview(
         rgb(scene::tint(room.surface.color, [255; 3], 0.50)),
         Stroke::new(1.0_f32, DIVIDER),
     );
-    for item in items {
-        let points = item.points().map(|v| map.to_px(v));
-        if scale * (item.width as f32) < 3. || items.len() > 120 {
-            canvas.add(Shape::convex_polygon(
-                points.into(),
-                rgb(item.surface.color),
-                Stroke::NONE,
-            ));
-        } else {
-            let texture = icon_texture(p.ctx(), cache, home, item, true);
-            textured_item(&canvas, points, texture);
-        }
-    }
+    preview_items(&canvas, map, home, items, cache);
     for &id in &room.boundary {
         if let Some(w) = floor.wall(id) {
             wall_line(&canvas, map, w, false);
             for o in &w.openings {
                 opening(&canvas, map, w, o, false);
             }
+        }
+    }
+}
+
+fn preview_items(
+    p: &Painter,
+    map: Map,
+    home: &Project,
+    items: &[Item],
+    cache: &mut HashMap<String, egui::TextureHandle>,
+) {
+    for item in items {
+        let points = item.points().map(|v| map.to_px(v));
+        if map.k * (item.width as f32) < 3. || items.len() > 120 {
+            p.add(Shape::convex_polygon(
+                points.into(),
+                rgb(item.surface.color),
+                Stroke::NONE,
+            ));
+        } else {
+            let texture = icon_texture(p.ctx(), cache, home, item, true);
+            textured_item(p, points, texture);
+        }
+    }
+}
+
+/// A visual export honours layer switches. Project data and cost reports
+/// include everything. Use the same slices for the counts and the thumbnail.
+pub(in crate::editor) fn preview_parts(
+    level: &Level,
+    inventory: bool,
+) -> (&[Wall], &[Room], &[Item]) {
+    let structure = inventory || !level.layers[0].hidden;
+    let furniture = inventory || !level.layers[1].hidden;
+    (
+        if structure { &level.walls } else { &[] },
+        if structure { &level.rooms } else { &[] },
+        if furniture { &level.items } else { &[] },
+    )
+}
+
+/// A compact floor key for the export scope. Reuse the plan's floor cutouts,
+/// door swings and furniture silhouettes, without the editing overlays.
+pub(in crate::editor) fn floor_preview(
+    ui: &Ui,
+    r: Rect,
+    home: &Project,
+    (walls, rooms, items): (&[Wall], &[Room], &[Item]),
+    cache: &mut HashMap<String, egui::TextureHandle>,
+) {
+    if !ui.is_rect_visible(r) {
+        return;
+    }
+    let p = ui.painter().with_clip_rect(r);
+    p.rect_filled(r, 4, PAPER);
+    let Some((a, b)) = bounds(
+        walls
+            .iter()
+            .flat_map(|w| w.spans().flat_map(|(a, b)| [a, b]))
+            .chain(items.iter().flat_map(Item::points))
+            .chain(rooms.iter().flat_map(|r| r.points.iter().copied())),
+    ) else {
+        p.text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            tr("Empty floor"),
+            FontId::proportional(13.),
+            MUTED,
+        );
+        return;
+    };
+    let size = (b - a).as_vec2().max(bevy::math::Vec2::ONE);
+    // Allow the swing of an exterior door to extend beyond the wall.
+    let margin = walls
+        .iter()
+        .flat_map(|w| &w.openings)
+        .filter(|o| o.kind == OpeningKind::Door)
+        .map(|o| o.width as f32)
+        .fold(0., f32::max);
+    let size = size + bevy::math::Vec2::splat(2. * margin);
+    let map = Map {
+        focus: (a + b) * 0.5,
+        screen: r.center(),
+        k: ((r.width() - 9.) / size.x).min((r.height() - 9.) / size.y),
+    };
+    for room in rooms {
+        let color = rgb(scene::tint(room.surface.color, [255; 3], 0.55));
+        draw_floor(&p, map, room, color, Stroke::new(1.0_f32, DIVIDER));
+    }
+    preview_items(&p, map, home, items, cache);
+    for wall in walls {
+        wall_line(&p, map, wall, false);
+        for o in &wall.openings {
+            opening(&p, map, wall, o, false);
         }
     }
 }

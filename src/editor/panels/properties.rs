@@ -1,6 +1,7 @@
 use super::*;
 mod batch;
 mod common;
+mod header;
 mod lettering;
 mod paint;
 pub(in crate::editor) use lettering::format_label;
@@ -19,18 +20,42 @@ fn set_cut(scene: &Scene, item: &mut Item, enabled: bool) {
     }
 }
 
-fn object_heading(ui: &mut Ui, label: impl Into<String>) -> bool {
-    ui.horizontal_top(|ui| {
-        ui.label(title(label));
-        ui.with_layout(Flow::right_to_left(Align::Min), |ui| {
-            ui.small_button(tr("Hide"))
-                .on_hover_text(tr("Hide selection    H"))
-                .clicked()
-        })
-        .inner
+// A horizontal layout normally expands to fit unbroken labels. Reserve the
+// input column even for long translations and nested material settings.
+fn field_label(ui: &mut Ui, label: &str) {
+    let width = (ui.available_width() - 107. - ui.spacing().item_spacing.x).max(38.);
+    ui.allocate_ui_with_layout(vec2(width, 27.), Flow::left_to_right(Align::Center), |ui| {
+        ui.set_width(width);
+        ui.add(egui::Label::new(tr(label)).wrap());
+    });
+}
+
+fn name_input(ui: &mut Ui, label: &str, name: &mut String, mixed: bool, focus: bool) -> bool {
+    let hint = if mixed {
+        format!("{} · {}", tr(label), tr("Mixed"))
+    } else {
+        tr(label).into()
+    };
+    let field = ui.add(
+        egui::TextEdit::singleline(name)
+            .desired_width(f32::INFINITY)
+            .margin(Margin::symmetric(7, 6))
+            .hint_text(RichText::new(hint).color(MUTED)),
+    );
+    accessibility::field(&field, label, focus);
+    field.changed()
+}
+
+fn count_input(ui: &mut Ui, label: &str, n: &mut u8, range: std::ops::RangeInclusive<u8>) -> bool {
+    ui.horizontal(|ui| {
+        field_label(ui, label);
+        let field = ui.add_sized(vec2(107., 27.), egui::DragValue::new(n).range(range));
+        accessibility::field(&field, label, false);
+        field.changed()
     })
     .inner
 }
+
 pub(in crate::editor) fn value(
     ui: &mut Ui,
     label: &str,
@@ -53,7 +78,7 @@ fn measured(
     let mut shown = *v / factor;
     let changed = ui
         .horizontal(|ui| {
-            ui.label(tr(label));
+            field_label(ui, label);
             ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
                 let field = ui.add_sized(
                     vec2(107., 27.),
@@ -84,7 +109,7 @@ pub(in crate::editor) fn number(
     suffix: &str,
 ) {
     ui.horizontal(|ui| {
-        ui.label(tr(label));
+        field_label(ui, label);
         ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
             let field = ui.add_sized(
                 vec2(107., 27.),
@@ -169,7 +194,12 @@ fn architectural_finish(
     load
 }
 impl Editor {
-    fn modified(&mut self, ui: &Ui, label: &str, change: impl FnOnce(&mut Project) -> Result<()>) {
+    pub(super) fn modified(
+        &mut self,
+        ui: &Ui,
+        label: &str,
+        change: impl FnOnce(&mut Project) -> Result<()>,
+    ) {
         self.modified_field(ui, label, label, |p, _| change(p))
     }
     fn modified_field(
@@ -248,7 +278,15 @@ impl Editor {
             "Shared walls keep their thickness. New walls are 120 mm thick.",
         );
     }
-    pub(super) fn properties(&mut self, ui: &mut Ui) {
+    fn locked_layer_help(ui: &mut Ui) -> bool {
+        note_box(
+            ui,
+            "This layer is locked or hidden. Open Project to change it.",
+        );
+        action_row(ui, "Layers", "Open layers").clicked()
+    }
+
+    fn properties(&mut self, ui: &mut Ui) {
         if self.tool == Tool::Room {
             return self.measured_room_panel(ui);
         }
@@ -263,11 +301,29 @@ impl Editor {
             return;
         }
         let Some(&id) = self.selection.first() else {
-            ui.label(title("Inspect"));
-            note_box(
-                ui,
+            ui.label(title("Select an object"));
+            ui.label(sub(
                 "Select a wall, room, opening or furnishing in either view to edit it.",
-            );
+            ));
+            ui.add_space(8.);
+            if action_row(ui, "Search", "Find object")
+                .on_hover_text(tr("Find object…    Ctrl+F"))
+                .clicked()
+            {
+                self.find_object();
+            }
+            if action_row(ui, "Select", "Next object")
+                .on_hover_text("F6")
+                .clicked()
+            {
+                self.cycle_object(false);
+            }
+            if action_row(ui, "Measure", "Insert by measurement")
+                .on_hover_text(tr("Insert by measurement…    Ctrl+K"))
+                .clicked()
+            {
+                self.begin_insert();
+            }
             return;
         };
         let level = self.level;
@@ -278,10 +334,9 @@ impl Editor {
         }
         let Some(layer) = l.layer(id) else { return };
         if l.layers[layer].locked || l.layers[layer].hidden {
-            note_box(
-                ui,
-                "This layer is locked or hidden. Open Project to change it.",
-            );
+            if Self::locked_layer_help(ui) {
+                self.project_overview();
+            }
             return;
         }
         let focus = ui.input(|i| i.key_pressed(Key::F7));
@@ -294,20 +349,13 @@ impl Editor {
                 .scene
                 .through_cuts()
                 .clearance(l, level, &item, &self.stairs);
-            if object_heading(ui, "Furniture") {
-                self.hide_selection();
-                return;
-            }
             let lock = ui.checkbox(&mut item.locked, tr("Lock position and finish"));
             if focus && item.locked {
                 lock.request_focus()
             }
             ui.add_enabled_ui(!item.locked, |ui| {
-                accessibility::field(
-                    &ui.text_edit_singleline(&mut item.name),
-                    "Furniture name",
-                    focus,
-                );
+                name_input(ui, "Furniture name", &mut item.name, false, focus);
+                number(ui, "Price", &mut item.price, 0.0..=1e9, " €");
                 if let Some(mut lamp) = item.lighting() {
                     ui.horizontal(|ui| {
                         ui.label(tr("Light"));
@@ -323,7 +371,7 @@ impl Editor {
                         item.lamp = Some(lamp)
                     }
                 }
-                ui.separator();
+                section(ui, "Dimensions");
                 value(ui, "Width", &mut item.width, 1.0..=100_000., imp);
                 value(ui, "Depth", &mut item.depth, 1.0..=100_000., imp);
                 value(ui, "Height", &mut item.height, 1.0..=50000., imp);
@@ -334,35 +382,14 @@ impl Editor {
                         "bookcase" | "wardrobe" | "dresser" | "console"
                     )
                 {
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Sections"));
-                        ui.add(egui::DragValue::new(&mut item.sections).range(1..=20));
-                    });
+                    count_input(ui, "Sections", &mut item.sections, 1..=20);
                 }
                 structure::cabinet(ui, &mut item, imp);
-                ui.separator();
+                section(ui, "Position");
                 value(ui, "X", &mut item.pos.x, -1e6..=1e6, imp);
                 value(ui, "Y", &mut item.pos.y, -1e6..=1e6, imp);
                 value(ui, "Elevation", &mut item.elevation, 0.0..=50000., imp);
                 number(ui, "Angle", &mut item.angle, -360.0..=360., "°");
-                number(ui, "Price", &mut item.price, 0.0..=1e9, " €");
-                if item.kind.starts_with("photo-") && item.surface.texture.is_some() {
-                    if ui.button(tr("Refine photo and scale…")).clicked() {
-                        self.photo = Some(photo::Photo::new(
-                            self.history.project().clone(),
-                            item.clone(),
-                        ));
-                    }
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Tint"));
-                        ui.color_edit_button_srgb(&mut item.surface.color);
-                    });
-                } else {
-                    finish(ui, &mut item.surface, &mut self.cache);
-                    let mapped = item.model.is_none() || item.surface.repeat.is_some();
-                    map_choice = material_controls(ui, &mut item.surface, mapped)
-                        .map(|c| (SurfacePart::Main, c));
-                }
                 if item.shaft.is_some() || item.model.is_some() || item.kind == "block" {
                     let mut enabled = item.shaft.as_ref().is_some_and(|s| s.enabled);
                     if ui
@@ -396,6 +423,24 @@ impl Editor {
                         }
                     }
                 }
+                section(ui, "Finish");
+                if item.kind.starts_with("photo-") && item.surface.texture.is_some() {
+                    if ui.button(tr("Refine photo and scale…")).clicked() {
+                        self.photo = Some(photo::Photo::new(
+                            self.history.project().clone(),
+                            item.clone(),
+                        ));
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Tint"));
+                        ui.color_edit_button_srgb(&mut item.surface.color);
+                    });
+                } else {
+                    finish(ui, &mut item.surface, &mut self.cache);
+                    let mapped = item.model.is_none() || item.surface.repeat.is_some();
+                    map_choice = material_controls(ui, &mut item.surface, mapped)
+                        .map(|c| (SurfacePart::Main, c));
+                }
             });
             surface = !item.locked && !item.kind.starts_with("photo-");
             if item != before {
@@ -410,34 +455,6 @@ impl Editor {
                     Ok(())
                 })
             }
-            if ui.button(tr("Save to custom library")).clicked() {
-                let result = self.change("Save furnishing", |p| {
-                    let selected = p.levels[level]
-                        .item(id)
-                        .ok_or("Select furniture first.")?
-                        .clone();
-                    p.remember(&selected)
-                });
-                if result.is_some() {
-                    self.message("Saved to Library → Custom.")
-                }
-            }
-            if let Some(i) = self.floor().item(id)
-                && let Some(key) = i.model.as_ref().or(i.surface.texture.as_ref())
-                && let Some(asset) = self.project().assets.get(key)
-            {
-                let mut edit = false;
-                let key = key.clone();
-                ui.collapsing(tr("Source & licence"), |ui| {
-                    ui.label(sub(&asset.source));
-                    ui.label(format!("{}  ·  {}", asset.credit, asset.license));
-                    ui.label(sub("Pivot at base centre"));
-                    edit = ui.button(tr("Edit credits…")).clicked();
-                });
-                if edit {
-                    self.edit_assets(Some(&key))
-                }
-            }
             if let Some(reason) = warnings.first() {
                 ui.colored_label(RED, locale::notice(reason)).on_hover_text(
                     warnings
@@ -447,14 +464,6 @@ impl Editor {
                         .join("\n"),
                 );
             }
-            ui.horizontal(|ui| {
-                if ui.button(tr("Duplicate")).clicked() {
-                    self.duplicate()
-                }
-                if ui.button(tr("Rotate 90°")).clicked() {
-                    self.rotate(90.)
-                }
-            });
         } else if let Some(w) = l.wall(id) {
             let mut w = w.clone();
             let before = w.clone();
@@ -472,23 +481,15 @@ impl Editor {
                 })
                 .collect::<Vec<_>>();
             rooms.sort_by(|a, b| a.1.cmp(&b.1));
-            if let SurfacePart::Room(room) = self.tools.finish_part
-                && !rooms.iter().any(|entry| entry.0 == room)
-            {
-                self.tools.finish_part = SurfacePart::Main;
-            }
             let mut local_paint = None;
-            if object_heading(ui, "Wall") {
-                self.hide_selection();
-                return;
-            }
-            ui.label(sub("Measurements use the centreline."));
             let lock = ui.checkbox(&mut w.locked, tr("Lock wall"));
             if focus && w.locked {
                 lock.request_focus()
             }
             let mut length = w.length();
             ui.add_enabled_ui(!w.locked, |ui| {
+                section(ui, "Dimensions");
+                ui.label(sub("Measurements use the centreline."));
                 if measured(ui, "Length", &mut length, 10.0..=1e6, imp, true) {
                     w.b = w.a + (w.b - w.a) * (length / w.length())
                 }
@@ -496,38 +497,17 @@ impl Editor {
                 value(ui, "Start height", &mut w.height, 0.0..=50000., imp);
                 value(ui, "End height", &mut w.end_height, 0.0..=50000., imp);
                 number(ui, "Arc", &mut w.arc, -340.0..=340., "°");
-                value(ui, "Start X", &mut w.a.x, -1e6..=1e6, imp);
-                value(ui, "Start Y", &mut w.a.y, -1e6..=1e6, imp);
-                value(ui, "End X", &mut w.b.x, -1e6..=1e6, imp);
-                value(ui, "End Y", &mut w.b.y, -1e6..=1e6, imp);
-                ui.separator();
-                ui.label(RichText::new(tr("Wall finish")).font(bold(14.)));
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.tools.finish_part, SurfacePart::Main, tr("Both"));
-                    ui.selectable_value(&mut self.tools.finish_part, SurfacePart::Left, tr("Left"));
-                    ui.selectable_value(
-                        &mut self.tools.finish_part,
-                        SurfacePart::Right,
-                        tr("Right"),
-                    );
-                    if !rooms.is_empty() {
-                        ui.menu_button(tr("Room"), |ui| {
-                            for (room, name, _, _) in &rooms {
-                                if ui
-                                    .selectable_value(
-                                        &mut self.tools.finish_part,
-                                        SurfacePart::Room(*room),
-                                        format!("{name}  #{room}"),
-                                    )
-                                    .clicked()
-                                {
-                                    ui.close();
-                                }
-                            }
-                        });
-                    }
+                ui.collapsing(tr("Endpoints"), |ui| {
+                    value(ui, "Start X", &mut w.a.x, -1e6..=1e6, imp);
+                    value(ui, "Start Y", &mut w.a.y, -1e6..=1e6, imp);
+                    value(ui, "End X", &mut w.b.x, -1e6..=1e6, imp);
+                    value(ui, "End Y", &mut w.b.y, -1e6..=1e6, imp);
                 });
-                let part = self.tools.finish_part;
+                let part = paint::wall_target(
+                    ui,
+                    &mut self.tools.finish_part,
+                    rooms.iter().map(|(id, name, _, _)| (*id, name.as_str())),
+                );
                 let side = match part {
                     SurfacePart::Left => Some(WallSide::Left),
                     SurfacePart::Right => Some(WallSide::Right),
@@ -549,7 +529,6 @@ impl Editor {
                         local_paint = Some((room, w.face(*side).clone()));
                     }
                 } else if let Some(side) = side {
-                    ui.label(sub("Looking from start to end."));
                     let mut paint = w.face(side).clone();
                     map_choice = architectural_finish(ui, &mut paint, imp, &mut self.cache)
                         .map(|c| (part, c));
@@ -617,38 +596,27 @@ impl Editor {
         } else if let Some(r) = l.room(id) {
             let mut r = r.clone();
             let old = r.clone();
-            if object_heading(
-                ui,
-                if r.boundary.is_empty() {
-                    "Floor"
-                } else {
-                    "Room"
-                },
-            ) {
-                self.hide_selection();
-                return;
-            }
-            accessibility::field(&ui.text_edit_singleline(&mut r.name), "Room name", focus);
-            ui.label(
-                RichText::new(area_text(self.scene.through_cuts().room_area(l, &r), imp))
-                    .font(bold(20.))
-                    .color(BLUE),
-            );
+            name_input(ui, "Room name", &mut r.name, false, focus);
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(area_text(self.scene.through_cuts().room_area(l, &r), imp))
+                        .font(bold(20.))
+                        .color(BLUE),
+                );
+                ui.label(sub("Net area"));
+            });
             let (a, b) = bounds(r.points.iter().copied()).unwrap();
             ui.label(sub(format!(
-                "{} × {} inside bounds",
+                "{} × {}  ·  {}",
                 length_text(b.x - a.x, imp),
-                length_text(b.y - a.y, imp)
+                length_text(b.y - a.y, imp),
+                tr("Inside bounds")
             )));
-            if !r.boundary.is_empty() && ui.button(tr("Add adjoining room")).clicked() {
-                self.set_tool(Tool::Room);
-                if self.layout == Layout::Model {
-                    self.layout = Layout::Split;
-                }
-                return;
+            section(ui, "Floor and ceiling");
+            let mut shown = !r.floor_hidden;
+            if ui.checkbox(&mut shown, tr("Show floor")).changed() {
+                r.floor_hidden = !shown;
             }
-            map_choice = architectural_finish(ui, &mut r.surface, imp, &mut self.cache)
-                .map(|c| (SurfacePart::Main, c));
             let mut top = r.ceiling.is_some();
             if ui
                 .checkbox(&mut top, tr("Show ceiling on visits"))
@@ -656,33 +624,8 @@ impl Editor {
             {
                 r.ceiling = top.then(|| Surface::new(PLASTER, Finish::Matte))
             }
-            if let Some(c) = &mut r.ceiling {
-                ui.horizontal(|ui| {
-                    ui.label(tr("Ceiling paint"));
-                    ui.color_edit_button_srgb(&mut c.color);
-                });
-                ui.collapsing(tr("Ceiling finish"), |ui| {
-                    if let Some(channel) = architectural_finish(ui, c, imp, &mut self.cache) {
-                        map_choice = Some((SurfacePart::Ceiling, channel))
-                    }
-                });
+            if top {
                 value(ui, "Ceiling rise", &mut r.slope, -2000.0..=10000., imp);
-            }
-            if ui.button(tr("Room layouts…    Ctrl+L")).clicked() {
-                self.open_layouts();
-                return;
-            }
-            if ui.button(tr("Style room…    Ctrl+Shift+L")).clicked() {
-                self.open_style();
-                return;
-            }
-            let mut shown = !r.floor_hidden;
-            if ui.checkbox(&mut shown, tr("Show floor")).changed() {
-                r.floor_hidden = !shown;
-            }
-            if ui.button(tr("Cut floor…")).clicked() {
-                self.begin_cutout(id);
-                return;
             }
             if !r.voids.is_empty() {
                 let mut fill = None;
@@ -707,6 +650,12 @@ impl Editor {
                     r.voids.remove(n);
                 }
             }
+            let part = paint::room_target(ui, &mut self.tools.finish_part, top);
+            let target = match (part, &mut r.ceiling) {
+                (SurfacePart::Ceiling, Some(c)) => c,
+                _ => &mut r.surface,
+            };
+            map_choice = architectural_finish(ui, target, imp, &mut self.cache).map(|c| (part, c));
             if r != old {
                 self.modified(ui, "Change room", move |p| {
                     *p.levels[level]
@@ -723,36 +672,18 @@ impl Editor {
             let before = o.clone();
             let len = w.length();
             let parent = w.id;
-            if object_heading(ui, tr(&o.label())) {
-                self.hide_selection();
-                return;
-            }
             ui.label(sub(locale::with_value("Attached to wall {value}", parent)));
             if w.locked {
                 ui.label(tr("Unlock this wall to edit the opening."));
                 return;
             }
+            section(ui, "Dimensions");
             measured(ui, "Centre", &mut o.offset, 0.0..=len, imp, true);
             value(ui, "Width", &mut o.width, 10.0..=len, imp);
             value(ui, "Height", &mut o.height, 10.0..=50000., imp);
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
             map_choice = joinery(ui, &mut o, imp, &mut self.cache).map(|c| (SurfacePart::Main, c));
             surface = true;
-            if let Some(mut item) = self
-                .floor()
-                .wall(parent)
-                .and_then(|wall| o.fitted_piece(wall))
-                && ui.button(tr("Save fitting to library")).clicked()
-            {
-                item.angle = 0.;
-                if self
-                    .change("Save fitting to library", move |p| p.remember(&item))
-                    .is_some()
-                {
-                    self.message("Saved to Library → Custom.")
-                }
-                return;
-            }
             if o != before {
                 self.modified(ui, "Change opening", move |p| {
                     *p.levels[level]
@@ -767,19 +698,16 @@ impl Editor {
         } else if let Some(n) = l.notes.iter().find(|n| n.id == id) {
             let mut n = n.clone();
             let original = n.clone();
-            if object_heading(
-                ui,
-                if n.end.is_some() {
-                    "Dimension"
-                } else {
-                    "Label"
-                },
-            ) {
-                self.hide_selection();
-                return;
-            }
             if let Some(e) = &mut n.end {
-                measured(ui, "End X", &mut e.x, -1e6..=1e6, imp, true);
+                ui.label(
+                    RichText::new(length_text((*e - n.pos).length(), imp))
+                        .font(bold(20.))
+                        .color(BLUE),
+                );
+                section(ui, "Endpoints");
+                measured(ui, "Start X", &mut n.pos.x, -1e6..=1e6, imp, true);
+                value(ui, "Start Y", &mut n.pos.y, -1e6..=1e6, imp);
+                value(ui, "End X", &mut e.x, -1e6..=1e6, imp);
                 value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
             } else {
                 let start = self.plan.focus_label.take() == Some(id);
@@ -787,9 +715,10 @@ impl Editor {
                 if n.style != original.style {
                     self.label_style = n.style.clone();
                 }
+                section(ui, "Position");
+                value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);
+                value(ui, "Y", &mut n.pos.y, -1e6..=1e6, imp);
             }
-            value(ui, "X", &mut n.pos.x, -1e6..=1e6, imp);
-            value(ui, "Y", &mut n.pos.y, -1e6..=1e6, imp);
             if n != original {
                 self.modified(ui, "Edit note", move |p| {
                     *p.levels[level]
@@ -802,286 +731,114 @@ impl Editor {
             }
         }
         if surface {
-            let face = if self.floor().wall(id).is_some() {
+            let face = if self.floor().wall(id).is_some() || self.floor().room(id).is_some() {
                 self.tools.finish_part
             } else {
                 SurfacePart::Main
             };
-            self.saved_finishes(ui, id, face, true);
-            if ui.button(tr("Load texture…")).clicked() {
+            if self.finish_actions(ui, id, face, true) {
                 map_choice = Some((face, MapChannel::Colour));
             }
             if let Some((part, channel)) = map_choice {
                 self.file(FileOp::Texture(part, channel))
             }
         }
-        if self.floor().room(id).is_none_or(|r| r.boundary.is_empty()) {
-            ui.separator();
-            if ui
-                .button(RichText::new(tr("Delete selection")).color(RED))
-                .clicked()
-            {
-                self.remove_selection()
+        if let Some(i) = self.floor().item(id)
+            && let Some(key) = i.model.as_ref().or(i.surface.texture.as_ref())
+            && let Some(asset) = self.project().assets.get(key)
+        {
+            let mut edit = false;
+            let key = key.clone();
+            ui.collapsing(tr("Source & licence"), |ui| {
+                ui.label(sub(&asset.source));
+                ui.label(format!("{}  ·  {}", asset.credit, asset.license));
+                ui.label(sub("Pivot at base centre"));
+                edit = ui.button(tr("Edit credits…")).clicked();
+            });
+            if edit {
+                self.edit_assets(Some(&key))
             }
         }
-        ui.label(sub(format!("Object {id}")));
+        if let Some(room) = self.floor().room(id) {
+            let enclosed = !room.boundary.is_empty();
+            section(ui, "Room tools");
+            if action_row(ui, "Layers", "Room layouts")
+                .on_hover_text(tr("Room layouts…    Ctrl+L"))
+                .clicked()
+            {
+                self.open_layouts();
+            }
+            if action_row(ui, "Pencil", "Style room")
+                .on_hover_text(tr("Style room…    Ctrl+Shift+L"))
+                .clicked()
+            {
+                self.open_style();
+            }
+            if enclosed && action_row(ui, "Add", "Add adjoining room").clicked() {
+                self.set_tool(Tool::Room);
+                if self.layout == Layout::Model {
+                    self.layout = Layout::Split;
+                }
+            }
+            if action_row(ui, "Floor", "Cut floor…").clicked() {
+                self.begin_cutout(id);
+            }
+        }
     }
-    pub(super) fn house(&mut self, ui: &mut Ui) {
-        ui.label(title("Project"));
-        let mut name = self.project().name.clone();
-        if ui.text_edit_singleline(&mut name).changed() {
-            self.modified(ui, "Rename project", move |p| {
-                p.name = name;
-                Ok(())
-            })
-        }
-        ui.separator();
-        ui.label(title("Levels"));
-        let level = self.level;
-        let imp = self.project().imperial;
-        egui::ComboBox::from_id_salt("switch level")
-            .selected_text(&self.floor().name)
-            .width(ui.available_width())
-            .show_ui(ui, |ui| {
-                for idx in 0..self.project().levels.len() {
-                    if ui
-                        .selectable_label(level == idx, &self.project().levels[idx].name)
-                        .clicked()
-                    {
-                        self.choose_level(idx)
-                    }
-                }
-            });
-        let mut name = self.floor().name.clone();
-        let mut elevation = self.floor().elevation;
-        if ui.text_edit_singleline(&mut name).changed()
-            || value(ui, "Elevation", &mut elevation, -1e6..=1e6, imp)
-        {
-            self.modified(ui, "Edit level", move |p| {
-                p.levels[level].name = name;
-                p.levels[level].elevation = elevation;
-                Ok(())
-            })
-        }
+
+    fn finish_actions(&mut self, ui: &mut Ui, id: Id, part: SurfacePart, same: bool) -> bool {
         ui.horizontal_wrapped(|ui| {
-            for (label, offset, copy) in [
-                ("Add floor", 2800., false),
-                ("Basement", -2800., false),
-                ("Copy floor", 2800., true),
-            ] {
-                if ui.button(tr(label)).clicked() {
-                    let new_name = if offset < 0. {
-                        "Basement".into()
-                    } else {
-                        format!("Floor {}", self.project().levels.len())
-                    };
-                    if let Some(index) = self.change(label, |p| {
-                        p.add_level(&new_name, elevation + offset, copy.then_some(level))
-                    }) {
-                        self.choose_level(index)
-                    }
-                }
-            }
-            if ui
-                .add_enabled(
-                    self.project().levels.len() > 1,
-                    egui::Button::new(tr("Remove floor")),
-                )
-                .clicked()
-            {
-                self.change("Remove floor", |p| {
-                    p.levels.remove(level);
-                    Ok(())
-                });
-                self.choose_level(0);
-            }
-        });
-        if ui
-            .button(tr("Add floor from template…"))
-            .on_hover_text(tr("Copy the first level of a saved home"))
-            .clicked()
-        {
-            self.file(FileOp::Template)
-        }
-        if ui
-            .checkbox(&mut self.all_levels, tr("Show all levels in 3D"))
-            .changed()
-        {
-            self.view = View::Orbit;
-            self.refresh()
-        }
-        ui.separator();
-        ui.label(title("Layers"));
-        let mut layers = self.floor().layers;
-        for (index, label) in ["Structure", "Furniture", "Notes", "Blueprint"]
-            .iter()
-            .enumerate()
-        {
-            ui.push_id(index, |ui| {
-                ui.horizontal(|ui| {
-                    let mut visible = !layers[index].hidden;
-                    if ui.checkbox(&mut visible, tr(label)).changed() {
-                        layers[index].hidden = !visible
-                    }
-                    ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
-                        ui.checkbox(&mut layers[index].locked, tr("Lock"));
-                    });
-                })
-            });
-        }
-        if self.floor().layers != layers {
-            self.change("Change layer", |p| {
-                p.levels[level].layers = layers;
-                Ok(())
-            });
-        }
-        ui.checkbox(&mut self.labels, tr("Room labels"));
-        ui.checkbox(&mut self.dimensions, tr("Inside dimensions"));
-        let hidden = self.floor().hidden_ids().count();
-        if hidden > 0 {
-            ui.menu_button(
-                locale::with_value("Hidden objects ({value})", hidden),
-                |ui| {
-                    self.restore_menu(ui);
-                },
-            );
-        }
-        ui.separator();
-        ui.label(title("Blueprint"));
-        if ui.button(tr("Load image, SVG or PDF…")).clicked() {
-            self.file(FileOp::Blueprint)
-        }
-        if let Some(mut bp) = self.floor().blueprint.clone() {
-            ui.add_enabled_ui(!self.floor().layers[3].locked, |ui| {
-                value(ui, "Width", &mut bp.width, 10.0..=1e6, imp);
-                value(ui, "X", &mut bp.origin.x, -1e6..=1e6, imp);
-                value(ui, "Y", &mut bp.origin.y, -1e6..=1e6, imp);
-                ui.add(egui::Slider::new(&mut bp.opacity, 0.05..=1.).text(tr("Opacity")));
-                if ui.button(tr("Calibrate from two points")).clicked() {
-                    self.set_tool(Tool::Calibrate)
-                }
-                if self.plan.reference > 0. {
-                    value(ui, "Known span", &mut self.tools.reference, 10.0..=1e6, imp);
-                    if ui.button(tr("Set scale")).clicked()
-                        && let Ok(width) =
-                            exchange::calibrate(bp.width, self.plan.reference, self.tools.reference)
-                    {
-                        bp.width = width;
-                        self.plan.reference = 0.;
-                        self.plan = PlanState::default()
-                    }
-                }
-                if Some(&bp) != self.floor().blueprint.as_ref() {
-                    self.modified(ui, "Adjust blueprint", move |p| {
-                        p.levels[level].blueprint = Some(bp);
-                        Ok(())
-                    })
-                }
-                ui.add(egui::Slider::new(&mut self.tools.trace.threshold, 10..=230).text(tr("Threshold")));
-                value(
-                    ui,
-                    "Min. wall",
-                    &mut self.tools.trace.min_mm,
-                    150.0..=10000.,
-                    imp,
-                );
-                ui.checkbox(&mut self.tools.trace.thickness, tr("Estimate wall thickness"));
-                ui.checkbox(&mut self.tools.trace.openings, tr("Find doors and windows"))
-                    .on_hover_text(tr("Look for gaps between aligned wall strokes. Check the opening types in the preview."));
-                ui.collapsing(tr("Scan settings"), |ui| {
-                    use exchange::TraceInk;
-                    let label = |ink| tr(match ink {
-                        TraceInk::Auto => "Automatic",
-                        TraceInk::Dark => "Dark lines",
-                        TraceInk::Light => "Light lines",
-                    });
-                    ui.horizontal_wrapped(|ui| {
-                        let description = ui.label(tr("Line colour"));
-                        egui::ComboBox::from_id_salt("drawing-ink")
-                            .selected_text(label(self.tools.trace.ink))
-                            .show_ui(ui, |ui| {
-                                for ink in [TraceInk::Auto, TraceInk::Dark, TraceInk::Light] {
-                                    ui.selectable_value(&mut self.tools.trace.ink, ink, label(ink));
-                                }
-                            })
-                            .response
-                            .labelled_by(description.id)
-                            .on_hover_text(tr("Choose the colour of the walls on the source drawing."));
-                    });
-                    ui.checkbox(&mut self.tools.trace.angles,tr("Find angled walls"))
-                        .on_hover_text(tr("Keep the rotation of the original page."));
-                    ui.checkbox(&mut self.tools.trace.clean,tr("Clean up speckles"));
-                    ui.checkbox(&mut self.tools.trace.shadows,tr("Correct paper shadows"));
-                    ui.checkbox(&mut self.tools.trace.recognize,tr("Recognise symbols locally"))
-                        .on_hover_text(tr("Read door and window symbols and leave likely furniture and dimension lines unchecked."));
-                });
-                self.trace_controls(ui);
-                self.paper_controls(ui);
-                if ui.button(tr("Remove blueprint")).clicked() {
-                    self.change("Remove blueprint", |p| {
-                        p.levels[level].blueprint = None;
-                        Ok(())
-                    });
-                }
-            });
-        }
-        ui.separator();
-        if ui.button(tr("Costs & shopping list")).clicked() {
-            self.tools.budget = true
-        }
-        if ui.button(tr("Design history")).clicked() {
-            self.open_timeline()
-        }
-        if ui
-            .add_enabled(
-                !self.project().assets.is_empty(),
-                egui::Button::new(tr("Embedded files & credits…")),
-            )
-            .clicked()
-        {
-            self.edit_assets(None)
-        }
-        if ui.button(tr("Daylight & shadows")).clicked() {
-            self.tools.light = true
-        }
-        let mut settings = self.floor().storey;
-        ui.collapsing(tr("Floor and ceiling"), |ui| {
-            value(ui, "Slab thickness", &mut settings.slab, 0.0..=5000., imp);
-            let mut automatic = settings.ceiling.is_none();
-            if ui
-                .checkbox(&mut automatic, tr("Follow wall heights"))
-                .changed()
-            {
-                settings.ceiling = (!automatic).then(|| {
-                    self.floor()
-                        .walls
-                        .iter()
-                        .map(|w| w.height.max(w.end_height))
-                        .reduce(f64::max)
-                        .unwrap_or(HEIGHT)
-                        .clamp(1., 100000.)
-                });
-            }
-            if let Some(h) = &mut settings.ceiling {
-                value(ui, "Ceiling height", h, 1.0..=100_000., imp);
-            }
-        });
-        if settings != self.floor().storey {
-            self.modified(ui, "Floor and ceiling", move |p| {
-                p.levels[level].storey = settings;
-                Ok(())
-            });
-        }
-        ui.label(sub(&self.adapter));
+            ui.spacing_mut().button_padding.x = 5.;
+            self.saved_finishes(ui, id, part, same);
+            let texture = ui.button(tr("Texture…"));
+            accessibility::field(&texture, "Load texture…", false);
+            texture.on_hover_text(tr("Load texture…")).clicked()
+        })
+        .inner
     }
 }
 
 fn opening_slider(ui: &mut Ui, open: &mut u8) {
-    ui.horizontal_wrapped(|ui| {
+    ui.horizontal(|ui| {
         ui.label(tr("Open by"));
-        ui.spacing_mut().slider_width = (ui.available_width() - 56.).clamp(66., 106.);
-        ui.add(egui::Slider::new(open, 0..=100).suffix(" %"));
+        ui.spacing_mut().slider_width = (ui.available_width() - 66.).clamp(56., 115.);
+        let slider = ui.add(egui::Slider::new(open, 0..=100).suffix(" %"));
+        accessibility::field(&slider, "Open by", false);
     });
+}
+
+fn door_style(ui: &mut Ui, style: DoorStyle, same: bool) -> Option<DoorStyle> {
+    let current = if same {
+        style_label(style)
+    } else {
+        tr("Mixed")
+    };
+    let mut edit = None;
+    ui.horizontal(|ui| {
+        ui.label(tr("Type"));
+        let popup = egui::ComboBox::from_id_salt("leaf-style")
+            .width(ui.available_width())
+            .selected_text(current)
+            .truncate()
+            .show_ui(ui, |ui| {
+                for choice in [
+                    DoorStyle::Hinged,
+                    DoorStyle::Double,
+                    DoorStyle::Sliding,
+                    DoorStyle::Folding,
+                ] {
+                    if ui
+                        .selectable_label(same && choice == style, style_label(choice))
+                        .clicked()
+                    {
+                        edit = Some(choice);
+                        ui.close();
+                    }
+                }
+            });
+        accessibility::choice(&popup.response, "Type", current);
+    });
+    edit
 }
 
 fn set_imported(o: &mut Opening, original: bool) {
@@ -1110,6 +867,8 @@ fn style_label(style: DoorStyle) -> &'static str {
 }
 
 fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Option<MapChannel> {
+    number(ui, "Price", &mut o.joinery.price, 0.0..=1e9, " €");
+    section(ui, "Joinery");
     let visible_columns = o.columns();
     let original = o
         .mount()
@@ -1138,21 +897,9 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
     }
     let j = &mut o.joinery;
     if o.kind == OpeningKind::Door && !j.original {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Type"));
-            egui::ComboBox::from_id_salt("leaf-style")
-                .selected_text(style_label(j.style))
-                .show_ui(ui, |ui| {
-                    for style in [
-                        DoorStyle::Hinged,
-                        DoorStyle::Double,
-                        DoorStyle::Sliding,
-                        DoorStyle::Folding,
-                    ] {
-                        ui.selectable_value(&mut j.style, style, style_label(style));
-                    }
-                });
-        });
+        if let Some(style) = door_style(ui, j.style, true) {
+            j.style = style;
+        }
         opening_slider(ui, &mut j.open);
         if j.style != DoorStyle::Double {
             ui.checkbox(
@@ -1175,34 +922,15 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
         ui.checkbox(&mut j.glazed, tr("Glazed panels"));
     }
     if !j.original && (o.kind == OpeningKind::Window || j.glazed) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Panes across"));
-            let mut shown = visible_columns as u8;
-            if ui
-                .add(egui::DragValue::new(&mut shown).range(1..=8))
-                .changed()
-            {
-                j.columns = shown
-            }
-            let mut auto = j.columns == 0;
-            if ui.checkbox(&mut auto, tr("Auto")).changed() {
-                j.columns = if auto { 0 } else { shown }
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(tr("Panes high"));
-            ui.add(egui::DragValue::new(&mut j.rows).range(1..=8));
-        });
-    }
-    number(ui, "Price", &mut j.price, 0.0..=1e9, " €");
-    let mut surface = o.finish.clone().unwrap_or_else(|| o.default_surface());
-    let previous = surface.clone();
-    let load = architectural_finish(ui, &mut surface, imp, cache);
-    if previous != surface {
-        o.finish = Some(surface)
-    }
-    if o.finish.is_some() && ui.button(tr("Restore original finish")).clicked() {
-        o.finish = None
+        let mut shown = visible_columns as u8;
+        if count_input(ui, "Panes across", &mut shown, 1..=8) {
+            j.columns = shown;
+        }
+        let mut auto = j.columns == 0;
+        if ui.checkbox(&mut auto, tr("Automatic pane count")).changed() {
+            j.columns = if auto { 0 } else { shown }
+        }
+        count_input(ui, "Panes high", &mut j.rows, 1..=8);
     }
     ui.menu_button(tr("Convert opening"), |ui| {
         for kind in [OpeningKind::Door, OpeningKind::Window, OpeningKind::Passage] {
@@ -1212,5 +940,15 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
             }
         }
     });
+    section(ui, "Finish");
+    let mut surface = o.finish.clone().unwrap_or_else(|| o.default_surface());
+    let previous = surface.clone();
+    let load = architectural_finish(ui, &mut surface, imp, cache);
+    if previous != surface {
+        o.finish = Some(surface)
+    }
+    if o.finish.is_some() && ui.button(tr("Restore original finish")).clicked() {
+        o.finish = None
+    }
     load
 }

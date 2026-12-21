@@ -16,117 +16,6 @@ pub(super) struct Preview {
 }
 
 impl Editor {
-    fn export_file(&mut self, output: Output) {
-        self.tools.print = false;
-        self.tools.export = false;
-        self.file(FileOp::Output(output))
-    }
-    pub(super) fn export_options(&mut self, ctx: &egui::Context) {
-        let mut open = true;
-        dialog(ctx, "Export", 690.)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(Align2::CENTER_CENTER, [0., 0.])
-            .open(&mut open)
-            .show(ctx, |ui| {
-                ui.set_width(390.);
-                ui.label(title("Interactive walkthrough"));
-                ui.label(sub("One offline HTML file with saved viewpoints."));
-                if self.project().levels.len() > 1 {
-                    ui.checkbox(&mut self.tools.tour_all, tr("Include all levels"));
-                }
-                let scope = if self.tools.tour_all {
-                    tr("All floors with visible geometry").to_owned()
-                } else {
-                    format!("{} · {}", tr("Current floor"), self.floor().name)
-                };
-                ui.add(egui::Label::new(sub(scope)).truncate());
-                if primary(ui, "Save walkthrough").clicked() {
-                    self.export_file(Output::Html)
-                }
-                ui.separator();
-                ui.label(title("Render a view"));
-                if ui
-                    .button(tr("Still image  /  Panorama  /  Video"))
-                    .clicked()
-                {
-                    self.tools.export = false;
-                    self.tools.capture = true
-                }
-                ui.separator();
-                ui.label(title("Scale drawing"));
-                ui.label(sub("Plan, elevation or section on a measured sheet."));
-                if ui
-                    .button(tr("Print preview    PDF  /  SVG  /  PNG"))
-                    .clicked()
-                {
-                    self.tools.export = false;
-                    self.tools.print = true
-                }
-                ui.separator();
-                ui.label(title("3D model"));
-                if self.project().levels.len() > 1 {
-                    ui.checkbox(&mut self.tools.export_all, tr("Include all levels"));
-                }
-                ui.horizontal(|ui| {
-                    for (name, output) in [
-                        ("GLB", Output::Glb),
-                        ("glTF", Output::Gltf),
-                        ("OBJ", Output::Obj),
-                        ("OBJ + MTL · ZIP", Output::ObjBundle),
-                    ] {
-                        if ui.button(name).clicked() {
-                            self.export_file(output)
-                        }
-                    }
-                    ui.menu_button(tr("More…"),|ui| {
-                        ui.label(sub("Model and textures"));
-                        for (name,kind) in [("COLLADA   DAE + PNG · ZIP",Output::DaeBundle),("3D Studio   3DS + PNG · ZIP",Output::StudioBundle)] {
-                            if ui.button(name).clicked(){ui.close(); self.export_file(kind)}
-                        }
-                        ui.separator();
-                        ui.label(sub("Material colours only"));
-                        for (name,kind) in [("COLLADA   DAE",Output::Dae),("3D Studio   3DS",Output::Studio)]{
-                            if ui.button(name).clicked(){ui.close(); self.export_file(kind)}
-                        }
-                        ui.separator();
-                        ui.label(sub("Map model with textures"));
-                        if ui.button(tr("KMZ at 0°, 0°")).clicked(){ui.close();self.export_file(Output::Kmz)}
-                        let sun=&self.project().sun;
-                        let coordinates=format!("{:.5}°, {:.5}°",sun.latitude,sun.longitude);
-                        if ui.button(locale::with_value("KMZ at {value}",coordinates))
-                            .on_hover_text(tr("Share the exact coordinates and north direction from Sun settings.")).clicked(){
-                            ui.close();
-                            self.export_file(Output::KmzLocated)
-                        }
-                    }).response.on_hover_text("COLLADA · 3DS · KMZ");
-                });
-                ui.separator();
-                ui.label(title("Project details"));
-                if !self.project().assets.is_empty()
-                    && ui
-                        .button(tr("Review embedded files and credits…"))
-                        .clicked()
-                {
-                    self.tools.export = false;
-                    self.edit_assets(None)
-                }
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Shopping list   CSV")).clicked() {
-                        self.export_file(Output::List)
-                    }
-                    if ui.button(tr("Project data   JSON")).clicked() {
-                        self.export_file(Output::Json)
-                    }
-                });
-                if !self.project().assets.is_empty() {
-                    ui.label(sub(
-                        "Check the sharing rights of imported assets. JSON excludes binary data.",
-                    ));
-                }
-            });
-        self.tools.export &= open && !ctx.input(|i| i.key_pressed(Key::Escape));
-    }
     /// One worker per open project. Moving a cut does not enqueue every
     /// intermediate position or replace a newer preview with stale pixels.
     fn sheet(&mut self, ctx: &egui::Context) -> Option<Result<egui::TextureHandle>> {
@@ -183,6 +72,7 @@ impl Editor {
     }
     pub(super) fn print_preview(&mut self, ctx: &egui::Context) {
         let mut open = true;
+        let escape = !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(Key::Escape));
         let width = (ctx.content_rect().width() - 110.).clamp(532., 830.);
         let height = (ctx.content_rect().height() - 252.).clamp(180., 570.);
         egui::Window::new(tr("Print preview"))
@@ -360,21 +250,30 @@ impl Editor {
                         );
                     }
                 }
-                ui.horizontal(|ui| {
-                    ui.add_enabled_ui(matches!(sheet, Some(Ok(_))), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let ready = matches!(sheet, Some(Ok(_))) && self.job.is_none();
+                    ui.add_enabled_ui(ready, |ui| {
                         if primary(ui, "Save PDF").clicked() {
-                            self.export_file(Output::Pdf)
+                            self.file(FileOp::Output(Output::Pdf))
                         }
                         if count == 1 && ui.button("SVG").clicked() {
-                            self.export_file(Output::Svg)
+                            self.file(FileOp::Output(Output::Svg))
                         }
                         if count == 1 && ui.button("PNG").clicked() {
-                            self.export_file(Output::Png)
+                            self.file(FileOp::Output(Output::Png))
                         }
                     });
-                    ui.label(sub("Print the PDF at actual size (100%)."));
+                    if self.tools.export && ui.button(tr("Back to export")).clicked() {
+                        self.tools.print = false;
+                    }
+                    ui.label(sub(if self.job.is_some() {
+                        "Finish or cancel the current export first."
+                    } else {
+                        "Print the PDF at actual size (100%)."
+                    }));
                 });
             });
-        self.tools.print &= open && !ctx.input(|i| i.key_pressed(Key::Escape));
+        self.tools.print &= open && !escape;
+        self.tools.export &= open;
     }
 }

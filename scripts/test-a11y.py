@@ -69,16 +69,17 @@ def names():
         return []
 
 
-def expect(words, timeout=14):
+def expect(words, timeout=14, *, absent_prefixes=()):
     words = [tr(word) for word in words]
     start = time.monotonic()
     while time.monotonic()-start < timeout:
         items = names()
-        if all(any(word in item for item in items) for word in words):
+        if (all(any(word in item for item in items) for word in words)
+                and not any(item.startswith(absent_prefixes) for item in items)):
             print("AT-SPI found", ", ".join(words), "in", len(items), "named nodes")
             return
         time.sleep(.25)
-    raise AssertionError((words, items[:80]))
+    raise AssertionError((words, absent_prefixes, items[:80]))
 
 
 def find_node(label, detail=""):
@@ -143,6 +144,39 @@ try:
     expect([tr("Font") + " · Liberation Mono"])
     key("Escape")
     print("Activated rectangle selection and chose a text family through the accessible font picker.")
+    activate(find_node(tr("Project")))
+    expect(["Project name", "Levels", "Layers", "Show all levels in 3D", "Import blueprint", "Project tools"])
+    activate(find_node(tr("Edit level") + " · "))
+    expect(["Level settings", "Level name", "Slab thickness", "Follow wall heights", "Remove floor"])
+    activate(find_node(tr("Back to project")))
+    expect(["Layers", "Import blueprint"])
+    # Inspect the values of a locked selection without unlocking the layer.
+    for layer in ("Structure", "Notes"):
+        activate(find_node(tr(layer) + " · " + tr("Visible")))
+    activate(find_node(tr("Furniture") + " · " + tr("Lock")))
+    key("ctrl+a")
+    expect(["Open layers", "Group", "Dimensions", "Width", "Height", "Price", "Finish"])
+    activate(find_node(tr("Actions")))
+    expect(["Duplicate", "Rotate 90°", "Save to custom library", "Delete selection"])
+    key("Escape")
+    activate(find_node(tr("Open layers")))
+    for _ in range(3):
+        key("ctrl+z")
+    key("Escape")
+    expect(["Layers", "Import blueprint", object_name("Wall", 2)])
+    print("Inspected a locked furniture layer and restored the original layer state.")
+    activate(find_node(tr("Export")))
+    expect(["Walkthrough", "Images and video", "Drawings", "3D model", "Project details", "Save walkthrough"])
+    activate(find_node(tr("Project details")))
+    expect(["Shopping list   CSV", "Project data   JSON"])
+    activate(find_node(tr("Drawings")))
+    expect(["Floor plan picture", "Scale drawing"])
+    activate(find_node(tr("3D model")))
+    expect([tr("Format") + " · GLB", "Alder apartment.glb"])
+    activate(find_node(tr("Images and video")))
+    expect(["Saved viewpoints", "Preview", "Render PNG", tr("Width") + " · 1280 px"])
+    activate(find_node(tr("Cancel") + " · " + tr("Export")))
+    print("Opened a level and switched export formats through accessible controls.")
     sofa = object_name("Furniture", 23)
     door = object_name("Door", 15)
     living = object_name("Room", 19)
@@ -150,7 +184,7 @@ try:
     expect(["Objects on this floor", bedroom, sofa, door, object_name("Window", 12),
             tr("3D view") + " · " + tr("Orbit")])
     activate(find_node(sofa, "X 655 mm"))
-    expect(["Width", "Height", "Elevation", "Angle", tr("Material") + " · " + tr("Linen"),
+    expect(["Dimensions", "Position", "Finish", "Width", "Height", "Elevation", "Angle", tr("Material") + " · " + tr("Linen"),
             tr("Tint") + " · #699087"])
     key("F1")
     expect(["Using Open Home 3D", "Search help", "Your first edit", "Keyboard shortcuts"])
@@ -166,12 +200,16 @@ try:
     key("ctrl+z")
     find_node(sofa, "X 655 mm")
     activate(find_node(tr("Hide")))
-    expect(["Objects on this floor", bedroom, door])
-    assert not any(name.startswith(sofa) for name in names())
+    # The pinned heading can remain for one frame after the object is hidden.
+    # Check the plan and the absence of the object in the same tree snapshot.
+    expect(["Objects on this floor", bedroom, door], absent_prefixes=(sofa,))
     key("shift+h")
     find_node(sofa, "X 655 mm")
     key("ctrl+a")
+    expect(["Actions", "Hide"])
+    activate(find_node(tr("Actions")))
     expect(["Copy", "Rotate 15°", "Delete selection", "Hide"])
+    key("Escape")
     key("Escape")
     activate(find_node(tr("Walk")))
     activate(find_node(tr("Visitor")))
@@ -193,7 +231,8 @@ try:
     key("ctrl+a")
     sp.run(["xdotool", "type", "--delay", "60", "Salon"], check=True)
     key("Return")
-    assert "Salon" in find_node(living).get_name()
+    # The object button has a name after its ID. The pinned heading ends at the ID.
+    assert "Salon" in find_node(living + " ").get_name()
     key("ctrl+f")
     expect(["Find object", "Bedroom"])
     # Correct a typo inside a freshly focused field. On X11 the input method

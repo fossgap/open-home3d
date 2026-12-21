@@ -62,7 +62,7 @@ impl Editor {
             tilt,
             rise: self.floor_rise(),
         });
-        self.tools.capture = false;
+        self.tools.export = false;
     }
 
     pub(super) fn floor_rise(&self) -> f64 {

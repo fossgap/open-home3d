@@ -216,7 +216,7 @@ impl Editor {
                     ui.ctx().request_repaint_after(Duration::from_millis(60));
                 }
             }
-        } else if ui.button(tr("Preview traced walls")).clicked() {
+        } else if primary(ui, "Preview traced walls").clicked() {
             self.start_trace(ui, self.tools.trace);
         }
     }

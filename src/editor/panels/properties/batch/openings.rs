@@ -53,32 +53,9 @@ pub(super) fn controls(ui: &mut Ui, list: &[(&Wall, &Opening)]) -> Option<Edit> 
     if standard_doors {
         let style = first.joinery.style;
         let same = fittings().all(|o| o.joinery.style == style);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Type"));
-            let current = if same {
-                style_label(style)
-            } else {
-                tr("Mixed")
-            };
-            let popup = egui::ComboBox::from_id_salt("leaf-style")
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for choice in [
-                        DoorStyle::Hinged,
-                        DoorStyle::Double,
-                        DoorStyle::Sliding,
-                        DoorStyle::Folding,
-                    ] {
-                        if ui
-                            .selectable_label(same && choice == style, style_label(choice))
-                            .clicked()
-                        {
-                            edit = Some(Edit::Style(choice));
-                        }
-                    }
-                });
-            accessibility::choice(&popup.response, "Type", current);
-        });
+        if let Some(choice) = door_style(ui, style, same) {
+            edit = Some(Edit::Style(choice));
+        }
         if same {
             if style != DoorStyle::Double {
                 let label = if style == DoorStyle::Sliding {
