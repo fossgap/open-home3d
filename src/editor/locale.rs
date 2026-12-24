@@ -160,6 +160,8 @@ pub(super) struct Settings {
     pub(super) adapter: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) shopping_market: Option<crate::chat::shopping::Market>,
+    #[serde(default)]
+    pub(super) shopping_range: crate::chat::shopping::PriceRange,
     zoom: f32,
     #[serde(default = "standing_height")]
     pub(super) visitor_height: f64,
@@ -222,6 +224,7 @@ impl Settings {
                 rectangle_key: RectangleKey::default(),
                 adapter: None,
                 shopping_market: None,
+                shopping_range: Default::default(),
                 zoom: 1.,
                 visitor_height: standing_height(),
             });
@@ -500,12 +503,19 @@ mod tests {
         assert_eq!(old.visitor_height, scene::VISITOR_HEIGHT);
         assert!(old.adapter.is_none());
         assert!(old.shopping_market.is_none());
+        use crate::chat::shopping::PriceRange;
+        assert_eq!(old.shopping_range, PriceRange::MidRange);
         let mut market = old.clone();
+        market.shopping_range = PriceRange::CompareAll;
         market.shopping_market = Some(crate::chat::shopping::Market {
             country: "DE".into(),
             city: "Köln".into(),
         });
         let bytes = serde_json::to_vec(&market).unwrap();
+        assert_eq!(
+            Settings::decode(&bytes).unwrap().shopping_range,
+            PriceRange::CompareAll
+        );
         assert_eq!(
             Settings::decode(&bytes).unwrap().shopping_market,
             market.shopping_market

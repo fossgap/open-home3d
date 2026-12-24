@@ -1948,7 +1948,6 @@ Check the country and product list.	Vérifiez le pays et la liste des produits.
 Web search was rejected. Choose a search model and check the API in Assistant settings.	Recherche web refusée. Choisissez un modèle de recherche et vérifiez l’API dans les réglages de l’assistant.
 Choose a model with web search and citations.	Choisissez un modèle avec recherche web et citations.
 Find local prices	Rechercher des prix locaux
-Could not save your shopping location on this device.	Impossible d’enregistrer le lieu d’achat sur cet appareil.
 Choose a country	Choisir un pays
 Country	Pays
 Name or code	Nom ou code
@@ -1962,8 +1961,6 @@ All eligible items have prices. Clear the filter to compare them.	Tous ces artic
 No unlinked products to buy.	Aucun produit sans lien à acheter.
 {value} product to search	{value} produit à rechercher
 {value} products to search	{value} produits à rechercher
-Your provider receives the country, city and product details. The app checks retailer pages. Search fees may apply.	Votre fournisseur reçoit le pays, la ville et les détails des produits. L’application consulte les sites marchands. Les recherches peuvent être facturées.
-Your location is saved on this device. Search stops when this window closes. You choose which prices to use.	Le lieu est enregistré sur cet appareil. La recherche s’arrête à la fermeture de la fenêtre. Vous choisissez les prix à retenir.
 Starts with {value} products, missing prices first. You can search more afterwards.	La recherche commence par {value} produits, en priorité ceux sans prix. Vous pourrez ensuite la poursuivre.
 Search prices	Rechercher les prix
 Searching for prices…	Recherche de prix…
@@ -1971,7 +1968,6 @@ Stop search	Arrêter la recherche
 Search stopped	Recherche arrêtée
 Search failed	Échec de la recherche
 New search	Nouvelle recherche
-Clear these results and choose a location or model. Prices in the draft stay unchanged.	Effacez ces résultats pour choisir un lieu ou un modèle. Les prix déjà retenus restent inchangés.
 {value} products searched	{value} produits recherchés
 {value} without a match	{value} sans résultat
 Prices applied to draft · {value}	Prix retenus · {value}
@@ -1982,7 +1978,6 @@ AI offers	Offres de l’IA
 Find with AI	Rechercher avec l’IA
 Looking for comparable products…	Recherche de produits similaires…
 Review linked prices	Vérifier les prix liés
-No matching offers. Try another location or set prices in the shopping list.	Aucune offre correspondante. Essayez un autre lieu ou indiquez les prix dans la liste d’achats.
 Review offers	Vérifier les offres
 Check size, finish and unit. Web-only prices still need checking on the retailer’s site.	Vérifiez les dimensions, la finition et l’unité. Confirmez les prix « Web seul » sur le site marchand.
 Check the size, finish and selling unit before using a price.	Vérifiez les dimensions, la finition et l’unité de vente avant de retenir un prix.
@@ -2000,3 +1995,20 @@ Find local offers	Trouver des offres locales
 Search for comparable products in your country with your AI provider. Review prices before you use them.	Recherchez des produits similaires dans votre pays avec votre fournisseur d’IA. Vérifiez les prix avant de les retenir.
 Your own prices and links	Vos prix et vos liens
 Set prices manually or add product links to check directly with suppliers.	Saisissez vos prix ou ajoutez des liens pour consulter les tarifs des fournisseurs.
+Price range	Gamme de prix
+Entry-level	Entrée de gamme
+Mid-range	Milieu de gamme
+Premium	Haut de gamme
+Compare all	Tout comparer
+Lower-priced products that meet the specifications.	Des produits abordables qui répondent aux critères.
+Everyday products that balance price and durability.	Un bon équilibre entre prix et durabilité.
+Higher-end materials, construction or finish.	Des matériaux, une fabrication ou des finitions de qualité supérieure.
+No offer	Aucune offre
+Could not save your shopping preferences on this device.	Impossible d’enregistrer vos préférences d’achat sur cet appareil.
+Your provider receives the country, city, price range and product details. The app checks retailer pages. Search fees may apply.	Votre fournisseur reçoit le pays, la ville, la gamme de prix et les détails des produits. L’application consulte les sites marchands. La recherche peut être payante.
+Location and price range are saved on this device. Closing this window stops the search. You choose which prices to use.	Le lieu et la gamme de prix sont enregistrés sur cet appareil. Fermer cette fenêtre arrête la recherche. Vous choisissez les prix à retenir.
+Clear these results and choose a location, price range or model. Prices in the draft stay unchanged.	Effacez ces résultats pour choisir un lieu, une gamme de prix ou un modèle. Les prix déjà retenus restent inchangés.
+No matching offers. Try another price range or location, or set prices in the shopping list.	Aucune offre correspondante. Essayez une autre gamme de prix ou un autre lieu, ou indiquez les prix dans la liste d’achats.
+Choose a range for each item, then check the rows to use. Verify web-only prices on the retailer’s site.	Choisissez une gamme par article, puis cochez les lignes à retenir. Vérifiez les prix du Web sur le site marchand.
+Choose from up to three offers for each product.	Choisissez parmi trois offres au maximum pour chaque produit.
+Your provider receives the country, city and product details for all three ranges. The app checks retailer pages. Search fees may be higher.	Votre fournisseur reçoit le pays, la ville et les détails des produits pour les trois gammes. L’application consulte les sites marchands. La recherche peut coûter plus cher.

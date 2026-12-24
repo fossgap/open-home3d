@@ -5,13 +5,36 @@ import json
 from chat_fixture import Handler, Provider, encode
 
 
+# Separate store listings, including products that have no matching option
+# at one end of the range. Deliberately keep the original mid-range URLs.
+PRODUCTS = {
+    "Woven rug": {
+        "entry-level": ("rug-basic", "Flatweave rug, natural 260 × 185 cm", "Home Basics", 34.95),
+        "mid-range": ("rug", "Flatweave rug 260 × 185 cm", "Local shop", 58.5),
+        "premium": ("rug-wool", "Handwoven wool rug 260 × 185 cm", "Loom Studio", 219.),
+    },
+    "Lounge sofa": {
+        "mid-range": ("sofa", "Three-seat sofa, linen", "Local shop", 88.5),
+        "premium": ("sofa-oak", "Solid oak sofa, linen", "Atelier Oak", 925.),
+    },
+    "Coffee table": {"mid-range": ("table", "Compact oak table", "Local shop", 118.5)},
+    "Armchair": {"mid-range": ("chair", "Wood armchair", "Local shop", 148.5)},
+    "Floor lamp": {
+        "entry-level": ("lamp-basic", "Black reading lamp", "Light House", 49.),
+        "mid-range": ("lamp", "Reading lamp, black steel", "Local shop", 178.5),
+    },
+}
+
+
 class Search(Handler):
     def do_GET(self):
         shop = self.server.provider
         shop.hits.append((self.path, self.headers.get("Authorization"), self.headers.get("Cookie")))
         # The sofa is a script-only page. The table conflicts with the
         # search price. Both are different from a corroborated price.
-        prices = {"/rug": 58.5, "/table": 301, "/lamp": 178.5}
+        prices = {"/" + slug: price for ranges in PRODUCTS.values()
+                  for slug, _, _, price in ranges.values()}
+        prices["/table"] = 301
         if self.path == "/sofa":
             self.respond(200, b"<html><body></body></html>", "text/html")
         elif self.path in prices:
@@ -24,33 +47,30 @@ class Search(Handler):
         assert data["stream"] is False
         assert location == shop.market
         query = json.loads(payload)
-        assert set(query) == {"market", "products"} and query["market"] == shop.market, query
+        assert set(query) == {"market", "products", "tiers"} and query["market"] == shop.market, query
+        assert query["tiers"] == shop.tiers, query["tiers"]
         rows = query["products"]
         assert 0 < len(rows) <= 4
         if shop.pause:
             shop.unblock.wait(timeout=12)
-        products = {
-            "Woven rug": ("rug", "Flatweave rug 260 × 185 cm", 58.5),
-            "Lounge sofa": ("sofa", "Three-seat sofa, linen", 88.5),
-            "Coffee table": ("table", "Compact oak table", 118.5),
-            "Armchair": ("chair", "Wood armchair", 148.5),
-            "Floor lamp": ("lamp", "Reading lamp, black steel", 178.5),
-        }
         offers, sources = [], [{"type": "url", "url": shop.origin + "/other"}]
         for local_id, row in enumerate(rows, 1):
             assert row["id"] == local_id
             product = row["product"]
             assert set(product) == {"name", "kind", "details", "unit"}, product
             shop.products.append(product)
-            if product["name"] not in products:
-                continue
-            slug, title, price = products[product["name"]]
-            url = shop.origin + "/" + slug
-            if slug != "chair":  # An uncited URL must never be fetched or offered.
-                sources.append({"type": "url", "url": url + "?utm_source=fixture"})
-            currency = "USD" if slug == "sofa" and "messages" in data else "EUR"
-            offers.append({"id": local_id, "country": shop.market["country"], "unit": product["unit"],
-                           "title": title, "supplier": "Local shop", "price": price, "currency": currency, "url": url})
+            options = PRODUCTS.get(product["name"], {})
+            for tier in query["tiers"]:
+                if tier not in options:
+                    continue
+                slug, title, supplier, price = options[tier]
+                url = shop.origin + "/" + slug
+                if slug != "chair":  # An uncited URL must never be fetched or offered.
+                    sources.append({"type": "url", "url": url + "?utm_source=fixture"})
+                currency = "USD" if slug == "sofa" and "messages" in data else "EUR"
+                offers.append({"id": local_id, "tier": tier, "country": shop.market["country"],
+                               "unit": product["unit"], "title": title, "supplier": supplier,
+                               "price": price, "currency": currency, "url": url})
         return json.dumps({"offers": offers}), sources
 
     def response_turn(self, data):
@@ -85,6 +105,7 @@ class PriceProvider(Provider):
         super().__init__()
         self.hits = []
         self.products = []
+        self.tiers = ["mid-range"]
         self.market = {"country": "BE", "city": "Brussels"}
         self.pause = False
 

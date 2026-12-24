@@ -464,12 +464,19 @@ fn live_provider_local_prices() {
     };
     let answer = run(
         &AtomicBool::new(false),
-        shopping::search(&profile, None, &market, &[item], None),
+        shopping::search(
+            &profile,
+            None,
+            &market,
+            shopping::PriceRange::MidRange,
+            &[item],
+            None,
+        ),
     )
     .expect("Provider supports web search with source links");
     let found = answer
-        .get(&0)
-        .expect("A cited dining chair offer for France");
+        .get(&(0, shopping::PriceRange::MidRange))
+        .expect("A cited mid-range dining chair offer for France");
     assert!(found.url.starts_with("https://"));
     assert!(found.price > 0. && found.currency == "EUR");
 }

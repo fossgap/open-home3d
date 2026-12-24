@@ -56,7 +56,7 @@ In **Export → Drawings**, choose a scaled sheet or a picture of the plan as it
 
 **Project → Costs & shopping list** brings measured materials, furniture and extra expenses into one budget. Set a target, choose a currency, track purchases and compare scenarios for the same plan. Enter prices by hand and calculate totals offline, or check linked product pages and feeds. [Follow the budget guide](docs/editing.md#estimate-materials-and-furniture).
 
-**Supplier prices → Find with AI** can [look up local offers](docs/editing.md#find-local-prices-with-ai) without entering product links. Check the suggested country, optionally add a city, and choose a web-capable Assistant model. Click **Search prices** to start. Review the products and prices, then apply only the offers you want.
+**Supplier prices → Find with AI** can [look up local offers](docs/editing.md#find-local-prices-with-ai) without entering product links. Check the suggested country, optionally add a city, and choose a web-capable Assistant model. Pick **Entry-level**, **Mid-range** (the default) or **Premium**. **Compare all** lets you mix ranges across products. Click **Search prices** to start, then review and apply only the offers you want.
 
 The same exports work from a terminal. Try this in a fresh temporary directory from the project root.
 

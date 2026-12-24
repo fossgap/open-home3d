@@ -429,6 +429,7 @@ impl Editor {
                     .shopping_market
                     .clone()
                     .unwrap_or_else(discovery::suggested);
+                draft.discovery.range = self.settings.shopping_range;
                 draft
             });
         d.poll_prices(ctx);
@@ -436,11 +437,13 @@ impl Editor {
         let (open, apply, export) = d.layout(ctx, &mut self.tools.design);
         if d.discovery.has_search()
             && !had_search
-            && self.settings.shopping_market.as_ref() != Some(&d.discovery.market)
+            && (self.settings.shopping_market.as_ref() != Some(&d.discovery.market)
+                || self.settings.shopping_range != d.discovery.range)
         {
             self.settings.shopping_market = Some(d.discovery.market.clone());
+            self.settings.shopping_range = d.discovery.range;
             if self.settings.save().is_err() {
-                d.notice = "Could not save your shopping location on this device.".into();
+                d.notice = "Could not save your shopping preferences on this device.".into();
             }
         }
         if apply || export {

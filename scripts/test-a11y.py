@@ -167,6 +167,14 @@ try:
     expect(["Go to shopping list", "Find with AI"])
     activate(find_node(tr("Find with AI")))
     expect(["Find local prices", "Country", "City (optional)", "Only items without a price", "Search prices"])
+    ranges = ["Entry-level", "Mid-range", "Premium", "Compare all"]
+    expect(["Price range", *ranges])
+    for label in ranges:
+        assert find_node(tr(label), exact=True).get_role() == Atspi.Role.RADIO_BUTTON, label
+    activate(find_node(tr("Premium"), exact=True))
+    expect(["Higher-end materials, construction or finish."])
+    activate(find_node(tr("Compare all"), exact=True))
+    expect(["Choose from up to three offers for each product."])
     assert find_node(tr("Search prices"), exact=True).get_role() == Atspi.Role.PUSH_BUTTON
     assert find_node(tr("Only items without a price"), exact=True).get_role() == Atspi.Role.CHECK_BOX
     key("Escape")

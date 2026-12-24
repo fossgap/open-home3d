@@ -29,7 +29,9 @@ fn example_offer(price: f64, currency: &str) -> Found {
 
 fn choose(d: &mut Draft, id: &LineId, found: Found) {
     let product = d.discovery.targets[id].product.clone();
-    d.discovery.cache.insert(product, Some(found));
+    d.discovery
+        .cache
+        .insert(product, Offers::from([(PriceRange::MidRange, found)]));
     d.discovery.selected.insert(id.clone());
 }
 
@@ -266,7 +268,7 @@ fn each_search_is_limited_to_the_products_requested_at_click_time() {
     // Finish the requested products, then simulate another budget edit.
     let search = &mut d.discovery;
     for product in search.queued.drain(..) {
-        search.cache.insert(product, None);
+        search.cache.insert(product, Offers::new());
     }
     let mut panel = design::Panel::default();
     let ctx = egui::Context::default();
@@ -369,4 +371,104 @@ fn stop_keeps_offers_and_new_search_clears_them_without_touching_the_home() {
     assert!(d.discovery.cache.is_empty() && d.discovery.selected.is_empty());
     assert!(d.discovery.queued.is_empty() && !d.discovery.paused);
     assert_eq!(d.home, p);
+}
+
+fn tier_offer(price: f64, supplier: &str) -> Found {
+    let mut found = example_offer(price, "EUR");
+    found.source.supplier = supplier.into();
+    found.source.url = format!("https://shop.example/fr/{supplier}");
+    found
+}
+
+#[test]
+fn shared_lookups_support_independent_price_ranges_and_confirmations() {
+    use PriceRange::*;
+    let mut p = Project::example();
+    let mut copy = p.levels[0].items[0].clone();
+    let first = copy.id;
+    copy.id = 91574;
+    let second = copy.id;
+    p.levels[0].items.push(copy);
+    let mut draft = discover(&p);
+    let one = LineId::Object(first);
+    let two = LineId::Object(second);
+    let search = &mut draft.discovery;
+    assert_eq!(search.range, MidRange);
+    search.range = CompareAll;
+    let product = search.targets[&one].product.clone();
+    search.cache.insert(
+        product,
+        Offers::from([
+            (EntryLevel, tier_offer(39., "Value")),
+            (MidRange, tier_offer(65., "Standard")),
+            (Premium, tier_offer(119., "Deluxe")),
+        ]),
+    );
+    assert_eq!(search.options(&one).unwrap().1, MidRange);
+    assert_eq!(search.options(&two).unwrap().1, MidRange);
+    assert!(search.selected.is_empty());
+    search.selected.extend([one.clone(), two.clone()]);
+    search.choose_range(&one, EntryLevel);
+    assert!(!search.selected.contains(&one));
+    assert!(search.selected.contains(&two));
+    search.choose_range(&two, Premium);
+    assert!(search.selected.is_empty());
+    assert_eq!(search.offer(&one).unwrap().quote.offer.price, 39.);
+    assert_eq!(search.offer(&two).unwrap().quote.offer.price, 119.);
+    search.selected.extend([one.clone(), two.clone()]);
+    search.choose_range(&two, Premium);
+    assert_eq!(search.selected.len(), 2);
+    assert_eq!(draft.home, p);
+    draft.use_selected();
+    draft.update();
+    assert_eq!(draft.discovery.applied, 2);
+    assert_eq!(draft.home.levels[0].item(first).unwrap().price, 39.);
+    assert_eq!(draft.home.levels[0].item(second).unwrap().price, 119.);
+    for (id, supplier) in [(first, "Value"), (second, "Deluxe")] {
+        let source = &draft.home.pricing.budget.items[&id].source;
+        assert_eq!(source.supplier, supplier);
+        assert!(source.url.ends_with(supplier));
+    }
+    assert!(draft.discovery.choices.is_empty());
+    assert!(draft.home.pricing.budget.validate().is_ok());
+}
+
+#[test]
+fn partial_comparisons_keep_only_available_options_and_expire_with_search_or_manual_edits() {
+    use PriceRange::*;
+    let p = Project::example();
+    let mut draft = discover(&p);
+    let id = LineId::Object(p.levels[0].items[0].id);
+    let search = &mut draft.discovery;
+    search.range = CompareAll;
+    search.start(&Profile::default());
+    let product = search.targets[&id].product.clone();
+    let offers = Offers::from([
+        (EntryLevel, tier_offer(39., "Value")),
+        (Premium, tier_offer(119., "Deluxe")),
+    ]);
+    search.cache.insert(product.clone(), offers.clone());
+    assert_eq!(search.options(&id).unwrap().1, EntryLevel);
+    search.choose_range(&id, MidRange);
+    assert_eq!(search.options(&id).unwrap().1, EntryLevel);
+    search.choose_range(&id, Premium);
+    search.selected.insert(id.clone());
+    search.stop();
+    search.resume();
+    assert_eq!(search.options(&id).unwrap().1, Premium);
+    assert!(search.selected.contains(&id));
+    draft.home.levels[0].items[0].price = 87.;
+    draft.update();
+    let search = &mut draft.discovery;
+    assert!(search.choices.is_empty() && search.selected.is_empty());
+    search.choose_range(&id, Premium);
+    search.restart();
+    assert!(search.choices.is_empty() && search.cache.is_empty());
+    search.cache.insert(product, offers);
+    search.choose_range(&id, Premium);
+    search.new_search();
+    assert!(search.choices.is_empty() && search.cache.is_empty());
+    assert_eq!(search.range, CompareAll);
+    assert!(!search.has_search());
+    assert_eq!(draft.home.levels[0].items[0].price, 87.);
 }

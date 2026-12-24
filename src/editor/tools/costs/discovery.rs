@@ -4,7 +4,7 @@ use super::*;
 use crate::chat::{
     self,
     config::Profile,
-    shopping::{self, Market, Product},
+    shopping::{self, Market, PriceRange, Product},
 };
 mod market;
 mod products;
@@ -22,9 +22,38 @@ struct Found {
     quote: prices::Quote,
 }
 
+impl Found {
+    async fn check(
+        position: usize,
+        listing: shopping::Listing,
+        local: Option<u16>,
+    ) -> Option<Self> {
+        let cited = offer::Offer {
+            price: listing.price,
+            currency: listing.currency,
+        };
+        let quote = prices::corroborate(&listing.url, cited, local).await?;
+        let source = Source {
+            supplier: listing.supplier,
+            url: listing.url,
+            feed: String::new(),
+            checked: quote.checked.clone(),
+        };
+        source.validate().ok()?;
+        Some(Self {
+            position,
+            title: listing.title,
+            source,
+            quote,
+        })
+    }
+}
+
+type Offers = BTreeMap<PriceRange, Found>;
+
 struct Batch {
     products: Vec<Product>,
-    task: design::Task<BTreeMap<usize, Found>>,
+    task: design::Task<BTreeMap<usize, Offers>>,
 }
 
 impl Batch {
@@ -32,6 +61,7 @@ impl Batch {
         panel: &mut design::Panel,
         profile: &Profile,
         market: Market,
+        range: PriceRange,
         products: Vec<Product>,
         offset: usize,
     ) -> Result<Self> {
@@ -44,39 +74,27 @@ impl Batch {
         let task = design::Task::spawn(move |stop| {
             chat::run(stop, async {
                 let local = prices::local_port();
-                let listings = shopping::search(&profile, key, &market, &queries, local).await?;
-                // At most BATCH links. Each uses the direct supplier checks'
-                // network restrictions and receives no provider credentials.
+                let mut listings = shopping::search(&profile, key, &market, range, &queries, local)
+                    .await?
+                    .into_iter();
+                // Comparing three ranges may return twelve URLs. Keep the
+                // same bound on concurrent retailer requests as a single range.
                 let mut checks = tokio::task::JoinSet::new();
-                for (id, listing) in listings {
-                    checks.spawn(async move {
-                        let cited = offer::Offer {
-                            price: listing.price,
-                            currency: listing.currency,
-                        };
-                        let quote = prices::corroborate(&listing.url, cited, local).await?;
-                        let source = Source {
-                            supplier: listing.supplier,
-                            url: listing.url,
-                            feed: String::new(),
-                            checked: quote.checked.clone(),
-                        };
-                        source.validate().ok()?;
-                        Some((
-                            id,
-                            Found {
-                                position: offset + id,
-                                title: listing.title,
-                                source,
-                                quote,
-                            },
-                        ))
-                    });
-                }
-                let mut found = BTreeMap::new();
-                while let Some(result) = checks.join_next().await {
-                    if let Ok(Some((id, product))) = result {
-                        found.insert(id, product);
+                let mut found = BTreeMap::<usize, Offers>::new();
+                loop {
+                    for ((id, tier), listing) in
+                        listings.by_ref().take(shopping::BATCH - checks.len())
+                    {
+                        checks.spawn(async move {
+                            let offer = Found::check(offset + id, listing, local).await?;
+                            Some((id, tier, offer))
+                        });
+                    }
+                    let Some(result) = checks.join_next().await else {
+                        break;
+                    };
+                    if let Ok(Some((id, tier, offer))) = result {
+                        found.entry(id).or_default().insert(tier, offer);
                     }
                 }
                 Ok(found)
@@ -89,6 +107,7 @@ impl Batch {
 #[derive(Default)]
 pub(super) struct Discovery {
     pub market: Market,
+    pub range: PriceRange,
     pub provider_form: bool,
     only_missing: bool,
     prepared: bool,
@@ -96,7 +115,9 @@ pub(super) struct Discovery {
     unique: Vec<Product>,
     selected: BTreeSet<LineId>,
     provider: Option<Profile>,
-    cache: BTreeMap<Product, Option<Found>>,
+    cache: BTreeMap<Product, Offers>,
+    // Matching rows share the lookup but can use different suppliers.
+    choices: BTreeMap<LineId, PriceRange>,
     current: Option<Batch>,
     // A click authorizes this specific list, including any batch in flight.
     // Recalculating the budget can remove items, never silently add new ones.
@@ -127,6 +148,7 @@ impl Discovery {
         self.provider = None;
         self.queued.clear();
         self.cache.clear();
+        self.choices.clear();
         self.selected.clear();
         self.error.clear();
         self.paused = false;
@@ -145,6 +167,7 @@ impl Discovery {
 
     fn restart(&mut self) {
         self.cache.clear();
+        self.choices.clear();
         self.selected.clear();
         self.queue_next();
     }
@@ -160,8 +183,9 @@ impl Discovery {
         if self.targets == next {
             return;
         }
-        self.selected
-            .retain(|id| next.contains_key(id) && next.get(id) == self.targets.get(id));
+        let unchanged = |id: &LineId| next.contains_key(id) && next.get(id) == self.targets.get(id);
+        self.selected.retain(unchanged);
+        self.choices.retain(|id, _| unchanged(id));
         self.targets = next;
         let mut distinct = BTreeSet::new();
         // Cover gaps before comparing existing prices. Keep shopping-list
@@ -218,7 +242,8 @@ impl Discovery {
             match answer {
                 Ok(mut found) => {
                     for (id, product) in completed.products.into_iter().enumerate() {
-                        self.cache.insert(product, found.remove(&id));
+                        self.cache
+                            .insert(product, found.remove(&id).unwrap_or_default());
                     }
                     self.queued.retain(|p| !self.cache.contains_key(p));
                 }
@@ -233,7 +258,14 @@ impl Discovery {
             return;
         }
         let batch = self.queued.iter().take(shopping::BATCH).cloned().collect();
-        match Batch::start(panel, profile, self.market.clone(), batch, self.cache.len()) {
+        match Batch::start(
+            panel,
+            profile,
+            self.market.clone(),
+            self.range,
+            batch,
+            self.cache.len(),
+        ) {
             Ok(job) => self.current = Some(job),
             Err(e) => {
                 self.paused = true;
@@ -243,8 +275,32 @@ impl Discovery {
         ctx.request_repaint();
     }
 
+    fn options(&self, id: &LineId) -> Option<(&Offers, PriceRange)> {
+        let offers = self.cache.get(&self.targets.get(id)?.product)?;
+        // Prefer the mainstream match when comparing. No row starts checked.
+        let preferred = self.choices.get(id).copied().unwrap_or_default();
+        let tier = if offers.contains_key(&preferred) {
+            preferred
+        } else {
+            *offers.keys().next()?
+        };
+        Some((offers, tier))
+    }
+
+    fn choose_range(&mut self, id: &LineId, range: PriceRange) {
+        if let Some((offers, current)) = self.options(id)
+            && range != current
+            && offers.contains_key(&range)
+        {
+            self.choices.insert(id.clone(), range);
+            // Approval applies only to the offer the user actually reviewed.
+            self.selected.remove(id);
+        }
+    }
+
     fn offer(&self, id: &LineId) -> Option<&Found> {
-        self.cache.get(&self.targets.get(id)?.product)?.as_ref()
+        let (offers, tier) = self.options(id)?;
+        offers.get(&tier)
     }
 }
 
