@@ -3797,8 +3797,8 @@ def exercise_localprices(root):
             window.shot("new-search")
             assert len(shop.requests) == 4 and not shop.hits
             shop.pause = True
-            window.click(920, 318)  # City, provider, settings, filter, four ranges, Search prices
-            for _ in range(8):
+            window.click(920, 318)  # City, provider, settings, filter, price range, Search prices
+            for _ in range(5):
                 window.key("Tab")
             window.shot("search-keyboard-focus")
             window.key("Return")
@@ -3940,15 +3940,19 @@ def exercise_priceranges(root):
             open_form(window)
             window.shot("range-default")
             tiers = ["entry-level", "mid-range", "premium"]
-            for i, (name, tabs, pages) in enumerate((
-                ("entry-level", 4, ["rug-basic", "lamp-basic"]),
-                ("premium", 6, ["rug-wool", "sofa-oak"]),
-                ("compare-all", 7, ["rug-basic", "rug", "rug-wool", "sofa", "sofa-oak",
-                                    "table", "lamp-basic", "lamp"]),
+            for i, (name, pages) in enumerate((
+                ("entry-level", ["rug-basic", "lamp-basic"]),
+                ("premium", ["rug-wool", "sofa-oak"]),
+                ("compare-all", ["rug-basic", "rug", "rug-wool", "sofa", "sofa-oak",
+                                "table", "lamp-basic", "lamp"]),
             )):
                 shop.tiers = tiers if name == "compare-all" else [name]
-                window.click(920, 318)  # City, provider, settings, filter, then the ranges.
-                xdo("key", "--delay", "175", *(["Tab"] * tabs), "space")
+                window.click(920, 318)  # City, provider, settings, filter, then the dropdown.
+                xdo("key", "--delay", "220", "Tab", "Tab", "Tab", "Tab", "space")
+                if i == 0:
+                    window.shot("range-dropdown")
+                position = [*tiers, "compare-all"].index(name)
+                xdo("key", "--delay", "220", *(["Down"] * (position + 1)), "Return")
                 time.sleep(.5)
                 window.move(1, 150)
                 setup = window.shot(name + "-setup")

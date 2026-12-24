@@ -133,39 +133,32 @@ fn range_hint(range: PriceRange) -> &'static str {
     })
 }
 
-fn range_picker(ui: &mut Ui, range: &mut PriceRange, compact: bool) {
+fn range_picker(ui: &mut Ui, range: &mut PriceRange) {
     let choices = PriceRange::TIERS
         .into_iter()
         .chain([PriceRange::CompareAll]);
     caption(ui, "Price range");
-    if compact {
-        let mut restore_focus = false;
-        let response = egui::ComboBox::from_id_salt("price range")
-            .width(165.)
-            .selected_text(range_name(*range))
-            .show_ui(ui, |ui| {
-                for value in choices {
-                    let option = ui
-                        .selectable_value(range, value, range_name(value))
-                        .on_hover_text(range_hint(value));
-                    if option.clicked() {
-                        restore_focus = option.has_focus();
-                        ui.close();
-                    }
+    let mut restore_focus = false;
+    let response = egui::ComboBox::from_id_salt("price range")
+        .width(165.)
+        .selected_text(range_name(*range))
+        .show_ui(ui, |ui| {
+            for value in choices {
+                let option = ui
+                    .selectable_value(range, value, range_name(value))
+                    .on_hover_text(range_hint(value));
+                if option.clicked() {
+                    restore_focus = option.has_focus();
+                    ui.close();
                 }
-            })
-            .response;
-        if restore_focus {
-            response.request_focus();
-        }
-        accessibility::choice(&response, "Price range", range_name(*range));
-        response.on_hover_text(range_hint(*range));
-    } else {
-        for value in choices {
-            ui.radio_value(range, value, range_name(value))
-                .on_hover_text(range_hint(value));
-        }
+            }
+        })
+        .response;
+    if restore_focus {
+        response.request_focus();
     }
+    accessibility::choice(&response, "Price range", range_name(*range));
+    response.on_hover_text(range_hint(*range));
 }
 
 impl Discovery {
@@ -181,7 +174,6 @@ impl Discovery {
         summary: &Estimate,
     ) {
         let compact = ui.clip_rect().height() < 405.;
-        let dropdown = compact || ui.available_width() < 655.;
         let scope = "Search for furniture, doors, windows and materials still to buy. Expenses and products with links are skipped.";
         if compact {
             ui.spacing_mut().item_spacing.y = 4.;
@@ -220,17 +212,9 @@ impl Discovery {
             {
                 self.rebuild(home, summary);
             }
-            if dropdown {
-                ui.add_space(12.);
-                range_picker(ui, &mut self.range, true);
-            }
+            ui.add_space(12.);
+            range_picker(ui, &mut self.range);
         });
-        if !dropdown {
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 18.;
-                range_picker(ui, &mut self.range, false);
-            });
-        }
         if !compact {
             ui.label(sub(range_hint(self.range)));
         }
