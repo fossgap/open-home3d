@@ -163,15 +163,21 @@ impl Browser {
                 total += i.price;
             }
         }
-        let diff = if (total - current).abs() >= 0.005 {
-            format!("   ({:+.2} €)", total - current)
+        let money = &self.home.pricing.budget.exchange;
+        let diff = if ((total - current) * money.factor()).abs() >= 0.005 {
+            let sign = if total > current { "+" } else { "" };
+            format!("   ({sign}{})", locale::price(money, total - current))
         } else {
             String::new()
         };
         ui.label(
-            RichText::new(format!("{count} {}   ·   €{total:.2}{diff}", tr("items")))
-                .color(BLUE)
-                .font(bold(14.)),
+            RichText::new(format!(
+                "{count} {}   ·   {}{diff}",
+                tr("items"),
+                locale::price(money, total)
+            ))
+            .color(BLUE)
+            .font(bold(14.)),
         );
     }
 }

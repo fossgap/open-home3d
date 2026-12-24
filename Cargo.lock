@@ -2762,6 +2762,7 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "ttf-parser",
+ "url",
  "wgpu",
  "zip",
 ]

@@ -80,9 +80,32 @@ pub(super) fn length(s: &str, imperial: bool) -> Option<f64> {
     mm.is_finite().then_some(sign * mm)
 }
 
+/// Budget fields accept decimal commas (including pasted French amounts)
+/// as well as a point on the numeric keypad. Mixed separators use the
+/// rightmost separator as the decimal mark.
+pub(super) fn amount(text: &str) -> Option<f64> {
+    let raw = text.replace(char::is_whitespace, "");
+    let value = match (raw.rfind(','), raw.rfind('.')) {
+        (Some(c), Some(d)) if c < d => raw.replace(',', ""),
+        (Some(_), Some(_)) => raw.replace('.', "").replace(',', "."),
+        (Some(_), None) => raw.replace(',', "."),
+        _ => raw,
+    };
+    value.parse::<f64>().ok().filter(|v| v.is_finite())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn budget_numbers_accept_comma_and_decimal_point() {
+        for value in ["1 234,50", "1.234,50", "1,234.50", "1234.5", "1234,50"] {
+            assert_eq!(amount(value), Some(1234.50));
+        }
+        for bad in ["", "NaN", "inf", "0,0,1"] {
+            assert_eq!(amount(bad), None);
+        }
+    }
     #[test]
     fn typed_metric_imperial_and_fractions() {
         for (s, imp, mm) in [

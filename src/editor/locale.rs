@@ -72,6 +72,28 @@ impl Language {
     fn activate(self) {
         LANGUAGE.store(self as u8, Ordering::Relaxed)
     }
+    fn money(self, value: f64) -> String {
+        let digits = format!("{:.2}", value.abs());
+        let Some((whole, fraction)) = digits.split_once('.') else {
+            return digits;
+        };
+        let (group, decimal) = match self {
+            Self::English => (',', '.'),
+            Self::French => (' ', ','),
+            Self::German | Self::Spanish => ('.', ','),
+        };
+        let mut result = String::new();
+        if value < 0. && digits != "0.00" {
+            result.push('-');
+        }
+        for (i, c) in whole.chars().enumerate() {
+            if i > 0 && (whole.len() - i).is_multiple_of(3) {
+                result.push(group);
+            }
+            result.push(c);
+        }
+        format!("{result}{decimal}{fraction}")
+    }
 }
 pub(super) fn language_name() -> &'static str {
     Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize].1
@@ -81,6 +103,20 @@ pub(super) fn tr(s: &str) -> &str {
     Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize]
         .0
         .translate(s)
+}
+
+/// Format the numeric part of a price consistently in labels and inputs.
+/// The project controls the currency, the interface controls the separators.
+pub(super) fn money(value: f64) -> String {
+    Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize]
+        .0
+        .money(value)
+}
+
+/// Catalogue and layout prices are stored in euros.
+pub(super) fn price(currency: &estimate::Exchange, euros: f64) -> String {
+    let value = (euros * currency.factor() * 100.).round() / 100.;
+    format!("{}{}", money(value), currency.suffix())
 }
 
 /// Translate only the initial editor labels. Never rewrite a saved name.
@@ -427,6 +463,21 @@ fn describe(language: Language, message: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn displayed_prices_round_trip_through_the_budget_fields() {
+        for (language, display) in [
+            (Language::English, "1,234,567.80"),
+            (Language::French, "1 234 567,80"),
+            (Language::German, "1.234.567,80"),
+            (Language::Spanish, "1.234.567,80"),
+        ] {
+            let value = 1_234_567.8;
+            assert_eq!(language.money(value), display);
+            assert_eq!(measure::amount(display), Some(value));
+            assert_eq!(language.money(-value), format!("-{display}"));
+            assert_eq!(language.money(-0.003), language.money(0.));
+        }
+    }
     #[test]
     fn reads_old_settings_and_regional_names() {
         let old = Settings::decode(br#"{"french":true,"contrast":true,"zoom":1.25}"#).unwrap();

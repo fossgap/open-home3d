@@ -54,6 +54,8 @@ For a still, panorama or MP4, open **Export → Images and video**. Turn on **In
 
 In **Export → Drawings**, choose a scaled sheet or a picture of the plan as it appears on screen. **3D model** offers six formats and texture options. **Project details** saves a shopping list as CSV or the design data as JSON. [See the export guide](docs/editing.md#export-while-you-edit).
 
+**Project → Costs & shopping list** brings measured materials, furniture and extra expenses into one budget. Set a target, choose a currency, track purchases and compare scenarios for the same plan. All calculations work offline. You can also request current prices from supported public product pages or JSON feeds and review them before applying. [Follow the budget guide](docs/editing.md#estimate-materials-and-furniture).
+
 The same exports work from a terminal. Try this in a fresh temporary directory from the project root.
 
 ```sh
@@ -106,7 +108,7 @@ Editor tools are ready when you start chatting. For a separate MCP client, choos
 | [Furnish rooms](docs/editing.md#furnish-light-and-visit) | [204 models](docs/images/catalogue.png), editable cabinetry, 29 finishes, fitted trim, libraries, style presets and saved alternatives | Clearance checks use footprints and heights. Imported pieces can have irregular outlines. |
 | [Reconstruct a piece](docs/editing.md#model-recesses-and-curved-surfaces) | Front, side and top masks, stereo pairs, depth maps, measured carving and smoothing | One silhouette gives an extrusion. Use more views or enter depth to describe hidden geometry. |
 | [Visit and share](docs/editing.md#walk-between-floors-and-share-a-tour) | First- and third-person navigation, day and night, ray-traced stills, movies, WebGL 2 and software tours, optional WebXR | Headset mode requires a capable device and secure browser context. Check privacy and credits before sharing. |
-| [Print and estimate](docs/editing.md#estimate-materials-and-furniture) | Scaled plans, four elevations, two adjustable sections, complete drawing sets, material quantities, pack sizes, labour, waste, tax and CSV | Supply local rates and verify the scale of a measured span on paper. |
+| [Print and estimate](docs/editing.md#estimate-materials-and-furniture) | Scaled plans, elevations, sections, drawing sets, measured quantities, stock, labour, tax, expenses, supplier prices, budget comparisons and CSV | Enter exchange rates, check supplier offers and verify a measured span on paper. |
 | [Move models between tools](docs/editing.md#import-and-export-models) | Import and export OBJ, DAE, 3DS, KMZ, self-contained glTF and GLB. Review scale and orientation before placement | Include referenced textures with the model. Animated rigs and procedural shaders can look different. |
 | [Migrate a home](docs/reference.md) | Sweet Home 3D XML and legacy projects, embedded furniture, poses, surface assignments and local catalogues | Conversion is one-way. Read the import report, inspect unusual openings and keep the original file. |
 | [Save and recover](docs/project-format.md) | Undo and redo, background recovery, earlier versions, atomic saves and change detection | Version 1.0 writes format 2. Open older files as copies before sharing with users of 0.1. |

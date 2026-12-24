@@ -122,6 +122,18 @@ pub(in crate::editor) fn number(
         });
     });
 }
+fn price_field(ui: &mut Ui, price: &mut f64, money: &estimate::Exchange) {
+    if let Some(value) = common::quantity(
+        ui,
+        "Price",
+        std::iter::once(*price),
+        0.0..=1e9,
+        common::Unit::Price(money),
+    ) {
+        *price = value.min(1e9);
+    }
+}
+
 type Samples = HashMap<String, egui::TextureHandle>;
 pub(in crate::editor) fn sample(
     ui: &mut Ui,
@@ -355,7 +367,7 @@ impl Editor {
             }
             ui.add_enabled_ui(!item.locked, |ui| {
                 name_input(ui, "Furniture name", &mut item.name, false, focus);
-                number(ui, "Price", &mut item.price, 0.0..=1e9, " €");
+                price_field(ui, &mut item.price, &self.project().pricing.budget.exchange);
                 if let Some(mut lamp) = item.lighting() {
                     ui.horizontal(|ui| {
                         ui.label(tr("Light"));
@@ -451,6 +463,9 @@ impl Editor {
                         .iter_mut()
                         .find(|i| i.id == id)
                         .ok_or("Select furniture")?;
+                    if item.price != target.price {
+                        p.pricing.budget.forget_quote(id);
+                    }
                     *target = item;
                     Ok(())
                 })
@@ -682,10 +697,18 @@ impl Editor {
             value(ui, "Width", &mut o.width, 10.0..=len, imp);
             value(ui, "Height", &mut o.height, 10.0..=50000., imp);
             value(ui, "Sill", &mut o.sill, 0.0..=50000., imp);
+            price_field(
+                ui,
+                &mut o.joinery.price,
+                &self.project().pricing.budget.exchange,
+            );
             map_choice = joinery(ui, &mut o, imp, &mut self.cache).map(|c| (SurfacePart::Main, c));
             surface = true;
             if o != before {
                 self.modified(ui, "Change opening", move |p| {
+                    if before.joinery.price != o.joinery.price {
+                        p.pricing.budget.forget_quote(id);
+                    }
                     *p.levels[level]
                         .walls
                         .iter_mut()
@@ -867,7 +890,6 @@ fn style_label(style: DoorStyle) -> &'static str {
 }
 
 fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Option<MapChannel> {
-    number(ui, "Price", &mut o.joinery.price, 0.0..=1e9, " €");
     section(ui, "Joinery");
     let visible_columns = o.columns();
     let original = o

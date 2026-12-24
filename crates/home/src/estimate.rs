@@ -2,10 +2,14 @@
 use crate::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+mod budget;
 mod csv;
+mod scenarios;
 mod tiles;
 mod trim;
+pub use budget::*;
 pub use csv::shopping;
+pub use scenarios::Scenario;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -63,6 +67,11 @@ impl Default for Rate {
     }
 }
 impl Rate {
+    fn cut_grid(&self) -> Option<[f64; 2]> {
+        (self.tile[0] > 0. && self.count_cuts && !matches!(self.unit, Unit::Litre | Unit::Tin))
+            .then_some(self.tile)
+    }
+
     fn valid(&self) -> bool {
         (0.0..=1e9).contains(&self.price)
             && (0.0..=1e9).contains(&self.labour)
@@ -84,6 +93,8 @@ pub struct Pricing {
     pub tax: f64,
     pub outside: bool,
     pub materials: BTreeMap<String, Rate>,
+    #[serde(skip_serializing_if = "Budget::is_empty")]
+    pub budget: Budget,
 }
 impl Default for Pricing {
     fn default() -> Self {
@@ -94,6 +105,7 @@ impl Default for Pricing {
             tax: 0.,
             outside: true,
             materials: BTreeMap::new(),
+            budget: Budget::default(),
         }
     }
 }
@@ -106,6 +118,7 @@ impl Pricing {
             && (0.0..=1e9).contains(&self.labour)
             && (0.0..=100.).contains(&self.waste)
             && (0.0..=100.).contains(&self.tax)
+            && self.budget.validate().is_ok()
             && self.materials.len() <= 16384
             && self.materials.iter().all(|(k, r)| {
                 !k.is_empty()
@@ -156,7 +169,7 @@ fn key(work: Work, s: &Surface, profile: Option<[f64; 2]>) -> String {
         name
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Use {
     pub length: f64,
     pub level: usize,
@@ -174,7 +187,7 @@ impl Use {
             .unwrap_or_else(|| "Outside".into())
     }
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     pub profile: Option<[f64; 2]>,
     pub length: f64,
@@ -189,6 +202,8 @@ pub struct Material {
     pub litres: Option<f64>,
     pub approximate: bool,
     pub cost: f64,
+    /// Cost of units already paid for at the historical price.
+    pub paid: f64,
     pub labour: f64,
 }
 impl Material {
@@ -201,12 +216,48 @@ impl Material {
     pub fn area_with_waste(&self) -> f64 {
         self.area * (1. + self.rate.waste / 100.)
     }
-    fn price(&mut self) {
+    /// A purchase of one pack of six must not be silently treated as
+    /// one pack of twelve or one square metre after a change of unit.
+    pub fn order_key(&self) -> String {
+        let r = &self.rate;
+        let variant = match r.unit {
+            Unit::Tile | Unit::Pack => format!(
+                "{:?}/{}x{}/{}/whole",
+                r.unit,
+                r.tile[0],
+                r.tile[1],
+                if r.unit == Unit::Pack { r.per_pack } else { 1 }
+            ),
+            Unit::Tin => format!("Tin/{}/whole", r.litres_per_tin),
+            other => format!("{other:?}"),
+        };
+        format!("{}/{variant}", self.key())
+    }
+
+    fn price(&mut self, budget: &Budget, factor: f64) {
+        self.measure_quantity();
+        let rate = &self.rate;
+        let supply = budget.supplies.get(&self.order_key());
+        let needed = supply.map_or(self.quantity, |s| {
+            (self.quantity - s.owned - s.bought).max(0.)
+        });
+        self.paid = supply.map_or(0., |s| cents(s.bought * s.paid_price * factor));
+        self.cost = cents(self.paid + cents(needed * rate.price * factor));
+        let fitted = if rate.unit == Unit::Metre {
+            self.length
+        } else {
+            self.area
+        };
+        self.labour = cents(fitted * rate.labour * factor);
+    }
+
+    fn measure_quantity(&mut self) {
+        self.pieces = None;
+        self.litres = None;
+        self.approximate = false;
         let rate = &self.rate;
         if rate.unit == Unit::Metre {
             self.quantity = self.length * (1. + rate.waste / 100.);
-            self.cost = cents(self.quantity * rate.price);
-            self.labour = cents(self.length * rate.labour);
             return;
         }
         let area = self.area_with_waste();
@@ -236,12 +287,11 @@ impl Material {
             Unit::Litre => litres,
             Unit::Tin => ceil(litres / rate.litres_per_tin) as f64,
         };
-        self.cost = cents(self.quantity * rate.price);
-        self.labour = cents(self.area * rate.labour);
     }
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Estimate {
+    outside: Option<bool>,
     pub materials: BTreeMap<String, Material>,
     pub floors: f64,
     pub walls: f64,
@@ -250,13 +300,57 @@ pub struct Estimate {
     pub material: f64,
     pub labour: f64,
     pub tax: f64,
+    pub expenses: f64,
+    pub target: f64,
+    pub spent: f64,
+    pub paid_tax: f64,
+    pub lines: Vec<Line>,
 }
 impl Estimate {
     pub fn total(&self) -> f64 {
         cents(self.subtotal() + self.tax)
     }
     pub fn subtotal(&self) -> f64 {
-        cents(self.material + self.labour + self.furniture)
+        cents(self.material + self.labour + self.furniture + self.expenses)
+    }
+
+    /// Refresh prices and purchases on the same plan. This avoids clipping
+    /// every floor and tracing every tile for each keystroke in the dialog.
+    /// After editing geometry or finishes, start with a new estimate.
+    pub fn refresh_budget(&mut self, p: &Project) {
+        if self.outside != Some(p.pricing.outside) {
+            *self = p.budget_estimate();
+            return;
+        }
+        for (key, material) in &mut self.materials {
+            let rate = p.takeoff_rate(key, material.work, &material.surface);
+            if rate.cut_grid() != material.rate.cut_grid() {
+                *self = p.budget_estimate();
+                return;
+            }
+            material.rate = rate;
+        }
+        // Keep only the measurements, discarding every monetary aggregate.
+        *self = Self {
+            outside: self.outside,
+            materials: std::mem::take(&mut self.materials),
+            floors: self.floors,
+            walls: self.walls,
+            ceilings: self.ceilings,
+            ..Self::default()
+        };
+        self.price(p, p.pricing.budget.exchange.factor());
+    }
+
+    fn price(&mut self, p: &Project, factor: f64) {
+        for m in self.materials.values_mut() {
+            m.price(&p.pricing.budget, factor);
+            self.material += m.cost;
+            self.labour += m.labour;
+        }
+        self.material = cents(self.material);
+        self.labour = cents(self.labour);
+        self.inventory(p, factor);
     }
 }
 fn ceil(n: f64) -> u64 {
@@ -296,6 +390,7 @@ impl Project {
                 litres: None,
                 approximate: false,
                 cost: 0.,
+                paid: 0.,
                 labour: 0.,
             }
         })
@@ -329,17 +424,22 @@ impl Project {
         })
     }
     pub fn estimate(&self) -> Estimate {
-        let mut estimate = Estimate::default();
+        self.estimate_at(1.)
+    }
+
+    /// Round each line in the selected reporting currency, as in the CSV.
+    pub fn budget_estimate(&self) -> Estimate {
+        self.estimate_at(self.pricing.budget.exchange.factor())
+    }
+
+    fn estimate_at(&self, factor: f64) -> Estimate {
+        let mut estimate = Estimate {
+            outside: Some(self.pricing.outside),
+            ..Default::default()
+        };
         let stairs = self.stair_links(false);
         let mut budget = 4_000_000;
         for (index, l) in self.levels.iter().enumerate() {
-            estimate.furniture += l.items.iter().map(|i| cents(i.price)).sum::<f64>();
-            estimate.furniture += l
-                .walls
-                .iter()
-                .flat_map(|w| &w.openings)
-                .map(|o| cents(o.joinery.price))
-                .sum::<f64>();
             let mut add = |work: Work,
                            s: &Surface,
                            room: Option<Id>,
@@ -362,14 +462,10 @@ impl Project {
                 }
                 let m = self.material(&mut estimate, work, s, None);
                 m.area += area;
-                let pieces = if m.rate.tile[0] > 0.
-                    && m.rate.count_cuts
-                    && !matches!(m.rate.unit, Unit::Litre | Unit::Tin)
-                {
-                    tiles::count_mapped(rings, m.rate.tile, &mut budget, s, work)
-                } else {
-                    None
-                };
+                let pieces = m
+                    .rate
+                    .cut_grid()
+                    .and_then(|tile| tiles::count_mapped(rings, tile, &mut budget, s, work));
                 m.uses.push(Use {
                     length: 0.,
                     level: index,
@@ -427,15 +523,7 @@ impl Project {
                 self.measure_trim(&mut estimate, index, w, &walls[&w.id], &cuts);
             }
         }
-        for m in estimate.materials.values_mut() {
-            m.price();
-            estimate.material += m.cost;
-            estimate.labour += m.labour;
-        }
-        estimate.material = cents(estimate.material);
-        estimate.labour = cents(estimate.labour);
-        estimate.furniture = cents(estimate.furniture);
-        estimate.tax = cents(estimate.subtotal() * self.pricing.tax / 100.);
+        estimate.price(self, factor);
         estimate
     }
 }

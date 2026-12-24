@@ -31,6 +31,8 @@ Use the [command interface](automation.md) to create another revision. It update
 | `sun.horizon` | Optional outdoor view. `source` is `"hills"`, `"meadow"` or `{"image":"<asset digest>"}`. Integer `turn` runs from −180 to 180 degrees clockwise. Integer `exposure` runs from −30 to 30 tenths of a stop. Omission selects the original hills at zero offset. |
 | `paint_cost`, `floor_cost` | Default prices per installed square metre in euros |
 | `pricing` | Optional ceiling rate, labour per m², waste and tax percentages, `outside` flag and `materials` map of overrides. Defaults keep both wall faces and existing rates with no extra costs. |
+| `pricing.budget` | Optional currency settings, target, purchase records, material stock, supplier details and expenses. |
+| `cost_scenarios` | Optional array of up to 24 named budget alternatives. |
 
 A level has `id`, `name`, `elevation` in mm, `walls`, `rooms`, `items`, `notes`, optional `blueprint`, optional `shots` and four `layers`. The layer order is architecture, furniture, notes, blueprint. Each layer stores `hidden` and `locked` flags.
 
@@ -131,7 +133,18 @@ A `model/vnd.openhome3d.obj+zip` asset contains one Wavefront OBJ and can includ
 
 The key for a material combines surface use (floor, wall or ceiling), finish, sRGB colour, physical repeat and texture identifier. A change to one of these selects a different rate. The saved overrides do not hold asset bytes. See [the calculation and grid counter](../crates/home/src/estimate.rs) and [the cost guide](editing.md#estimate-materials-and-furniture).
 
-Each override stores a `unit` (`square_metre`, `tile`, `pack`, `litre` or `tin`), `price` per purchase unit, `labour` per net m², `waste` percentage, `tile` dimensions in mm, `per_pack`, `count_cuts`, `coverage` in m² per litre, `coats` and `litres_per_tin`. The project keeps rates and derives quantities from its geometry on demand.
+Each override stores a `unit` (`square_metre`, `metre`, `tile`, `pack`, `litre` or `tin`), `price` per purchase unit, `labour` per net m² or fitted metre, `waste` percentage, `tile` dimensions in mm, `per_pack`, `count_cuts`, `coverage` in m² per litre, `coats` and `litres_per_tin`. The project keeps rates and derives quantities from its geometry on demand.
+
+### Budget records
+
+The [budget](../crates/home/src/estimate/budget.rs) defaults to EUR with no target. Empty budgets and scenario lists are omitted, so opening and saving an older design does not add them. All persisted prices and the target are euros. A zero target disables the limit. `exchange.code` selects the display currency. The `per_euro` map holds up to 128 positive user-entered rates in units per euro. EUR always has a rate of one.
+
+- `items` uses object IDs as keys. Each order has a `status` of `needed`, `purchased` or `owned` and an optional `source`. A source holds a supplier name, product URL, optional feed URL and the UTC time of the last accepted offer. Never put passwords or access tokens in links. Network requests and refresh preferences are outside the file.
+- `supplies` uses the finish key, order unit and pack or tin dimensions. Each record stores quantities `owned` and `bought`, the purchase unit price `paid_price`, `labour_paid` and a source. Whole units require integral quantities. Only the matching material and order unit contribute to the current plan.
+- `expenses` holds up to 4,096 named lines with a local ID, quantity, unit price, taxable flag and order. The expense ID is independent of the drawing's `next_id`.
+- Each [scenario](../crates/home/src/estimate/scenarios.rs) captures its name, floor and paint rates, pricing and object prices. Comparison and restoration use current geometry and exchange rates. Scenarios contain neither geometry nor embedded images.
+
+The [shopping CSV](../crates/home/src/estimate/csv.rs) retains the original 30 column positions, with money headings in the chosen currency, followed by 15 fields for currency, purchase state, supplier details, quantities, spending, tax status, budget and conversion rate. Product links are exported. Feed URLs stay in the project. Supplier information, expenses and scenarios are included in a full JSON export.
 
 ## Reading, saving and recovery
 

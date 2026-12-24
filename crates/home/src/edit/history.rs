@@ -79,6 +79,7 @@ enum Change {
     FloorCost(f64),
     PaintCost(f64),
     Pricing(Box<estimate::Pricing>),
+    Scenarios(Span<estimate::Scenario>),
     Asset(String, Option<Box<Asset>>),
     Catalogue(Span<Item>),
     Materials(Span<Swatch>),
@@ -114,6 +115,7 @@ impl Change {
             | Self::Elevation(..) => 32,
             Self::Sun(_) => encoded_len(&p.sun),
             Self::Pricing(_) => encoded_len(&p.pricing),
+            Self::Scenarios(s) => s.added(&p.cost_scenarios),
             Self::Asset(k, _) => encoded_len(&(k, p.assets.get(k))),
             Self::Catalogue(s) => s.added(&p.custom),
             Self::Materials(s) => s.added(&p.swatches),
@@ -140,6 +142,7 @@ impl Change {
             Self::FloorCost(v) => swap(v, &mut p.floor_cost),
             Self::PaintCost(v) => swap(v, &mut p.paint_cost),
             Self::Pricing(v) => swap(&mut **v, &mut p.pricing),
+            Self::Scenarios(s) => s.swap(&mut p.cost_scenarios),
             Self::Asset(key, old) => {
                 *old = if let Some(value) = old.take() {
                     p.assets.insert(key.clone(), *value)
@@ -181,6 +184,7 @@ impl Step {
             floor_cost,
             paint_cost,
             pricing,
+            cost_scenarios,
             custom,
             swatches,
             assets,
@@ -209,6 +213,12 @@ impl Step {
         if pricing != p.pricing {
             edits.push(Change::Pricing(Box::new(pricing)));
         }
+        spans(
+            &mut edits,
+            &cost_scenarios,
+            &p.cost_scenarios,
+            Change::Scenarios,
+        );
         for key in p.assets.keys() {
             if !assets.contains_key(key) {
                 edits.push(Change::Asset(key.clone(), None));

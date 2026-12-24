@@ -1,462 +1,416 @@
+//! A single undoable draft. Measuring, checking supplier prices and
+//! comparing alternatives never edit the open home behind the dialog.
 use super::*;
-use home_model::estimate::{Estimate, Material, Pricing, Rate, Unit, Work};
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
+use egui::{Align, Layout as Flow};
+use home_model::estimate::{
+    Estimate, Exchange, Expense, Line, LineId, Material, Order, Rate, Scenario, Source, Status,
+    Supply, Unit, Work,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+mod widgets;
+use widgets::*;
+mod offer;
+mod overview;
+mod prices;
+mod rates;
+mod scenarios;
+mod shop;
+mod suppliers;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
+enum Page {
+    #[default]
+    Overview,
     Rates,
     Measurements,
-    Furniture,
+    Shopping,
+    Expenses,
+    Suppliers,
+    Scenarios,
 }
+
+impl Page {
+    const ALL: [Self; 7] = [
+        Self::Overview,
+        Self::Rates,
+        Self::Measurements,
+        Self::Shopping,
+        Self::Expenses,
+        Self::Suppliers,
+        Self::Scenarios,
+    ];
+    fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Rates => "Rates",
+            Self::Measurements => "Measurements",
+            Self::Shopping => "Shopping list",
+            Self::Expenses => "Expenses",
+            Self::Suppliers => "Supplier prices",
+            Self::Scenarios => "Scenarios",
+        }
+    }
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Overview => "Costs",
+            Self::Rates => "Pencil",
+            Self::Measurements => "Measure",
+            Self::Shopping => "Shopping",
+            Self::Expenses => "Files",
+            Self::Suppliers => "Supplier",
+            Self::Scenarios => "Layers",
+        }
+    }
+}
+
+#[derive(Default, Hash, PartialEq, Eq, Clone)]
+enum Detail {
+    #[default]
+    None,
+    Currency,
+    Scenario(usize),
+    Order(LineId),
+}
+
 pub(super) struct Draft {
     rev: u64,
-    pricing: Pricing,
-    floor: f64,
-    paint: f64,
+    home: Project,
     summary: Estimate,
-    selected: String,
-    tab: Tab,
+    indices: BTreeMap<LineId, usize>,
+    page: Page,
+    detail: Detail,
+    shop: shop::Filters,
+    expanded: BTreeSet<String>,
+    comparisons: scenarios::Comparison,
+    currency: overview::CurrencyEditor,
+    prices: prices::Prices,
+    repeat: bool,
+    recalc: bool,
+    notice: String,
+    focus_invalid: bool,
+    confirm: bool,
+    links: BTreeSet<String>,
 }
-fn price(ui: &mut Ui, name: &str, v: &mut f64) {
-    ui.label(tr(name));
-    ui.add(
-        egui::DragValue::new(v)
-            .range(0.0..=1e9)
-            .speed(0.1)
-            .max_decimals(2)
-            .suffix(" €"),
-    );
-}
-fn percent(ui: &mut Ui, name: &str, value: &mut f64) {
-    ui.label(tr(name));
-    ui.add(
-        egui::DragValue::new(value)
-            .range(0.0..=100.)
-            .speed(0.1)
-            .max_decimals(2)
-            .suffix(" %"),
-    );
-}
-fn money(x: f64) -> String {
-    format!("{x:.2} €")
-}
-fn name(m: &Material) -> String {
-    let [r, g, b] = m.surface.color;
-    let profile = m
-        .profile
-        .map(|[d, h]| format!(" {d} × {h} mm"))
-        .unwrap_or_default();
-    format!(
-        "{}{profile} · {}  #{r:02X}{g:02X}{b:02X}",
-        tr(m.work.label()),
-        tr(&m.name)
-    )
-}
-fn net(m: &Material) -> String {
-    if m.work == Work::Baseboard {
-        format!("{:.2} m", m.length)
-    } else {
-        format!("{:.2} m²", m.area)
-    }
-}
-fn rate_controls(ui: &mut Ui, r: &mut Rate, m: &Material) {
-    ui.horizontal_wrapped(|ui| {
-        ui.label(tr("Sold by"));
-        if m.work == Work::Baseboard {
-            ui.label("m");
-        } else {
-            egui::ComboBox::from_id_salt("order-unit")
-                .width(91.)
-                .selected_text(tr(r.unit.label()))
-                .show_ui(ui, |ui| {
-                    for unit in [
-                        Unit::SquareMetre,
-                        Unit::Tile,
-                        Unit::Pack,
-                        Unit::Litre,
-                        Unit::Tin,
-                    ] {
-                        ui.selectable_value(&mut r.unit, unit, tr(unit.label()));
-                    }
-                });
-        }
-        price(ui, "Price", &mut r.price);
-        price(
-            ui,
-            if r.unit == Unit::Metre {
-                "Labour / m"
-            } else {
-                "Labour / m²"
-            },
-            &mut r.labour,
-        );
-        percent(ui, "Waste", &mut r.waste);
-    });
-    if matches!(r.unit, Unit::Tin | Unit::Litre) {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Coverage"));
-            ui.add(
-                egui::DragValue::new(&mut r.coverage)
-                    .range(0.01..=10000.)
-                    .speed(0.1)
-                    .suffix(" m² / L"),
-            );
-            ui.label(tr("Coats"));
-            ui.add(egui::DragValue::new(&mut r.coats).range(1..=20));
-            if r.unit == Unit::Tin {
-                ui.label(tr("Tin size"));
-                ui.add(
-                    egui::DragValue::new(&mut r.litres_per_tin)
-                        .range(0.01..=10000.)
-                        .speed(0.1)
-                        .suffix(" L"),
-                );
-            }
-        });
-    } else if matches!(r.unit, Unit::Pack | Unit::Tile) || r.tile[0] > 0. {
-        if r.tile[0] == 0. {
-            r.tile = [300., 300.];
-        }
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr("Tile size"));
-            ui.add(
-                egui::DragValue::new(&mut r.tile[0])
-                    .range(0.1..=100000.)
-                    .suffix(" mm"),
-            );
-            ui.label("×");
-            ui.add(
-                egui::DragValue::new(&mut r.tile[1])
-                    .range(0.1..=100000.)
-                    .suffix(" mm"),
-            );
-            if r.unit == Unit::Pack {
-                ui.label(tr("Pieces per pack"));
-                ui.add(egui::DragValue::new(&mut r.per_pack).range(1..=100000));
-            }
-            ui.checkbox(&mut r.count_cuts, tr("Count cut tiles"))
-                .on_hover_text(tr("Clear to reuse offcuts by area."));
-        });
-    }
-    ui.horizontal_wrapped(|ui| {
-        if m.work == Work::Baseboard {
-            ui.label(format!("{}  {:.2} m", tr("Net length"), m.length));
-        } else {
-            ui.label(format!("{}  {:.2} m²", tr("Net area"), m.area));
-        }
-        if let Some(q) = m.pieces {
-            ui.label(format!(" · {q} {}", tr("pieces")));
-        }
-        if let Some(q) = m.litres {
-            ui.label(format!(" · {q:.2} L"));
-        }
-        let qty = match m.rate.unit {
-            Unit::Litre | Unit::SquareMetre | Unit::Metre => format!("{:.2}", m.quantity),
-            _ => format!("{:.0}", m.quantity),
-        };
-        ui.label(format!(
-            " · {}   {qty} × {}   ·   {} {}",
-            tr("Order"),
-            money(m.rate.price),
-            tr("Labour"),
-            money(m.labour)
-        ));
-        ui.label(RichText::new(money(m.total())).font(bold(15.)).color(BLUE));
-    });
-    if m.approximate {
-        ui.colored_label(RED, tr("Large grid. Quantity uses net area and waste."));
-    }
-}
+
 impl Draft {
-    fn new(p: &Project, rev: u64) -> Self {
-        let summary = p.estimate();
-        let initial = summary
-            .materials
-            .iter()
-            .find(|(_, m)| m.work == Work::Floor && m.pieces.is_some())
-            .or_else(|| {
-                summary
-                    .materials
-                    .iter()
-                    .find(|(_, m)| m.work == Work::Floor)
-            })
-            .or_else(|| summary.materials.first_key_value())
-            .map(|(key, _)| key.clone())
-            .unwrap_or_default();
-        Self {
+    fn new(home: &Project, rev: u64) -> Self {
+        let mut d = Self {
             rev,
-            pricing: p.pricing.clone(),
-            floor: p.floor_cost,
-            paint: p.paint_cost,
-            summary,
-            selected: initial,
-            tab: Tab::Rates,
-        }
+            home: home.clone(),
+            summary: Estimate::default(),
+            indices: BTreeMap::new(),
+            page: Page::Overview,
+            detail: Detail::None,
+            shop: Default::default(),
+            expanded: BTreeSet::new(),
+            comparisons: Default::default(),
+            currency: Default::default(),
+            prices: Default::default(),
+            repeat: false,
+            recalc: false,
+            notice: String::new(),
+            focus_invalid: false,
+            confirm: false,
+            links: BTreeSet::new(),
+        };
+        d.update();
+        d
     }
-    fn write(&self, p: &mut Project) {
-        p.floor_cost = self.floor;
-        p.paint_cost = self.paint;
-        p.pricing = self.pricing.clone();
+    fn money(&self) -> &Exchange {
+        &self.home.pricing.budget.exchange
     }
-    fn changed(&self, p: &Project) -> bool {
-        p.floor_cost != self.floor || p.paint_cost != self.paint || p.pricing != self.pricing
-    }
-    fn update(&mut self, p: &Project) {
-        let mut next = p.clone();
-        self.write(&mut next);
-        self.summary = next.estimate();
-        if !self.summary.materials.contains_key(&self.selected) {
-            self.selected = self
-                .summary
-                .materials
-                .keys()
-                .next()
-                .cloned()
-                .unwrap_or_default();
-        }
-    }
-    fn rates(&mut self, ui: &mut Ui, p: &Project) {
-        let before = (self.floor, self.paint, self.pricing.clone());
-        ui.label(sub("Default rates apply until you customise a material."));
-        ui.horizontal_wrapped(|ui| {
-            price(ui, "Floor / m²", &mut self.floor);
-            price(ui, "Paint / m²", &mut self.paint);
-            price(ui, "Ceiling / m²", &mut self.pricing.ceiling);
-        });
-        ui.horizontal_wrapped(|ui| {
-            price(ui, "Labour / m²", &mut self.pricing.labour);
-            percent(ui, "Waste", &mut self.pricing.waste);
-            percent(ui, "Tax", &mut self.pricing.tax);
-            ui.checkbox(&mut self.pricing.outside, tr("Include outside faces"));
-        });
-        ui.separator();
-        if let Some(m) = self.summary.materials.get(&self.selected) {
-            ui.horizontal_wrapped(|ui| {
-                let (area, _) = ui.allocate_exact_size(vec2(24., 24.), Sense::hover());
-                ui.painter().rect_filled(area, 4., rgb(m.surface.color));
-                egui::ComboBox::from_id_salt("material")
-                    .width(354.)
-                    .selected_text(name(m))
-                    .show_ui(ui, |ui| {
-                        for (key, m) in &self.summary.materials {
-                            let custom = if self.pricing.materials.contains_key(key) {
-                                "* "
-                            } else {
-                                ""
-                            };
-                            ui.selectable_value(
-                                &mut self.selected,
-                                key.clone(),
-                                format!("{custom}{}   {}", name(m), net(m)),
-                            );
-                        }
-                    });
-            });
-        }
-        if let Some(m) = self.summary.materials.get(&self.selected) {
-            let mut r = m.rate.clone();
-            rate_controls(ui, &mut r, m);
-            if r != m.rate {
-                self.pricing.materials.insert(self.selected.clone(), r);
-            }
-            let custom = self.pricing.materials.contains_key(&self.selected);
-            ui.horizontal_wrapped(|ui| {
-                ui.label(sub(if custom {
-                    "Custom rate"
-                } else {
-                    "Uses default rates"
-                }));
-                if ui
-                    .add_enabled(custom, egui::Button::new(tr("Use defaults")))
-                    .clicked()
-                {
-                    self.pricing.materials.remove(&self.selected);
-                }
-            });
-        } else {
-            ui.label(sub("Draw a floor or wall to measure materials."));
-        }
-        if (self.floor, self.paint) != (before.0, before.1) || self.pricing != before.2 {
-            self.update(p)
-        }
-    }
-    fn measurements(&mut self, ui: &mut Ui, p: &Project) {
-        let mut edit = None;
-        egui::ScrollArea::vertical()
-            .id_salt("measurements")
-            .auto_shrink([false, false])
-            .max_height(339.)
-            .show(ui, |ui| {
-                if self.summary.materials.is_empty() {
-                    ui.label(sub("Draw a floor or wall to measure materials."));
-                }
-                for (key, m) in &self.summary.materials {
-                    ui.push_id(key, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(name(m)).color(INK).font(bold(14.)));
-                            ui.label(format!("{}   ·   {}", net(m), money(m.total())));
-                            if ui.button(tr("Edit rate")).clicked() {
-                                edit = Some(key.clone());
-                            }
-                        });
-                        for u in &m.uses {
-                            let room = if u.room.is_some() {
-                                u.location(p)
-                            } else {
-                                tr("Outside").to_string()
-                            };
-                            let wall = if let Some((id, side)) = u.wall {
-                                format!(
-                                    "   ·   {} #{id}  {}",
-                                    tr("Wall"),
-                                    tr(if side == WallSide::Right {
-                                        "Right"
-                                    } else {
-                                        "Left"
-                                    })
-                                )
-                            } else {
-                                String::new()
-                            };
-                            let pieces = u.pieces.map_or_else(String::new, |v| {
-                                format!("   ·   {v} {}", tr("pieces"))
-                            });
-                            let units = if m.work == Work::Baseboard {
-                                format!("{:.3} m", u.length)
-                            } else {
-                                format!("{:.3} m²", u.area)
-                            };
-                            ui.label(sub(format!(
-                                "{}   /   {room}{wall}   ·   {units}{pieces}",
-                                p.levels[u.level].name
-                            )));
-                        }
-                        ui.separator();
-                    });
-                }
-            });
-        if let Some(key) = edit {
-            self.selected = key;
-            self.tab = Tab::Rates
-        }
-    }
-    fn furniture(&self, ui: &mut Ui, p: &Project) {
-        ui.label(sub(
-            "Illustrative prices in euros. Edit each furnishing in Inspect.",
-        ));
-        let pieces: Vec<_> = p
-            .levels
+
+    fn update(&mut self) {
+        self.summary.refresh_budget(&self.home);
+        self.indices = self
+            .summary
+            .lines
             .iter()
-            .flat_map(|l| {
-                l.items
-                    .iter()
-                    .map(move |i| (l, i.name.clone(), i.price))
-                    .chain(
-                        l.walls
-                            .iter()
-                            .flat_map(|w| &w.openings)
-                            .filter(|o| o.joinery.price > 0.)
-                            .map(move |o| (l, o.label(), o.joinery.price)),
-                    )
-            })
+            .enumerate()
+            .map(|(i, l)| (l.id.clone(), i))
             .collect();
-        egui::ScrollArea::vertical()
-            .id_salt("shopping")
-            .auto_shrink([false, false])
-            .max_height(310.)
-            .show_rows(ui, 25., pieces.len(), |ui, range| {
-                for (l, name, price) in &pieces[range] {
-                    ui.horizontal(|ui| {
-                        let w = ui.available_width() - 136.;
-                        ui.add_sized([w * 0.34, 25.], egui::Label::new(&l.name).truncate());
-                        ui.add_sized([w * 0.66, 25.], egui::Label::new(tr(name)).truncate());
-                        ui.label(money(*price));
-                    });
-                }
-            });
+        self.links = self
+            .summary
+            .lines
+            .iter()
+            .filter(|l| l.status() == Status::Needed)
+            .map(|l| l.source.endpoint())
+            .filter(|url| !url.is_empty())
+            .map(str::to_owned)
+            .collect();
+        self.recalc = false;
+        self.comparisons.invalidate();
+        self.shop.invalidate();
+        if let Detail::Order(id) = &self.detail
+            && !self.indices.contains_key(id)
+        {
+            self.detail = Detail::None;
+        }
     }
-    fn totals(&self, ui: &mut Ui) {
-        let e = &self.summary;
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            for (name, amount) in [
-                ("Furniture", e.furniture),
-                ("Materials", e.material),
-                ("Labour", e.labour),
-                ("Tax", e.tax),
-            ] {
-                ui.label(sub(format!("{}   {}", tr(name), money(amount))));
-                ui.add_space(8.);
+
+    // Take the user back to an invalid row even if it is outside the
+    // currently filtered list or the user has switched to another section.
+    fn show_problem(&mut self, reason: String) {
+        let pending = self.summary.lines.iter().find(|line| {
+            line.source.validate().is_err()
+                || matches!(line.id,LineId::Expense(_) if line.name.trim().is_empty())
+        });
+        if let Some(line) = pending {
+            let page = match &line.id {
+                LineId::Expense(_) => Page::Expenses,
+                LineId::Object(_) => Page::Shopping,
+                LineId::Material(_) => Page::Rates,
+            };
+            let needs_name = matches!(line.id, LineId::Expense(_)) && line.name.trim().is_empty();
+            self.go(page, Detail::Order(line.id.clone()));
+            self.focus_invalid = true;
+            if needs_name {
+                self.notice = "Enter an expense name.".into();
+            }
+            // Supplier errors already appear alongside the affected links.
+            return;
+        }
+        self.notice = reason;
+    }
+
+    fn go(&mut self, page: Page, detail: Detail) {
+        self.page = page;
+        self.detail = detail;
+        self.confirm = false;
+        self.focus_invalid = false;
+        self.notice.clear();
+        self.comparisons.reset();
+    }
+
+    fn choose(&mut self, page: Page) {
+        if page == Page::Shopping {
+            self.shop = shop::Filters::default();
+        }
+        self.go(page, Detail::None);
+    }
+
+    fn edit(&mut self, id: LineId) {
+        self.go(self.page, Detail::Order(id));
+    }
+
+    fn footer(&self, ui: &mut Ui, open: &mut bool, apply: &mut bool, export: &mut bool) {
+        let small = ui.available_width() < 740.;
+        let money = self.money();
+        let total = amount(money, self.summary.total());
+        let balance = self.summary.balance();
+        let details = match balance {
+            Some(left) => balance_text(money, left),
+            None => locale::with_value(
+                "{value} still to pay",
+                amount(money, self.summary.outstanding()),
+            ),
+        };
+        let alert = balance.is_some_and(|v| v < 0.);
+        let summary = |ui: &mut Ui| {
+            let title = format!("{}   {total}", tr("Estimated total"));
+            let fg = if alert { RED } else { MUTED };
+            if small {
+                ui.horizontal(|ui| {
+                    clipped(ui, &title, bold(15.), INK);
+                    ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                        clipped(ui, &details, FontId::proportional(13.), fg);
+                    });
+                });
+            } else {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.;
+                    clipped(ui, &title, bold(17.), INK);
+                    clipped(ui, &details, FontId::proportional(13.5), fg);
+                });
+            }
+        };
+        if small {
+            summary(ui);
+        }
+        ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+            *apply = primary(ui, "Apply changes").clicked();
+            *export = ui
+                .button(tr(if small {
+                    "Export CSV"
+                } else {
+                    "Apply and export CSV"
+                }))
+                .on_hover_text(tr("Apply and export CSV"))
+                .clicked();
+            if ui.button(tr("Cancel")).clicked() {
+                *open = false;
+            }
+            if !small {
+                ui.with_layout(Flow::left_to_right(Align::Center), summary);
             }
         });
-        ui.label(title(format!(
-            "{}   {}",
-            tr("Estimated total"),
-            money(e.total())
-        )));
     }
-}
-impl Editor {
-    pub(super) fn costs(&mut self, ctx: &egui::Context) {
-        let rev = self.history.revision();
-        let p = self.history.project();
-        let mut draft = self
-            .tools
-            .prices
-            .take()
-            .filter(|d| d.rev == rev)
-            .unwrap_or_else(|| Draft::new(p, rev));
+
+    fn body(&mut self, ui: &mut Ui) {
+        if self.detail != Detail::None {
+            let mut back = false;
+            ui.horizontal(|ui| {
+                let r = control(ui, "Previous", self.page.label(), false, false);
+                accessibility::choice(&r, "Back", tr(self.page.label()));
+                back = r.clicked();
+            });
+            if back {
+                self.go(self.page, Detail::None);
+                return;
+            }
+        }
+        match self.detail.clone() {
+            Detail::Currency => self.currencies(ui),
+            Detail::Scenario(index) => self.scenario(ui, index),
+            Detail::Order(key) => self.order(ui, key),
+            Detail::None => match self.page {
+                Page::Overview => self.overview(ui),
+                Page::Rates => self.rates(ui),
+                Page::Measurements => self.measurements(ui),
+                Page::Shopping => self.shopping(ui, false),
+                Page::Expenses => self.shopping(ui, true),
+                Page::Suppliers => self.suppliers(ui),
+                Page::Scenarios => self.scenarios(ui),
+            },
+        }
+    }
+
+    fn layout(&mut self, ctx: &egui::Context) -> (bool, bool, bool) {
+        let screen = ctx.content_rect().size();
+        let width = (screen.x - 52.).clamp(320., 936.);
+        let compact = width < 760. || screen.y < 548.;
+        let small = width < 760.;
+        let footer_height = if small { 69. } else { 51. };
+        let height = (screen.y - footer_height - 102.).clamp(130., 516.);
         let mut open = true;
+        let mut cancel = false;
         let mut apply = false;
         let mut export = false;
-        let mut cancel = false;
-        dialog(ctx, "Costs & shopping list", 679.)
+        let escape = !egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(Key::Escape));
+        egui::Window::new(tr("Costs & shopping list"))
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0., 0.])
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_width((ctx.content_rect().width() - 110.).clamp(455., 769.));
-                ui.horizontal_wrapped(|ui| {
-                    for (value, name) in [
-                        (Tab::Rates, "Rates"),
-                        (Tab::Measurements, "Measurements"),
-                        (Tab::Furniture, "Furniture"),
-                    ] {
-                        ui.selectable_value(&mut draft.tab, value, tr(name));
+                ui.set_width(width);
+                let (bounds, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+                let content = bounds.shrink2(vec2(10., 7.));
+                let mut right = content;
+                if compact {
+                    let mut tabs = area(ui, "budget pages", content);
+                    let mut next = self.page;
+                    let select = egui::ComboBox::from_id_salt("budget section")
+                        .width(tabs.available_width())
+                        .selected_text(tr(self.page.label()))
+                        .show_ui(&mut tabs, |ui| {
+                            for page in Page::ALL {
+                                ui.selectable_value(&mut next, page, tr(page.label()));
+                            }
+                        });
+                    accessibility::choice(&select.response, "Section", tr(self.page.label()));
+                    if self.page != next {
+                        self.choose(next);
                     }
-                });
-                ui.separator();
-                match draft.tab {
-                    Tab::Rates => draft.rates(ui, p),
-                    Tab::Measurements => draft.measurements(ui, p),
-                    Tab::Furniture => draft.furniture(ui, p),
+                    right.min.y += 40.;
+                } else {
+                    let edge = content.left() + 199.;
+                    let mut nav = area(
+                        ui,
+                        "budget navigation",
+                        Rect::from_min_max(content.min, pos2(edge - 12., content.bottom())),
+                    );
+                    nav.spacing_mut().item_spacing.y = 4.;
+                    for page in Page::ALL {
+                        if nav_button(&mut nav, page, self.page == page) {
+                            self.choose(page);
+                        }
+                    }
+                    ui.painter().line_segment(
+                        [pos2(edge, content.top()), pos2(edge, content.bottom())],
+                        Stroke::new(1.0_f32, DIVIDER),
+                    );
+                    right.min.x = edge + 20.;
                 }
-                draft.totals(ui);
-                ui.horizontal_wrapped(|ui| {
-                    apply = primary(ui, "Apply rates").clicked();
-                    export = ui.button(tr("Apply and export CSV")).clicked();
-                    cancel = ui.button(tr("Cancel")).clicked();
-                });
+                let key = (self.page, self.detail.clone());
+                // Keep the content's automatic widget IDs stable when an
+                // error disappears during typing. Otherwise the field loses focus.
+                let mut notice = area(ui, "budget notice", right);
+                if !self.notice.is_empty() {
+                    let msg = notice.colored_label(RED, tr(&self.notice));
+                    accessibility::announce(&msg, tr(&self.notice));
+                    right.min.y = notice.cursor().min.y.min(right.bottom());
+                }
+                let mut detail = area(ui, ("budget content", &key), right);
+                egui::ScrollArea::vertical()
+                    .id_salt(("budget scroll", key))
+                    .auto_shrink([false, false])
+                    .show(&mut detail, |ui| {
+                        ui.set_width((ui.available_width() - 10.).max(1.));
+                        self.body(ui);
+                        ui.add_space(6.);
+                    });
+                if self.recalc {
+                    self.notice.clear();
+                    self.update();
+                    ctx.request_repaint();
+                }
+                ui.separator();
+                let (actions, _) =
+                    ui.allocate_exact_size(vec2(width, footer_height), Sense::hover());
+                let mut keep = true;
+                self.footer(
+                    &mut area(ui, "budget actions", actions.shrink2(vec2(10., 1.))),
+                    &mut keep,
+                    &mut apply,
+                    &mut export,
+                );
+                cancel = !keep;
             });
+        if escape && self.detail != Detail::None {
+            self.go(self.page, Detail::None);
+        } else if escape {
+            cancel = true;
+        }
+        (open && !cancel, apply, export)
+    }
+}
+
+impl Editor {
+    pub(super) fn costs(&mut self, ctx: &egui::Context) {
+        let rev = self.history.revision();
+        let mut d = self
+            .tools
+            .prices
+            .take()
+            .filter(|d| d.rev == rev)
+            .unwrap_or_else(|| Draft::new(self.history.project(), rev));
+        d.poll_prices(ctx);
+        let (open, apply, export) = d.layout(ctx);
         if apply || export {
-            if draft.changed(p)
-                && self
-                    .change("Set rates", |p| {
-                        draft.write(p);
-                        Ok(())
-                    })
-                    .is_none()
+            if let Err(e) = d
+                .home
+                .pricing
+                .budget
+                .validate()
+                .and_then(|_| self.history.commit("Set budget", d.home.clone()))
             {
-                self.tools.prices = Some(draft);
+                d.show_problem(e);
+                self.tools.prices = Some(d);
                 return;
+            }
+            if self.history.revision() != rev {
+                self.edited(Ok(()));
             }
             self.tools.budget = false;
             if export {
                 self.file(FileOp::Output(Output::List));
             }
-        } else if !open || cancel || ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.tools.budget = false;
+        } else if open {
+            self.tools.prices = Some(d);
         } else {
-            self.tools.prices = Some(draft);
+            self.tools.budget = false;
         }
     }
 }

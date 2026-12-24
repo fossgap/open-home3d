@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Costs & shopping list** opens on a project budget with an optional limit, overspending alerts, spending and the amount left to pay. Review measured quantities, track ownership and purchases, add expenses and compare named scenarios. Set the project currency using your own exchange rate.
+- Save supplier names and product links. Request published prices from supported product pages or feeds, review offers and apply the ones you want. Export quantities, statuses, supplier details, spending and budget totals to CSV.
 - **Project** lists floors in elevation order. Use the pencil for a level’s settings and preview. Add a new floor or copy above the house, add a basement below it, or open a separate workspace for the blueprint.
 - **Inspect** keeps the selection and **Actions** in view as you scroll. Choose a wall face, adjoining room, floor or ceiling before applying a finish or texture.
 - **Export** groups walkthroughs, images and video, drawings, 3D models and project details. Check the floors included and the output before saving. Cancelling the file chooser returns to the settings.

@@ -1120,6 +1120,8 @@ pub struct Project {
     pub paint_cost: f64,
     #[serde(default, skip_serializing_if = "crate::estimate::Pricing::empty")]
     pub pricing: crate::estimate::Pricing,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cost_scenarios: Vec<crate::estimate::Scenario>,
     pub next_id: Id,
 }
 impl Default for Project {
@@ -1142,6 +1144,7 @@ impl Project {
             floor_cost: 0.,
             paint_cost: 0.,
             pricing: Default::default(),
+            cost_scenarios: Vec::new(),
         }
     }
     pub fn id(&mut self) -> Id {
@@ -1204,6 +1207,7 @@ impl Project {
         {
             return Err("Invalid lighting or price settings".into());
         }
+        self.validate_scenarios()?;
         let mut ids = HashSet::new();
         if self.assets.len() > 4096
             || self.assets.values().map(|a| a.bytes.len()).sum::<usize>()

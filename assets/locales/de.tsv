@@ -1784,3 +1784,160 @@ Edit a selection	Auswahl bearbeiten
 In Inspect, use the eye to hide the selection or open Actions to copy or duplicate it. For a wall, pick a side or room under Wall finish. For a room, choose Floor or Ceiling before applying a finish or texture.	In Details blenden Sie die Auswahl mit dem Auge aus. Unter Aktionen können Sie sie kopieren oder duplizieren. Wählen Sie unter Wandoberfläche eine Seite oder einen Raum. Im Raum wählen Sie vor dem Auftragen von Material oder Textur Boden oder Decke.
 Choose an export format	Exportformat wählen
 In Export, use Images and video for a render, Drawings for scaled sheets or a plan picture, 3D model for file exchange and Project details for CSV or JSON. Cancel the file chooser to return to the settings.	Wählen Sie im Export Bilder und Video für Renderings, Zeichnungen für maßstäbliche Pläne oder ein Bild, 3D-Modell für den Austausch und Projektdetails für CSV oder JSON. Brechen Sie die Dateiauswahl ab, um zu den Einstellungen zurückzukehren.
+Overview	Übersicht
+Shopping list	Einkaufsliste
+Expenses	Zusatzkosten
+Supplier prices	Anbieterpreise
+Scenarios	Szenarien
+Supplier	Anbieter
+{value} over budget	{value} über dem Budget
+{value} under budget	{value} unter dem Budget
+{value} still to pay	Noch zu zahlen {value}
+Apply changes	Übernehmen
+Set budget	Budget ändern
+Project budget	Projektbudget
+Currency	Währung
+Budget target	Budgetziel
+Set a limit to track overspending.	Legen Sie ein Limit fest, um Überschreitungen zu sehen.
+Spent	Bezahlt
+Still to pay	Noch zu zahlen
+Cost breakdown	Kostenaufteilung
+Furniture and fittings	Möbel, Türen und Fenster
+{value} items still need a price.	{value} Artikel ohne Preis
+Review prices	Preise prüfen
+Project currency	Projektwährung
+Prices are stored in euros. Enter your own exchange rate to convert the budget and shopping list.	Die Preise bleiben in Euro gespeichert. Geben Sie Ihren Wechselkurs für das Budget und die Einkaufsliste ein.
+or enter a code	oder Code eingeben
+Currency code	Währungscode
+Exchange rate	Wechselkurs
+Use the number of local units per euro.	Wert eines Euro in dieser Währung.
+Use currency	Währung übernehmen
+Saved exchange rates	Gespeicherte Wechselkurse
+These rates also convert supplier prices. Select a row to change its rate.	Diese Kurse gelten auch für Anbieterpreise. Wählen Sie eine Zeile, um den Kurs zu ändern.
+Purchase tracking	Einkaufsstatus
+Already owned	Vorhanden
+Purchased	Gekauft
+Paid per unit	Je Einheit bezahlt
+Mark all purchased	Alles als gekauft markieren
+Use existing stock	Vorrat verwenden
+Clear quantities	Mengen löschen
+Labour paid	Arbeit bezahlt
+Stock exceeds the quantity needed. Purchased units still count as spent.	Der Bestand übersteigt den Bedarf. Gekaufte Einheiten zählen weiterhin als Ausgaben.
+Default rates	Standardpreise
+Clear to count only wall faces beside rooms.	Deaktivieren, um nur Wandseiten an Räumen zu zählen.
+Material rates	Materialpreise
+To buy	Zu kaufen
+Stock is saved separately for each unit and pack size.	Bestände werden je Einheit und Packungsgröße gespeichert.
+Budget remaining	Restbudget
+Use scenario	Szenario anwenden
+Update from current	Mit aktuellem Budget ersetzen
+Delete scenario	Szenario löschen
+Replace current rates, prices, target, purchases and expenses with this scenario?	Aktuelle Preise, Kostensätze, Budgetziel, Einkäufe und Zusatzkosten durch dieses Szenario ersetzen?
+Replace this saved scenario with the current budget?	Gespeichertes Szenario durch das aktuelle Budget ersetzen?
+Delete this scenario?	Dieses Szenario löschen?
+Same total	Gleiche Summe
+{value} more	{value} mehr
+{value} less	{value} weniger
+Scenario	Szenario
+Budget scenarios	Budgetszenarien
+Save the current budget, then change prices or purchases. All scenarios use the current floor plan and currency.	Speichern Sie das aktuelle Budget und ändern Sie dann Preise oder Einkäufe. Alle Szenarien nutzen denselben Grundriss und dieselbe Währung.
+Scenario name	Szenarioname
+Save current budget	Budget speichern
+Current budget	Aktuelles Budget
+Save a first scenario to compare alternatives here.	Speichern Sie ein erstes Szenario, um Alternativen zu vergleichen.
+Saved scenarios	Gespeicherte Szenarien
+All items	Alle Artikel
+All statuses	Alle Status
+No price	Ohne Preis
+Category	Kategorie
+Purchase status	Einkaufsstatus
+Search items or suppliers	Artikel oder Anbieter suchen
+Labour due	Arbeitskosten offen
+Tax exempt	Steuerfrei
+Unit price	Stückpreis
+Already owned items are excluded from the budget.	Vorhandene Artikel sind vom Budget ausgenommen.
+The purchase counts towards the total and the amount spent.	Der Kauf zählt zur Gesamtsumme und zum bereits bezahlten Betrag.
+This amount is included in the estimate and still to pay.	Dieser Betrag ist in der Schätzung enthalten und noch zu zahlen.
+Expense name, e.g. plumbing	Kostenart, z. B. Sanitärarbeiten
+Expense name	Kostenart
+Add services, delivery or other costs that aren’t on the plan.	Erfassen Sie Dienstleistungen, Lieferungen oder andere Kosten außerhalb des Plans.
+Add expense	Kosten hinzufügen
+Enter a name above to add your first expense.	Tragen Sie oben die erste Kostenart ein.
+Add furniture, materials or an expense to start your list.	Fügen Sie Möbel, Materialien oder Zusatzkosten zur Liste hinzu.
+No items match these filters.	Keine Artikel entsprechen diesen Filtern.
+Clear filters	Filter löschen
+{value} items	{value} Artikel
+Before tax	Vor Steuern
+Edit expense	Kosten bearbeiten
+Quantity	Menge
+Apply project tax	Projektsteuer anwenden
+Remove this expense?	Diese Kosten entfernen?
+Remove expense	Kosten entfernen
+Price applied	Preis übernommen
+Use price	Preis übernehmen
+Supplier name	Name des Anbieters
+Product link	Produktlink
+Copy link	Link kopieren
+Price feed (optional)	Preisfeed (optional)
+Use the product link when empty	Leer lassen, um den Produktlink zu verwenden
+Price taken from supplier on {value}	Preis abgerufen am {value}
+Price checks apply to items still to buy.	Nur Preise noch zu kaufender Artikel werden geprüft.
+Check price	Preis prüfen
+Checking prices…	Preise werden geprüft…
+Checks this link for a price and currency.	Ruft Preis und Währung über diesen Link ab.
+Open a shopping list item and add its product link or price feed. Only items still to buy are checked.	Öffnen Sie einen Artikel der Einkaufsliste und ergänzen Sie einen Produktlink oder Preisfeed. Nur Artikel, die noch zu kaufen sind, werden geprüft.
+Go to shopping list	Zur Einkaufsliste
+Check the listed links for published prices. Review each offer before you use it.	Rufen Sie die Preise der aufgeführten Links ab. Prüfen Sie jedes Angebot vor der Übernahme.
+Refreshing every 5 minutes while this window is open.	Aktualisierung alle 5 Minuten, solange das Fenster geöffnet ist.
+Check prices	Preise prüfen
+Refresh every 5 minutes while open	Bei offenem Fenster alle 5 Min. aktualisieren
+{value} links	{value} Links
+Use a public HTTPS product or price link.	Öffentlichen HTTPS-Link zum Produkt oder Preis verwenden.
+Could not read the supplier price. Check the link or enter a price.	Anbieterpreis nicht verfügbar. Link prüfen oder Preis eingeben.
+Page too large. Use a smaller price feed.	Seite zu groß. Kleineren Preisfeed verwenden.
+Price check timed out. Try again.	Zeitüberschreitung bei der Preisabfrage. Erneut versuchen.
+Set this currency’s exchange rate in Overview first.	Legen Sie in der Übersicht zuerst den Wechselkurs für diese Währung fest.
+Check the supplier price and exchange rate.	Anbieterpreis und Wechselkurs prüfen.
+Redirect blocked. Enter the final product link.	Weiterleitung blockiert. Endgültigen Produktlink eingeben.
+Stopped.	Gestoppt.
+No single price and currency found. Try a product price feed.	Kein eindeutiger Preis mit Währung gefunden. Preisfeed versuchen.
+Multiple prices found. Link to one product variant.	Mehrere Preise gefunden. Verlinken Sie eine einzelne Variante.
+Use a three-letter currency code.	Geben Sie einen dreistelligen Währungscode ein.
+Enter the value of one euro in this currency.	Geben Sie den Wert eines Euro in dieser Währung ein.
+This project already has 128 exchange rates.	Dieses Projekt enthält bereits 128 Wechselkurse.
+Use an HTTP or HTTPS link without login details.	Verwenden Sie einen HTTP- oder HTTPS-Link ohne Zugangsdaten.
+Check the supplier details.	Anbieterdaten prüfen.
+Check the quantities and purchase price.	Mengen und Einkaufspreis prüfen.
+Enter an expense name.	Geben Sie die Kostenart ein.
+Check the expense quantity and price.	Menge und Preis der Zusatzkosten prüfen.
+Check the currency and budget target.	Währung und Budgetziel prüfen.
+Too many shopping list entries.	Zu viele Einträge in der Einkaufsliste.
+Invalid shopping list item.	Ungültiger Eintrag in der Einkaufsliste.
+Invalid material order.	Ungültige Materialbestellung.
+Duplicate expense.	Doppelte Kostenposition.
+Partly covered	Teilweise gedeckt
+Enter a short scenario name.	Geben Sie einen kurzen Szenarionamen ein.
+A scenario with this name already exists.	Dieser Szenarioname ist bereits vergeben.
+This project already has 24 scenarios.	Dieses Projekt enthält bereits 24 Szenarien.
+Too many budget scenarios.	Zu viele Budgetszenarien.
+Invalid budget scenario.	Ungültiges Budgetszenario.
+{value} item still needs a price.	{value} Artikel ohne Preis
+Save rate only	Nur Kurs speichern
+Collapse all	Alle einklappen
+Expand all	Alle ausklappen
+{value} item	{value} Artikel
+{value} link	{value} Link
+Hide measurements	Aufmaß ausblenden
+Show measurements	Aufmaß anzeigen
+Open Project → Costs & shopping list to set a target and currency. Check quantities and rates, record purchases, add expenses and compare scenarios. Apply changes before saving the home.	Legen Sie unter Projekt → Kosten und Einkaufsliste Budgetziel und Währung fest. Prüfen Sie Mengen und Preise, erfassen Sie Einkäufe und Zusatzkosten und vergleichen Sie Szenarien. Übernehmen Sie die Änderungen vor dem Speichern.
+tiles	Fliesen
+Open link	Link öffnen
+Could not open the browser. Copy the link instead.	Browser konnte nicht geöffnet werden. Kopieren Sie den Link.
+Supplier offer	Angebot
+tile	Fliese
+pack	Packung
+packs	Packungen
+tin	Dose
+tins	Dosen
+On budget	Im Budget
+Includes tax	Inkl. Steuern

@@ -39,7 +39,7 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
     ),
     (
         "Estimate costs",
-        "Open Project → Costs & shopping list. Set rates for finishes and check quantities, waste, labour and tax before exporting a CSV.",
+        "Open Project → Costs & shopping list to set a target and currency. Check quantities and rates, record purchases, add expenses and compare scenarios. Apply changes before saving the home.",
     ),
     (
         "Print and share",

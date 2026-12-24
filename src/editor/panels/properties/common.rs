@@ -50,9 +50,10 @@ pub(super) fn colour(
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum Unit {
+pub(super) enum Unit<'a> {
     Length(bool),
     Number(&'static str),
+    Price(&'a estimate::Exchange),
 }
 
 pub(super) fn quantity(
@@ -60,14 +61,19 @@ pub(super) fn quantity(
     label: &str,
     mut values: impl Iterator<Item = f64>,
     range: std::ops::RangeInclusive<f64>,
-    unit: Unit,
+    unit: Unit<'_>,
 ) -> Option<f64> {
     let initial = values.next()?;
     let mixed = values.any(|v| v != initial);
+    let currency;
     let (factor, speed, suffix) = match unit {
         Unit::Length(true) => (25.4, 0.25, " in"),
         Unit::Length(false) => (1., 5., " mm"),
         Unit::Number(suffix) => (1., 1., suffix),
+        Unit::Price(money) => {
+            currency = money.suffix();
+            (1. / money.factor(), 0.1, currency.as_str())
+        }
     };
     let mut edit = None;
     ui.horizontal(|ui| {
@@ -75,7 +81,7 @@ pub(super) fn quantity(
         ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
             let mut field = egui::DragValue::from_get_set(|input| {
                 if let Some(n) = input {
-                    edit = Some(n * factor);
+                    edit = Some((n * factor).clamp(*range.start(), *range.end()));
                 }
                 edit.unwrap_or(initial) / factor
             })
@@ -87,6 +93,12 @@ pub(super) fn quantity(
                 field = field
                     .max_decimals(if imp { 2 } else { 1 })
                     .custom_parser(move |s| measure::length(s, imp).map(|mm| mm / factor));
+            }
+            if matches!(unit, Unit::Price(_)) {
+                field = field
+                    .fixed_decimals(2)
+                    .custom_formatter(|n, _| locale::money(n))
+                    .custom_parser(measure::amount);
             }
             if mixed {
                 field = field.custom_formatter(|_, _| tr("Mixed").into());

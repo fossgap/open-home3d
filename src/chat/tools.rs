@@ -508,6 +508,33 @@ mod tests {
     }
 
     #[test]
+    fn estimate_uses_the_project_currency_without_exposing_shopping_records() {
+        use home_model::estimate::{Expense, Status};
+        let mut p = Project::blank();
+        let budget = &mut p.pricing.budget;
+        budget.exchange.select("USD", 1.25).unwrap();
+        budget.target = 400.;
+        let mut job = Expense::new(1);
+        job.name = "Private job".into();
+        job.price = 240.;
+        job.order.status = Status::Purchased;
+        job.order.source.supplier = "Private contractor".into();
+        job.order.source.feed = "https://example.test/Private".into();
+        budget.expenses.push(job);
+        p.save_scenario("Private scenario").unwrap();
+        let mut ws = workspace(&p);
+        let e = ws.call("get_estimate", "{}").unwrap();
+        assert_eq!(e["currency"], "USD");
+        assert_eq!(e["total"], 300.);
+        assert_eq!(e["expenses"], 300.);
+        assert_eq!(e["spent"], 300.);
+        assert_eq!(e["outstanding"], 0.);
+        assert_eq!(e["budget_remaining"], 200.);
+        assert_eq!(e["budget_target"], 500.);
+        assert!(!e.to_string().contains("Private"));
+    }
+
+    #[test]
     fn forbidden_calls_cannot_read_assets_approve_or_persist() {
         let mut p = Project::example();
         let item = &mut p.levels[0].items[0];

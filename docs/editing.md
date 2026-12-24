@@ -122,7 +122,7 @@ Select the opening on the plan or in 3D. Set its **Centre** along the wall, widt
 
 In Orbit, select **Door** or **Window**, then click a visible wall on the current floor. Drag an already selected opening along its wall. Drag a selected wall to move it perpendicular to its length. Hold Alt to move the wall freely. Dragging elsewhere rotates the view. [Imported library doors and windows](reference.md#furniture-and-texture-libraries) also fit directly into either view. **Inspect → Actions → Save fitting to library** keeps the model for another wall.
 
-Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. A price above zero adds this fitting to **Costs → Furniture** and the shopping CSV. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
+Choose **Glazed panels** or select a window to set the number of panes across and up. **Auto** chooses one or two columns according to width. Pick a frame finish, apply a texture or use a saved finish. Doors and windows appear under **Costs & shopping list → Shopping list**. You can edit their price there or in **Inspect**. **Convert opening** changes the kind and preserves the lintel position. A passage has no leaf.
 
 ## Reuse a room or selection
 
@@ -390,19 +390,59 @@ The [WebXR API](https://developer.mozilla.org/en-US/docs/Web/API/XRSystem/reques
 
 ## Estimate materials and furniture
 
-Open **Project → Costs & shopping list**. Set basic floor, wall and ceiling prices in euros per square metre. Add labour per installed square metre, waste and optional tax. **Include outside faces** counts both sides of each wall. Clear it to limit wall work to faces alongside detected rooms. Costs include hidden and locked items, so hiding a layer for a drawing preserves the estimate.
+Open **Project → Costs & shopping list**. The overview covers every floor, including hidden and locked items. Catalogue prices are starting estimates. Select any amount in the breakdown to see the relevant items or rates. On narrow screens use the section selector above the content.
 
-- **Rates** lets you select a finish by use, name and colour. Set a price per square metre, tile, pack, litre or tin. A changed rate applies to every matching surface and stays independent of the defaults. Choose **Use defaults** to rejoin them.
-- **Measurements** shows the net area by room and wall face. Floor and ceiling quantities deduct the corresponding stair openings. The textured side of a curved wall uses its own arc length. Openings reduce both faces. An enabled sloped ceiling uses its slanted area.
-- **Furniture** shows each piece and its price. Select a piece in the plan or 3D view and edit **Price** in **Inspect**.
+Set **Budget target** to see how much room you have left or how far you’re over. **Clear** turns the limit off. The total includes tax. **Spent** is the part already paid, including its share of tax. **Still to pay** is the difference between the estimate and spending. Use **Review prices** to find items still to buy with a zero unit price.
 
-The suggested tile size comes from the finish repeat. Adjust the two dimensions and number of pieces per pack to match the product. **Count cut tiles** counts each tile that covers part of a surface. The default grid starts at each surface’s minimum coordinates. A pattern angle or offset uses the explicit grid origin and rotation, including cuts around holes. The same rate applies regardless of tile direction. Clear the option to pool offcuts by area. The estimate adds waste, then rounds up to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
+**Apply changes** records everything in the dialog as one undoable edit. Save the home to keep it on disk. **Cancel** or closing the dialog discards this session’s changes. Within an item, the back arrow or **Esc** returns to the list with your edits intact.
 
-Baseboards are sold by the linear metre. Each height, thickness and finish has a separate rate, initially zero. Enter the price and labour per metre. Waste applies to purchased length and labour applies to fitted length. A doorway removes its width from a low baseboard. Full-height panels that continue above or below a window use the full run length. **Net m** and **Labour per m EUR** are separate CSV columns. Wall paint still covers the wall behind the trim.
+### Shopping list and extra expenses
 
-For paint, set square metres per litre, coat count and optionally tin volume. The estimate applies waste to the required paint and charges labour on the original area once. Tax applies to furnishings, material purchases and labour. These estimates use your rates and measurements. Check product coverage, pattern matching, fitting allowances and final prices before ordering.
+Search by item, room, floor or supplier. Filter by category, purchase status, unpaid amounts or missing prices. Select a row to edit it. On a wide screen you can change the purchase status beside each furnishing or expense. The filtered sum is before tax. The footer always shows the whole project.
 
-**Apply rates** records one undoable change. **Apply and export CSV** also opens the file picker. In the CSV, only **Furniture**, **Purchase** and **Tax** rows contribute to **Total**. **Measurement** rows explain each quantity. Keep **Count cut tiles** in mind when comparing installed area with pieces to buy.
+| Status | Effect on the budget |
+| --- | --- |
+| **To buy** | Includes the expected price in the total and the outstanding amount. |
+| **Purchased** | Includes the actual price in the total and the amount spent. Enter what you paid. |
+| **Already owned** | Keeps the item on the list and excludes its price from the budget. |
+
+Furniture, doors and windows appear even when their price is zero. A plain passage appears if it has a price or a purchase record. Editing a piece’s price here also updates **Inspect**. Only the active furnishings in each room count.
+
+For plumbing, installation, delivery or other work, choose **Expenses**. Type a name and choose **Add**. Set the quantity, unit price, purchase status and whether to apply project tax. For a service priced as a single job, leave the quantity at one. Use separate expenses for a deposit and a balance if you want to track them independently.
+
+### Rates and measurements
+
+**Rates** holds the default floor, wall and ceiling prices per square metre, labour per installed square metre, waste and optional tax. **Include outside faces** counts both sides of each wall. Clear it to limit wall work to faces alongside detected rooms. Select a finish by use, colour and net quantity to set a custom rate. It applies to all matching surfaces until you choose **Use defaults**.
+
+In **Measurements**, expand a finish to see the net area or length by room and wall face. Floor and ceiling quantities deduct the corresponding stair openings. The textured side of a curved wall uses its own arc length. Openings reduce both faces. An enabled sloped ceiling uses its slanted area.
+
+For tile, choose a price per square metre, tile or pack. Check the dimensions and pieces per pack. **Count cut tiles** counts every tile covering part of a surface. The grid starts at each surface’s minimum coordinates unless the pattern specifies an angle or offset. The calculation includes cuts around holes. Clear the option to pool offcuts by area. Waste is added before rounding to whole pieces and packs across matching surfaces. A very large grid falls back to the area estimate and displays a warning.
+
+Baseboards are sold by the linear metre. Each height, thickness and finish has a separate rate, initially zero. Waste applies to purchased length and labour to fitted length. A doorway removes its width from a low baseboard. Full-height panels that continue above or below a window use the full run length. Wall paint still covers the wall behind the trim.
+
+For paint, set square metres per litre, coat count and optionally tin volume. The estimate applies waste to the paint required and charges labour on the original area once.
+
+In **Purchase tracking**, enter the quantities already owned and purchased in the selected unit. Set **Paid per unit** for purchases and tick **Labour paid** separately. If a room grows, the list recalculates how much more to buy. A surplus already purchased still counts as spent. Each combination of finish, order unit and pack or tin size has its own stock record. Switching back restores its quantities.
+
+For example, 40 tiles at seven per pack require six packs. With one pack in stock and two purchased at €35 each, three packs remain. At €41.50 per pack the material cost is €194.50, with €70 spent and €124.50 still to pay before labour and tax.
+
+### Currency and suppliers
+
+Use **Overview → Currency** to choose a three-letter currency code. Specify how many units equal one euro. **Use currency** updates the display and CSV. **Save rate only** lets you convert a supplier’s offer without switching the project currency. Rates are entered manually. The project keeps prices in euros so switching currencies repeatedly preserves the original amounts.
+
+Open a shopping list row to enter its supplier and product link. Use **Open link** to visit the product in your browser or **Copy link** to share its address. You can also give a separate **Price feed** address. **Check price** reads that address, or the product link if the feed is empty. **Supplier prices** lists the links for items still to buy. Choose **Check prices** to check them together. To repeat the check every five minutes, select the refresh option before starting. **Stop** ends the check. Closing the dialog stops refresh, and reopening a project never starts a check.
+
+You can check public HTTPS product pages with a single structured price and currency, or use a JSON feed such as `{"price":41.50,"currency":"EUR"}`. The reader also recognises JSON-LD offers and product price metadata. It skips redirects, login pages, scripts and ambiguous offers such as several differently priced variants. Use the final product address or enter the price yourself. Check the product variant, pack size, delivery and tax before choosing **Use price**. A check alone never changes the estimate or places an order.
+
+Each check sends a request to the specified address. Product and feed addresses are stored in the home and its saved scenarios. Use public links without credentials or secret tokens. The CSV includes supplier names, product links and the time of the accepted offer, and omits the separate feed address.
+
+### Compare budgets and export
+
+Use **Scenarios → Save current budget** to name a starting point, then change prices or add expenses. Select a scenario to compare categories, totals, spending and any budget limits side by side. All scenarios use the current floor plan and display currency. The list supports up to 24 scenarios.
+
+**Use scenario** restores its rates, target, recorded prices, supplier details, purchases and expenses. New objects keep their current prices and purchase status. **Update from current** replaces that saved scenario with today’s budget. Review the confirmation before restoring, replacing or deleting a scenario. These remain draft changes until you apply the dialog.
+
+**Apply and export CSV** opens the file chooser after applying the draft. You can also export the saved project state from **Export → Project details → Shopping list**. The CSV includes every item regardless of filters. **Furniture**, **Opening**, **Purchase**, **Expense** and **Tax** rows add up to **Total**. **Measurement** rows explain material quantities. Each material’s amount includes labour. **Spent** plus **Outstanding** equals the total. The amount headings use the selected currency.
 
 ## Print plans, elevations and sections
 

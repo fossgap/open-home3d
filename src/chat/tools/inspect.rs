@@ -192,13 +192,15 @@ pub(super) fn call(
             Ok(answer)
         }
         "get_estimate" => {
-            let e = p.estimate();
+            let e = p.budget_estimate();
             let materials=q.page(e.materials.values().map(|m|json!({
                 "name":brief(&m.name),"work":m.work.label(),"area_m2":m.area,"length_m":m.length,"quantity":m.quantity,
                 "pieces":m.pieces,"litres":m.litres,"approximate":m.approximate,"material":m.cost,"labour":m.labour
             })))?;
             Ok(
-                json!({"currency":"EUR","furniture":e.furniture,"materials":e.material,"labour":e.labour,"tax":e.tax,"total":e.total(),
+                json!({"currency":p.pricing.budget.exchange.code,"expenses":e.expenses,"spent":e.spent,"outstanding":e.outstanding(),
+                "budget_target":e.balance().map(|_|e.target),"budget_remaining":e.balance(),
+                "furniture":e.furniture,"materials":e.material,"labour":e.labour,"tax":e.tax,"total":e.total(),
                 "floors_m2":e.floors,"walls_m2":e.walls,"ceilings_m2":e.ceilings,"materials_breakdown":materials}),
             )
         }

@@ -5,7 +5,7 @@ use super::*;
 mod openings;
 mod surfaces;
 use common::{
-    Unit::{Length, Number},
+    Unit::{Length, Number, Price},
     quantity,
 };
 
@@ -83,7 +83,11 @@ impl Change {
         for item in &mut floor.items {
             if selected(item.id) {
                 check(1, item.hidden, item.locked)?;
+                let price = item.price;
                 self.item(item, scene)?;
+                if item.price != price {
+                    p.pricing.budget.forget_quote(item.id);
+                }
                 count += 1;
             }
         }
@@ -116,7 +120,12 @@ impl Change {
                     match *self {
                         Self::Width(v) => opening.width = v,
                         Self::Height(v) => opening.height = v,
-                        Self::Price(v) => opening.joinery.price = v,
+                        Self::Price(v) => {
+                            if opening.joinery.price != v {
+                                p.pricing.budget.forget_quote(opening.id);
+                            }
+                            opening.joinery.price = v;
+                        }
                         Self::Sill(v) => opening.sill = v,
                         Self::Paint(SurfacePart::Main, edit) => edit.apply(opening.finish_mut()),
                         Self::Opening(edit) => edit.apply(opening),
@@ -186,7 +195,13 @@ fn name(
     }
 }
 
-fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>) {
+fn furniture(
+    ui: &mut Ui,
+    items: &[&Item],
+    imp: bool,
+    money: &estimate::Exchange,
+    changes: &mut Vec<Change>,
+) {
     name(ui, "Furniture name", items.iter().map(|i| &i.name), changes);
     changes.extend(
         quantity(
@@ -194,7 +209,7 @@ fn furniture(ui: &mut Ui, items: &[&Item], imp: bool, changes: &mut Vec<Change>)
             "Price",
             items.iter().map(|i| i.price),
             0.0..=1e9,
-            Number(" €"),
+            Price(money),
         )
         .map(Change::Price),
     );
@@ -416,7 +431,7 @@ impl Editor {
         }
         ui.add_enabled_ui(editable, |ui| {
             if all_items {
-                furniture(ui, &items, imp, &mut changes);
+                furniture(ui, &items, imp, &p.pricing.budget.exchange, &mut changes);
             } else if walls.len() == n {
                 section(ui, "Dimensions");
                 changes.extend(
@@ -521,7 +536,7 @@ impl Editor {
                         "Price",
                         openings.iter().map(|(_, o)| o.joinery.price),
                         0.0..=1e9,
-                        Number(" €"),
+                        Price(&p.pricing.budget.exchange),
                     )
                     .map(Change::Price),
                 );

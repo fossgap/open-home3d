@@ -340,10 +340,11 @@ impl Gallery<'_> {
             room_preview(ui.painter(), r, self.p, self.idx, room, items, self.cache);
             let total: f64 = items.iter().map(|i| i.price).sum();
             ui.label(sub(format!(
-                "{}   ·   {} {}   ·   €{total:.2}",
+                "{}   ·   {} {}   ·   {}",
                 label,
                 items.len(),
-                tr("items")
+                tr("items"),
+                locale::price(&self.p.pricing.budget.exchange, total)
             )));
         });
         clicked

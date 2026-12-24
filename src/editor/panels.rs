@@ -566,9 +566,9 @@ impl Editor {
                             response
                                 .on_hover_cursor(egui::CursorIcon::Grab)
                                 .on_hover_text(format!(
-                                    "{}  ·  {:.0} €\n{} × {} × {}\n{}\n{}",
+                                    "{}  ·  {}\n{} × {} × {}\n{}\n{}",
                                     localized,
-                                    item.price,
+                                    locale::price(&self.project().pricing.budget.exchange, item.price),
                                     length_text(item.width, self.project().imperial),
                                     length_text(item.depth, self.project().imperial),
                                     length_text(item.height, self.project().imperial),

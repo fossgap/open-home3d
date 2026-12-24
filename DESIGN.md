@@ -105,6 +105,7 @@ Use square canvas corners, 5 px control corners and 9 px dialog corners. Keep ou
 - **Project.** List floors by elevation and mark the active one with a check. Keep visibility and locking in aligned columns. Level and blueprint settings open in the sidebar with a fixed back control.
 - **Inspector.** Keep the selection identity, visibility and actions above the scrolling fields. Group related measurements with aligned value fields. Put the surface choice directly above the material, colour and texture controls. Show only shared controls for multiple objects.
 - **Export.** Choose the output on the left and configure it on the right. When space is tight, replace the list with a single selector. Keep the primary action and filename or render dimensions visible below the scrolling options. Use the current plan geometry for level previews.
+- **Costs & shopping list.** Start with the budget, paid amount and balance. Align amounts on the right and use a named warning for overspending. Keep the estimate and actions visible below the scrolling section. Expand a finish to see the contributing surfaces. Edit a purchase in place or open the row for supplier details. Keep proposed prices separate until accepted.
 - **Dialogs.** Keep the title and close control visible. Scroll tall content at small heights. Use a single main action with a verb that describes what will happen.
 - **Tour.** Mark the active camera with a white button in the dark header. In Walk, keep the map near the upper left and movement controls near the lower right.
 

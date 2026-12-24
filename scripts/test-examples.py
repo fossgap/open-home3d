@@ -125,7 +125,9 @@ def check_pack(root, app):
         sp.run([sys.executable, Path(__file__).with_name("test-print.py"), preview / (plan+".pdf")], check=True)
     with (preview / "Willow-shopping.csv").open(newline="", encoding="utf-8-sig") as file:
         rows = list(csv.reader(file))
-        assert {len(row) for row in rows} == {30}
+        assert {len(row) for row in rows} == {45}
+        assert rows[0][30:34] == ["Currency", "Status", "Supplier", "Product URL"]
+        assert rows[-1][30] == "EUR" and rows[-1][39] == rows[-1][5]
         assert rows[-1][6] == "Total" and float(rows[-1][5]) > 0
     data = (preview / "Willow.glb").read_bytes()
     magic, major, length, size, kind = struct.unpack_from("<4sIII4s", data)
@@ -133,7 +135,7 @@ def check_pack(root, app):
     model = json.loads(data[20:20+size])
     assert model["images"] and model["meshes"]
     assert all("bufferView" in image and "uri" not in image for image in model["images"])
-    print("15 distinct vector sheets, 30-column shopping list and textured GLB passed")
+    print("15 distinct vector sheets, 45-column shopping list and textured GLB passed")
     for picture, size in [("Editor", (1440, 900)), ("Willow-lounge", (1440, 810)), ("Willow-panorama", (2560, 1280))]:
         with Image.open(preview / (picture+".png")) as image:
             assert image.size == size

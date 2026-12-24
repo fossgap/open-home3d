@@ -15,6 +15,7 @@ futures-lite = { version = "2.7", optional = true }
 bytemuck = { version = "1.25", optional = true }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+url = "2.5"
 zip = { version = "4.6", default-features = false, features = ["deflate"] }
 base64 = "0.22"
 roxmltree = "0.20"

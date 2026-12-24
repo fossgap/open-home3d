@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -3459,12 +3459,16 @@ def exercise_costs(root):
 
     with editor("costs", path) as window:
         open_editor(window)
-        number(557, 459, 41.5)
-        window.click(464, 457)
-        window.click(414, 565)
-        number(684, 493, 7)
+        window.shot("costs-overview")
+        window.click(342, 245)  # Rates
+        window.click(607, 647)  # Tiled floor
+        number(728, 297, 41.5)
+        window.click(621, 297)
+        window.click(521, 406)  # Pack
+        number(1044, 355, 7)
+        window.move(1, 150)
         window.shot("costs-pack")
-        window.click(374, 679)
+        window.click(1125, 739)  # Apply changes
         window.key("ctrl+s")
         saved = pricing()
         assert saved, read(path)
@@ -3480,7 +3484,8 @@ def exercise_costs(root):
     with editor("costs-reopen", path) as window:
         open_editor(window)
         window.shot("costs-reopened")
-        window.click(499, 677)
+        window.click(984, 739)  # Apply and export CSV
+        window.wait_file_field("costs-save")
         window.click(630, 592)
         window.key("ctrl+a")
         xdo("type", "--delay", "28", str(dest))
@@ -3493,6 +3498,232 @@ def exercise_costs(root):
         line, = [r for r in rows if r["Unit"] == "Pack"]
         assert (line["Pieces"], float(line["Quantity"]), line["EUR"]) == ("40", 6, "249.00")
         assert sum(Decimal(r["EUR"] or 0) for r in rows[:-1]) == Decimal(rows[-1]["EUR"])
+
+    with editor("stock", path) as window:
+        open_editor(window)
+        window.click(342, 245)
+        window.click(607, 647)
+        number(570, 569, 1)  # Owned before this project
+        number(798, 569, 2)  # Purchased
+        number(1085, 569, "35,00")
+        window.move(1, 150)
+        window.shot("costs-partial")
+        window.click(1125, 739)
+        window.key("ctrl+s")
+        stock, = pricing()["budget"]["supplies"].values()
+        assert (stock["owned"], stock["bought"], stock["paid_price"]) == (1, 2, 35), stock
+        stock_file = root / "stock.csv"
+        sp.run([binary, "export", path, stock_file], check=True)
+        with stock_file.open(newline="") as stream:
+            row, = [r for r in csv.DictReader(stream) if r["Unit"] == "Pack"]
+        assert row["Status"] == "Partly covered" and float(row["To buy"]) == 3, row
+        assert (row["EUR"], row["Spent EUR"], row["Outstanding EUR"]) == ("194.50", "70.00", "124.50")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert pricing() == saved
+
+
+def exercise_shopping(root):
+    import http.server
+    import threading
+    from unittest.mock import patch
+
+    requests = []
+
+    class Offer(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.path, self.headers.get("Authorization"), self.headers.get("Cookie")))
+            data = b'{"price": 285.75, "currency":"USD"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    path = root / "shopping.oh3d"
+    sp.run([binary, "example", path], check=True)
+
+    def field(x, y, value):
+        window.click(x, y)
+        window.key("ctrl+a")
+        xdo("type", "--delay", "32", str(value))
+        window.key("Return")
+
+    def saved():
+        with zipfile.ZipFile(path) as archive:
+            return json.loads(archive.read("project.json"))
+
+    dest = root / "shopping.csv"
+    with http.server.HTTPServer(("127.0.0.1", 0), Offer) as server:
+        port = server.server_port
+        feed = f"http://127.0.0.1:{port}/plumbing"
+        # No default browsers or retailer URLs are opened during this test.
+        browser = root / "xdg-open"
+        browser.write_text("#!/bin/sh\nprintf '%s' \"$1\" > \"$XDG_RUNTIME_DIR/product-link\"\n")
+        browser.chmod(0o700)
+        settings = {"OH3D_LOCAL_PRICE_PORT": str(port), "PATH": str(root) + os.pathsep + os.environ["PATH"]}
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        with patch.dict(os.environ, settings), editor("shopping", path) as window:
+            window.click(173, 125)
+            window.click(83, 668)
+            field(650, 265, 9600)  # Target in euros
+            window.click(1118, 205)
+            field(798, 290, "USD")
+            window.shot("usd")
+            field(610, 332, "1,25")  # USD per euro, typed with a decimal comma
+            window.click(530, 363)
+            window.shot("converted")
+            window.click(352, 450)
+            field(601, 263, "Standard")
+            window.click(352, 326)
+            window.click(1112, 329)
+            window.click(1060, 438)  # Already owned, rug
+            window.click(1112, 378)
+            window.click(1050, 452)  # Purchased, sofa
+            window.move(1, 151)
+            window.shot("marked")
+            window.click(352, 370)
+            field(567, 260, "Plumbing")
+            field(945, 356, 125)
+            field(585, 435, 2)
+            field(565, 510, "Example Works")
+            field(588, 580, "https://example.test/kit")
+            assert not (root / "product-link").exists()
+            window.click(1125, 544)
+            assert (root / "product-link").read_text() == "https://example.test/kit"
+            field(580, 644, feed)
+            window.shot("links")
+            window.click(347, 409)
+            window.shot("before")
+            assert requests == [], "Prices must never be fetched on entry"
+            window.click(548, 262)
+            time.sleep(.95)
+            window.move(1, 151)
+            window.shot("checked")
+            assert requests == [("/plumbing", None, None)]
+            window.click(1121, 350)  # Use price
+            window.shot("applied")
+            window.click(352, 451)
+            window.click(580, 374)
+            window.move(1, 151)
+            window.shot("compare")
+            window.click(1130, 737)
+            window.key("ctrl+s")
+            draft = saved()
+            b = draft["pricing"]["budget"]
+            assert b["target"] == 9600 and b["exchange"] == {"code": "USD", "per_euro": {"USD": 1.25}}, b
+            assert b["items"]["22"]["status"] == "owned" and b["items"]["23"]["status"] == "purchased", b
+            expense, = b["expenses"]
+            assert expense["quantity"] == 2 and expense["name"] == "Plumbing" and expense["price"] == 228.6, expense
+            source = expense["order"]["source"]
+            assert source["supplier"] == "Example Works" and source["feed"] == feed and source["checked"].endswith("Z")
+            scenario, = draft["cost_scenarios"]
+            assert scenario["name"] == "Standard"
+            assert not scenario["pricing"]["budget"]["expenses"]
+            sp.run([binary, "export", path, dest], check=True)
+            with dest.open(newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            job, = [r for r in rows if r["Row"] == "Expense"]
+            assert job["Supplier"] == "Example Works" and job["Product URL"] == "https://example.test/kit"
+            assert job["Price checked UTC"] == source["checked"] and job["USD"] == "571.50"
+            assert feed not in dest.read_text()
+            total = rows[-1]
+            assert total["USD"] == "13418.79" and total["Spent USD"] == "1150.00"
+            assert total["Outstanding USD"] == "12268.79" and total["Budget remaining USD"] == "-1418.79"
+            assert sum(Decimal(r["USD"] or 0) for r in rows[:-1]) == Decimal(total["USD"])
+            # Check one-step history, then exercise restoring the saved alternative.
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert "cost_scenarios" not in saved() and "pricing" not in saved()
+            window.key("ctrl+y")
+            window.key("ctrl+s")
+            assert saved() == draft
+            window.click(83, 668)
+            window.shot("again")
+            window.click(352, 451)
+            window.click(580, 374)
+            window.click(518, 643)
+            window.shot("confirm")
+            window.click(1020, 645)
+            window.shot("restored")
+            window.click(1130, 737)
+            window.key("ctrl+s")
+            active = saved()
+            assert active["levels"] == draft["levels"]
+            assert active["pricing"] == scenario["pricing"] and active["cost_scenarios"] == [scenario]
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert saved() == draft
+        with patch.dict(os.environ, settings), editor("shopping-reopen", path) as window:
+            window.click(173, 125)
+            window.click(83, 668)
+            window.click(347, 409)
+            window.shot("supplier-reopened")
+            assert requests == [("/plumbing", None, None)]
+            window.click(333, 207)
+            field(645, 266, 20000)
+            window.click(867, 740)  # Cancel
+            window.key("ctrl+s")
+            assert saved() == draft
+
+            # Applying from a different page must take the user back to
+            # the incorrect link, focus it and accept the whole correction.
+            window.click(83, 668)
+            window.click(341, 328)
+            window.click(532, 376)
+            field(586, 475, "unfinished-link")
+            window.click(341, 205)
+            window.click(1127, 738)
+            window.shot("invalid-product-link")
+            assert saved() == draft
+            window.key("ctrl+a")
+            product = "https://shop.example/sofa"
+            xdo("type", "--delay", "35", product)
+            window.shot("corrected-product-link")
+            window.click(1127, 738)
+            window.key("ctrl+s")
+            corrected = saved()
+            assert corrected["pricing"]["budget"]["items"]["23"]["source"]["url"] == product
+            assert corrected["cost_scenarios"] == draft["cost_scenarios"]
+            assert requests == [("/plumbing", None, None)]
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert saved() == draft
+        server.shutdown()
+        worker.join()
+
+    # Inspect uses the same reporting currency for mixed and single prices.
+    # Leave unrelated settings and the EUR base prices intact on undo.
+    path = prototype(root, "price-inspect")
+    with zipfile.ZipFile(path) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    home = json.loads(files["project.json"])
+    home["pricing"] = {"budget": {"exchange": b["exchange"]}}
+    files["project.json"] = json.dumps(home).encode()
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    with editor("currency-inspect", path) as window:
+        window.click(58, 312)
+        xdo("keydown", "ctrl")
+        window.click(64, 434)
+        xdo("keyup", "ctrl")
+        window.click(447, 488)
+        field(183, 340, 125)
+        window.key("ctrl+s")
+        assert [i["price"] for i in read(path)["items"]] == [100, 100]
+        window.shot("usd-batch")
+        window.key("Escape")
+        window.click(400, 495)
+        field(183, 277, "1,250.00")
+        window.key("ctrl+s")
+        assert [i["price"] for i in read(path)["items"]] == [1000, 100]
+        window.shot("usd-single")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert [i["price"] for i in read(path)["items"]] == [100, 100]
+        assert saved()["pricing"]["budget"]["exchange"] == b["exchange"]
 
 
 def exercise_support(root):

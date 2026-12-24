@@ -42,7 +42,7 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
         ),
         function(
             "get_estimate",
-            "Get project-wide costs in EUR, area and material breakdown. Use inspect_objects for an item's price.",
+            "Get costs, spending, remaining budget, areas and materials in the project's display currency. Individual price_eur fields in inspect_objects are always in EUR.",
             json!({"offset":page,"limit":limit}),
             &[],
         ),
