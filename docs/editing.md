@@ -436,6 +436,23 @@ You can check public HTTPS product pages with a single structured price and curr
 
 Each check sends a request to the specified address. Product and feed addresses are stored in the home and its saved scenarios. Use public links without credentials or secret tokens. The CSV includes supplier names, product links and the time of the accepted offer, and omits the separate feed address.
 
+### Find local prices with AI
+
+Use **Shopping list → Find with AI** or **Supplier prices → Find with AI** to search without entering store links. Manual prices and direct supplier checks work independently. Opening the form leaves the search idle.
+
+1. Check **Country**. The first suggestion uses the system region or time zone. Type a name or two-letter code to choose another country. Add a city if you want to narrow the search.
+2. Choose a [provider and model](automation.md#credentials-and-upgrades) with web search and citations. **Connect a model** and **Settings** use the same profiles as Assistant. The profile needs **Enable editor tools** to share product descriptions. You can limit the search to **Only items without a price**.
+3. Click **Search prices** to look up comparable furniture, doors, windows and materials. The editor prioritizes items without a price and skips expenses, linked products and fully covered items. Identical products share a single lookup. Each search covers up to 24 different products, in groups of four. Results appear as each group finishes.
+4. Review the selling unit, size, colour, availability, delivery and tax on the product page using **Open link**. **Price confirmed** means the page’s structured price and currency matched the search result. **Web only** means a cited result could not be confirmed from structured data. Neither label guarantees the same product or a local store’s stock. The search skips uncited links, conflicting prices, ambiguous variants, and pages that explicitly report a price range or unavailable stock.
+5. Tick individual offers or use **Select all**, then **Use selected prices**. This changes the draft and adds each accepted product’s supplier and link. If an exchange rate is missing, choose **Set exchange rate** and enter the rate once. **Save rate only** returns to the offers without changing your display currency.
+6. **Apply changes** commits the budget. **Cancel** discards the draft, and **Ctrl+Z** undoes an applied budget. Manual edits remain available in the shopping list and rates. To check a saved product later, use **Supplier prices → Check prices**.
+
+You can keep working in the budget during the search. **AI offers** returns to the results. Edits never add products to a running search. **Stop search** cancels the current request and keeps completed offers and selections. **Resume search** continues with the remaining products from that run. **Find more** searches up to 24 additional products. Once all eligible products have been searched, **Refresh prices** repeats the lookup for products still without a link.
+
+**New search** clears the results and returns to the form so you can change location, model or filter. Prices already added to the draft stay in place. Closing the budget stops all requests. A failed request never changes a price or triggers an automatic paid retry.
+
+Your selected country and city are remembered in local preferences. A search sends the selected market and product descriptions to your provider and checks cited retailer pages. Search and model fees may apply. [Review what is shared](automation.md#shopping-search-and-privacy).
+
 ### Compare budgets and export
 
 Use **Scenarios → Save current budget** to name a starting point, then change prices or add expenses. Select a scenario to compare categories, totals, spending and any budget limits side by side. All scenarios use the current floor plan and display currency. The list supports up to 24 scenarios.

@@ -90,6 +90,8 @@ def check(prefix, name, root):
                    "docs/images/assistant-live.png", "docs/images/assistant-plan.png", "src/chat/attachment.rs",
                    "crates/home/src/assistant/floor.rs", "src/editor/tools/design/conversation/live.rs",
                    "src/chat.rs", "src/chat/tools/inspect.rs", "scripts/chat_fixture.py",
+                   "assets/locales/countries.tsv", "src/chat/shopping.rs", "scripts/price_fixture.py",
+                   "src/editor/tools/costs/discovery.rs", "src/editor/tools/costs/discovery/view.rs",
                    "assets/fonts/Lato-Regular.ttf", "assets/fonts/LiberationSerif-Italic.ttf",
                    "assets/fonts/LiberationMono-Bold.ttf", "src/main.rs", "src/world/composite.wgsl"):
         assert (docs / member).is_file()

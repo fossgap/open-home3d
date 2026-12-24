@@ -82,15 +82,16 @@ def expect(words, timeout=14, *, absent_prefixes=()):
     raise AssertionError((words, absent_prefixes, items[:80]))
 
 
-def find_node(label, detail=""):
+def find_node(label, detail="", *, exact=False):
     deadline = time.monotonic() + 8
     seen = []
     while time.monotonic() < deadline:
         try:
             names()
             for node in accessible_nodes(Atspi.get_desktop(0)):
-                if node.get_name().startswith(label):
-                    seen = [node.get_name(), node.get_description() or ""]
+                name = node.get_name()
+                if name == label or (not exact and name.startswith(label)):
+                    seen = [name, node.get_description() or ""]
                     if detail in seen[1]:
                         return node
         except GLib.Error:
@@ -163,12 +164,18 @@ try:
     activate(find_node(tr("Add expense")))
     expect(["Expense name"])
     activate(find_node(tr("Supplier prices")))
+    expect(["Go to shopping list", "Find with AI"])
+    activate(find_node(tr("Find with AI")))
+    expect(["Find local prices", "Country", "City (optional)", "Only items without a price", "Search prices"])
+    assert find_node(tr("Search prices"), exact=True).get_role() == Atspi.Role.PUSH_BUTTON
+    assert find_node(tr("Only items without a price"), exact=True).get_role() == Atspi.Role.CHECK_BOX
+    key("Escape")
     expect(["Go to shopping list"])
     activate(find_node(tr("Scenarios")))
     expect(["Save current budget", "Scenario name"])
     key("Escape")
     expect(["Project tools"], absent_prefixes=(tr("Scenario name"),))
-    print("Navigated the budget, expanded measurements and inspected shopping controls.")
+    print("Navigated the budget and checked measurements, shopping and optional price discovery.")
     # Inspect the values of a locked selection without unlocking the layer.
     for layer in ("Structure", "Notes"):
         activate(find_node(tr(layer) + " · " + tr("Visible")))

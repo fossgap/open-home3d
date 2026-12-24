@@ -3,7 +3,7 @@
 use home_model::{Result, estimate::valid_code};
 use serde_json::Value;
 
-const MISSING: &str = "No single price and currency found. Try a product price feed.";
+pub(super) const MISSING: &str = "No single price and currency found. Try a product price feed.";
 const AMBIGUOUS: &str = "Multiple prices found. Link to one product variant.";
 
 #[derive(Clone, Debug, PartialEq)]
@@ -45,8 +45,40 @@ fn price(text: &str, code: &str) -> Option<Offer> {
     })
 }
 
-fn collect(json: &Value, found: &mut Vec<Offer>) {
-    if found.len() > 128 {
+// Direct checks can still report a user-linked item's price when sold out.
+// Discovery must not turn a range, an incomplete price or a known stock
+// problem into a web-only suggestion.
+#[derive(Default)]
+struct Candidates {
+    prices: Vec<Offer>,
+    has_price: bool,
+    excluded: bool,
+}
+
+fn unavailable(value: &str) -> bool {
+    let status = value
+        .trim()
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    matches!(
+        status
+            .to_ascii_lowercase()
+            .replace([' ', '-', '_'], "")
+            .as_str(),
+        "backorder"
+            | "discontinued"
+            | "outofstock"
+            | "preorder"
+            | "presale"
+            | "reserved"
+            | "soldout"
+    )
+}
+
+fn collect(json: &Value, found: &mut Candidates) {
+    if found.prices.len() > 128 {
         return;
     }
     match json {
@@ -56,6 +88,15 @@ fn collect(json: &Value, found: &mut Vec<Offer>) {
             }
         }
         Value::Object(_) => {
+            let stock = &json["availability"];
+            found.excluded |= stock
+                .as_str()
+                .or_else(|| stock["@id"].as_str())
+                .is_some_and(unavailable)
+                || json.get("lowPrice").is_some()
+                || json.get("highPrice").is_some()
+                || json["@type"] == "AggregateOffer";
+            found.has_price |= json.get("price").is_some();
             let code = json["priceCurrency"]
                 .as_str()
                 .or_else(|| json["currency"].as_str());
@@ -67,7 +108,7 @@ fn collect(json: &Value, found: &mut Vec<Offer>) {
                     _ => None,
                 };
                 if let Some(offer) = offer {
-                    found.push(offer);
+                    found.prices.push(offer);
                 }
             }
             for key in [
@@ -127,7 +168,7 @@ fn remember<T: PartialEq>(previous: &mut Option<T>, value: T) -> Result<()> {
     Ok(())
 }
 
-fn html(text: &str, found: &mut Vec<Offer>) -> Result<()> {
+fn html(text: &str, found: &mut Candidates) -> Result<()> {
     let lower = text.to_ascii_lowercase();
     let mut pos = 0;
     let mut amount = None;
@@ -172,8 +213,13 @@ fn html(text: &str, found: &mut Vec<Offer>) -> Result<()> {
             if let (Some(key), Some(content)) = (prop, attribute(tag, "content")) {
                 match key.to_ascii_lowercase().as_str() {
                     "price" | "product:price:amount" | "og:price:amount" => {
+                        found.has_price = true;
                         remember(&mut amount, number(content).ok_or(MISSING)?)?;
                     }
+                    "availability" | "product:availability" | "og:availability" => {
+                        found.excluded |= unavailable(content);
+                    }
+                    "lowprice" | "highprice" => found.excluded = true,
                     "pricecurrency" | "product:price:currency" | "og:price:currency" => {
                         remember(&mut code, currency(content).ok_or(MISSING)?)?;
                     }
@@ -181,47 +227,87 @@ fn html(text: &str, found: &mut Vec<Offer>) -> Result<()> {
                 }
             }
         }
-        if found.len() > 128 {
+        if found.prices.len() > 128 {
             break;
         }
     }
     // Product metadata can contain the currency once and several variant
     // prices in any order. Never silently pick the first or the last one.
-    if found.iter().any(|q| {
+    if found.prices.iter().any(|q| {
         amount.is_some_and(|v| v != q.price) || code.as_ref().is_some_and(|c| *c != q.currency)
     }) {
         return Err(AMBIGUOUS.into());
     }
     if let (Some(price), Some(currency)) = (amount, code) {
-        found.push(Offer { price, currency });
+        found.prices.push(Offer { price, currency });
     }
     Ok(())
 }
 
-pub(super) fn parse(data: &[u8]) -> Result<Offer> {
+pub(super) struct Reading {
+    pub price: Option<Offer>,
+    pub eligible: bool,
+}
+
+pub(super) fn read(data: &[u8]) -> Result<Reading> {
     let text = std::str::from_utf8(data)
         .map_err(|_| MISSING)?
         .trim_start_matches('\u{feff}')
         .trim_start();
-    let mut choices = vec![];
+    let mut found = Candidates::default();
     if text.starts_with('<') {
-        html(text, &mut choices)?;
+        html(text, &mut found)?;
     } else {
         collect(
             &serde_json::from_str(text).map_err(|_| MISSING)?,
-            &mut choices,
+            &mut found,
         );
     }
-    let first = choices.first().ok_or(MISSING)?;
-    if choices.len() > 128 || choices.iter().any(|q| q != first) {
+    let price = found.prices.pop();
+    if found.prices.len() >= 128 || found.prices.iter().any(|q| Some(q) != price.as_ref()) {
         return Err(AMBIGUOUS.into());
     }
-    Ok(first.clone())
+    Ok(Reading {
+        eligible: !found.excluded && (!found.has_price || price.is_some()),
+        price,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn parse(data: &[u8]) -> Result<Offer> {
+        read(data)?.price.ok_or(MISSING.into())
+    }
+
+    #[test]
+    fn only_a_page_without_price_evidence_can_fall_back_to_a_web_only_result() {
+        let empty = read(b"<html>Dynamic content</html>").unwrap();
+        assert!(empty.eligible && empty.price.is_none());
+        for source in [
+            r#"{"offers":{"lowPrice":10,"highPrice":40,"priceCurrency":"EUR"}}"#,
+            r#"{"price":99}"#,
+            r#"{"price":"ask","currency":"EUR"}"#,
+            r#"<meta itemprop="price" content="5">"#,
+            r#"<meta property="product:availability" content="out of stock">"#,
+            r#"<script type="application/ld+json">{"offers":{"availability":{"@id":"https://schema.org/Discontinued"}}}</script>"#,
+        ] {
+            assert!(!read(source.as_bytes()).unwrap().eligible, "{source}");
+        }
+        let page = br#"{"offers":{"availability":"https://schema.org/OutOfStock","price":99,"priceCurrency":"EUR"}}"#;
+        assert!(!read(page).unwrap().eligible);
+        assert_eq!(
+            parse(page).unwrap().price,
+            99.,
+            "direct price checks still work"
+        );
+        assert!(
+            read(br#"{"availability":"https://schema.org/InStock","price":99,"currency":"EUR"}"#)
+                .unwrap()
+                .eligible
+        );
+    }
+
     #[test]
     fn prices_from_json_product_pages_and_meta() {
         let expected = Offer {

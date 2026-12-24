@@ -76,6 +76,16 @@ The provider also receives information that you type into chat. Its own retentio
 
 Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan`, `build_furniture`, `inspect_furniture` and `propose_edits`. With an attachment the model can also use `trace_plan` for walls and openings or `sample_material` to measure a colour. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
 
+### Shopping search and privacy
+
+[Find with AI](editing.md#find-local-prices-with-ai) uses a separate, read-only search with the active Assistant profile. Only **Search prices** and the explicit follow-up actions in the results start provider requests. A chat-only profile cannot start it. The request includes the chosen country and optional city, product names, types, sizes, finishes, colours and selling units, including pack or tin sizes. Product names may contain personal information. Review custom names before searching.
+
+Each request numbers products within its batch. It omits project identifiers, floor and room names, precise coordinates, drawings, images, expense descriptions, quantities needed, current prices, budget totals, chat history and custom chat instructions. It exposes no editor tools to the search model. The selected market stays in local settings, outside the home. Queued work and unaccepted results last only for the open budget window. Reopening the window or editing prices never starts a new AI search.
+
+Use a model with [hosted web search and source URLs](https://developers.openai.com/api/docs/guides/tools-web-search/). Responses uses `web_search` with live access and `store: false`. Chat Completions uses `web_search_options` and needs a compatible search model. In Auto mode the OpenAI search-specific models use Chat Completions and other OpenAI models use Responses for this task. Other compatible servers keep the selected Assistant protocol. A model that only generates text or editor tool calls cannot supply the required search evidence.
+
+Your provider’s retention and billing terms apply. The editor also sends a read-only request to each candidate retailer to check the price. These requests use the same public HTTPS, address, redirect and size restrictions as direct supplier checks. They carry neither provider credentials nor cookies. Only clicking **Open link** launches the system browser.
+
 ### Credentials and upgrades
 
 The key stays in memory for the session by default. **Remember in Linux keyring** uses the desktop [Secret Service](https://docs.rs/secret-service/5.2.0/secret_service/) if available. **Forget key** removes a saved or session key. Flatpak uses session or environment keys. Settings live in `$XDG_CONFIG_HOME/open-home3d/providers.json` (normally `~/.config/open-home3d/providers.json`). They include the provider address, model, authentication method and instructions. Keep secrets out of instructions. Keys are scoped to their configured addresses.

@@ -1941,3 +1941,62 @@ tin	Dose
 tins	Dosen
 On budget	Im Budget
 Includes tax	Inkl. Steuern
+Enable editor tools in Assistant settings to share product details.	Aktivieren Sie die Bearbeitungswerkzeuge in den Einstellungen des Assistenten, um Produktdaten zu teilen.
+No web sources returned. Choose a model with web search and citations in Assistant settings.	Keine Webquellen erhalten. Wählen Sie in den Einstellungen des Assistenten ein Modell mit Websuche und Quellenangaben.
+Could not read the search results. Retry or choose a different search model.	Die Ergebnisse konnten nicht gelesen werden. Versuchen Sie es erneut oder wählen Sie ein anderes Suchmodell.
+Check the country and product list.	Prüfen Sie das Land und die Produktliste.
+Web search was rejected. Choose a search model and check the API in Assistant settings.	Websuche abgelehnt. Wählen Sie ein Suchmodell und prüfen Sie die API in den Einstellungen des Assistenten.
+Choose a model with web search and citations.	Wählen Sie ein Modell mit Websuche und Quellenangaben.
+Find local prices	Lokale Preise finden
+Could not save your shopping location on this device.	Der Einkaufsort konnte auf diesem Gerät nicht gespeichert werden.
+Choose a country	Land wählen
+Country	Land
+Name or code	Name oder Kürzel
+Find a country	Land suchen
+Search for furniture, doors, windows and materials still to buy. Expenses and products with links are skipped.	Suchen Sie nach noch benötigten Möbeln, Türen, Fenstern und Materialien. Ausgaben und Produkte mit Link werden übersprungen.
+City (optional)	Stadt (optional)
+Any city	Alle Städte
+Assistant provider	Anbieter des Assistenten
+Only items without a price	Nur Artikel ohne Preis
+All eligible items have prices. Clear the filter to compare them.	Alle passenden Artikel haben einen Preis. Deaktivieren Sie den Filter für einen Vergleich.
+No unlinked products to buy.	Keine Produkte ohne Link zu kaufen.
+{value} product to search	{value} Produkt für die Suche
+{value} products to search	{value} Produkte für die Suche
+Your provider receives the country, city and product details. The app checks retailer pages. Search fees may apply.	Ihr Anbieter erhält Land, Stadt und Produktdaten. Die App prüft Händlerseiten. Für die Suche können Kosten anfallen.
+Your location is saved on this device. Search stops when this window closes. You choose which prices to use.	Der Ort wird auf diesem Gerät gespeichert. Die Suche endet beim Schließen des Fensters. Sie wählen die Preise aus.
+Starts with {value} products, missing prices first. You can search more afterwards.	Zuerst werden {value} Produkte gesucht, vorrangig Artikel ohne Preis. Weitere können Sie danach suchen.
+Search prices	Preise suchen
+Searching for prices…	Preise werden gesucht…
+Stop search	Suche stoppen
+Search stopped	Suche gestoppt
+Search failed	Suche fehlgeschlagen
+New search	Neue Suche
+Clear these results and choose a location or model. Prices in the draft stay unchanged.	Diese Ergebnisse löschen und Ort oder Modell wählen. Die Preise im Entwurf bleiben unverändert.
+{value} products searched	{value} Produkte gesucht
+{value} without a match	{value} ohne Treffer
+Prices applied to draft · {value}	Preise im Entwurf · {value}
+Resume search	Suche fortsetzen
+Find more	Weitere suchen
+Refresh prices	Preise aktualisieren
+AI offers	KI-Angebote
+Find with AI	Mit KI suchen
+Looking for comparable products…	Ähnliche Produkte werden gesucht…
+Review linked prices	Verknüpfte Preise prüfen
+No matching offers. Try another location or set prices in the shopping list.	Keine passenden Angebote. Versuchen Sie einen anderen Ort oder tragen Sie die Preise in die Einkaufsliste ein.
+Review offers	Angebote prüfen
+Check size, finish and unit. Web-only prices still need checking on the retailer’s site.	Prüfen Sie Größe, Oberfläche und Einheit. Preise mit „Nur Websuche“ bitte auf der Händlerseite prüfen.
+Check the size, finish and selling unit before using a price.	Prüfen Sie Größe, Oberfläche und Verkaufseinheit, bevor Sie einen Preis übernehmen.
+Add a rate to use prices in {value}.	Geben Sie einen Wechselkurs für Preise in {value} ein.
+Set exchange rate	Wechselkurs festlegen
+Clear selection	Auswahl aufheben
+Select all	Alle auswählen
+Use selected prices ({value})	Preise übernehmen ({value})
+Current {value}	Aktuell {value}
+Offer {value}	Angebot {value}
+Web only	Nur Websuche
+Price confirmed	Preis bestätigt
+The provider changed. Choose New search to use the current provider.	Der Anbieter hat sich geändert. Wählen Sie „Neue Suche“, um den aktuellen Anbieter zu verwenden.
+Find local offers	Lokale Angebote finden
+Search for comparable products in your country with your AI provider. Review prices before you use them.	Suchen Sie mit Ihrem KI-Anbieter nach ähnlichen Produkten in Ihrem Land. Prüfen Sie die Preise vor der Übernahme.
+Your own prices and links	Eigene Preise und Links
+Set prices manually or add product links to check directly with suppliers.	Geben Sie Preise manuell ein oder prüfen Sie Händlerpreise über Produktlinks.

@@ -1941,3 +1941,62 @@ tin	bote
 tins	botes
 On budget	Presupuesto ajustado
 Includes tax	Impuestos incluidos
+Enable editor tools in Assistant settings to share product details.	Activa las herramientas de edición en los ajustes del asistente para compartir los detalles de los productos.
+No web sources returned. Choose a model with web search and citations in Assistant settings.	No se recibieron fuentes. Elige un modelo con búsqueda web y citas en los ajustes del asistente.
+Could not read the search results. Retry or choose a different search model.	No se pudieron leer los resultados. Vuelve a intentarlo o elige otro modelo de búsqueda.
+Check the country and product list.	Revisa el país y la lista de productos.
+Web search was rejected. Choose a search model and check the API in Assistant settings.	Se rechazó la búsqueda web. Elige un modelo de búsqueda y comprueba la API en los ajustes del asistente.
+Choose a model with web search and citations.	Elige un modelo con búsqueda web y citas.
+Find local prices	Buscar precios locales
+Could not save your shopping location on this device.	No se pudo guardar la ubicación de compra en este dispositivo.
+Choose a country	Elegir un país
+Country	País
+Name or code	Nombre o código
+Find a country	Buscar un país
+Search for furniture, doors, windows and materials still to buy. Expenses and products with links are skipped.	Busca muebles, puertas, ventanas y materiales pendientes de compra. Se omiten los gastos y los productos con enlace.
+City (optional)	Ciudad (opcional)
+Any city	Todas las ciudades
+Assistant provider	Proveedor del asistente
+Only items without a price	Solo artículos sin precio
+All eligible items have prices. Clear the filter to compare them.	Todos los artículos aptos tienen precio. Desactiva el filtro para compararlos.
+No unlinked products to buy.	No quedan productos sin enlace por comprar.
+{value} product to search	{value} producto por buscar
+{value} products to search	{value} productos por buscar
+Your provider receives the country, city and product details. The app checks retailer pages. Search fees may apply.	Tu proveedor recibe el país, la ciudad y los datos del producto. La aplicación consulta las tiendas. La búsqueda puede tener un coste.
+Your location is saved on this device. Search stops when this window closes. You choose which prices to use.	La ubicación se guarda en este dispositivo. La búsqueda termina al cerrar la ventana. Tú eliges los precios que quieres usar.
+Starts with {value} products, missing prices first. You can search more afterwards.	Se empieza con {value} productos, primero los que no tienen precio. Después podrás buscar más.
+Search prices	Buscar precios
+Searching for prices…	Buscando precios…
+Stop search	Detener búsqueda
+Search stopped	Búsqueda detenida
+Search failed	Error en la búsqueda
+New search	Nueva búsqueda
+Clear these results and choose a location or model. Prices in the draft stay unchanged.	Borra estos resultados y elige una ubicación o un modelo. Los precios del borrador se mantienen.
+{value} products searched	{value} productos buscados
+{value} without a match	{value} sin coincidencias
+Prices applied to draft · {value}	Precios aplicados al borrador · {value}
+Resume search	Reanudar búsqueda
+Find more	Buscar más
+Refresh prices	Actualizar precios
+AI offers	Ofertas de IA
+Find with AI	Buscar con IA
+Looking for comparable products…	Buscando productos similares…
+Review linked prices	Revisar precios vinculados
+No matching offers. Try another location or set prices in the shopping list.	No se encontraron ofertas. Prueba otra ubicación o indica los precios en la lista de compra.
+Review offers	Revisar ofertas
+Check size, finish and unit. Web-only prices still need checking on the retailer’s site.	Comprueba medidas, acabado y unidad. Confirma los precios «Solo web» en la página de la tienda.
+Check the size, finish and selling unit before using a price.	Comprueba las medidas, el acabado y la unidad de venta antes de usar un precio.
+Add a rate to use prices in {value}.	Añade un tipo de cambio para usar precios en {value}.
+Set exchange rate	Fijar tipo de cambio
+Clear selection	Borrar selección
+Select all	Seleccionar todo
+Use selected prices ({value})	Usar precios seleccionados ({value})
+Current {value}	Actual {value}
+Offer {value}	Oferta {value}
+Web only	Solo web
+Price confirmed	Precio confirmado
+The provider changed. Choose New search to use the current provider.	El proveedor ha cambiado. Elige Nueva búsqueda para usar el proveedor actual.
+Find local offers	Buscar ofertas locales
+Search for comparable products in your country with your AI provider. Review prices before you use them.	Usa tu proveedor de IA para buscar productos similares en tu país. Revisa los precios antes de usarlos.
+Your own prices and links	Tus precios y enlaces
+Set prices manually or add product links to check directly with suppliers.	Introduce precios a mano o añade enlaces para consultarlos directamente en las tiendas.

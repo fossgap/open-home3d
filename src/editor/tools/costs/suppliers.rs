@@ -186,9 +186,17 @@ impl Draft {
         let Ok(value) = q.euros(self.money()) else {
             return;
         };
-        let p = &mut self.home;
         let mut source = line.source.clone();
         source.checked = q.checked.clone();
+        self.set_unit_price(index, value, source);
+    }
+
+    pub(super) fn set_unit_price(&mut self, index: usize, value: f64, source: Source) {
+        let line = &self.summary.lines[index];
+        if line.status() != Status::Needed {
+            return;
+        }
+        let p = &mut self.home;
         match &line.id {
             LineId::Object(id) => {
                 *shop::object_price(p, line) = value;
@@ -231,14 +239,28 @@ impl Draft {
     }
 
     pub(super) fn suppliers(&mut self, ui: &mut Ui) {
-        ui.label(title("Supplier prices"));
         if self.links.is_empty() {
-            ui.label(sub("Open a shopping list item and add its product link or price feed. Only items still to buy are checked."));
+            ui.label(title("Supplier prices"));
+            ui.add_space(6.);
+            section(ui, "Find local offers");
+            ui.label(sub("Search for comparable products in your country with your AI provider. Review prices before you use them."));
+            self.find_prices_button(ui);
+            ui.add_space(12.);
+            section(ui, "Your own prices and links");
+            ui.label(sub(
+                "Set prices manually or add product links to check directly with suppliers.",
+            ));
             if ui.button(tr("Go to shopping list")).clicked() {
                 self.choose(Page::Shopping);
             }
             return;
         }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(title("Supplier prices"));
+            ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                self.find_prices_button(ui);
+            });
+        });
         ui.label(sub(
             "Check the listed links for published prices. Review each offer before you use it.",
         ));

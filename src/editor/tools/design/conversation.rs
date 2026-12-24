@@ -20,12 +20,14 @@ use std::collections::VecDeque;
 mod thread;
 use settings::Settings;
 
-struct Task<T> {
+pub(in crate::editor::tools) struct Task<T> {
     stop: Arc<AtomicBool>,
     receiver: Mutex<mpsc::Receiver<Result<T>>>,
 }
 impl<T: Send + 'static> Task<T> {
-    fn spawn(work: impl FnOnce(&AtomicBool) -> Result<T> + Send + 'static) -> Result<Self> {
+    pub(in crate::editor::tools) fn spawn(
+        work: impl FnOnce(&AtomicBool) -> Result<T> + Send + 'static,
+    ) -> Result<Self> {
         let (sender, receiver) = mpsc::channel();
         let stop = Arc::new(AtomicBool::new(false));
         let running = stop.clone();
@@ -40,7 +42,7 @@ impl<T: Send + 'static> Task<T> {
             receiver: Mutex::new(receiver),
         })
     }
-    fn poll(&mut self, ctx: &egui::Context) -> Option<Result<T>> {
+    pub(in crate::editor::tools) fn poll(&mut self, ctx: &egui::Context) -> Option<Result<T>> {
         let receiver = self.receiver.get_mut().unwrap_or_else(|e| e.into_inner());
         match receiver.try_recv() {
             Ok(answer) => Some(answer),
@@ -57,6 +59,49 @@ impl<T: Send + 'static> Task<T> {
 impl<T> Drop for Task<T> {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+// Price searches use the same selected profile and scoped session key as
+// the Assistant. Never send a chat-only profile or a fallback from a broken
+// configuration. The key is copied only when a batch is ready to start.
+impl Panel {
+    pub(in crate::editor::tools) fn price_profile(&mut self) -> Result<&Profile> {
+        let settings = self.chat.settings.get_or_insert_with(Settings::default);
+        if settings.needs_setup() || !settings.error.is_empty() || settings.editing() {
+            return Err("Choose a model with web search and citations.".into());
+        }
+        let profile = settings.profile();
+        if !profile.tools {
+            return Err(chat::shopping::NO_TOOLS.into());
+        }
+        Ok(profile)
+    }
+
+    pub(in crate::editor::tools) fn price_model(&mut self, ui: &mut Ui, form: &mut bool) {
+        let mut settings = self.chat.settings.take().unwrap_or_default();
+        ui.add_enabled_ui(self.chat.pending.is_none(), |ui| {
+            if *form {
+                self.chat.draw_settings(ui, &mut settings);
+                *form = settings.editing();
+            } else if settings.editing() {
+                *form = ui
+                    .button(tr(if settings.needs_setup() {
+                        "Connect a model"
+                    } else {
+                        "Provider settings"
+                    }))
+                    .clicked();
+            } else {
+                settings.header(ui);
+                *form = settings.editing();
+            }
+        });
+        self.chat.settings = Some(settings);
+    }
+
+    pub(in crate::editor::tools) fn price_key(&self) -> Option<Secret> {
+        self.chat.settings.as_ref().and_then(Settings::key)
     }
 }
 

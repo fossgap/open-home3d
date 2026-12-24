@@ -35,6 +35,15 @@ fn summary(ui: &mut Ui, editor: &Editor) {
 }
 
 impl Chat {
+    pub(super) fn draw_settings(&mut self, ui: &mut Ui, settings: &mut Settings) {
+        settings.draw(ui);
+        if let Some((name, delete)) = settings.forget_chats.take()
+            && self.forget(&name, delete).is_err()
+        {
+            settings.error = "Could not delete the saved chats.".into();
+        }
+    }
+
     pub(super) fn draw(
         &mut self,
         editor: &mut Editor,
@@ -44,12 +53,7 @@ impl Chat {
     ) -> Action {
         ui.spacing_mut().item_spacing = vec2(6., 6.);
         if settings.editing() {
-            settings.draw(ui);
-            if let Some((name, delete)) = settings.forget_chats.take()
-                && self.forget(&name, delete).is_err()
-            {
-                settings.error = "Could not delete the saved chats.".into();
-            }
+            self.draw_settings(ui, settings);
             return Action::None;
         }
         let profile = settings.profile();

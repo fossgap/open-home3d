@@ -7,6 +7,8 @@ pub mod credentials;
 #[cfg(test)]
 mod live_test;
 mod responses;
+#[cfg(feature = "desktop")]
+pub(crate) mod shopping;
 mod tools;
 mod transport;
 mod wire;

@@ -83,6 +83,8 @@ def user_text(message, responses=False):
 
 
 class Provider:
+    handler_class = None
+
     def __init__(self, key=KEY):
         self.key = key
         self.requests = []
@@ -91,7 +93,7 @@ class Provider:
         self.unblock = threading.Event()
 
     def __enter__(self):
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler_class or Handler)
         self.server.provider = self
         self.base = f"http://127.0.0.1:{self.server.server_port}/v1"
         self.thread = threading.Thread(

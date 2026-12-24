@@ -76,6 +76,13 @@ impl Connection {
         let response = req.send().await.map_err(network_error)?;
         let code = response.status();
         if !code.is_success() {
+            if matches!(code.as_u16(), 400 | 415 | 422)
+                && payload.is_some_and(|p| {
+                    p.get("web_search_options").is_some() || p["tools"][0]["type"] == "web_search"
+                })
+            {
+                return Err("Web search was rejected. Choose a search model and check the API in Assistant settings.".into());
+            }
             let image = payload
                 .and_then(|p| p.get("input").or_else(|| p.get("messages")))
                 .and_then(Value::as_array)
@@ -95,8 +102,8 @@ impl Connection {
         Ok(response)
     }
 
-    pub async fn models(&self) -> Result<Vec<String>> {
-        let mut response = self.request("models", None).await?;
+    pub(super) async fn request_json(&self, path: &str, payload: Option<&Value>) -> Result<Value> {
+        let mut response = self.request(path, payload).await?;
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await.map_err(network_error)? {
             if bytes.len() + chunk.len() > 4 * 1024 * 1024 {
@@ -104,7 +111,11 @@ impl Connection {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let reply: Value = serde_json::from_slice(&bytes).map_err(|_| BROKEN)?;
+        serde_json::from_slice(&bytes).map_err(|_| BROKEN.into())
+    }
+
+    pub async fn models(&self) -> Result<Vec<String>> {
+        let reply = self.request_json("models", None).await?;
         let mut models: Vec<String> = reply["data"]
             .as_array()
             .ok_or("Could not list models. Enter a model ID manually.")?

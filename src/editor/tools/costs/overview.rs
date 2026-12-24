@@ -7,6 +7,10 @@ pub(super) struct CurrencyEditor {
 }
 
 impl CurrencyEditor {
+    pub fn for_code(code: String) -> Self {
+        Self { code, rate: 0. }
+    }
+
     pub fn from(money: &Exchange) -> Self {
         Self {
             code: money.code.clone(),
@@ -146,6 +150,7 @@ impl Draft {
                     self.choose(Page::Shopping);
                     self.shop.unpriced();
                 }
+                self.find_prices_button(ui);
             });
         }
         if let Some(page) = view {
@@ -234,7 +239,9 @@ impl Draft {
                     }
                     self.recalc = true;
                     self.notice.clear();
-                    if switch {
+                    if self.page == Page::Suppliers {
+                        self.go(self.page, Detail::Discovery);
+                    } else if switch {
                         self.choose(Page::Overview);
                     }
                     return;

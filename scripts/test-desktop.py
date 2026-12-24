@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -3724,6 +3724,188 @@ def exercise_shopping(root):
         window.key("ctrl+s")
         assert [i["price"] for i in read(path)["items"]] == [100, 100]
         assert saved()["pricing"]["budget"]["exchange"] == b["exchange"]
+
+
+def exercise_localprices(root):
+    """The provider finds links, the store confirms them, and only the user changes a price."""
+    from price_fixture import PriceProvider, Search
+    from unittest.mock import patch
+
+    path = root / "automatic.oh3d"
+    sp.run([binary, "example", path], check=True)
+
+    def saved():
+        with zipfile.ZipFile(path) as archive:
+            return json.loads(archive.read("project.json"))
+
+    original = saved()
+
+    def open_search(window):
+        window.click(178, 125)
+        window.click(92, 668)
+        window.click(341, 328)  # Shopping list
+        window.click(1008, 205)  # Find with AI
+
+    def start_search(window, setup):
+        # The provider warning wraps depending on text size. Find the
+        # primary Search prices button between the filter and the footer.
+        rows = [y for y in range(440, 640) if setup.getpixel((487, y)) == (30, 93, 196)]
+        assert len(rows) >= 20, rows
+        window.click(524, (rows[0] + rows[-1]) // 2)
+
+    def wait_for_batches(shop, count):
+        deadline = time.monotonic() + 15
+        while len(shop.requests) < count and time.monotonic() < deadline and not shop.errors:
+            time.sleep(.1)
+        time.sleep(.65)
+        assert not shop.errors and len(shop.requests) == count, (shop.errors, len(shop.requests))
+
+    # Connect a model from within the budget. A provider rejection must
+    # pause the search, even if the user spends time reading the error.
+    def rejected(handler, data):
+        handler.respond(400, b'{"error":{"message":"private response"}}')
+
+    with PriceProvider() as shop, shop.configured():
+        shop.market = {"country": "FR"}
+        settings = {"XDG_CONFIG_HOME": str(root / "first-provider"),
+                    "OH3D_LOCAL_PRICE_PORT": str(shop.server.server_port),
+                    "OH3D_AI_MODEL": "", "OH3D_AI_API": "responses", "LC_MONETARY": "fr_FR.UTF-8"}
+        with patch.dict(os.environ, settings), editor("price-setup", path) as window:
+            open_search(window)
+            window.click(538, 382)  # Connect a model
+            window.click(627, 491)
+            xdo("type", "--delay", "55", "fixture-chat")
+            window.click(521, 661)  # Use model
+            time.sleep(.6)
+            window.click(487, 422)  # Only items without a price
+            setup = window.shot("missing-prices")
+            assert not shop.requests and not shop.hits
+            with patch.object(Search, "response_turn", rejected):
+                start_search(window, setup)
+                wait_for_batches(shop, 1)
+                time.sleep(1.25)
+                window.shot("unsupported-model")
+                assert len(shop.requests) == 1 and not shop.hits
+            window.click(647, 322)  # Explicit retry
+            wait_for_batches(shop, 4)
+            assert len(shop.products) == 9 and not shop.hits
+            assert not any(p["kind"] == "Furniture" for p in shop.products)
+            window.shot("empty-results")
+            window.click(640, 239)  # New search returns to setup without contacting the provider.
+            window.shot("new-search")
+            assert len(shop.requests) == 4 and not shop.hits
+            shop.pause = True
+            window.click(920, 318)  # City, provider, settings, filter, Search prices
+            for _ in range(4):
+                window.key("Tab")
+            window.shot("search-keyboard-focus")
+            window.key("Return")
+            wait_for_batches(shop, 5)
+            window.shot("stop-keyboard-focus")
+            window.key("space")  # Keyboard focus follows the action to Stop search.
+            shop.unblock.set()
+            time.sleep(.8)
+            assert len(shop.requests) == 5 and not shop.hits
+            window.click(867, 741)
+            assert saved() == original
+
+    with PriceProvider() as shop, shop.configured():
+        settings = {"OH3D_LOCAL_PRICE_PORT": str(shop.server.server_port),
+                    "OH3D_AI_API": "responses", "LC_MONETARY": "fr_FR.UTF-8"}
+        with patch.dict(os.environ, settings), editor("price-discovery", path) as window:
+            open_search(window)
+            window.shot("discovery-settings")
+            window.click(580, 318)
+            xdo("type", "--delay", "65", "Belg")
+            window.shot("country-filter")
+            window.key("Return")
+            window.click(985, 318)
+            xdo("type", "--delay", "50", shop.market["city"])
+            window.key("Return")
+            setup = window.shot("market")
+            assert not shop.requests and not shop.hits
+            start_search(window, setup)
+            wait_for_batches(shop, 6)
+            window.move(1, 150)
+            window.shot("local-offers")
+            assert all("input" in request for request in shop.requests)
+            assert len({json.dumps(p, sort_keys=True) for p in shop.products}) == 24
+            assert shop.products[0]["kind"] in {"Door", "Window"}  # Price gaps first
+            assert sorted(shop.hits) == [(slug, None, None) for slug in ["/lamp", "/rug", "/sofa", "/table"]]
+            assert saved() == original
+            window.click(526, 390)  # Select all, then skip the unconfirmed price
+            window.click(488, 535)
+            window.shot("local-selection")
+            window.click(686, 390)
+            window.shot("local-draft")
+            assert saved() == original
+            window.click(522, 201)
+            window.shot("local-links")
+            window.click(1122, 741)
+            window.key("ctrl+s")
+            result = saved()
+            assert "Brussels" not in json.dumps(result) and KEY not in json.dumps(result)
+            links = result["pricing"]["budget"]["items"]
+            assert set(links) == {"22", "26"}, links
+            for ident, slug, price in (("22", "/rug", 58.5), ("26", "/lamp", 178.5)):
+                source = links[ident]["source"]
+                assert source["url"] == shop.origin + slug and source["supplier"] == "Local shop"
+                assert source["checked"].endswith("Z") and not source["feed"]
+                assert next(i for i in read(path)["items"] if i["id"] == int(ident))["price"] == price
+            assert len(shop.requests) == 6 and len(shop.hits) == 4
+            prefs = json.loads((root / "config/open-home3d/settings.json").read_text())
+            assert prefs["shopping_market"] == shop.market
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert saved() == original
+            window.key("ctrl+y")
+            window.key("ctrl+s")
+            assert saved() == result
+
+        # No home, settings file or dialog reopening grants consent. Use a
+        # different protocol for the second session, then stop in mid-request.
+        settings["OH3D_AI_API"] = "chat"
+        shop.pause = True
+        with patch.dict(os.environ, settings), editor("local-reopened", path) as window:
+            open_search(window)
+            window.move(1, 150)
+            setup = window.shot("remembered-market")
+            assert len(shop.requests) == 6 and len(shop.hits) == 4
+            start_search(window, setup)
+            wait_for_batches(shop, 7)
+            assert "messages" in shop.requests[-1]
+            window.shot("search-running")
+            window.click(712, 238)  # Stop search
+            window.shot("search-stopped")
+            shop.unblock.set()
+            time.sleep(.75)
+            assert len(shop.requests) == 7 and len(shop.hits) == 4
+            shop.products.clear()
+            shop.pause = False
+            window.click(680, 297)  # Resume
+            wait_for_batches(shop, 13)
+            window.shot("offers-resumed")
+            assert sorted(shop.hits[4:]) == [("/sofa", None, None), ("/table", None, None)]
+            assert not any(p["name"] in ("Woven rug", "Floor lamp") for p in shop.products)
+            window.click(803, 298)  # Continue through all remaining products
+            wait_for_batches(shop, 16)
+            assert len(shop.products) == 33 == len({json.dumps(p, sort_keys=True) for p in shop.products})
+            window.shot("all-local-prices")
+            window.click(740, 389)  # Set exchange rate
+            window.shot("local-exchange")
+            window.click(583, 331)
+            window.key("ctrl+a")
+            xdo("type", "--delay", "45", "1.25")
+            window.key("Return")
+            window.click(652, 365)  # Save rate only and return to the same results
+            window.shot("converted-offer")
+            window.click(491, 441)
+            window.click(652, 389)
+            window.shot("local-unsaved")
+            assert len(shop.requests) == 16
+            window.click(867, 740)  # Cancel
+            window.key("ctrl+s")
+            assert saved() == result
 
 
 def exercise_support(root):

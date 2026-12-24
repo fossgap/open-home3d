@@ -24,6 +24,14 @@ pub(super) fn quantity(n: f64) -> String {
         .into()
 }
 
+pub(super) fn dimensions(size: [f64; 3], imperial: bool) -> String {
+    if imperial {
+        size.map(|x| length_text(x, true)).join(" × ")
+    } else {
+        format!("{} mm", size.map(quantity).join(" × "))
+    }
+}
+
 pub(super) fn unit_name(unit: Unit, count: f64) -> &'static str {
     let one = count == 1.;
     tr(match unit {

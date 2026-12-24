@@ -382,7 +382,12 @@ impl Draft {
             let mut add = false;
             ui.horizontal(|ui| {
                 ui.label(title("Shopping list"));
-                add = right_button(ui, "Add expense");
+                ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                    add = ui.button(tr("Add expense")).clicked();
+                    if ui.available_width() > 200. {
+                        self.find_prices_button(ui);
+                    }
+                });
             });
             if add {
                 self.choose(Page::Expenses);
@@ -530,12 +535,7 @@ impl Draft {
             LineId::Material(k) => self.material(ui, &k, focus_invalid),
             LineId::Object(id) => {
                 ui.label(title(line_title(line, &self.summary)));
-                let [w, d, h] = line.size.unwrap();
-                let size = if self.home.imperial {
-                    [w, d, h].map(|x| length_text(x, true)).join(" × ")
-                } else {
-                    format!("{} mm", [w, d, h].map(quantity).join(" × "))
-                };
+                let size = dimensions(line.size.unwrap(), self.home.imperial);
                 let info = format!(
                     "{}   ·   {size}",
                     line_detail(line, &self.home, &self.summary, false)

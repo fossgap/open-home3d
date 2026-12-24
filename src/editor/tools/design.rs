@@ -1,6 +1,7 @@
 use super::*;
 mod comparison;
 mod conversation;
+pub(super) use conversation::Task;
 mod saved;
 mod scheme;
 mod trace;

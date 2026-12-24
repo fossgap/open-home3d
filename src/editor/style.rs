@@ -717,12 +717,22 @@ pub fn control(ui: &mut Ui, name: &str, label: &str, on: bool, dark: bool) -> eg
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 pub fn primary(ui: &mut Ui, label: &str) -> egui::Response {
-    ui.add(
+    let response = ui.add(
         egui::Button::new(RichText::new(tr(label)).font(bold(14.)).color(WHITE))
             .fill(BLUE)
             .stroke(Stroke::NONE)
             .min_size(vec2(68., 32.)),
-    )
+    );
+    // Keep keyboard focus visible even at the edge of a scroll area.
+    if response.has_focus() {
+        outline(
+            ui.painter(),
+            response.rect.shrink(2.),
+            4,
+            Stroke::new(1.5_f32, WHITE),
+        );
+    }
+    response
 }
 pub fn area(ui: &mut Ui, id: impl std::hash::Hash, r: Rect) -> Ui {
     let mut child = ui.new_child(

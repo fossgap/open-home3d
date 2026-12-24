@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod widgets;
 use widgets::*;
+mod discovery;
 mod offer;
 mod overview;
 mod prices;
@@ -69,6 +70,7 @@ enum Detail {
     #[default]
     None,
     Currency,
+    Discovery,
     Scenario(usize),
     Order(LineId),
 }
@@ -85,6 +87,7 @@ pub(super) struct Draft {
     comparisons: scenarios::Comparison,
     currency: overview::CurrencyEditor,
     prices: prices::Prices,
+    discovery: discovery::Discovery,
     repeat: bool,
     recalc: bool,
     notice: String,
@@ -107,6 +110,7 @@ impl Draft {
             comparisons: Default::default(),
             currency: Default::default(),
             prices: Default::default(),
+            discovery: Default::default(),
             repeat: false,
             recalc: false,
             notice: String::new(),
@@ -139,6 +143,7 @@ impl Draft {
             .filter(|url| !url.is_empty())
             .map(str::to_owned)
             .collect();
+        self.discovery.update(&self.home, &self.summary);
         self.recalc = false;
         self.comparisons.invalidate();
         self.shop.invalidate();
@@ -247,21 +252,48 @@ impl Draft {
         });
     }
 
-    fn body(&mut self, ui: &mut Ui) {
+    fn back_to_discovery(&self) -> bool {
+        self.page == Page::Suppliers
+            && (self.detail == Detail::Currency
+                || (self.detail == Detail::Discovery && self.discovery.provider_form))
+    }
+
+    fn back(&mut self) {
+        if self.back_to_discovery() {
+            self.discovery.provider_form = false;
+            self.go(self.page, Detail::Discovery);
+        } else {
+            self.go(self.page, Detail::None);
+        }
+    }
+
+    fn body(&mut self, ui: &mut Ui, panel: &mut design::Panel) {
         if self.detail != Detail::None {
             let mut back = false;
             ui.horizontal(|ui| {
-                let r = control(ui, "Previous", self.page.label(), false, false);
-                accessibility::choice(&r, "Back", tr(self.page.label()));
+                let previous = if self.back_to_discovery() {
+                    "Find local prices"
+                } else {
+                    self.page.label()
+                };
+                let r = control(ui, "Previous", previous, false, false);
+                accessibility::choice(&r, "Back", tr(previous));
+                if self.detail == Detail::Discovery && self.discovery.inline_title(ui) {
+                    ui.label(title("Find local prices"));
+                }
                 back = r.clicked();
             });
             if back {
-                self.go(self.page, Detail::None);
+                self.back();
                 return;
             }
         }
         match self.detail.clone() {
             Detail::Currency => self.currencies(ui),
+            Detail::Discovery if self.discovery.provider_form => {
+                panel.price_model(ui, &mut self.discovery.provider_form);
+            }
+            Detail::Discovery => self.discovery_page(ui, panel),
             Detail::Scenario(index) => self.scenario(ui, index),
             Detail::Order(key) => self.order(ui, key),
             Detail::None => match self.page {
@@ -276,7 +308,7 @@ impl Draft {
         }
     }
 
-    fn layout(&mut self, ctx: &egui::Context) -> (bool, bool, bool) {
+    fn layout(&mut self, ctx: &egui::Context, panel: &mut design::Panel) -> (bool, bool, bool) {
         let screen = ctx.content_rect().size();
         let width = (screen.x - 52.).clamp(320., 936.);
         let compact = width < 760. || screen.y < 548.;
@@ -333,7 +365,12 @@ impl Draft {
                     );
                     right.min.x = edge + 20.;
                 }
-                let key = (self.page, self.detail.clone());
+                let key = (
+                    self.page,
+                    self.detail.clone(),
+                    self.discovery.provider_form && self.detail == Detail::Discovery,
+                    self.discovery.has_search() && self.detail == Detail::Discovery,
+                );
                 // Keep the content's automatic widget IDs stable when an
                 // error disappears during typing. Otherwise the field loses focus.
                 let mut notice = area(ui, "budget notice", right);
@@ -348,7 +385,7 @@ impl Draft {
                     .auto_shrink([false, false])
                     .show(&mut detail, |ui| {
                         ui.set_width((ui.available_width() - 10.).max(1.));
-                        self.body(ui);
+                        self.body(ui, panel);
                         ui.add_space(6.);
                     });
                 if self.recalc {
@@ -369,7 +406,7 @@ impl Draft {
                 cancel = !keep;
             });
         if escape && self.detail != Detail::None {
-            self.go(self.page, Detail::None);
+            self.back();
         } else if escape {
             cancel = true;
         }
@@ -385,9 +422,27 @@ impl Editor {
             .prices
             .take()
             .filter(|d| d.rev == rev)
-            .unwrap_or_else(|| Draft::new(self.history.project(), rev));
+            .unwrap_or_else(|| {
+                let mut draft = Draft::new(self.history.project(), rev);
+                draft.discovery.market = self
+                    .settings
+                    .shopping_market
+                    .clone()
+                    .unwrap_or_else(discovery::suggested);
+                draft
+            });
         d.poll_prices(ctx);
-        let (open, apply, export) = d.layout(ctx);
+        let had_search = d.discovery.has_search();
+        let (open, apply, export) = d.layout(ctx, &mut self.tools.design);
+        if d.discovery.has_search()
+            && !had_search
+            && self.settings.shopping_market.as_ref() != Some(&d.discovery.market)
+        {
+            self.settings.shopping_market = Some(d.discovery.market.clone());
+            if self.settings.save().is_err() {
+                d.notice = "Could not save your shopping location on this device.".into();
+            }
+        }
         if apply || export {
             if let Err(e) = d
                 .home
@@ -408,6 +463,7 @@ impl Editor {
                 self.file(FileOp::Output(Output::List));
             }
         } else if open {
+            d.poll_discovery(&mut self.tools.design, ctx);
             self.tools.prices = Some(d);
         } else {
             self.tools.budget = false;

@@ -436,3 +436,40 @@ fn live_provider_furniture() {
     assert_eq!(home.preview(0, &ready.commands).unwrap(), ready.draft);
     assert!(home.custom.is_empty() && home.assets.is_empty() && home.levels[0].items.is_empty());
 }
+
+/// A single shopping request, separately gated from the chat suite. No
+/// project, chat or shopping preferences are read and no retailer is visited.
+#[cfg(feature = "desktop")]
+#[test]
+#[ignore = "requires a search provider and may incur web-search charges"]
+fn live_provider_local_prices() {
+    if std::env::var("OH3D_TEST_PRICE_SEARCH").as_deref() != Ok("1") {
+        return;
+    }
+    let mut profile = test_profile();
+    profile.api = match std::env::var("OH3D_AI_API").as_deref() {
+        Ok("chat") => config::Api::Chat,
+        Ok("responses") => config::Api::Responses,
+        _ => config::Api::Auto,
+    };
+    let market = shopping::Market {
+        country: "FR".into(),
+        city: "Lyon".into(),
+    };
+    let item = shopping::Product {
+        kind: "Furniture",
+        name: "Dining chair".into(),
+        details: "Wood, oak finish".into(),
+        unit: "item",
+    };
+    let answer = run(
+        &AtomicBool::new(false),
+        shopping::search(&profile, None, &market, &[item], None),
+    )
+    .expect("Provider supports web search with source links");
+    let found = answer
+        .get(&0)
+        .expect("A cited dining chair offer for France");
+    assert!(found.url.starts_with("https://"));
+    assert!(found.price > 0. && found.currency == "EUR");
+}

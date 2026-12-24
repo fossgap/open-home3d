@@ -95,6 +95,16 @@ impl Language {
         format!("{result}{decimal}{fraction}")
     }
 }
+pub(super) fn country_names() -> impl Iterator<Item = (&'static str, &'static str)> {
+    let column = LANGUAGE.load(Ordering::Relaxed) as usize;
+    crate::chat::shopping::COUNTRIES
+        .lines()
+        .filter_map(move |row| {
+            let mut fields = row.split('\t');
+            Some((fields.next()?, fields.nth(column)?))
+        })
+}
+
 pub(super) fn language_name() -> &'static str {
     Language::CHOICES[LANGUAGE.load(Ordering::Relaxed) as usize].1
 }
@@ -148,6 +158,8 @@ pub(super) struct Settings {
     pub(super) rectangle_key: RectangleKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) adapter: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) shopping_market: Option<crate::chat::shopping::Market>,
     zoom: f32,
     #[serde(default = "standing_height")]
     pub(super) visitor_height: f64,
@@ -187,6 +199,7 @@ impl Settings {
         }
         let mut settings: Self = serde_json::from_value(object).ok()?;
         settings.adapter = settings.adapter.filter(|name| graphics::valid_name(name));
+        settings.shopping_market = settings.shopping_market.filter(|market| market.valid());
         settings.zoom = settings.zoom.clamp(1., 1.5);
         settings.visitor_height = settings
             .visitor_height
@@ -208,6 +221,7 @@ impl Settings {
                 rulers: false,
                 rectangle_key: RectangleKey::default(),
                 adapter: None,
+                shopping_market: None,
                 zoom: 1.,
                 visitor_height: standing_height(),
             });
@@ -485,6 +499,24 @@ mod tests {
         assert!(old.contrast && old.zoom == 1.25);
         assert_eq!(old.visitor_height, scene::VISITOR_HEIGHT);
         assert!(old.adapter.is_none());
+        assert!(old.shopping_market.is_none());
+        let mut market = old.clone();
+        market.shopping_market = Some(crate::chat::shopping::Market {
+            country: "DE".into(),
+            city: "Köln".into(),
+        });
+        let bytes = serde_json::to_vec(&market).unwrap();
+        assert_eq!(
+            Settings::decode(&bytes).unwrap().shopping_market,
+            market.shopping_market
+        );
+        market.shopping_market.as_mut().unwrap().country = "ZZ".into();
+        assert!(
+            Settings::decode(&serde_json::to_vec(&market).unwrap())
+                .unwrap()
+                .shopping_market
+                .is_none()
+        );
         let mut custom = old.clone();
         custom.visitor_height = 1530.;
         custom.adapter = Some("Integrated GPU (Mesa)".into());

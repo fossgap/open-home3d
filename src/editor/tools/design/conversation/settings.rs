@@ -91,7 +91,7 @@ impl Settings {
             Auth::None => config::endpoint(&p.base_url).is_ok_and(|base| base.as_str() == OPENAI),
         }
     }
-    fn needs_setup(&self) -> bool {
+    pub(super) fn needs_setup(&self) -> bool {
         self.profile().model.is_empty() || self.missing_key()
     }
     fn edit(&mut self) {

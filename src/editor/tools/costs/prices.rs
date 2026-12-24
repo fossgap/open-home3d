@@ -68,7 +68,15 @@ fn public(ip: IpAddr) -> bool {
     }
 }
 
-async fn get(address: &str, local_port: Option<u16>) -> Result<Quote> {
+// Even a cited URL is untrusted. A caller may use a cited price if the
+// retailer returned no readable data, never after a redirect, conflicting
+// price, failed connection, private address or missing page.
+enum Page {
+    Product(offer::Reading),
+    Unreadable(&'static str),
+}
+
+async fn read_page(address: &str, local_port: Option<u16>) -> Result<Page> {
     let url = Source::parse_url(address)?;
     let host = url.host_str().ok_or(PRIVATE)?;
     let port = url.port_or_known_default().ok_or(PRIVATE)?;
@@ -111,29 +119,73 @@ async fn get(address: &str, local_port: Option<u16>) -> Result<Quote> {
     if res.status().is_redirection() {
         return Err("Redirect blocked. Enter the final product link.".into());
     }
+    if res.status().as_u16() == 403 {
+        return Ok(Page::Unreadable(FAILED));
+    }
     if !res.status().is_success() {
         return Err(FAILED.into());
     }
     if res.content_length().is_some_and(|n| n > LIMIT as u64) {
-        return Err(LARGE.into());
+        return Ok(Page::Unreadable(LARGE));
     }
     let mut raw = Vec::new();
     while let Some(block) = res.chunk().await.map_err(|_| FAILED)? {
         if raw.len() + block.len() > LIMIT {
-            return Err(LARGE.into());
+            return Ok(Page::Unreadable(LARGE));
         }
         raw.extend_from_slice(&block);
     }
-    Ok(Quote {
-        offer: offer::parse(&raw)?,
+    offer::read(&raw).map(Page::Product)
+}
+
+fn confirmed(offer: offer::Offer) -> Quote {
+    Quote {
+        offer,
         checked: storage::utc_timestamp(SystemTime::now()).unwrap_or_default(),
+    }
+}
+
+async fn get(address: &str, local_port: Option<u16>) -> Result<Quote> {
+    match read_page(address, local_port).await? {
+        Page::Product(p) => Ok(confirmed(p.price.ok_or(offer::MISSING)?)),
+        Page::Unreadable(e) => Err(e.into()),
+    }
+}
+
+pub(super) async fn corroborate(
+    address: &str,
+    cited: offer::Offer,
+    local_port: Option<u16>,
+) -> Option<Quote> {
+    match tokio::time::timeout(Duration::from_secs(15), read_page(address, local_port))
+        .await
+        .ok()?
+        .ok()?
+    {
+        Page::Product(p) if !p.eligible => return None,
+        Page::Product(offer::Reading {
+            price: Some(price), ..
+        }) => {
+            return (price == cited).then(|| confirmed(price));
+        }
+        Page::Product(_) | Page::Unreadable(_) => {}
+    }
+    // A web-only result must never acquire a supplier check timestamp.
+    Some(Quote {
+        offer: cited,
+        checked: String::new(),
     })
 }
 
-fn fetch(address: &str, cancelled: &AtomicBool) -> Result<Quote> {
-    let port = std::env::var("OH3D_LOCAL_PRICE_PORT")
+pub(super) fn local_port() -> Option<u16> {
+    std::env::var("OH3D_LOCAL_PRICE_PORT")
         .ok()
-        .and_then(|v| v.parse().ok());
+        .and_then(|v| v.parse().ok())
+        .filter(|p| *p != 0)
+}
+
+fn fetch(address: &str, cancelled: &AtomicBool) -> Result<Quote> {
+    let port = local_port();
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -350,7 +402,7 @@ mod tests {
         }
     }
 
-    fn local(reply: &'static str) -> Result<Quote> {
+    fn serve<T>(reply: &'static str, request: impl FnOnce(&str, u16) -> T) -> T {
         let socket = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = socket.local_addr().unwrap().port();
         let worker = std::thread::spawn(move || {
@@ -362,17 +414,63 @@ mod tests {
             assert!(!message.contains("authorization") && !message.contains("cookie"));
             client.write_all(reply.as_bytes()).unwrap();
         });
-        let result = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap()
-            .block_on(get(
-                &format!("http://127.0.0.1:{port}/price/one"),
-                Some(port),
-            ));
+        let result = request(&format!("http://127.0.0.1:{port}/price/one"), port);
         worker.join().unwrap();
         result
     }
+
+    fn local(reply: &'static str) -> Result<Quote> {
+        serve(reply, |url, port| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(get(url, Some(port)))
+        })
+    }
+
+    #[test]
+    fn cited_prices_distinguish_unreadable_pages_from_conflicts_and_missing_products() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let cited = offer::Offer {
+            price: 90.,
+            currency: "EUR".into(),
+        };
+        let check = |reply| {
+            serve(reply, |url, port| {
+                rt.block_on(corroborate(url, cited.clone(), Some(port)))
+            })
+        };
+        let confirmed = check(
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"price\":90,\"currency\":\"EUR\"}",
+        )
+        .unwrap();
+        assert!(confirmed.checked.ends_with('Z'));
+        for reply in [
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n<html>No data</html>",
+            "HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 3000000\r\n\r\n",
+        ] {
+            let web_only = check(reply).unwrap();
+            assert!(web_only.checked.is_empty());
+            assert_eq!(web_only.offer, cited);
+        }
+        for reply in [
+            "HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 302 Found\r\nLocation: https://example.com/\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"price\":90,\"currency\":\"USD\"}",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"price\":88,\"currency\":\"EUR\"}",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"price\":90,\"currency\":\"EUR\",\"availability\":\"SoldOut\"}",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{\"offers\":{\"lowPrice\":80,\"highPrice\":110}}",
+            "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n[{\"price\":90,\"currency\":\"EUR\"},{\"price\":91,\"currency\":\"EUR\"}]",
+        ] {
+            assert!(check(reply).is_none());
+        }
+    }
+
     #[test]
     fn explicit_feed_reads_a_quote_and_blocks_redirects_and_oversized_responses() {
         let q = local(
