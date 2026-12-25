@@ -26,7 +26,7 @@
 
 Move a wall in the plan and its doors move with it in 3D. Check a layout at eye level, price the materials and share an interactive tour that opens in a browser. Design, save and export offline without an account. The optional Assistant connects to the model provider you choose.
 
-## Watch Assistant build Alder
+## Build with an AI Assistant
 
 [![Live preview of Alder apartment taking shape in the floor plan and 3D view, from a blank home to three furnished rooms](docs/images/alder-assistant.webp)](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4)
 
