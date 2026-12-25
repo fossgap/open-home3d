@@ -1,16 +1,55 @@
-# Open Home 3D
+<p align="center">
+  <img src="packaging/linux/org.openhome3d.OpenHome3D.svg" alt="" width="108" height="108">
+</p>
 
-Draw a measured plan, furnish it and walk through the result on Linux. Open Home 3D starts with **Alder apartment**, a furnished home you can edit immediately. The plan and live 3D view share the same walls, openings and furniture. Design, save and share tours offline without an account. Optional chat connects to the model provider you choose.
+<h1 align="center">Open Home 3D</h1>
 
-![Open Home 3D showing the furniture library, measured plan and matching live cutaway of Alder apartment](docs/images/alder.png)
+<p align="center">
+  Draw a measured floor plan, furnish the rooms and walk through your home on Linux.
+</p>
 
-[Editing guide](docs/editing.md) · [What's new](CHANGELOG.md) · [Linux packages](docs/linux.md) · [Project format](docs/project-format.md) · [Assistant and MCP](docs/automation.md) · [Test results](docs/testing.md)
+<p align="center">
+  <a href="https://github.com/fossgap/open-home3d/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/fossgap/open-home3d?color=205cc2"></a>
+  <a href="https://github.com/fossgap/open-home3d/actions/workflows/release-ci.yml"><img alt="Release CI" src="https://github.com/fossgap/open-home3d/actions/workflows/release-ci.yml/badge.svg"></a>
+  <a href="https://github.com/fossgap/open-home3d/releases"><img alt="Release downloads" src="https://img.shields.io/github/downloads/fossgap/open-home3d/total"></a>
+  <a href="docs/linux.md"><img alt="Linux x86-64" src="https://img.shields.io/badge/Linux-x86--64-182b45"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-28745c"></a>
+</p>
 
-For a first edit, select a chair in the plan and press an arrow key to move it 10 mm. **Ctrl+Z** puts it back. Press **F1** to search the offline guide and keyboard shortcuts.
+<p align="center">
+  <strong><a href="https://github.com/fossgap/open-home3d/releases/latest">Download for Linux</a></strong> ·
+  <a href="https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4">Watch the demo</a> ·
+  <a href="docs/editing.md">Editing guide</a> ·
+  <a href="docs/automation.md">Assistant and MCP</a> ·
+  <a href="CHANGELOG.md">What's new</a>
+</p>
+
+Move a wall in the plan and its doors move with it in 3D. Check a layout at eye level, price the materials and share an interactive tour that opens in a browser. Design, save and export offline without an account. The optional Assistant connects to the model provider you choose.
+
+## Watch Assistant build Alder
+
+[![Live preview of Alder apartment taking shape in the floor plan and 3D view, from a blank home to three furnished rooms](docs/images/alder-assistant.webp)](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4)
+
+[**Full demo · 1 min 13 s · MP4**](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4) · [Download the example homes and drawings](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/Open-Home-3D-1.0.0-examples.zip)
+
+Watch the walls, openings and 29 furnishings appear in the plan and 3D view. Compare the preview with the original, apply the entire design in one step and orbit the finished 47.88 m² apartment.
+
+To try it, start a blank home with **Ctrl+N**, [connect a model](docs/automation.md#connect-a-model) with image and tool support, and open **Assistant**. Paste your plan, include a known dimension and leave **Live** enabled. Review the measurements before choosing **Apply**.
 
 ## Run on Linux
 
-For a local 1.0 package, see [installation and file access](docs/linux.md#install-from-a-local-build). The extracted tarball runs directly from `bin/open-home3d`. The repository also builds Debian, AppImage and Flatpak packages.
+Choose one [1.0.0 release package](https://github.com/fossgap/open-home3d/releases/tag/v1.0.0) for x86-64. The native packages require glibc 2.35 or later.
+
+| Package | Get started |
+| --- | --- |
+| [AppImage](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/open-home3d-1.0.0-x86_64.AppImage) | Make the downloaded file executable and run it. |
+| [Debian / Ubuntu](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/open-home3d_1.0.0_amd64.deb) | Run `sudo apt install ./open-home3d_1.0.0_amd64.deb` in the download folder. |
+| [Flatpak](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/open-home3d-1.0.0-x86_64.flatpak) | Install the [Freedesktop 25.08 runtime and bundle](docs/linux.md#install-on-linux), then launch `org.openhome3d.OpenHome3D`. |
+| [Portable tarball](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/open-home3d-1.0.0-x86_64.tar.gz) | Extract the folder and run `bin/open-home3d` inside it. |
+
+[SHA-256 checksums](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/SHA256SUMS) · [Installation and file access](docs/linux.md#install-on-linux) · [Graphics settings](docs/linux.md#graphics)
+
+### Build from source
 
 To build from source, use Rust 1.89 or later, Cargo, a C toolchain, pkg-config, Wayland development files and a working Vulkan driver. For example, on Debian or Ubuntu with Rust already installed, install the following build and desktop libraries. Use the driver for your graphics card.
 
@@ -27,6 +66,10 @@ Run from the repository root. The first build downloads the locked crates. Subse
 **Plan and movie tools** · The 1.0 packages read PDF and SVG plans offline. A source build can use MuPDF’s `mutool` or the [bundled reader](docs/linux.md#include-the-offline-plan-reader). MP4 export uses FFmpeg with libx264 or libaom-av1. PDF, SVG, PNG and HTML exports are built in. See [Linux distribution](docs/linux.md) for sandbox and driver details.
 
 ## Try the editor
+
+Open Home 3D starts with **Alder apartment**, a furnished home you can edit immediately. Select a chair in the plan and press an arrow key to move it 10 mm. **Ctrl+Z** puts it back. Press **F1** for the offline guide and keyboard shortcuts.
+
+![The furniture library, measured floor plan and live 3D cutaway of Alder apartment](docs/images/alder.png)
 
 1. Drag a chair from **Library** onto the plan or into 3D. Select it to adjust dimensions, angle, finish and price in **Inspect**. Use **Ctrl+F** to locate a named object on any floor.
 2. Select a wall and choose a room under **Wall finish** to paint just the portion facing that room. Try moving the wall. Its fitted door moves with it.
@@ -93,7 +136,7 @@ In Alder, try “Move the kitchen against the north wall and add an island”. T
 
 ![Alder apartment with the chat, floor plan and 3D preview showing a revised sofa placement and colour](docs/images/assistant-preview.png)
 
-*The [desktop test](scripts/test-desktop.py) uses a local test provider to move the sofa and change its colour. Both edits are waiting for approval.*
+*The sofa’s new position and colour are waiting for approval.*
 
 Click an attachment to zoom and pan before or after sending. **Chats** reopens past conversations saved locally on this device. **Delete chat** removes a conversation and its images. Chat history stays outside the project file.
 
@@ -119,6 +162,8 @@ Editor tools are ready when you start chatting. For a separate MCP client, choos
 See the [implementation plan](docs/implementation.md), [workflow checks and benchmark results](docs/testing.md) and [original design brief](document.md). [REA](https://github.com/morluto/rea) was used to inspect the reference application and public example during development. The [interoperability notes](docs/reference.md) record the observations and migration differences.
 
 ## Development
+
+[Project format](docs/project-format.md) · [Test results](docs/testing.md) · [Release workflow](https://github.com/fossgap/open-home3d/actions/workflows/release-ci.yml) · [Build the packages](docs/linux.md#build-the-packages)
 
 ```sh
 cargo test --locked --workspace -j2

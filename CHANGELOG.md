@@ -1,10 +1,15 @@
 # Open Home 3D release notes
 
-## Unreleased
+## 1.0.0 · 25 December 2026
+
+### Budget and supplier prices
 
 - **Costs & shopping list** opens on a project budget with an optional limit, overspending alerts, spending and the amount left to pay. Review measured quantities, track ownership and purchases, add expenses and compare named scenarios. Set the project currency using your own exchange rate.
 - Save supplier names and product links. Request published prices from supported product pages or feeds, review offers and apply the ones you want. Export quantities, statuses, supplier details, spending and budget totals to CSV.
 - **Find with AI** searches local stores for products still to buy. Choose a country, optional city and price range, then click **Search prices**. Search for entry-level, mid-range or premium products, or compare all three and pick a different range for each item. You can stop the search and review completed offers. Only selected prices are applied to the draft. Manual pricing remains available offline.
+
+### Editor controls
+
 - **Project** lists floors in elevation order. Use the pencil for a level’s settings and preview. Add a new floor or copy above the house, add a basement below it, or open a separate workspace for the blueprint.
 - **Inspect** keeps the selection and **Actions** in view as you scroll. Choose a wall face, adjoining room, floor or ceiling before applying a finish or texture.
 - **Export** groups walkthroughs, images and video, drawings, 3D models and project details. Check the floors included and the output before saving. Cancelling the file chooser returns to the settings.
@@ -20,16 +25,17 @@
 - Click the graphics indicator in the status bar or open **Edit → Preferences → Graphics** to select a Vulkan adapter. Apply it to new renders immediately and restart when ready to switch the 3D view.
 - Drag the visitor on the plan to move or turn in **Walk** and **Follow**. Set visitor height in the 3D toolbar or **Edit → Preferences**.
 
-- [Assistant](docs/automation.md) now connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.
+### Assistant and live previews
+
+- [Assistant](docs/automation.md) connects to OpenAI, Ollama or another compatible provider. Ask questions, inspect tool activity and refine a preview in chat. Apply changes together or discard them.
 - Chats and sent images are saved locally, separately from the home. Click an attachment to zoom and pan before sending or in a saved conversation.
 - Attach a PNG, JPEG or WebP to chat with the paperclip, drag and drop, or paste. A vision model can turn a measured drawing into editable walls, rooms and openings.
 - [Build custom furniture in chat](docs/automation.md#build-custom-furniture) from a description or photo. Review a rotating close-up, check material samples, refine individual components and reuse the approved piece in other projects.
 - Watch checked assistant edits in the plan and 3D view with **Live**. Toggle it during a request or stop to restore the earlier preview.
-- A single editor tool can now build a furnished apartment with one to four bedrooms. Longer requests get more tool rounds, and **Continue** can resume a validated partial preview.
-- Use session credentials or the Linux keyring. The editor no longer runs local inference or installs a model. Existing model files are left untouched. Flatpak now permits network access for provider requests.
+- A single editor tool can build a furnished apartment with one to four bedrooms. Longer requests get more tool rounds, and **Continue** can resume a validated partial preview.
+- Use session credentials or the Linux keyring. To use a local model, connect to a server such as Ollama. Flatpak permits network access for provider requests.
+- Place furniture at a measured elevation or let the editor find the supporting surface. [Watch Assistant build Alder](https://github.com/fossgap/open-home3d/releases/download/v1.0.0/alder-assistant.mp4).
 - Design plugins and external MCP sharing are under **Edit**. Chat has direct access to checked editor tools. The offline `suggest` command remains available for scripts.
-
-## 1.0.0
 
 ### Before you open an existing home
 
@@ -66,8 +72,7 @@ A [Sweet Home 3D conversion](docs/reference.md) always opens as a separate, unsa
 
 ### Automate, access and recover
 
-- The [assistant](docs/automation.md) checks working space and access routes when placing furniture. Use English, French, German or Spanish. Optional free-form interpretation and advice run on a local language model. The Linux packages provide a CPU runner and a verified offline installer for the separate Qwen model.
-- Ask follow-up questions about furniture, materials and costs. The editor keeps two recent exchanges in memory and clears them when the home, floor or selection changes.
+- The layout tools check working space and access routes when placing furniture.
 - Preview commands from a JSON template, a restricted Rhai script or an MCP client. An opt-in local socket exposes the editor’s unsaved revision for review. Only the editor approves live proposals.
 - Navigate individual objects with **F6**, reach the inspector with **F7** and insert measured geometry with **Ctrl+K**. The Linux accessibility tree exposes names, measurements and actions.
 - Browse session edits and saved versions with **Ctrl+H**. Recovery saves run in the background with a local fallback for disconnected or read-only project destinations.

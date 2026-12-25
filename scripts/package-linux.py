@@ -57,14 +57,14 @@ def install_metainfo(prefix, version, homepage):
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
                 or any(c.isspace() for c in homepage)):
             raise ValueError("Provide the project's HTTPS homepage without embedded credentials")
-        ET.SubElement(component, "url", type="homepage").text = homepage
+        url = component.find("url[@type='homepage']")
+        if url is None:
+            url = ET.SubElement(component, "url", type="homepage")
+        url.text = homepage
         ET.indent(tree, space="  ")
         tree.write(path, encoding="utf-8", xml_declaration=True)
     if shutil.which("appstreamcli"):
-        # The local build has no public repository. Keep the missing-homepage
-        # diagnostic visible, and require it for a build with --homepage.
-        local = [] if homepage else ["--override=url-homepage-missing=info"]
-        run("appstreamcli", "validate", "--no-net", *local, path)
+        run("appstreamcli", "validate", "--no-net", path)
 
 
 def stage(binary, prefix, version, homepage, sheet_reader=None):
@@ -102,7 +102,8 @@ def stage(binary, prefix, version, homepage, sheet_reader=None):
         "viewer/**/*.rs", "viewer/*.wasm",
         "assets/fonts/*.ttf", "assets/fonts/LICENSE-*.txt", "assets/locales/*.tsv",
         "assets/environments/meadow_2k.hdr", "assets/environments/NOTICE.md",
-        "docs/*.md", "docs/images/*.png",
+        "docs/*.md", "docs/images/*.png", "docs/images/alder-assistant.webp",
+        "docs/media/alder-assistant.mp4", ".github/workflows/release-ci.yml",
         "examples/mcp_client.py", "examples/plugins/*.json",
         "scripts/*.py", "scripts/*.sh", "scripts/*.js", "scripts/drag-probe.c",
         "packaging/linux/AppRun", "packaging/linux/LICENSE-*.txt",

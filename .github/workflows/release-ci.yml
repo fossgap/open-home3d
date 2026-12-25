@@ -1,0 +1,155 @@
+name: Release CI
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUSTUP_TOOLCHAIN: 1.97.1
+  CARGO_BUILD_JOBS: 2
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: Build and verify Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check versions and release notes
+        shell: bash
+        run: |
+          tag=""
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag="$GITHUB_REF_NAME"; fi
+          python3 scripts/release-files.py --tag "$tag"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
+      - name: Install build and package tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config binutils libwayland-dev libwayland-bin \
+            libegl-dev libgbm-dev libdrm-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan1 \
+            debian-archive-keyring gpgv desktop-file-utils appstream flatpak \
+            squashfs-tools ffmpeg python3-venv
+          python3 -m venv "$RUNNER_TEMP/oh3d"
+          "$RUNNER_TEMP/oh3d/bin/python" -m pip install --only-binary=:all: Pillow pypdf
+          echo "$RUNNER_TEMP/oh3d/bin" >> "$GITHUB_PATH"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+
+      - name: Cache locked dependencies and compiled crates
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/release
+            target/pdf/release
+          key: linux-amd64-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml', 'vendor/**') }}
+
+      - name: Fetch locked crates and verify packaging inputs
+        run: |
+          cargo fetch --locked --target x86_64-unknown-linux-gnu
+          cargo fetch --locked --target x86_64-unknown-linux-gnu --manifest-path crates/page-reader/Cargo.toml
+          python3 scripts/bookworm-libs.py
+          curl -fsSL --proto '=https' --retry 3 -o target/runtime-x86_64 \
+            https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  target/runtime-x86_64' | sha256sum --check
+
+      - name: Test editor, project model and offline sheet reader
+        run: |
+          cargo test --release --workspace --locked --offline
+          cargo test --release --locked --offline --manifest-path crates/page-reader/Cargo.toml --target-dir target/pdf
+
+      - name: Link the editor and sheet reader against Debian 12
+        run: |
+          cargo rustc --release --locked --offline -p open-home3d --bin open-home3d -- \
+            -L native="$PWD/target/bookworm/links"
+          cargo rustc --release --locked --offline --manifest-path crates/page-reader/Cargo.toml \
+            --target-dir target/pdf --bin oh3d-sheets -- -L native="$PWD/target/bookworm/links"
+
+      - name: Build all four formats and compare their installed files
+        run: |
+          export CPPFLAGS="-isystem $PWD/target/bookworm/root/usr/include/x86_64-linux-gnu -isystem $PWD/target/bookworm/root/usr/include"
+          export LDFLAGS="-L$PWD/target/bookworm/links"
+          python3 scripts/package-linux.py --binary target/release/open-home3d \
+            --sheet-reader target/pdf/release/oh3d-sheets --deb --flatpak --appimage target/runtime-x86_64
+          python3 scripts/test-packages.py dist
+
+      - name: Render and check examples with the packaged editor
+        run: |
+          mkdir -p target/verify
+          tar -xzf dist/open-home3d-*-x86_64.tar.gz -C target/verify --strip-components=1
+          python3 scripts/package-examples.py --binary target/verify/bin/open-home3d --output dist
+          python3 scripts/test-examples.py dist --binary target/verify/bin/open-home3d
+          python3 scripts/release-files.py --source dist --output target/assets
+
+      - name: Retain the tested release files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-x86_64
+          path: target/assets/*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish the verified tag
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download the tested release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux-x86_64
+          path: assets
+
+      - name: Verify the tag, upload a draft and publish
+        working-directory: assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          sha256sum --check --strict SHA256SUMS
+          test "$(wc -l < SHA256SUMS)" -eq 6
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Draw a measured plan, furnish rooms and explore the result in 3D on Linux.
+
+          - [Watch Assistant build Alder](https://github.com/$GH_REPO/releases/download/$tag/alder-assistant.mp4) from an empty floor, then review and apply the changes.
+          - [Try six editable projects](https://github.com/$GH_REPO/releases/download/$tag/Open-Home-3D-$version-examples.zip) with drawings, tours and a shopping list.
+          - [Read the release notes](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md) and [Linux installation guide](https://github.com/$GH_REPO/blob/$tag/docs/linux.md).
+
+          Choose one x86-64 package below. The AppImage and tarball run without a system installation. The Debian package installs with APT. The Flatpak uses Freedesktop Platform 25.08.
+
+          Download SHA256SUMS alongside your files and run \`sha256sum --check --ignore-missing SHA256SUMS\`.
+          EOF
+          gh release create "$tag" --verify-tag --draft --title "Open Home 3D $version" \
+            --notes-file "$RUNNER_TEMP/notes.md" ./*.deb ./*.AppImage ./*.flatpak ./*.tar.gz ./*.zip ./*.mp4 SHA256SUMS
+          gh release view "$tag" --json assets --jq '.assets[] | [.digest, .name] | @tsv' \
+            | sed 's/^sha256://;s/\t/  /' | sort > "$RUNNER_TEMP/uploaded"
+          { cat SHA256SUMS; sha256sum SHA256SUMS; } | sort | diff -u - "$RUNNER_TEMP/uploaded"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false --latest

@@ -12,6 +12,7 @@ wgpu-hal = { path = "vendor/wgpu-hal" }
 name = "open-home3d"
 version = "1.0.0"
 description = "A Linux floor plan editor and 3D home designer"
+repository = "https://github.com/fossgap/open-home3d"
 license = "MIT"
 edition = "2024"
 rust-version = "1.89"

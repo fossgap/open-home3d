@@ -8,6 +8,9 @@
   <summary xml:lang="fr">Dessinez un plan, meublez vos pièces et visitez votre intérieur</summary>
   <metadata_license>MIT</metadata_license>
   <project_license>MIT</project_license>
+  <url type="homepage">https://github.com/fossgap/open-home3d</url>
+  <url type="bugtracker">https://github.com/fossgap/open-home3d/issues</url>
+  <url type="help">https://github.com/fossgap/open-home3d/blob/main/docs/editing.md</url>
   <developer id="org.openhome3d">
     <name>Open Home 3D contributors</name>
   </developer>
@@ -31,7 +34,7 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="1.0.0" date="2026-12-20">
+    <release version="1.0.0" date="2026-12-25">
       <description>
         <p>Edit multi-storey homes, compare furniture arrangements, import existing designs and export measured drawings or offline tours.</p>
         <p xml:lang="de">Bearbeiten Sie mehrstöckige Häuser, vergleichen Sie Einrichtungsvarianten, importieren Sie vorhandene Entwürfe und exportieren Sie maßstäbliche Pläne oder Offline-Rundgänge.</p>

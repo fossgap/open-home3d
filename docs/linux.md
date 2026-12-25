@@ -8,9 +8,11 @@ The Text tool lists installed TrueType and OpenType outline families, including 
 
 For bold or italic the editor chooses the closest installed face. A family with just one face can look the same in several styles. Use an included family or export to PDF for consistent lettering on another computer.
 
-## Install from a local build
+## Install on Linux
 
-Choose a package in `dist/`. Run `sha256sum --check SHA256SUMS` in that directory before installing. The checksums describe local build outputs. They are unsigned.
+Download one of the [Linux x86-64 packages](https://github.com/fossgap/open-home3d/releases/latest) and `SHA256SUMS` from the same release. In the download directory, run `sha256sum --check --ignore-missing SHA256SUMS` and confirm that the file you chose is listed as `OK`. The checksums are unsigned. The native 1.0.0 packages need glibc 2.35 or later.
+
+For local builds, use the same commands in `dist/`. If you already installed a development build with the same Debian version, use `sudo apt install --reinstall ./open-home3d_1.0.0_amd64.deb`.
 
 | Package | How to start | File and driver access |
 | --- | --- | --- |
@@ -63,7 +65,11 @@ Use the sun button and **Faster preview** to trade interactive rendering quality
 
 ## Build the packages
 
-The packaging script checks the release version, desktop entry and MIME associations. With `appstreamcli` installed it also validates the staged metadata offline. Here the local release has no public homepage. The validator reports `url-homepage-missing` as informational for that build. Pass `--homepage https://...` with a verified project URL to add the public link and enable normal validation.
+The [Release CI workflow](https://github.com/fossgap/open-home3d/actions/workflows/release-ci.yml) runs the editor, project model and reader tests, builds all four Linux formats from one checkout, compares their contents and checks the rendered examples. Use **Run workflow** to test a branch and download the resulting artifact. A manual run never publishes.
+
+To publish a release, update the three package versions, AppStream metadata, changelog and download links. Run the workflow on the release commit first. Push a matching tag such as `v1.0.0` to build the release. The publish job checks the tag again and compares the SHA-256 digests of the uploaded draft assets with the tested files before making the release public.
+
+The packaging script checks the release version, desktop entry and MIME associations. With `appstreamcli` installed it also validates the staged metadata offline. The default homepage links to the [project repository](https://github.com/fossgap/open-home3d). Distributors can override it with `--homepage https://...`.
 
 Use Python 3.12 or later, Rust, Cargo, GNU binutils and the native dependencies from the [README](../README.md). Packages require a C compiler, `pkg-config`, `wayland-scanner` and the EGL, GBM, libdrm and Wayland development files. The [private provider](../vendor/README.md) builds offline from the bundled sources. A native Cargo build with the default features builds the same provider under its profile directory when these tools are present. Without them, Cargo warns and skips the optional EGL offload fallback. A headless build needs none of these additional tools.
 

@@ -54,6 +54,8 @@ def check(prefix, name, root):
     assert {g.get("pattern") for g in mime.findall(".//{*}glob")} == {"*.oh3d", "*.sh3f", "*.sh3t"}
     info = ET.parse(prefix / "share/metainfo" / f"{ID}.metainfo.xml")
     assert info.findtext("id") == ID and info.findtext("launchable") == desktop.name
+    homepage, = info.findall("url[@type='homepage']")
+    assert homepage.text.startswith("https://")
     assert info.find("releases/release").get("version") == run(binary, "--version").split()[-1]
     declared = set(re.search(r"^MimeType=(.*);$", desktop.read_text(), re.M)[1].split(";"))
     assert declared == {entry.text for entry in info.findall("provides/mediatype")}
@@ -87,6 +89,7 @@ def check(prefix, name, root):
                    "viewer/raster.wasm", "viewer/raster/lighting.rs", "viewer/immersive.js", "viewer/locales.js",
                    "assets/locales/de.tsv", "assets/locales/es.tsv", "assets/locales/fr.tsv",
                    "docs/images/catalogue.png", "docs/images/photo-modelling.png", "docs/images/assistant-preview.png",
+                   "docs/images/alder-assistant.webp", "docs/media/alder-assistant.mp4",
                    "docs/images/assistant-live.png", "docs/images/assistant-plan.png", "src/chat/attachment.rs",
                    "crates/home/src/assistant/floor.rs", "src/editor/tools/design/conversation/live.rs",
                    "src/chat.rs", "src/chat/tools/inspect.rs", "scripts/chat_fixture.py",
@@ -185,6 +188,9 @@ def main():
         for line in (dist / "SHA256SUMS").read_text().splitlines():
             file = dist / line.split(maxsplit=1)[1]
             assert file.parent == dist
+            # The published manifest also covers the standalone examples and movie.
+            if file.name == "alder-assistant.mp4" or re.fullmatch(r"Open-Home-3D-\d+\.\d+\.\d+-examples\.zip", file.name):
+                continue
             if file.name.endswith(".tar.gz"):
                 with tarfile.open(file) as package:
                     package.extractall(path=root, filter="data")
@@ -208,6 +214,8 @@ def main():
             else:
                 compare(expected, files, file.name)
             print(file.name, "passed", len(files), "common files")
+        if expected is None:
+            raise ValueError("No packages in SHA256SUMS")
 
 
 if __name__ == "__main__":
