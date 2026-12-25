@@ -73,7 +73,7 @@ The packaging script checks the release version, desktop entry and MIME associat
 
 Use Python 3.12 or later, Rust, Cargo, GNU binutils and the native dependencies from the [README](../README.md). Packages require a C compiler, `pkg-config`, `wayland-scanner` and the EGL, GBM, libdrm and Wayland development files. The [private provider](../vendor/README.md) builds offline from the bundled sources. A native Cargo build with the default features builds the same provider under its profile directory when these tools are present. Without them, Cargo warns and skips the optional EGL offload fallback. A headless build needs none of these additional tools.
 
-The optional formats also use `dpkg-deb`, `mksquashfs` with Zstandard, or the `flatpak` CLI and its icon validator. The packager works from the repository root and stages everything in a private temporary directory. It only publishes the files to the output directory after every requested package has built.
+The optional formats also use `dpkg-deb`, `mksquashfs` with Zstandard, or the `flatpak` CLI and its icon validator. On minimal Ubuntu 24.04 systems, install `librsvg2-common` so Flatpak can read the SVG icon. The packager works from the repository root and stages everything in a private temporary directory. It only publishes the files to the output directory after every requested package has built.
 
 ```sh
 cargo fetch --locked --target x86_64-unknown-linux-gnu

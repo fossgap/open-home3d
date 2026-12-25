@@ -44,8 +44,10 @@ jobs:
             build-essential pkg-config binutils libwayland-dev libwayland-bin \
             libegl-dev libgbm-dev libdrm-dev libxkbcommon-dev libxkbcommon-x11-0 \
             libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan1 \
-            gpgv desktop-file-utils appstream flatpak \
+            gpgv desktop-file-utils appstream flatpak librsvg2-common \
             squashfs-tools ffmpeg python3-venv
+          # Flatpak's validator needs the GdkPixbuf SVG loader on minimal runners.
+          /usr/libexec/flatpak-validate-icon 512 512 packaging/linux/org.openhome3d.OpenHome3D.svg
           python3 -m venv "$RUNNER_TEMP/oh3d"
           "$RUNNER_TEMP/oh3d/bin/python" -m pip install --only-binary=:all: Pillow pypdf
           echo "$RUNNER_TEMP/oh3d/bin" >> "$GITHUB_PATH"
