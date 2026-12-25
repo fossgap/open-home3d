@@ -614,7 +614,9 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
             }
             s
         }
-        Command::Place { kind, .. } => {
+        Command::Place {
+            kind, elevation, ..
+        } => {
             let label = CATALOG
                 .iter()
                 .find(|q| q.key == kind)
@@ -627,7 +629,11 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
                         .map(|i| i.name.as_str())
                 })
                 .unwrap_or(kind);
-            format!("{} {label}", tr("Place"))
+            let mut action = format!("{} {label}", tr("Place"));
+            if let Some(height) = elevation {
+                action.push_str(&format!("   ·   {} {}", tr("Elevation"), length(*height)));
+            }
+            action
         }
         Command::Move { id, delta } => {
             let mut label = format!("{} {}", tr("Move"), name(*id));

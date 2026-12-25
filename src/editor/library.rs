@@ -180,6 +180,7 @@ impl Editor {
                 .into_iter()
                 .map(|item| {
                     Command::Place {
+                        elevation: None,
                         kind: item.library_key().into(),
                         at: item.pos,
                         angle: 0.,

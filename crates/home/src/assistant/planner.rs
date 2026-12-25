@@ -166,6 +166,7 @@ impl Layout {
                     )?
                 };
                 Ok(vec![Command::Place {
+                    elevation: None,
                     kind: kind.clone(),
                     at,
                     angle,

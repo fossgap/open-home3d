@@ -68,6 +68,7 @@ fn fitted(profile: Option<&str>) -> (Project, Id) {
     p.import_catalogue(&collection(profile)).unwrap();
     let key = p.custom[0].library_key().to_string();
     let id = Command::Place {
+        elevation: None,
         kind: key,
         at: pt(2500., -210.),
         angle: 0.,
@@ -210,12 +211,18 @@ fn catalog_placement_respects_the_architecture_layer_and_rejects_an_overlap() {
     let (mut p, id) = fitted(None);
     let kind = p.custom[0].library_key().to_string();
     let place = |x| Command::Place {
+        elevation: None,
         kind: kind.clone(),
         at: pt(x, 0.),
         angle: 180.,
     };
     p.levels[0].layers[1].locked = true;
     let q = p.preview(0, &[place(1000.)]).unwrap();
+    let mut elevated = place(1000.);
+    if let Command::Place { elevation, .. } = &mut elevated {
+        *elevation = Some(750.);
+    }
+    assert!(p.preview(0, &[elevated]).is_err());
     let pieces = &q.levels[0].walls[0].openings;
     assert_eq!(pieces.len(), 2);
     assert!(pieces[1].flip && pieces[1].joinery.right);

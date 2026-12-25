@@ -199,6 +199,7 @@ fn edits(p: &Project, index: usize, i: &Item, result: &mut Vec<Command>) {
         }
     } else {
         result.push(Command::Place {
+            elevation: None,
             kind: i.kind.clone(),
             at: i.pos,
             angle: i.angle,

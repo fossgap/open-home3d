@@ -329,6 +329,52 @@ mod tests {
     }
 
     #[test]
+    fn placement_preview_preserves_alder_positions_and_measured_elevations() {
+        let alder = Project::example();
+        let empty = Project::blank();
+        let mut ws = workspace(&empty);
+        let schema = ws.call("describe_edit", r#"{"op":"place"}"#).unwrap();
+        assert_eq!(schema["properties"]["elevation"]["minimum"], 0);
+        assert!(
+            !schema["required"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("elevation"))
+        );
+        let items = &alder.levels[0].items;
+        let commands: Vec<_> = items
+            .iter()
+            .map(|i| {
+                json!({
+                    "op":"place","kind":i.kind,"at":i.pos,"angle":i.angle,"elevation":i.elevation
+                })
+            })
+            .collect();
+        ws.call("propose_edits", &json!({"commands":commands}).to_string())
+            .unwrap();
+        let draft = &ws.proposal.as_ref().unwrap().ready.draft;
+        assert_eq!(draft.levels[0].items.len(), items.len());
+        for (placed, original) in draft.levels[0].items.iter().zip(items) {
+            assert_eq!(placed.kind, original.kind);
+            assert_eq!(placed.pos, original.pos);
+            assert_eq!(placed.angle, original.angle);
+            assert_eq!(placed.elevation, original.elevation);
+        }
+        for height in [-1, 50001] {
+            let cmd = json!({"op":"place","kind":"pot","at":[0,0],"elevation":height});
+            assert!(
+                ws.call("propose_edits", &json!({"commands":[cmd]}).to_string())
+                    .is_err()
+            );
+        }
+        assert_eq!(
+            ws.proposal.as_ref().unwrap().ready.commands.len(),
+            items.len()
+        );
+        assert!(empty.levels[0].items.is_empty());
+    }
+
+    #[test]
     fn drawn_door_pivots_and_swings_match_the_plan_on_both_wall_axes() {
         let blank = Project::blank();
         let mut ws = workspace(&blank);

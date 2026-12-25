@@ -121,6 +121,7 @@ fn phrase(
                 placement::find_slot(l, r, item, variant, against, idx, &p.stair_links(false))?
             };
             let mut commands = vec![Command::Place {
+                elevation: None,
                 kind: key.into(),
                 at,
                 angle,

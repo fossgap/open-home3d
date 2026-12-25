@@ -165,7 +165,11 @@ pub(crate) fn command_schema() -> Value {
                     "price":{"type":"number","minimum":0,"maximum":1000000000}}
             }}),
         ),
-        ("place", json!({"kind":text,"at":point,"angle":scalar})),
+        (
+            "place",
+            json!({"kind":text,"at":point,"angle":scalar,
+            "elevation":{"type":"number","minimum":0,"maximum":50000,"description":"Furniture base above the floor in mm. Omit for automatic placement."}}),
+        ),
         (
             "build_furniture",
             json!({"id":id,"design":crate::furniture_schema::design(),"at":point,"angle":scalar,"catalogue":{"type":"boolean"}}),
@@ -213,7 +217,7 @@ pub(crate) fn command_schema() -> Value {
         properties["op"]=json!({"const":op,"type":"string"});
         let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
             "id" if op=="build_furniture"=>false,
-            "angle"|"end"|"style"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
+            "angle"|"elevation"|"end"|"style"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
             "sill"|"height"=>op!="open",
             _=>true,
         }).collect();

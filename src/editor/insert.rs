@@ -216,6 +216,7 @@ impl Fields {
         let point = |i| -> Result<_> { Ok(pt(mm(i)?, mm(i + 1)?)) };
         Ok(match self.mode {
             Furniture => Command::Place {
+                elevation: None,
                 kind: product.ok_or("No matches")?.key.clone(),
                 at: point(1)?,
                 angle: get(3)

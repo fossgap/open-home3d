@@ -43,6 +43,7 @@ fn overhead_fixtures_follow_the_same_slope_as_the_ceiling() {
         .preview(
             0,
             &[Command::Place {
+                elevation: None,
                 kind: "pendant".into(),
                 at: pt(2000., 1600.),
                 angle: 0.,
@@ -73,6 +74,7 @@ fn supports_reject_overhangs_and_select_the_highest_worktop() {
         .preview(
             0,
             &[Command::Place {
+                elevation: None,
                 kind: "kettle".into(),
                 at: pt(50., 70.),
                 angle: 0.,

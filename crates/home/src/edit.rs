@@ -80,6 +80,9 @@ pub enum Command {
         at: Point,
         #[serde(default)]
         angle: f64,
+        /// Bottom above the level in mm. Omit for the normal support/ceiling rules.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        elevation: Option<f64>,
     },
     /// An instance and its optional library entry form a single edit.
     BuildFurniture {
@@ -334,14 +337,27 @@ impl Command {
             } => {
                 selected = Some(design.apply(p, level, *id, *at, *angle, *catalogue)?);
             }
-            Self::Place { kind, at, angle } => {
+            Self::Place {
+                kind,
+                at,
+                angle,
+                elevation,
+            } => {
                 if p.fitting(kind).is_some() {
+                    if elevation.is_some() {
+                        return Err(
+                            "Use the opening sill to set a wall fitting's elevation.".into()
+                        );
+                    }
                     return p.place_fitting(level, kind, *at, *angle).map(Some);
+                }
+                if elevation.is_some_and(|h| !(0.0..=50_000.).contains(&h)) {
+                    return Err("Furniture elevation must be between 0 and 50000 mm.".into());
                 }
                 let id = p.add_item(level, kind, *at)?;
                 let l = &mut p.levels[level];
                 l.items.last_mut().unwrap().angle = *angle;
-                let height = l.drop_height(l.items.last().unwrap());
+                let height = elevation.unwrap_or_else(|| l.drop_height(l.items.last().unwrap()));
                 l.items.last_mut().unwrap().elevation = height;
                 selected = Some(id)
             }

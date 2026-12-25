@@ -166,7 +166,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
 | `cut_floor` | `id`, `points` | Cut a closed polygon inside a room by ID. The opening passes through that room’s floor and ceiling. |
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |
-| `place` | `kind`, `at`, optional `angle` | Catalogue key, bottom centre, rotation defaulting to zero |
+| `place` | `kind`, `at`, optional `angle` and `elevation` | Catalogue key, bottom centre and rotation in degrees. Omit elevation for automatic placement on supports or below the ceiling. For furniture, set the base to a measured height above the floor in mm, such as 750 for a vase on a table. Wall fittings use the opening sill. |
 | `build_furniture` | `design`, `at`, optional `id`, `angle`, `catalogue` | Assemble a [custom piece](#furniture-geometry) at its bottom centre. Supply an assembled item's ID to replace its design. Set `catalogue` to `true` for a reusable copy. |
 | `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). Set `original` to `true` to use an attached model. For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |

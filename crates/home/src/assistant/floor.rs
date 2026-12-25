@@ -312,6 +312,7 @@ impl Apartment {
             let mut place = |kind: &str, at: Point, angle: f64| -> Result<()> {
                 let id = builder
                     .push(Command::Place {
+                        elevation: None,
                         kind: kind.into(),
                         at,
                         angle,

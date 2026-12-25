@@ -111,6 +111,7 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             "op":op,"id":id,"wall":id,"kind":text,"name":text,"text":text,"settings":{"type":"object"},
             "a":point,"b":point,"clear":point,"at":point,"delta":point,"end":point,"degrees":number,"angle":number,"width":number,"depth":number,"height":number,
             "thickness":number,"sill":number,"offset":number,"flip":{"type":"boolean"},"finishes":{"type":"boolean"},
+            "elevation":{"type":"number","minimum":0,"maximum":50000,"description":"For place, set the furniture base above the floor in mm. Omit for automatic placement."},
             "color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3},
             "part":{"anyOf":[{"type":"string"},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},"finish":text,"side":text,
             "openings":{"type":"array","items":{"type":"object"}},"points":{"type":"array","items":point}
