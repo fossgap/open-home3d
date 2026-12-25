@@ -44,7 +44,7 @@ jobs:
             build-essential pkg-config binutils libwayland-dev libwayland-bin \
             libegl-dev libgbm-dev libdrm-dev libxkbcommon-dev libxkbcommon-x11-0 \
             libx11-dev libxi-dev libxrandr-dev libxcursor-dev libvulkan1 \
-            debian-archive-keyring gpgv desktop-file-utils appstream flatpak \
+            gpgv desktop-file-utils appstream flatpak \
             squashfs-tools ffmpeg python3-venv
           python3 -m venv "$RUNNER_TEMP/oh3d"
           "$RUNNER_TEMP/oh3d/bin/python" -m pip install --only-binary=:all: Pillow pypdf
@@ -65,7 +65,13 @@ jobs:
         run: |
           cargo fetch --locked --target x86_64-unknown-linux-gnu
           cargo fetch --locked --target x86_64-unknown-linux-gnu --manifest-path crates/page-reader/Cargo.toml
-          python3 scripts/bookworm-libs.py
+          # Ubuntu 24.04's keyring predates the additional Debian 13 signature.
+          # Digest from the signed Debian 12 main/binary-amd64 package index.
+          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/keys.deb" \
+            https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2023.3+deb12u2_all.deb
+          echo "f699e2f88dca05212f2a452b58475f2993cb6993dfbafb1d0205a3291eb8b4b8  $RUNNER_TEMP/keys.deb" | sha256sum --check
+          dpkg-deb --extract "$RUNNER_TEMP/keys.deb" "$RUNNER_TEMP/debian"
+          python3 scripts/bookworm-libs.py --keyring "$RUNNER_TEMP/debian/usr/share/keyrings/debian-archive-keyring.gpg"
           curl -fsSL --proto '=https' --retry 3 -o target/runtime-x86_64 \
             https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           echo '2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  target/runtime-x86_64' | sha256sum --check

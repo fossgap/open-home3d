@@ -47,12 +47,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Recheck the downloaded inputs only")
     parser.add_argument("--dir", type=Path, default=Path("target/bookworm"))
+    parser.add_argument("--keyring", type=Path, default=Path(KEYRING),
+                        help="Debian archive keyring used to verify InRelease")
     args = parser.parse_args()
     base = args.dir.resolve()
     base.mkdir(parents=True, exist_ok=True)
     release = base / "InRelease"
     get("dists/bookworm/InRelease", release, args.offline)
-    sp.run(["gpgv", "--keyring", KEYRING, release], check=True)
+    sp.run(["gpgv", "--keyring", args.keyring.resolve(strict=True), release], check=True)
     match = re.search(r"^ ([0-9a-f]{64})\s+\d+ " + re.escape(INDEX) + "$",
                       release.read_text(), re.MULTILINE)
     if not match:
