@@ -8,7 +8,7 @@ import subprocess as sp
 import tempfile
 from pathlib import Path
 
-from chat_fixture import KEY, MODEL, READ, WRITE, Provider
+from chat_fixture import KEY, MODEL, READ, SOURCE, WRITE, Provider
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
             **provider.environment(),
         }
 
-        def cli(*args, error=None, settings=None):
+        def cli(*args, error=None, settings=None, expect_stderr=None):
             p = sp.run(
                 [binary, *args], check=False, env=settings or env, capture_output=True, text=True, timeout=30
             )
@@ -36,6 +36,8 @@ def main():
                 assert p.returncode and error in p.stderr and not p.stdout, (args, p.stderr, p.stdout)
             else:
                 assert not p.returncode, (args, p.stderr)
+                if expect_stderr:
+                    assert expect_stderr in p.stderr, (args, p.stderr)
                 return p.stdout.strip()
 
         cli("example", home)
@@ -155,6 +157,40 @@ def main():
         cli("export", apartment, diagram, "--width", "1440")
         with diagram.open("ab") as stream:
             stream.write(b"private-metadata")
+        sent = len(provider.requests)
+        denied = chat("try disabled")
+        assert not denied["sources"] and not denied["tools"][0]["ok"] and len(provider.requests) == sent + 2
+        for settings in (env, responses_env):
+            researched = json.loads(cli("chat", home, "look up sofa clearance", "--web-search", "--image", diagram, settings=settings))
+            assert researched["calls"] == 1 and "[1]" in researched["text"]
+            assert researched["sources"] == [{"url": SOURCE, "title": "Furniture guide"}]
+            assert researched["tokens"] == (2*37+19 if settings is env else 2*12+19)
+        assert SOURCE in cli("consult", home, "look up sofa clearance", "--web-search")
+        assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search"}
+        combined = json.loads(cli("chat", home, "research and move sofa", "--web-search"))
+        assert not combined["applied"] and combined["commands"] == [{"op": "move", "id": 23, "delta": [100, 0]}]
+        assert [t["name"] for t in combined["tools"]] == ["web_search", "inspect_objects", "propose_edits"]
+        assert combined["sources"] == researched["sources"] and home.read_bytes() == original
+        commands = cli("interpret", home, "research and move sofa", "--web-search", expect_stderr=SOURCE)
+        assert json.loads(commands) == combined["commands"] and home.read_bytes() == original
+        # A local project question still only needs editor tools.
+        sent = len(provider.requests)
+        answer = json.loads(cli("chat", home, "advice", "--web-search"))
+        assert not answer["sources"] and answer["text"] == advice["text"]
+        assert all("web_search_options" not in request for request in provider.requests[sent:])
+        sent = len(provider.requests)
+        repeat = json.loads(cli("chat", home, "repeat lookup", "--web-search"))
+        assert len(provider.requests) == sent + 3 and repeat["sources"] == researched["sources"]
+        assert repeat["tokens"] == 2*37+19
+        for prompt, error, count in (("bad query", "400 characters", 2), ("rejected", "rejected", 3),
+                                     ("uncited", "No web sources", 3), ("query limit", "limit reached", 6)):
+            sent = len(provider.requests)
+            result = json.loads(cli("chat", home, prompt, "--web-search"))
+            assert len(provider.requests) == sent + count and error in result["text"]
+            assert not result["tools"][-1]["ok"] and not result["commands"]
+            assert prompt == "query limit" or not result["sources"]
+        print("Isolated web search, citations, edit previews and search limits passed.", flush=True)
+
         second = root / "detail.png"
         cli("export", apartment, second, "--width", "900")
         for settings in (env, responses_env):
@@ -255,6 +291,9 @@ def main():
             assert chat("read", settings=env)["calls"] == 4
             assert "Use oak" not in provider.requests[-1]["messages"][0]["content"]
             chat("move sofa", settings=config, error="disabled")
+            web_only = json.loads(cli("chat", home, "no editor", "--web-search", settings=config))
+            assert web_only["sources"][0]["url"] == SOURCE and not web_only["commands"]
+            assert web_only["tools"] == [{"name": "get_project", "ok": False}, {"name": "web_search", "ok": True}]
             assert json.loads(cli("models", settings=config))
             profile.update({"tools": True, "api": "responses"})
             (directory / "providers.json").write_text(json.dumps({"active": 0, "profiles": [profile]}))

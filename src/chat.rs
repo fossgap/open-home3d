@@ -7,6 +7,7 @@ pub mod credentials;
 #[cfg(test)]
 mod live_test;
 mod responses;
+pub(crate) mod search;
 #[cfg(feature = "desktop")]
 pub(crate) mod shopping;
 mod tools;
@@ -45,6 +46,7 @@ pub struct Request<'a> {
     pub question: &'a str,
     pub images: &'a [Attachment],
     pub live_preview: bool,
+    pub web_search: bool,
     pub pending: &'a [Command],
     pub read_only: bool,
     pub language: &'a str,
@@ -60,6 +62,7 @@ pub enum Progress {
     #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
     Preview(Box<Snapshot>),
     BeginReply,
+    Searching,
     Text(String),
     Tool {
         name: String,
@@ -68,6 +71,7 @@ pub enum Progress {
 }
 
 pub struct Answer {
+    pub sources: Vec<search::Source>,
     pub text: String,
     pub draft: Option<Draft>,
     pub incomplete: bool,
@@ -120,6 +124,12 @@ fn messages<'a>(r: &Request<'a>) -> Result<(Vec<Value>, &'a [Attachment])> {
         system.push_str("\nUser preferences for this provider: ");
         system.push_str(&r.profile.instructions);
     }
+    system.push(' ');
+    system.push_str(if r.web_search {
+        search::GUIDE
+    } else {
+        "Web search is off. Do not claim to have searched the web. If a lookup is needed, ask the user to enable Web search."
+    });
     if r.profile.tools {
         let level = r.project.levels.get(r.level).ok_or("Unknown level")?;
         let ids = r.selection.iter().take(64).collect::<Vec<_>>();
@@ -264,10 +274,6 @@ async fn dialogue(
     r.profile.validate(true)?;
     let (mut messages, images) = messages(&r)?;
     let editable = r.profile.tools && !r.read_only;
-    let functions = r
-        .profile
-        .tools
-        .then(|| tools::schema(editable, !images.is_empty()));
     let pending = if r.pending.is_empty() {
         None
     } else {
@@ -279,6 +285,16 @@ async fn dialogue(
             plan: None,
         })
     };
+    let mut functions = if r.profile.tools {
+        tools::schema(editable, !images.is_empty())
+    } else {
+        vec![]
+    };
+    if r.web_search {
+        functions.push(tools::web_search());
+    }
+    let functions = (!functions.is_empty()).then_some(Value::Array(functions));
+    let mut research = search::Research::default();
     let mut workspace = Workspace {
         images,
         project: r.project,
@@ -342,7 +358,8 @@ async fn dialogue(
                 } else {
                     None
                 },
-                tokens,
+                tokens: tokens.saturating_add(research.tokens),
+                sources: research.sources,
                 calls,
             });
         }
@@ -362,17 +379,33 @@ async fn dialogue(
             }
             calls += 1;
             let first_edit = workspace.proposal.is_none();
-            let result = workspace
-                .call(&call.name, &call.arguments)
-                .and_then(|value| {
-                    let output = value.to_string();
-                    if output.len() > 48 * 1024 {
-                        return Err(
-                            "Too much detail. Request fewer objects or a smaller limit.".to_owned()
-                        );
-                    }
-                    Ok(output)
-                });
+            // Authorize each capability independently, even if a provider
+            // returns a function that was not offered in this request.
+            let result = if call.name == "web_search" {
+                if r.web_search {
+                    emit(Progress::Searching);
+                    within(
+                        deadline,
+                        research.lookup(&client, r.profile, &call.arguments),
+                    )
+                    .await
+                } else {
+                    Err("Web search is disabled for this chat.".into())
+                }
+            } else if r.profile.tools {
+                workspace.call(&call.name, &call.arguments)
+            } else {
+                Err("Editor tools are disabled for this chat.".into())
+            }
+            .and_then(|value| {
+                let output = value.to_string();
+                if output.len() > 48 * 1024 {
+                    return Err(
+                        "Too much detail. Request fewer objects or a smaller limit.".to_owned()
+                    );
+                }
+                Ok(output)
+            });
             emit(Progress::Tool {
                 name: call.name.clone(),
                 error: result.as_ref().err().cloned(),
@@ -430,7 +463,8 @@ async fn dialogue(
         return Ok(Answer {
             text: reason,
             draft: workspace.proposal,
-            tokens,
+            tokens: tokens.saturating_add(research.tokens),
+            sources: research.sources,
             calls,
             incomplete: true,
         });
@@ -574,6 +608,7 @@ mod tests {
                 selection: &[23],
                 history,
                 images: &[],
+                web_search: false,
                 live_preview: false,
                 question: "  What's next?  ",
                 pending: &[],
@@ -613,6 +648,7 @@ mod tests {
             selection: &[123456789],
             history: &[],
             images: &[],
+            web_search: false,
             live_preview: false,
             question: "What goes with oak?",
             pending: &[],

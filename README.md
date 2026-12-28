@@ -126,6 +126,8 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a model that supports tools. The editor connects directly to the provider you choose. To keep inference local, use a local model served by Ollama. The app does not download weights or run an inference process.
 
+With a compatible model, enable [**Web search**](docs/automation.md#search-the-web) and ask “Look up the manufacturer’s dimensions for the 80 cm wide IKEA BILLY bookcase. Would it fit beside the bedroom window?” Open the numbered sources to check the measurements. You can ask for a preview or keep **Read only** on for advice.
+
 To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.”
 
 You can [combine up to four drawings](docs/automation.md#build-from-multiple-sheets) in one request. For example, attach a dimensioned plan and an electrical layout together. Ask the Assistant to keep terrace areas separate, place fixed equipment and trace the marked connections. Use the [technical overlay](docs/editing.md#technical-overlay) to check symbols and mounting heights. Review the measured spans and room areas before applying. If the connection drops after a checked batch, choose **Continue** to resume the preview.

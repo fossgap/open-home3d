@@ -1,5 +1,6 @@
 use super::*;
 use crate::chat::config::Api;
+use crate::chat::search::responses_api;
 use PriceRange::*;
 
 fn market() -> Market {

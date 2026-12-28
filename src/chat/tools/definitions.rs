@@ -7,7 +7,16 @@ fn function(name: &str, description: &str, properties: Value, required: &[&str])
     }})
 }
 
-pub fn schema(editable: bool, has_image: bool) -> Value {
+pub(in crate::chat) fn web_search() -> Value {
+    function(
+        "web_search",
+        "Look up current public facts on the web with source IDs for inline citations. Use up to four concise, distinct queries per turn. Exclude private information and project records.",
+        json!({"query":{"type":"string","minLength":1,"maxLength":400}}),
+        &["query"],
+    )
+}
+
+pub fn schema(editable: bool, has_image: bool) -> Vec<Value> {
     let id = json!({"type":"integer","minimum":1});
     let image = json!({"type":"integer","minimum":1,"maximum":crate::chat::MAX_IMAGES,"description":"One-based reference image number. Defaults to 1."});
     let text = json!({"type":"string"});
@@ -199,5 +208,5 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
                 "type":"object","required":["op"],"properties":fields
             }}}),&["commands"]));
     }
-    Value::Array(list)
+    list
 }

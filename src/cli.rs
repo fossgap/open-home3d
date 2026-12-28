@@ -24,11 +24,11 @@ const HELP:&str="Open Home 3D
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d models
-  open-home3d chat PROJECT \"message\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
+  open-home3d chat PROJECT \"message\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--web-search] [--progress]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--resume] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
-  open-home3d consult PROJECT \"design question\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
-  open-home3d interpret PROJECT \"design request\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
+  open-home3d consult PROJECT \"design question\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--web-search] [--progress]
+  open-home3d interpret PROJECT \"design request\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--web-search] [--progress]
   open-home3d mcp PROJECT.oh3d
   open-home3d mcp --live SOCKET
   open-home3d plugin PROJECT PLUGIN.json|SCRIPT.rhai [--level N] [--selected ID] [key=value ...]
@@ -52,6 +52,7 @@ Options
   --level N   One-based floor number (default 1)
   --all       Include all levels in a drawing, 3D model, render or HTML tour
   --services | --no-services   Show or hide service routes and device callouts on PDF, PNG and SVG drawings
+  --web-search  Allow the Assistant to search the web with the configured provider
   --progress  Write Assistant tool names and validation errors to stderr
   --scale N   Paper scale denominator (default 50), or --fit for all sheets
   --paper a4|a3|a2|a1|a0|letter|legal|tabloid   --portrait
@@ -68,6 +69,7 @@ pub fn count(n: Option<&String>) -> Result<usize> {
 struct Options {
     images: Vec<std::path::PathBuf>,
     progress: bool,
+    web_search: bool,
     services: Option<bool>,
     variant: usize,
     level: usize,
@@ -83,6 +85,7 @@ impl Options {
         let mut o = Self {
             images: vec![],
             progress: false,
+            web_search: false,
             services: None,
             variant: 0,
             level: 0,
@@ -107,6 +110,7 @@ impl Options {
                     }
                 }
                 "--progress" if allow_image => o.progress = true,
+                "--web-search" if allow_image => o.web_search = true,
                 "--image" if allow_image => {
                     if o.images.len() >= crate::chat::MAX_IMAGES {
                         return Err("Attach up to four images per message.".into());
@@ -417,6 +421,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     project: &p,
                     level: o.level,
                     selection: &[],
+                    web_search: o.web_search,
                     history: &[],
                     question: text,
                     images: &images,
@@ -426,7 +431,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     language: "",
                 };
                 let reply = chat::ask(request, &stop, |event| match event {
-                    Progress::BeginReply | Progress::Preview(_) => (),
+                    Progress::BeginReply | Progress::Preview(_) | Progress::Searching => (),
                     Progress::Text(_text) => (),
                     Progress::Tool { name, error } => {
                         if o.progress {
@@ -454,17 +459,24 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     None => (None, None, vec![]),
                 };
                 if command == "consult" {
-                    println!("{}", reply.text);
+                    println!(
+                        "{}",
+                        chat::search::with_sources(&reply.text, &reply.sources)
+                    );
                     return Ok(true);
                 }
                 if command == "chat" {
                     let result = serde_json::json!({
                         "text": reply.text, "commands": commands, "layout": layout,
                         "warnings": warnings, "applied": false, "tools": activity,
-                        "calls": reply.calls, "tokens": reply.tokens, "incomplete":reply.incomplete
+                        "calls": reply.calls, "tokens": reply.tokens, "incomplete":reply.incomplete,
+                        "sources":reply.sources
                     });
                     println!("{result}");
                     return Ok(true);
+                }
+                for (i, source) in reply.sources.iter().enumerate() {
+                    eprintln!("[{}] {} {}", i + 1, source.title, source.url);
                 }
                 if reply.incomplete {
                     return Err(format!(

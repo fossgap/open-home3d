@@ -157,6 +157,15 @@ def user_text(message, responses=False):
     return text["text"]
 
 
+SOURCE = "https://design.example/sofa?variant=oak"
+LOOKUP = "Example sofa wall clearance"
+
+
+def check_research(result):
+    assert "100 mm" in result["summary"]
+    assert result["sources"] == [{"id": 1, "url": SOURCE, "title": "Furniture guide"}]
+
+
 class Provider:
     handler_class = None
 
@@ -285,18 +294,66 @@ class Handler(BaseHTTPRequestHandler):
             provider.errors.append(repr(error))
             self.respond(500, b"{}")
 
+    def search(self, data):
+        # The isolated search must not receive the full prompt, image, history,
+        # editor tools, user preferences or the user's home location.
+        assert data["stream"] is False
+        assert "Use oak" not in str(data) and "Active level ID" not in str(data)
+        assert "data:image/" not in str(data) and "Furniture guide" not in str(data)
+        citation = {"url": SOURCE + "&utm_source=provider", "title": "Furniture guide"}
+        text = "The test sofa has 100 mm clearance. [unverified](https://unsourced.example/)"
+        if self.path == "/v1/responses":
+            assert data["input"] == LOOKUP and data["store"] is False
+            assert data["tools"] == [{"type": "web_search", "external_web_access": True}]
+            assert data["include"] == ["web_search_call.action.sources"]
+            assert data["tool_choice"] == "required" and data["max_tool_calls"] <= 4
+            output = [
+                {"type": "web_search_call", "status": "completed", "action": {
+                    "type": "search", "sources": [{"url": SOURCE}, {"url": "https://127.0.0.1/"}]}},
+                {"type": "message", "role": "assistant", "content": [
+                    {"type": "output_text", "text": text, "annotations": [{"type": "url_citation", **citation}]}]},
+            ]
+            return self.respond(200, encode({"status": "completed", "output": output, "usage": {"total_tokens": 19}}))
+        assert set(data) == {"model", "stream", "messages", "web_search_options"}
+        assert data["web_search_options"] == {}
+        system, user = data["messages"]
+        assert system["role"] == "system" and user["role"] == "user"
+        query = user["content"]
+        if query == "Rejected":
+            return self.respond(400, b'{"error":"private response text"}')
+        if query == "Wait":
+            self.server.provider.unblock.wait(20)
+        assert query in (LOOKUP, LOOKUP.lower(), "Wait", "Uncited")
+        annotation = {"type": "url_citation", "url_citation": citation}
+        message = {"role": "assistant", "content": text, "annotations": [] if query == "Uncited" else [annotation]}
+        self.respond(200, encode({"choices": [{"message": message, "finish_reason": "stop"}],
+                                  "usage": {"total_tokens": 19}}))
+
     def response_turn(self, data):
+        if isinstance(data.get("input"), str):
+            return self.search(data)
         assert data["store"] is False
         assert data["instructions"] and "messages" not in data and "previous_response_id" not in data
         vision = isinstance(data["input"][0]["content"], list)
-        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan", "sample_material", "inspect_sheet"} if vision else set())
+        names = {tool["name"] for tool in data["tools"]}
+        assert names - {"web_search"} == READ | WRITE | ({"trace_plan", "sample_material", "inspect_sheet"} if vision else set())
         assert all(tool["type"] == "function" and not tool["strict"] for tool in data["tools"])
         messages = data["input"]
         assert messages[0]["role"] == "user"
         prompt = user_text(messages[0], responses=True)
         furniture = prompt == "build a chest"
         content = ""
-        if prompt in ("use both sheets", "disconnect after sheets", "incomplete after sheets"):
+        if prompt == "look up sofa clearance":
+            assert "web_search" in names
+            if len(messages) == 1:
+                items = [{"type": "function_call", "call_id": "lookup", "name": "web_search",
+                          "arguments": json.dumps({"query": LOOKUP})}]
+            else:
+                assert messages[-1]["type"] == "function_call_output" and messages[-1]["call_id"] == "lookup"
+                check_research(json.loads(messages[-1]["output"]))
+                content = "The recommended clearance is 100 mm [1]."
+                items = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": content}]}]
+        elif prompt in ("use both sheets", "disconnect after sheets", "incomplete after sheets"):
             assert len(messages[0]["content"]) == 3
             results = [json.loads(m["output"]) for m in messages if m.get("type") == "function_call_output"]
             views = [m for m in messages[1:] if m.get("role") == "user"]
@@ -373,6 +430,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, encode(response))
 
     def turn(self, data):
+        if "web_search_options" in data:
+            return self.search(data)
         messages = data["messages"]
         views = [m for m in messages if m["role"] == "user" and isinstance(m["content"], list)
                  and user_text(m).startswith("Editor detail ")]
@@ -385,9 +444,10 @@ class Handler(BaseHTTPRequestHandler):
         answers = messages[question + 1 :]
         names = {t["function"]["name"] for t in data.get("tools", [])}
         reads = READ | ({"sample_material", "inspect_sheet"} if images else set())
-        assert names in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
-        if not names:
-            assert "tools" not in data and "Active level ID" not in messages[0]["content"]
+        assert names - {"web_search"} in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
+        if not names - {"web_search"}:
+            assert "Active level ID" not in messages[0]["content"]
+            assert "web_search" in names or "tools" not in data
             assert "Selected IDs" not in messages[0]["content"]
         for t in data.get("tools", []):
             assert t["type"] == "function" and t["function"]["parameters"]["type"] == "object"
@@ -403,6 +463,52 @@ class Handler(BaseHTTPRequestHandler):
         self.round = len(results)
         self.stream = data["stream"] and prompt != "plain json"
         provider = self.server.provider
+        if prompt == "what was the source":
+            assert "web_search" not in names and SOURCE in messages[question - 1]["content"]
+            assert "unsourced.example" not in str(messages)
+            return self.reply("The Furniture guide.")
+        if prompt == "try disabled":
+            assert "web_search" not in names
+            if not results:
+                return self.calls(("web_search", {"query": LOOKUP}))
+            assert "disabled" in results[0]["error"]
+            return self.reply("Search is off.")
+        if prompt in ("look up sofa clearance", "research and move sofa", "repeat lookup", "uncited", "rejected",
+                      "wait", "no editor", "bad query", "query limit"):
+            assert "web_search" in names
+            if prompt == "no editor":
+                assert names == {"web_search"}
+                if not results:
+                    return self.calls(("get_project", {}), ("web_search", {"query": LOOKUP}))
+                assert "disabled" in results[0]["error"] and "level" not in results[0]
+                check_research(results[1])
+            elif prompt in ("uncited", "rejected", "bad query", "query limit"):
+                if not results:
+                    if prompt == "query limit":
+                        return self.calls(*[("web_search", {"query": text}) for text in
+                                            (LOOKUP, "Uncited", "Rejected", LOOKUP.lower(), "Excess")])
+                    args = {"query": "x"*401} if prompt == "bad query" else {"query": prompt.title()}
+                    return self.calls(("web_search", args))
+                assert "error" in results[-1] and "summary" not in results[-1]
+                if prompt == "query limit":
+                    assert "limit" in results[-1]["error"]
+                return self.reply(results[-1]["error"])
+            elif not results:
+                search = ("web_search", {"query": "Wait" if prompt == "wait" else LOOKUP})
+                return self.calls(search, search) if prompt == "repeat lookup" else self.calls(search)
+            else:
+                check_research(results[0])
+                if prompt == "repeat lookup":
+                    assert results[1] == results[0]
+                if prompt == "research and move sofa":
+                    if len(results) == 1:
+                        return self.calls(("inspect_objects", {"query": "sofa"}))
+                    if len(results) == 2:
+                        sofa, = results[1]["entries"]
+                        command = {"op": "move", "id": sofa["id"], "delta": [100, 0]}
+                        return self.calls(("propose_edits", {"commands": [command]}))
+                    assert results[2]["edits"] == 1 and not results[2]["applied"]
+            return self.reply("The guide recommends **100 mm** of clearance [1].")
         if prompt in ("use both sheets", "disconnect after sheets", "incomplete after sheets"):
             assert len(images) == 1 and len(images[0]["content"]) == 3
             assert len(views) == int(len(results) >= 4)

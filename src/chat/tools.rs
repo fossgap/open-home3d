@@ -6,7 +6,7 @@ mod assembly_tests;
 mod definitions;
 mod inspect;
 mod sheets;
-pub use definitions::schema;
+pub(super) use definitions::{schema, web_search};
 use home_model::{
     assistant::{self, Layout, Suggestion},
     *,
@@ -841,8 +841,6 @@ mod tests {
     fn reviews_work_without_attachments_in_read_only_and_bound_dense_reports() {
         let schema = schema(false, false);
         let review = schema
-            .as_array()
-            .unwrap()
             .iter()
             .find(|t| t["function"]["name"] == "review_drawing")
             .unwrap();

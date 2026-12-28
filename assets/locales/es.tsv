@@ -2074,3 +2074,14 @@ Unclassified line	Línea sin identificar
 Separate plan symbol	Símbolo de plano independiente
 Keep the drawn angle while changing the opening in 3D.	Conservar el ángulo del dibujo al cambiar la apertura en 3D.
 Plan opening	Apertura en plano
+Web search	Buscar en la web
+Allow this chat to look up public information through your provider. Search fees may apply.	Permite buscar información pública en este chat a través de tu proveedor. Es posible que se apliquen cargos.
+Searching the web…	Buscando en la web…
+Searched the web	Búsqueda web realizada
+Sources	Fuentes
+Supply a single web search query.	Introduce una sola consulta de búsqueda web.
+Use a public search query of 1 to 400 characters.	Usa una consulta pública de entre 1 y 400 caracteres.
+Web search limit reached. Use the existing sources.	Se alcanzó el límite de búsquedas web. Usa las fuentes disponibles.
+Web search is disabled for this chat.	La búsqueda web está desactivada para este chat.
+Search the web	Buscar en la web
+In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	En el asistente, activa Buscar en la web para consultar información pública con un modelo compatible. Abre una fuente numerada para verificar los datos antes de aplicar cambios.

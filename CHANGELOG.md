@@ -1,5 +1,9 @@
 # Open Home 3D release notes
 
+## Unreleased
+
+- Enable [Web search](docs/automation.md#search-the-web) for a compatible model to research products and measurements. Check the linked sources in the reply and review proposed edits before applying them.
+
 ## 1.1.0 · 28 December 2026
 
 ### Build a home from several drawings

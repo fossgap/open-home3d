@@ -138,8 +138,6 @@ fn construction_is_scoped_to_approved_tools_and_explicit_images() {
     assert!(ws.call("build_furniture", &create.to_string()).is_err());
     let names = |edit, img| {
         schema(edit, img)
-            .as_array()
-            .unwrap()
             .iter()
             .map(|t| t["function"]["name"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
@@ -208,6 +206,7 @@ fn live_stages_are_private_and_aligned_to_the_final_piece() {
         history: &[],
         question: "Build this",
         images: std::slice::from_ref(&image),
+        web_search: false,
         live_preview: true,
         pending: &[],
         read_only: false,

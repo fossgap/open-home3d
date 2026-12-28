@@ -11,6 +11,7 @@ use std::sync::{
     mpsc,
 };
 mod archive;
+mod citations;
 mod images;
 mod live;
 mod piece;
@@ -128,6 +129,10 @@ enum Status {
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Turn {
     exchange: Exchange,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sources: Vec<chat::search::Source>,
+    #[serde(skip)]
+    searching: bool,
     #[serde(skip)]
     thumbnails: Vec<egui::TextureHandle>,
     incomplete: bool,
@@ -149,6 +154,9 @@ struct Thread {
     loading: VecDeque<Task<chat::Attachment>>,
     image_error: Option<String>,
     read_only: bool,
+    // Loading a saved conversation can never grant web access.
+    web_search: bool,
+    browser: Browser,
     focus: bool,
     jump: bool,
 }
@@ -259,6 +267,7 @@ impl Chat {
             .unzip();
         thread.image_error = None;
         let read_only = !review && thread.read_only;
+        let web_search = thread.web_search;
         let history: Vec<_> = thread
             .entries
             .iter()
@@ -270,7 +279,15 @@ impl Chat {
                 )
             })
             .take(32)
-            .map(|t| t.exchange.clone())
+            .map(|t| {
+                // A follow-up can refer to an earlier citation. Keep only the
+                // visible answer and its source list, never the lookup payload.
+                let mut exchange = t.exchange.clone();
+                if !t.sources.is_empty() {
+                    exchange.answer = chat::search::with_sources(&exchange.answer, &t.sources);
+                }
+                exchange
+            })
             .collect::<Vec<_>>()
             .into_iter()
             .rev()
@@ -307,6 +324,7 @@ impl Chat {
                 project: &project,
                 level,
                 selection: &selected,
+                web_search,
                 history: &history,
                 question: &question,
                 images: &images,
@@ -398,7 +416,11 @@ impl Chat {
                 Progress::Preview(frame) => frames.push(*frame),
                 Progress::BeginReply => turn.exchange.answer.clear(),
                 Progress::Text(text) => turn.exchange.answer.push_str(&text),
-                Progress::Tool { name, error } => turn.tools.push((name, error)),
+                Progress::Searching => turn.searching = true,
+                Progress::Tool { name, error } => {
+                    turn.searching = false;
+                    turn.tools.push((name, error));
+                }
             }
         }
         let Some(ready) = ready else {
@@ -417,6 +439,7 @@ impl Chat {
                     answer.text
                 };
                 turn.tokens = answer.tokens;
+                turn.sources = answer.sources;
                 if let Some(draft) = answer.draft {
                     turn.exchange.outcome = format!(
                         "{} edits pending review. {}Use tools to inspect the draft.",
@@ -534,6 +557,7 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         sender
             .send(Ok(Answer {
+                sources: vec![],
                 text: "Preview ready".into(),
                 incomplete: false,
                 draft: Some(chat::Draft { ready, plan: None }),

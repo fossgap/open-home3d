@@ -34,6 +34,10 @@ pub(super) const TOPICS: &[(&str, &str)] = &[
         "Use Ctrl+L for layouts and Ctrl+Shift+L for styles. In Assistant, connect a model and describe a change. Refine the preview in chat, then apply or discard it.",
     ),
     (
+        "Search the web",
+        "In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.",
+    ),
+    (
         "Model a piece from photos",
         "Choose File → Furniture from photo. Mark the front outline and set the real width. Add a side view or a depth map to shape recesses.",
     ),

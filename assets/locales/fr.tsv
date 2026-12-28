@@ -2074,3 +2074,14 @@ Unclassified line	Tracé non identifié
 Separate plan symbol	Symbole de plan distinct
 Keep the drawn angle while changing the opening in 3D.	Conserver l’angle du dessin en modifiant l’ouverture en 3D.
 Plan opening	Ouverture en plan
+Web search	Recherche web
+Allow this chat to look up public information through your provider. Search fees may apply.	Autoriser la recherche d’informations publiques via votre fournisseur dans cette discussion. Des frais peuvent s’appliquer.
+Searching the web…	Recherche sur le Web…
+Searched the web	Recherche web effectuée
+Sources	Sources
+Supply a single web search query.	Indiquez une seule requête de recherche web.
+Use a public search query of 1 to 400 characters.	Utilisez une requête publique de 1 à 400 caractères.
+Web search limit reached. Use the existing sources.	Limite de recherches web atteinte. Utilisez les sources déjà obtenues.
+Web search is disabled for this chat.	La recherche web est désactivée pour cette discussion.
+Search the web	Rechercher sur le Web
+In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	Dans l’assistant, activez Recherche web pour consulter des informations publiques avec un modèle compatible. Ouvrez une source numérotée pour vérifier les détails avant d’appliquer les modifications.

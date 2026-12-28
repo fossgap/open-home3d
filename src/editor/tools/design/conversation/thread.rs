@@ -215,7 +215,7 @@ impl Chat {
         let mut send = false;
         let mut stop = false;
         let w = ui.available_width();
-        let bottom = if review { 114. } else { 136. } + thread.image_height();
+        let bottom = 149. + thread.image_height();
         let h = (ui.available_height() - bottom).max(64.);
         ScrollArea::vertical()
             .id_salt(("chat-log", thread.id))
@@ -254,7 +254,9 @@ impl Chat {
                 }
             });
         ui.separator();
-        if !review {
+        let context = if review {
+            None
+        } else {
             let floor = &editor.history.project().levels[editor.level];
             let context = if !profile.tools {
                 tr("Chat only").to_owned()
@@ -278,9 +280,23 @@ impl Chat {
             } else {
                 locale::display_name(&floor.name).to_string()
             };
-            ui.add(egui::Label::new(sub(&context)).truncate())
-                .on_hover_text(context);
-        }
+            Some(context)
+        };
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                let label = RichText::new(tr("Web search")).size(13.5);
+                let search = egui::Checkbox::new(&mut thread.web_search, label);
+                ui.add_enabled(!busy && !original, search).on_hover_text(tr(
+                    "Allow this chat to look up public information through your provider. Search fees may apply.",
+                ));
+                if let Some(context) = context {
+                    ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.add(egui::Label::new(sub(&context)).truncate())
+                            .on_hover_text(context);
+                    });
+                }
+            });
+        });
         ui.add_enabled_ui(!original, |ui| {
             thread.show_attachment(ui, &mut self.image_view);
             let (submit, interrupt, pick) = thread.input(ui, profile, busy, review, &mut live);
@@ -474,7 +490,7 @@ impl Sessions {
                                 tr("You"),
                                 t.exchange.question,
                                 tr("Assistant"),
-                                t.exchange.answer,
+                                chat::search::with_sources(&t.exchange.answer, &t.sources),
                                 t.status.label()
                             )
                         })
@@ -679,6 +695,7 @@ impl Thread {
         let mut retry = false;
         let mut resume = false;
         let mut edit = None;
+        self.browser.poll();
         let len = self.entries.len();
         for (index, t) in self.entries.iter_mut().enumerate() {
             ui.push_id(index, |ui| {
@@ -728,25 +745,34 @@ impl Thread {
                 });
                 if !t.tools.is_empty() {
                     let latest = t.tools.last().unwrap();
-                    let name = tool_name(&latest.0);
+                    let name = tool_name(&latest.0, latest.1.is_some());
                     let label = format!("{}  ·  {}", t.tools.len(), tr(name));
                     ui.collapsing(sub(label), |ui| {
                         for (name, error) in &t.tools {
-                            ui.label(sub(tool_name(name)));
+                            ui.label(sub(tool_name(name, error.is_some())));
                             if let Some(e) = error {
                                 ui.colored_label(RED, locale::notice(e));
                             }
                         }
                     });
                 }
+                // Make a failed search visible even with the activity list closed.
+                if let Some((_, Some(error))) =
+                    t.tools.iter().rev().find(|(name, _)| name == "web_search")
+                {
+                    ui.colored_label(RED, locale::notice(error));
+                }
                 if !t.exchange.answer.is_empty() {
-                    message(ui, &t.exchange.answer);
+                    citations::message(ui, &t.exchange.answer, &t.sources, &mut self.browser);
+                }
+                if t.status == Status::Running && t.searching {
+                    ui.label(sub("Searching the web…"));
                 }
                 match &t.status {
                     Status::Failed(error) => {
                         ui.colored_label(RED, locale::notice(error));
                     }
-                    Status::Running if t.exchange.answer.is_empty() => {
+                    Status::Running if t.exchange.answer.is_empty() && !t.searching => {
                         ui.label(sub("Waiting for the model…"));
                     }
                     Status::Running => {}
@@ -789,7 +815,8 @@ impl Thread {
                         edit = Some((t.exchange.question.clone(), t.exchange.images.clone()));
                     }
                     if !t.exchange.answer.is_empty() && ui.small_button(tr("Copy")).clicked() {
-                        ui.ctx().copy_text(t.exchange.answer.clone());
+                        ui.ctx()
+                            .copy_text(chat::search::with_sources(&t.exchange.answer, &t.sources));
                     }
                 });
             });
@@ -836,8 +863,10 @@ impl Status {
     }
 }
 
-fn tool_name(name: &str) -> &'static str {
+fn tool_name(name: &str, failed: bool) -> &'static str {
     match name {
+        "web_search" if failed => "Search failed",
+        "web_search" => "Searched the web",
         "get_project" => "Read floor plan",
         "inspect_objects" => "Inspected objects",
         "get_estimate" => "Checked estimate",
@@ -859,64 +888,4 @@ fn tool_name(name: &str) -> &'static str {
         "propose_edits" => "Checked proposed changes",
         _ => "Unavailable tool",
     }
-}
-
-// Render common Markdown directly as selectable text. Never resolve a
-// provider's images, URLs or HTML, even when the response arrives in pieces.
-fn message(ui: &mut Ui, text: &str) {
-    use egui::text::{LayoutJob, TextFormat};
-    let mut job = LayoutJob::default();
-    let mut code = false;
-    for (n, line) in text.lines().enumerate() {
-        if line.starts_with("```") {
-            code = !code;
-            continue;
-        }
-        if n > 0 && !job.text.is_empty() {
-            job.append("\n", 0., TextFormat::default());
-        }
-        let mut line = line;
-        let heading = line.starts_with('#') && line.trim_start_matches('#').starts_with(' ');
-        if heading {
-            line = line.trim_start_matches('#').trim_start();
-        }
-        let mut strong = false;
-        let mut inline = false;
-        while !line.is_empty() {
-            if !code && line.starts_with("**") {
-                strong = !strong;
-                line = &line[2..];
-                continue;
-            }
-            if !code && line.starts_with('`') {
-                inline = !inline;
-                line = &line[1..];
-                continue;
-            }
-            let end = if code {
-                line.len()
-            } else {
-                line.find(['*', '`']).unwrap_or(line.len()).max(1)
-            };
-            let format = TextFormat {
-                font_id: if code || inline {
-                    FontId::monospace(13.)
-                } else if heading || strong {
-                    bold(15.)
-                } else {
-                    FontId::proportional(15.)
-                },
-                color: INK,
-                background: if code || inline {
-                    PAPER
-                } else {
-                    Color::TRANSPARENT
-                },
-                ..Default::default()
-            };
-            job.append(&line[..end], 0., format);
-            line = &line[end..];
-        }
-    }
-    ui.add(egui::Label::new(job).wrap().selectable(true));
 }

@@ -690,7 +690,7 @@ fn show_supplier(ui: &mut Ui, prices: &mut prices::Prices, found: &Found) {
         let open = ui.button(tr("Open link")).on_hover_text(link);
         accessibility::choice(&open, "Open link", format!("{} · {domain}", found.title));
         if open.clicked() {
-            prices.open_product(link);
+            prices.browser.open(link);
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 1.;
@@ -703,7 +703,7 @@ fn show_supplier(ui: &mut Ui, prices: &mut prices::Prices, found: &Found) {
             clipped(ui, &source, FontId::proportional(13.), MUTED);
         });
     });
-    if prices.browser_error.as_ref() == Some(link) {
+    if prices.browser.error.as_ref() == Some(link) {
         ui.horizontal_wrapped(|ui| {
             ui.colored_label(
                 RED,

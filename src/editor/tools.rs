@@ -8,6 +8,50 @@ mod outputs;
 mod plugins;
 mod printing;
 mod timeline;
+
+/// Only an explicit click may launch the desktop browser. Pass one parsed
+/// HTTP(S) URL directly, never a command or shell text.
+#[derive(Default)]
+struct Browser {
+    pending: Option<(String, std::thread::JoinHandle<bool>)>,
+    error: Option<String>,
+}
+impl Browser {
+    fn open(&mut self, link: &str) {
+        let Ok(url) = estimate::Source::parse_url(link) else {
+            return;
+        };
+        self.error = None;
+        match std::thread::Builder::new()
+            .name("browser-link".into())
+            .spawn(move || {
+                use std::process::{Command, Stdio};
+                Command::new("xdg-open")
+                    .arg(url.as_str())
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .is_ok_and(|s| s.success())
+            }) {
+            Ok(task) => self.pending = Some((link.into(), task)),
+            Err(_) => self.error = Some(link.into()),
+        }
+    }
+
+    fn poll(&mut self) {
+        if self
+            .pending
+            .as_ref()
+            .is_some_and(|(_, job)| job.is_finished())
+            && let Some((link, job)) = self.pending.take()
+            && !job.join().unwrap_or(false)
+        {
+            self.error = Some(link);
+        }
+    }
+}
+
 pub(super) struct Tools {
     pub project_page: panels::ProjectPage,
     pub finish_part: SurfacePart,

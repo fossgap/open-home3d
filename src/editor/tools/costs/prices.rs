@@ -212,8 +212,7 @@ pub(super) struct Prices {
     // Only the precise set the user chose can be refreshed again.
     watch: BTreeSet<String>,
     next: Option<Instant>,
-    browser: Option<(String, JoinHandle<bool>)>,
-    pub browser_error: Option<String>,
+    pub browser: crate::editor::tools::Browser,
 }
 
 impl Drop for Prices {
@@ -223,30 +222,6 @@ impl Drop for Prices {
 }
 
 impl Prices {
-    /// Only a click on "Open link" can launch the desktop browser. Always
-    /// pass one parsed HTTP(S) URL directly, never a command or shell text.
-    pub fn open_product(&mut self, link: &str) {
-        let Ok(url) = Source::parse_url(link) else {
-            return;
-        };
-        self.browser_error = None;
-        match std::thread::Builder::new()
-            .name("product-link".into())
-            .spawn(move || {
-                use std::process::{Command, Stdio};
-                Command::new("xdg-open")
-                    .arg(url.as_str())
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .status()
-                    .is_ok_and(|s| s.success())
-            }) {
-            Ok(task) => self.browser = Some((link.into(), task)),
-            Err(_) => self.browser_error = Some(link.into()),
-        }
-    }
-
     pub fn running(&self) -> bool {
         !self.workers.is_empty() || !self.queue.is_empty()
     }
@@ -280,15 +255,7 @@ impl Prices {
         }
     }
     pub fn poll(&mut self, eligible: &BTreeSet<String>) {
-        if self
-            .browser
-            .as_ref()
-            .is_some_and(|(_, job)| job.is_finished())
-            && let Some((link, job)) = self.browser.take()
-            && !job.join().unwrap_or(false)
-        {
-            self.browser_error = Some(link);
-        }
+        self.browser.poll();
         self.watch.retain(|url| eligible.contains(url));
         self.queue.retain(|url| eligible.contains(url));
         self.results.retain(|url, _| eligible.contains(url));

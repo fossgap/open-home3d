@@ -73,7 +73,7 @@ pub(super) fn source_fields(
                     .on_hover_text(&source.url)
                     .clicked()
                 {
-                    checks.open_product(&source.url);
+                    checks.browser.open(&source.url);
                 }
                 if ui.button(tr("Copy link")).clicked() {
                     ui.ctx().copy_text(source.url.clone());
@@ -91,7 +91,7 @@ pub(super) fn source_fields(
     ) {
         source.checked.clear();
     }
-    if checks.browser_error.as_ref() == Some(&source.url) {
+    if checks.browser.error.as_ref() == Some(&source.url) {
         ui.colored_label(
             RED,
             tr("Could not open the browser. Copy the link instead."),

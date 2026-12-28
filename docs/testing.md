@@ -277,11 +277,13 @@ python3 scripts/test-model-exports.py "$app"
 The [chat test](../scripts/test-assistant.py) runs a private loopback provider without a paid account. It checks discovery, streaming and ordinary JSON, interleaved calls, rejected commands, read-only and chat-only access, address-bound keys, error handling and unchanged source files. The desktop tests use the same fixture for setup, follow-ups, comparison, cancellation, discard, approval, undo and the interface languages.
 
 ```sh
-app=open-home3d-1.1.0-x86_64/bin/open-home3d
+app=target/release/open-home3d
 python3 scripts/test-assistant.py "$app"
-python3 scripts/test-desktop.py "$app" --test provider --test profiles --test chat --test chat_live --test chat_continue --test attachments --test chat_sheets --test furniture_chat --test furniture_set --test commands --test layouts --test locale --test agent --test live
+python3 scripts/test-desktop.py "$app" --test provider --test profiles --test chat --test chat_web --test chat_live --test chat_continue --test attachments --test chat_sheets --test furniture_chat --test furniture_set --test commands --test layouts --test locale --test agent --test live
 python3 scripts/test-examples.py dist --binary "$app"
 ```
+
+The `chat_web` desktop case opens inline and listed citations through a test browser. It checks saved sources, a follow-up with search off, a move based on a lookup, approval, undo and cancellation during a search. The provider fixtures check both search protocols, query isolation, duplicate lookups, limits, missing sources and separate editor permissions.
 
 The `chat_live` desktop case holds the provider response open while checking both viewports, switching **Live** off and on, stopping revisions and undoing the approved apartment. The `chat_continue` case recovers a checked draft from repeated calls. The `attachments` case checks the file picker, removal, follow-up context, approval and undo. With `xclip` installed it also pastes a PNG from the private X11 clipboard. The `chat_sheets` case uses two images, corrects the draft and checks the saved service line, undo, redo and technical overlay. The loopback CLI suite tests both image request formats, interrupted builds and a turn that needs 18 calls.
 

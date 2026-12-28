@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_sheets", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_web", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_sheets", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -1701,8 +1701,7 @@ def exercise_chat(root):
         assert provider.requests[-1]["messages"][3]["content"] == "move\nsofa"
         assert path.read_bytes() == original
         window.click(216, 162)
-        old = window.shot("chat-original")
-        assert not chat_preview(old)
+        window.wait_for("chat-original", lambda image: not chat_preview(image))
         window.click(220, 162)
         window.wait_for("chat-restored-preview", chat_preview)
         submit_chat(window, "bad edit")
@@ -1755,6 +1754,88 @@ def exercise_chat(root):
         assert not list(root.glob("home3d-*/live.sock"))
         assert read(path) == after
     assert not list(root.rglob("*.gguf"))
+
+
+def exercise_chat_web(root):
+    """Open citations, restore history, approve a researched edit, undo and stop a search."""
+    from chat_fixture import SOURCE
+    from unittest.mock import patch
+
+    path = root / "research.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original = path.read_bytes()
+    opened = root / "citation"
+    browser = root / "xdg-open"
+    browser.write_text("#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$XDG_RUNTIME_DIR/citation\"\n")
+    browser.chmod(0o700)
+
+    def web_search(window):
+        window.move(336, 741)
+        time.sleep(.25)
+        window.click(336, 741)
+
+    with Provider() as provider, provider.configured(), patch.dict(os.environ, PATH=str(root)+os.pathsep+os.environ["PATH"]):
+        with editor("research", path) as window:
+            window.click(1171, 26)
+            time.sleep(.45)
+            window.click(19, 842)   # Read only
+            web_search(window)
+            window.shot("web-enabled")
+            assert not provider.requests
+            submit_chat(window, "look up sofa clearance")
+            time.sleep(.8)
+            window.shot("web-sources")
+            assert len(provider.requests) == 3, (provider.errors, len(provider.requests))
+            assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search"}
+            assert not opened.exists()
+            window.click(319, 402)  # Inline marker
+            window.click(83, 452)   # Source title
+            assert opened.read_text().splitlines() == [SOURCE, SOURCE]
+            if shutil.which("xclip"):
+                clipboard = ["xclip", "-selection", "clipboard", "-o"]
+                window.click(178, 480)  # Copy answer
+                answer = sp.check_output(clipboard, text=True, timeout=5)
+                assert SOURCE in answer and "unsourced.example" not in answer
+                window.click(38, 210)
+                window.click(50, 337)   # Copy chat
+                transcript = sp.check_output(clipboard, text=True, timeout=5)
+                assert "look up sofa clearance" in transcript and answer in transcript
+            assert path.read_bytes() == original
+        (record,) = (root / "state").rglob("*.jsonl")
+        assert SOURCE.encode() in record.read_bytes() and b"unsourced.example" not in record.read_bytes()
+        with editor("research-reopen", path) as window:
+            window.click(1171, 26)
+            time.sleep(.9)
+            window.shot("web-reopened")
+            assert len(provider.requests) == 3
+            window.click(83, 452)
+            assert opened.read_text().splitlines() == [SOURCE, SOURCE, SOURCE]
+            submit_chat(window, "what was the source")
+            assert len(provider.requests) == 4
+            assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ
+            window.click(19, 842)
+            web_search(window)
+            submit_chat(window, "research and move sofa")
+            window.wait_for("web-preview", chat_preview)
+            assert path.read_bytes() == original
+            window.click(42, 159)
+            window.key("ctrl+s")
+            assert next(i for i in read(path)["items"] if i["id"] == 23)["pos"] == [755, 1850]
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert next(i for i in read(path)["items"] if i["id"] == 23)["pos"] == [655, 1850]
+            # Hold the isolated provider request. Stop must cancel it before
+            # any result reaches the model or the approved project.
+            sent = len(provider.requests)
+            submit_chat(window, "wait")
+            window.wait_for("web-searching", lambda _: len(provider.requests) == sent + 2)
+            assert "web_search_options" in provider.requests[-1]
+            window.click(348, 842)
+            provider.unblock.set()
+            time.sleep(.6)
+            assert len(provider.requests) == sent + 2
+            window.shot("web-stopped")
+            assert "Stopped" in record.read_text()
 
 
 def exercise_chat_live(root):
@@ -2063,7 +2144,12 @@ def exercise_chat_storage(root):
             window.wait_for("chat-record-still-pending", chat_preview)
         with editor("chat-interrupted", path) as window:
             window.click(1171, 26)
-            frame = window.wait_for("chat-record-interrupted", lambda im: contains(im, 88, 335))
+            # The restored log scrolls to the last answer. Check the visible
+            # pair without assuming a fixed vertical offset for the thumbnails.
+            def restored(frame):
+                return any(contains(frame, 88, y) and frame.getpixel((246, y))[:3] == other_color
+                           for y in range(244, 390, 8))
+            frame = window.wait_for("chat-record-interrupted", restored)
             assert not chat_preview(frame)
             assert path.read_bytes() == original
             window.click(38, 210)
@@ -4863,8 +4949,9 @@ def exercise_help(root):
             time.sleep(1)
             home = window.shot("help-start")
             window.key("F1")
-            guide = window.shot("help-guide")
-            assert delta(home, guide) > 40
+            # A software renderer may take another frame to draw the new
+            # overlay after a resize. Wait for the same visual threshold.
+            guide = window.wait_for("help-guide", lambda im: delta(home, im) > 40)
             window.key("Next")
             assert delta(guide, window.shot("help-page")) > 18
             window.key("Prior")
@@ -4882,7 +4969,11 @@ def exercise_help(root):
             window.key("ctrl+a")
             xdo("type", "--delay", "65", "no-result-here")
             time.sleep(.65)
-            assert delta(sheet, window.shot("help-empty")) > 12
+            empty = window.shot("help-empty")
+            assert delta(sheet, empty) > 12
+            window.key("ctrl+a")
+            xdo("type", "--delay", "65", "Websuche")
+            window.wait_for("help-web-search", lambda im: delta(empty, im) > 8)
             window.key("ctrl+a")
             window.key("BackSpace")
             assert delta(guide, window.shot("help-cleared")) < 3

@@ -2074,3 +2074,14 @@ Unclassified line	Unbestimmte Linie
 Separate plan symbol	Eigenes Plansymbol
 Keep the drawn angle while changing the opening in 3D.	Den gezeichneten Winkel beim Ändern der Öffnung in 3D beibehalten.
 Plan opening	Öffnung im Plan
+Web search	Websuche
+Allow this chat to look up public information through your provider. Search fees may apply.	In diesem Chat öffentliche Informationen über Ihren Anbieter suchen. Dabei können Kosten anfallen.
+Searching the web…	Web wird durchsucht…
+Searched the web	Web durchsucht
+Sources	Quellen
+Supply a single web search query.	Geben Sie eine einzelne Suchanfrage ein.
+Use a public search query of 1 to 400 characters.	Verwenden Sie eine öffentliche Suchanfrage mit 1 bis 400 Zeichen.
+Web search limit reached. Use the existing sources.	Limit für Websuchen erreicht. Verwenden Sie die vorhandenen Quellen.
+Web search is disabled for this chat.	Die Websuche ist für diesen Chat deaktiviert.
+Search the web	Im Web suchen
+In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	Aktivieren Sie im Assistenten die Websuche, um mit einem kompatiblen Modell öffentliche Informationen zu finden. Öffnen Sie eine nummerierte Quelle, um die Angaben zu prüfen, bevor Sie Änderungen übernehmen.

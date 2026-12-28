@@ -86,6 +86,9 @@ impl Saved {
         }
         // Jobs and editable previews are deliberately never serialized.
         for turn in &mut turns {
+            if !chat::search::valid_sources(&turn.sources) {
+                turn.sources.clear();
+            }
             match turn.status {
                 Status::Running => {
                     turn.status = Status::Stopped;
@@ -438,6 +441,32 @@ mod tests {
         assert!(untitled.current().saved.is_none());
         reopened.remove();
         assert!(!file.path.exists());
+    }
+
+    #[test]
+    fn chat_restores_source_links_without_granting_permission_to_search() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().to_path_buf();
+        let mut s = Sessions::open(Some(dir.clone()), false);
+        let mut t = turn("Find an oak table.", Status::Answered);
+
+        t.sources.push(chat::search::Source {
+            title: "Model A".into(),
+            url: "https://furniture.example/desk".into(),
+        });
+        s.current().web_search = true;
+        s.current().entries.push(t);
+        s.save();
+        let mut reopened = Sessions::open(Some(dir), false);
+        assert!(!reopened.current().web_search);
+        let entries = reopened.current().saved.as_ref().unwrap().load().unwrap();
+        assert_eq!(entries[0].sources[0].title, "Model A");
+
+        s.current().entries[0].sources[0].url = "file:///private.txt".into();
+        s.save();
+        let saved = s.current().saved.as_ref().unwrap().load().unwrap();
+        assert!(saved[0].sources.is_empty());
+        assert_eq!(saved[0].exchange.answer, "Answer");
     }
 
     #[test]

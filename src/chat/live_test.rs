@@ -37,6 +37,7 @@ fn live_provider_revision() {
             history,
             question,
             images: &[],
+            web_search: false,
             live_preview: false,
             pending,
             read_only: false,
@@ -44,7 +45,7 @@ fn live_provider_revision() {
         };
         let mut streamed = String::new();
         let reply = ask(request, &stop, |event| match event {
-            Progress::Preview(_) => unreachable!(),
+            Progress::Preview(_) | Progress::Searching => unreachable!(),
             Progress::BeginReply => streamed.clear(),
             Progress::Text(piece) => streamed.push_str(&piece),
             Progress::Tool { name, error } => println!("Tool {name} accepted {}", error.is_none()),
@@ -153,6 +154,7 @@ fn live_provider_floor_plan() {
             history: &history,
             question: "Oui",
             images: &[],
+            web_search: false,
             live_preview: true,
             pending: &[],
             read_only: false,
@@ -197,7 +199,7 @@ fn live_provider_image_plan() {
     let result=ask(Request{
         profile:&profile,key:None,project:&home,level:0,selection:&[],history:&[],
         question:"Build the following plan from the attached drawing. Scale is 10 mm per pixel, including the margins. Use the visible wall positions and gaps. Leave it unfurnished.",
-        images:std::slice::from_ref(&image),live_preview:true,pending:&[],read_only:false,language:"English"
+        images:std::slice::from_ref(&image),web_search:false,live_preview:true,pending:&[],read_only:false,language:"English"
     },&AtomicBool::new(false),|event| match event {
         Progress::Preview(frame)=>println!("Image preview: {} edits",frame.edits),
         Progress::Tool{name,error}=>println!("Tool {name} accepted {}",error.is_none()),
@@ -258,6 +260,7 @@ fn related_references_are_reused_or_replaced_together_in_both_protocols() {
                 history: &past,
                 question: "Seven metres",
                 images: new_image,
+                web_search: false,
                 live_preview: false,
                 pending: &[],
                 read_only: false,
@@ -298,6 +301,7 @@ fn related_references_are_reused_or_replaced_together_in_both_protocols() {
             history: &history,
             question: "New topic",
             images: &[],
+            web_search: false,
             live_preview: false,
             pending: &[],
             read_only: false,
@@ -323,6 +327,7 @@ fn creating_an_apartment_streams_valid_stages_only_on_initial_build() {
         history: &[],
         question: "A T3",
         images: &[],
+        web_search: false,
         live_preview: true,
         pending: &[],
         read_only: false,
@@ -397,7 +402,7 @@ fn live_provider_furniture() {
     let result=ask(Request{
         profile:&profile,key:None,project:&home,level:0,selection:&[],history:&[],
         question:"Reproduis le meuble de la photo dans la pièce, y compris les détails visibles et les textures. Dimensions fermé 30 × 30 × 80 cm. Respecte la pose de la photo et garde un exemplaire dans mon catalogue.",
-        images:std::slice::from_ref(&image),live_preview:true,pending:&[],read_only:false,language:"French"
+        images:std::slice::from_ref(&image),web_search:false,live_preview:true,pending:&[],read_only:false,language:"French"
     },&stop,|event| match event {
         Progress::Preview(_)=>stages+=1,
         Progress::Tool{name,error}=>println!("Tool {name} accepted {}",error.is_none()),
