@@ -6,6 +6,8 @@ fn visibility_round_trips_and_tracks_history_without_removing_objects() {
     let item = p.add_item(0, "sofa", pt(1700., 1800.)).unwrap();
     let note = p.id();
     p.levels[0].notes.push(Note {
+        connection: None,
+        code: None,
         style: Default::default(),
         id: note,
         hidden: false,
@@ -81,6 +83,8 @@ fn groups_lights_stairs_drawings_and_clipboard_use_the_visible_objects() {
     let lamp = p.add_item(0, "lamp", pt(3000., 1800.)).unwrap();
     let label = p.id();
     p.levels[0].notes.push(Note {
+        connection: None,
+        code: None,
         style: Default::default(),
         id: label,
         hidden: false,

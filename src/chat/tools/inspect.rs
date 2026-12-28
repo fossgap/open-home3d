@@ -64,7 +64,11 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
         if !q.accepts("furniture", i.id, &format!("{} {}", item_kind(i), i.name)) {
             return None;
         }
-        let room = l.rooms.iter().find(|r| r.contains(i.pos)).map(|r| r.id);
+        let room = l
+            .rooms
+            .iter()
+            .find(|r| r.contains(i.room_point()))
+            .map(|r| r.id);
         if q.room.is_some() && q.room != room {
             return None;
         }
@@ -81,7 +85,7 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
         .filter(|r| q.room.is_none_or(|id| id == r.id) && q.accepts("room", r.id, &r.name))
         .map(|r| json!({
             "type": "room", "id": r.id, "name": brief(&r.name),
-            "center": r.center(), "area_m2": r.area(),
+            "center": r.center(), "area_m2": r.area(),"outdoor":r.outdoor,"floor_visible":!r.floor_hidden,
             "points": r.points.iter().take(96).collect::<Vec<_>>(), "point_count": r.points.len(),
             "walls": r.boundary.iter().take(96).collect::<Vec<_>>(), "void_count": r.voids.len(),
             "floor": surface(&r.surface), "ceiling": r.ceiling.as_ref().map(surface),
@@ -90,14 +94,18 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
             "layouts": r.layouts.iter().map(|layout| brief(&layout.name)).collect::<Vec<_>>()
         }));
     let adjacent = |w: &Wall| {
-        q.room
-            .is_none_or(|id| l.room(id).is_some_and(|r| r.boundary.contains(&w.id)))
+        q.room.is_none_or(|id| {
+            l.room(id).is_some_and(|r| {
+                r.boundary.contains(&w.id) || w.fitted_front && r.contains((w.a + w.b) * 0.5)
+            })
+        })
     };
     let walls = l.walls.iter()
         .filter(|w| q.accepts("wall", w.id, "wall") && adjacent(w))
         .map(|w| json!({
             "type": "wall", "id": w.id, "a": w.a, "b": w.b, "length": w.length(),
             "thickness": w.thickness, "height": w.height, "end_height": w.end_height,
+            "fitted_front": w.fitted_front, "open_divider": w.divider(),
             "arc": w.arc, "locked": w.locked, "left": surface(w.left.as_ref().unwrap_or(&w.surface)),
             "right": surface(w.right.as_ref().unwrap_or(&w.surface)),
             "openings": w.openings.iter().take(48).map(|o| o.id).collect::<Vec<_>>()
@@ -111,7 +119,8 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
             json!({
                 "type": "opening", "wall": w.id, "id": o.id, "kind": o.kind,
                 "width": o.width, "height": o.height, "offset": o.offset,
-                "sill": o.sill, "flip": o.flip, "settings": o.joinery
+                "sill": o.sill, "flip": o.flip, "settings": o.joinery,
+                "fitted_front": w.fitted_front, "open_divider": w.divider()
             })
         });
     let notes = l
@@ -124,7 +133,7 @@ fn inspect(l: &Level, q: &Query) -> Result<Value> {
         })
         .map(|n| {
             json!({
-                "type":"note","id":n.id,"text":brief(&n.text),"at":n.pos,"end":n.end,"style":n.style
+                "type":"note","id":n.id,"text":brief(&n.text),"at":n.pos,"end":n.end,"style":n.style,"connection":n.connection,"code":n.code,"points":n.path(l)
             })
         });
     q.page(
@@ -162,7 +171,7 @@ pub(super) fn call(
                 .iter()
                 .skip(offset)
                 .take(page)
-                .map(|r| json!({"id":r.id,"name":brief(&r.name),"area_m2":r.area()}))
+                .map(|r| json!({"id":r.id,"name":brief(&r.name),"area_m2":r.area(),"outdoor":r.outdoor,"floor_visible":!r.floor_hidden}))
                 .collect::<Vec<_>>();
             let items = l
                 .items
@@ -172,9 +181,9 @@ pub(super) fn call(
                 .map(|i| json!({"id":i.id,"name":brief(&i.name),"kind":item_kind(i),"assembled":furniture::Design::is_assembly(i)}))
                 .collect::<Vec<_>>();
             Ok(json!({
-                "name":brief(&p.name),"active_level":p.levels[active].id,"selected":selected,
+                "name":brief(&p.name),"north":p.sun.north,"active_level":p.levels[active].id,"selected":selected,
                 "selection_count":selection.len(),"pending_edits":staged,
-                "levels":p.levels.iter().map(|floor|json!({"id":floor.id,"name":brief(&floor.name),"elevation":floor.elevation,"area_m2":floor.area()})).collect::<Vec<_>>(),
+                "levels":p.levels.iter().map(|floor|json!({"id":floor.id,"name":brief(&floor.name),"elevation":floor.elevation,"area_m2":floor.area(),"outdoor_m2":floor.outdoor_area()})).collect::<Vec<_>>(),
                 "level":l.id,"layers":l.layers,"room_count":l.rooms.len(),"rooms":rooms,
                 "furniture_count":l.items.len(),"items":items,"wall_count":l.walls.len(),
                 "next_offset":(count > offset.saturating_add(page)).then(||offset+page),

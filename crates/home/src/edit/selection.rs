@@ -100,7 +100,7 @@ impl Project {
                     l.notes
                         .iter()
                         .filter(|n| ids.contains(&n.id))
-                        .flat_map(|n| [n.pos, n.end.unwrap_or(n.pos)]),
+                        .flat_map(|n| n.vertices()),
                 )
                 .chain(
                     l.items
@@ -157,6 +157,17 @@ impl Project {
         }
         for n in &mut dst.notes {
             if ids.contains(&n.id) {
+                if let Some(link) = &mut n.connection {
+                    if link.from.is_some_and(|id| !ids.contains(&id)) {
+                        link.from = None;
+                    }
+                    if link.to.is_some_and(|id| !ids.contains(&id)) {
+                        link.to = None;
+                    }
+                    for p in &mut link.via {
+                        *p = transform(n.pos + *p) - transform(n.pos);
+                    }
+                }
                 n.pos = transform(n.pos);
                 if let Some(end) = &mut n.end {
                     *end = transform(*end);

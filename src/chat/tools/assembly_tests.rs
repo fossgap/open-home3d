@@ -34,7 +34,7 @@ fn photo_build_and_partial_revisions_replay_and_share_no_pixels() {
     .unwrap();
     let mut ws = workspace(&p);
     let image = picture();
-    ws.image = Some(&image);
+    ws.images = std::slice::from_ref(&image);
     let pixel = ws
         .call("sample_material", r#"{"sample":[0.08,0.04,0.30,0.4]}"#)
         .unwrap();
@@ -58,7 +58,7 @@ fn photo_build_and_partial_revisions_replay_and_share_no_pixels() {
             .iter()
             .any(|entry| entry["kind"] == first["furniture"]["catalogue_kind"])
     );
-    ws.image = None;
+    ws.images = &[];
     let info = ws
         .call("inspect_furniture", &json!({"id":id,"limit":1}).to_string())
         .unwrap();
@@ -133,7 +133,7 @@ fn construction_is_scoped_to_approved_tools_and_explicit_images() {
             .is_err()
     );
     let image = picture();
-    ws.image = Some(&image);
+    ws.images = std::slice::from_ref(&image);
     ws.editable = false;
     assert!(ws.call("build_furniture", &create.to_string()).is_err());
     let names = |edit, img| {
@@ -195,7 +195,7 @@ fn live_stages_are_private_and_aligned_to_the_final_piece() {
     let p = Project::blank();
     let mut ws = workspace(&p);
     let image = picture();
-    ws.image = Some(&image);
+    ws.images = std::slice::from_ref(&image);
     ws.call("build_furniture", &console().to_string()).unwrap();
     let ready = ws.proposal.unwrap().ready;
     let profile = chat::config::Profile::default();
@@ -207,7 +207,7 @@ fn live_stages_are_private_and_aligned_to_the_final_piece() {
         selection: &[],
         history: &[],
         question: "Build this",
-        image: Some(&image),
+        images: std::slice::from_ref(&image),
         live_preview: true,
         pending: &[],
         read_only: false,
@@ -235,7 +235,7 @@ fn two_builds_can_be_revised_independently_without_intermediate_catalogue_entrie
     let source = Project::blank();
     let mut ws = workspace(&source);
     let image = picture();
-    ws.image = Some(&image);
+    ws.images = std::slice::from_ref(&image);
     let mut table = console();
     let a = ws.call("build_furniture", &table.to_string()).unwrap()["furniture"]["id"]
         .as_u64()
@@ -249,7 +249,7 @@ fn two_builds_can_be_revised_independently_without_intermediate_catalogue_entrie
     let old_model = stage.levels[0].item(a).unwrap().model.clone().unwrap();
     let adjust = json!({"id":a,"materials":[{"name":"birch","finish":"oak","roughness":0.44}],
         "parts":[{"name":"tray","extension":50}]});
-    ws.image = None;
+    ws.images = &[];
     ws.call("build_furniture", &adjust.to_string()).unwrap();
     let ready = ws.proposal.unwrap().ready;
     assert_eq!(ready.commands.len(), 2);
@@ -271,7 +271,7 @@ fn revising_a_resized_one_off_retires_just_its_own_unused_generated_assets() {
         .unwrap();
     let image = picture();
     let mut ws = workspace(&source);
-    ws.image = Some(&image);
+    ws.images = std::slice::from_ref(&image);
     let mut table = console();
     table["angle"] = json!(90.);
     table["catalogue"] = json!(false);

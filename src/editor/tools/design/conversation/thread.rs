@@ -403,8 +403,8 @@ impl Sessions {
                     if thread.entries.is_empty()
                         && thread.saved.is_none()
                         && thread.text.is_empty()
-                        && thread.image.is_none()
-                        && thread.loading.is_none()
+                        && thread.images.is_empty()
+                        && thread.loading.is_empty()
                     {
                         thread.focus = true;
                     } else {
@@ -448,7 +448,7 @@ impl Thread {
         } else {
             "Which room has the most space?"
         };
-        let examples = if self.image.is_some() && profile.tools && !self.read_only {
+        let examples = if !self.images.is_empty() && profile.tools && !self.read_only {
             [
                 "Recreate this piece with its finishes.",
                 "Build this floor plan.",
@@ -497,7 +497,7 @@ impl Thread {
         let mut submit = false;
         let mut interrupt = false;
         let mut pick = false;
-        let hint = if self.image.is_some() {
+        let hint = if !self.images.is_empty() {
             self.image_prompt(profile, review)
         } else if review {
             "Ask for a revision…"
@@ -543,8 +543,9 @@ impl Thread {
                     self.focus = false;
                 }
             });
-        let can_send =
-            self.loading.is_none() && (!self.text.trim().is_empty() || self.image.is_some());
+        let can_send = self.image_error.is_none()
+            && self.loading.is_empty()
+            && (!self.text.trim().is_empty() || !self.images.is_empty());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.;
             if review {
@@ -568,8 +569,8 @@ impl Thread {
                 } else {
                     submit |= ui.add_enabled_ui(can_send, |ui| primary(ui, "Send")).inner.clicked();
                 }
-                let attach = ui.add_enabled_ui(!busy, |ui| {
-                    control(ui, "Attach image", "", self.image.is_some(), false)
+                let attach = ui.add_enabled_ui(!busy && self.can_attach(), |ui| {
+                    control(ui, "Attach image", "", !self.images.is_empty(), false)
                 });
                 pick = attach.inner.on_hover_text(tr("Attach image   ·   Drop or paste a PNG, JPEG or WebP")).clicked();
             });
@@ -598,17 +599,25 @@ impl Thread {
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         ui.label(RichText::new(tr("You")).font(bold(13.)).color(NAVY));
-                        if let Some(image) = &t.exchange.image {
-                            let texture = t.thumbnail.get_or_insert_with(|| {
-                                images::texture(ui.ctx(), image.thumbnail())
+                        if !t.exchange.images.is_empty() {
+                            if t.thumbnails.len() != t.exchange.images.len() {
+                                t.thumbnails = t
+                                    .exchange
+                                    .images
+                                    .iter()
+                                    .map(|image| images::texture(ui.ctx(), image.thumbnail()))
+                                    .collect();
+                            }
+                            ui.horizontal(|ui| {
+                                let count = t.thumbnails.len() as f32;
+                                let width = (ui.available_width()
+                                    - ui.spacing().item_spacing.x * (count - 1.))
+                                    / count;
+                                for (image, texture) in t.exchange.images.iter().zip(&t.thumbnails)
+                                {
+                                    images::thumbnail(ui, image, texture, vec2(width, 106.), view);
+                                }
                             });
-                            images::thumbnail(
-                                ui,
-                                image,
-                                texture,
-                                vec2(ui.available_width(), 106.),
-                                view,
-                            );
                         }
                         ui.add(
                             egui::Label::new(RichText::new(&t.exchange.question).color(INK))
@@ -663,13 +672,17 @@ impl Thread {
                         && t.incomplete
                         && t.status == Status::PendingReview
                         && self.text.trim().is_empty()
-                        && self.image.is_none()
+                        && self.images.is_empty()
+                        && self.loading.is_empty()
+                        && self.image_error.is_none()
                         && ui.small_button(tr("Continue")).clicked()
                     {
                         resume = true;
                     }
                     if !busy
-                        && self.image.is_none()
+                        && self.images.is_empty()
+                        && self.loading.is_empty()
+                        && self.image_error.is_none()
                         && self.text.is_empty()
                         && index + 1 == len
                         && matches!(
@@ -682,10 +695,7 @@ impl Thread {
                         retry = true;
                     }
                     if !busy && ui.small_button(tr("Edit prompt")).clicked() {
-                        edit = Some((
-                            t.exchange.question.clone(),
-                            t.exchange.image.clone().zip(t.thumbnail.clone()),
-                        ));
+                        edit = Some((t.exchange.question.clone(), t.exchange.images.clone()));
                     }
                     if !t.exchange.answer.is_empty() && ui.small_button(tr("Copy")).clicked() {
                         ui.ctx().copy_text(t.exchange.answer.clone());
@@ -693,21 +703,22 @@ impl Thread {
                 });
             });
         }
-        if let Some((prompt, image)) = edit {
-            self.text = prompt;
-            self.loading = None;
-            self.image_error = None;
-            self.image = image.map(|(image, texture)| Picture { image, texture });
-            self.focus = true;
-        }
         if retry && let Some(previous) = self.entries.pop() {
-            self.text = previous.exchange.question;
-            self.image = previous
-                .exchange
-                .image
-                .zip(previous.thumbnail)
-                .map(|(image, texture)| Picture { image, texture });
+            edit = Some((previous.exchange.question, previous.exchange.images));
             self.read_only = previous.read_only;
+        }
+        if let Some((prompt, images)) = edit {
+            self.text = prompt;
+            self.loading.clear();
+            self.image_error = None;
+            self.images = images
+                .into_iter()
+                .map(|image| Picture {
+                    texture: images::texture(ui.ctx(), image.thumbnail()),
+                    image,
+                })
+                .collect();
+            self.focus = true;
         }
         if resume {
             self.text = tr(
@@ -742,7 +753,13 @@ fn tool_name(name: &str) -> &'static str {
         "list_catalog" => "Searched library",
         "plan_layout" => "Planned layout",
         "create_apartment" => "Designed apartment",
-        "draw_plan" => "Drew floor plan",
+        "draw_plan" | "draw_measured_plan" => "Drew floor plan",
+        "draw_outdoor" => "Drew outdoor area",
+        "install_fixtures" => "Placed fixtures",
+        "draw_connections" => "Connected fixtures",
+        "adjust_openings" | "correct_drawing" => "Corrected drawing",
+        "review_drawing" => "Checked drawing",
+        "inspect_sheet" => "Measured reference",
         "trace_plan" => "Traced image",
         "build_furniture" => "Built furniture",
         "inspect_furniture" => "Inspected furniture parts",

@@ -36,7 +36,7 @@ fn live_provider_revision() {
             selection: &[],
             history,
             question,
-            image: None,
+            images: &[],
             live_preview: false,
             pending,
             read_only: false,
@@ -77,7 +77,7 @@ fn live_provider_revision() {
     };
     verify(&draft.draft, "Quiet studio");
     let history = [Exchange {
-        image: None,
+        images: vec![],
         question: first.into(),
         answer,
         outcome: "Preview awaiting approval.".into(),
@@ -137,7 +137,7 @@ fn live_provider_floor_plan() {
     let profile = test_profile();
     let home = Project::blank();
     let history = [Exchange {
-        image:None,
+        images:vec![],
         question:"Creer un T3 complètement aménagé".into(),
         answer:"Le projet est vide. Quelle surface souhaitez-vous pour votre T3 ? Je vous propose environ 65 m², avec un séjour-cuisine, deux chambres, une salle de bains, un WC séparé et des rangements, entièrement meublés. Je pars sur cette base ?".into(),
         outcome:"Answer only. No changes were made by this turn.".into(),
@@ -152,7 +152,7 @@ fn live_provider_floor_plan() {
             selection: &[],
             history: &history,
             question: "Oui",
-            image: None,
+            images: &[],
             live_preview: true,
             pending: &[],
             read_only: false,
@@ -197,7 +197,7 @@ fn live_provider_image_plan() {
     let result=ask(Request{
         profile:&profile,key:None,project:&home,level:0,selection:&[],history:&[],
         question:"Build the following plan from the attached drawing. Scale is 10 mm per pixel, including the margins. Use the visible wall positions and gaps. Leave it unfurnished.",
-        image:Some(&image),live_preview:true,pending:&[],read_only:false,language:"English"
+        images:std::slice::from_ref(&image),live_preview:true,pending:&[],read_only:false,language:"English"
     },&AtomicBool::new(false),|event| match event {
         Progress::Preview(frame)=>println!("Image preview: {} edits",frame.edits),
         Progress::Tool{name,error}=>println!("Tool {name} accepted {}",error.is_none()),
@@ -222,17 +222,19 @@ fn live_provider_image_plan() {
 }
 
 #[test]
-fn one_reference_is_reused_or_replaced_in_both_protocols() {
+fn related_references_are_reused_or_replaced_together_in_both_protocols() {
     let source = reference();
+    let detail = image::RgbaImage::from_pixel(210, 330, image::Rgba([61, 84, 93, 255]));
+    let detail = Attachment::decode(&exchange::png(&detail).unwrap()).unwrap();
     let home = Project::blank();
     let past = [
         Exchange {
-            image: Some(source.clone()),
+            images: vec![source.clone()],
             question: "First".into(),
             ..Default::default()
         },
         Exchange {
-            image: Some(source.clone()),
+            images: vec![source.clone(), detail.clone()],
             question: "Second".into(),
             ..Default::default()
         },
@@ -246,7 +248,7 @@ fn one_reference_is_reused_or_replaced_in_both_protocols() {
             api,
             ..Default::default()
         };
-        for new_image in [Some(&source), None] {
+        for new_image in [std::slice::from_ref(&source), &[]] {
             let req = Request {
                 profile: &profile,
                 key: None,
@@ -255,17 +257,27 @@ fn one_reference_is_reused_or_replaced_in_both_protocols() {
                 selection: &[],
                 history: &past,
                 question: "Seven metres",
-                image: new_image,
+                images: new_image,
                 live_preview: false,
                 pending: &[],
                 read_only: false,
                 language: "",
             };
             let (m, active) = messages(&req).unwrap();
-            assert!(active.is_some());
-            let i = if new_image.is_some() { 7 } else { 3 };
+            let expected = if new_image.is_empty() { 2 } else { 1 };
+            assert_eq!(active.len(), expected);
+            let i = if !new_image.is_empty() { 7 } else { 3 };
             assert_eq!(m[1]["content"], "First");
             assert_eq!(m.iter().filter(|v| v["content"].is_array()).count(), 1);
+            assert_eq!(m[i]["content"].as_array().unwrap().len(), expected + 1);
+            if new_image.is_empty() {
+                assert!(m[i]["content"][2].to_string().contains(&detail.data_url()));
+            } else {
+                assert!(
+                    !m.iter()
+                        .any(|message| message.to_string().contains(&detail.data_url()))
+                );
+            }
             let image = &m[i]["content"][1];
             if profile.responses() {
                 assert_eq!(image["type"], "input_image");
@@ -285,7 +297,7 @@ fn one_reference_is_reused_or_replaced_in_both_protocols() {
             selection: &[],
             history: &history,
             question: "New topic",
-            image: None,
+            images: &[],
             live_preview: false,
             pending: &[],
             read_only: false,
@@ -293,7 +305,7 @@ fn one_reference_is_reused_or_replaced_in_both_protocols() {
         };
         let (m, image) = messages(&req).unwrap();
         assert_eq!(m.len(), 2);
-        assert!(image.is_none());
+        assert!(image.is_empty());
     }
 }
 
@@ -310,7 +322,7 @@ fn creating_an_apartment_streams_valid_stages_only_on_initial_build() {
         selection: &[],
         history: &[],
         question: "A T3",
-        image: None,
+        images: &[],
         live_preview: true,
         pending: &[],
         read_only: false,
@@ -385,7 +397,7 @@ fn live_provider_furniture() {
     let result=ask(Request{
         profile:&profile,key:None,project:&home,level:0,selection:&[],history:&[],
         question:"Reproduis le meuble de la photo dans la pièce, y compris les détails visibles et les textures. Dimensions fermé 30 × 30 × 80 cm. Respecte la pose de la photo et garde un exemplaire dans mon catalogue.",
-        image:Some(&image),live_preview:true,pending:&[],read_only:false,language:"French"
+        images:std::slice::from_ref(&image),live_preview:true,pending:&[],read_only:false,language:"French"
     },&stop,|event| match event {
         Progress::Preview(_)=>stages+=1,
         Progress::Tool{name,error}=>println!("Tool {name} accepted {}",error.is_none()),

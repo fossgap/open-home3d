@@ -184,9 +184,40 @@ impl Network {
         self.keys.entry(key).or_default().push(i);
         i
     }
+    /// At a tee the thick wall must finish at the outside face of its
+    /// neighbour. Extending it by its own radius would create a solid
+    /// spur behind the thinner wall, inside the adjacent room.
+    fn trim_joints(&mut self, walls: &mut [Wall]) {
+        for w in walls {
+            if w.fitted_front {
+                w.end_overlap = Some([0.; 2]);
+                continue;
+            }
+            let axis = (w.b - w.a).normalize_or_zero();
+            let mut caps = [1.0_f64; 2];
+            for (end, p) in [w.a, w.b].into_iter().enumerate() {
+                let node = self.node(p);
+                for e in &self.out[node] {
+                    if e.id == w.id || e.half * 2. >= w.thickness || e.half <= 2.5 {
+                        continue;
+                    }
+                    let other = (self.coords[e.end] - p).normalize_or_zero();
+                    let dot = other.dot(axis).abs();
+                    if dot < 0.001 {
+                        caps[end] = caps[end].min(e.half * 2. / w.thickness);
+                    } else if dot > 0.99999 {
+                        caps[end] = 0.;
+                    }
+                }
+            }
+            w.end_overlap = (caps != [1., 1.]).then_some(caps);
+        }
+    }
+
     fn build(walls: &[Wall]) -> Result<Self> {
         let segs: Vec<_> = walls
             .iter()
+            .filter(|w| !w.fitted_front)
             .flat_map(|w| {
                 w.spans().map(move |(a, b)| Span {
                     a,
@@ -318,6 +349,21 @@ impl Network {
                     let b = (center[(k + 1) % n] - p).normalize_or_zero();
                     let x = p + a.perp() * path[prev].1.half;
                     let y = p + b.perp() * path[k].1.half;
+                    // Collinear runs of different thickness meet at a step.
+                    // A midpoint would taper both faces all the way to their
+                    // next corners, changing floor spans and usable area.
+                    if a.dot(b) > 1. - 1e-10 && x.distance(y) > JOIN {
+                        for corner in [x, y] {
+                            if points
+                                .last()
+                                .is_none_or(|q: &Point| q.distance(corner) > JOIN)
+                            {
+                                points.push(corner);
+                            }
+                        }
+                        boundary.push(path[k].1.id);
+                        continue;
+                    }
                     let corner = match intersection(x, x + a, y, y + b) {
                         Some((t, _)) if t.abs() < 8. * path[k].1.half.max(path[prev].1.half) => {
                             x + a * t
@@ -384,7 +430,9 @@ impl Project {
         for wall in &l.walls {
             wall.validate()?
         }
-        let faces = Network::build(&l.walls)?.faces(|_, _, _| {});
+        let mut network = Network::build(&l.walls)?;
+        let faces = network.faces(|_, _, _| {});
+        network.trim_joints(&mut self.levels[level].walls);
         let old = std::mem::take(&mut self.levels[level].rooms);
         // Trace order depends on the direction of a wall. Reserve unchanged
         // boundaries before assigning split or merged faces. Otherwise a new
@@ -583,9 +631,26 @@ pub fn collisions(l: &Level, item: &Item) -> Vec<String> {
             warnings.push(format!("Overlaps {}", other.name))
         }
     }
+    warnings.extend(wall_clearance(l, item, &l.walls));
+    warnings
+}
+
+/// Check just the modified walls when the furniture stays put.
+pub(crate) fn wall_clearance<'a>(
+    l: &Level,
+    item: &Item,
+    walls: impl IntoIterator<Item = &'a Wall>,
+) -> Vec<String> {
+    let mut warnings = Vec::new();
+    if item.walkable() && item.elevation < 65. {
+        return warnings;
+    }
     let empty = ThroughCuts::default();
     let projected = item.mount.is_some().then(|| l.through_cuts());
-    for w in &l.walls {
+    for w in walls {
+        if w.divider() {
+            continue;
+        }
         if item.elevation >= w.height.max(w.height_at(w.length())) - 0.01 {
             continue;
         }

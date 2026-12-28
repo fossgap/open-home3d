@@ -14,6 +14,35 @@ pub enum DoorStyle {
     Folding,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WindowSash {
+    #[default]
+    Fixed,
+    Casement,
+    TiltTurn,
+}
+impl WindowSash {
+    fn fixed(&self) -> bool {
+        *self == Self::Fixed
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shutter {
+    #[default]
+    None,
+    Manual,
+    Motorized,
+    Remote,
+}
+impl Shutter {
+    fn absent(&self) -> bool {
+        *self == Self::None
+    }
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Joinery {
@@ -22,12 +51,25 @@ pub struct Joinery {
     pub style: DoorStyle,
     pub right: bool,
     pub glazed: bool,
+    #[serde(skip_serializing_if = "WindowSash::fixed")]
+    pub sash: WindowSash,
+    /// Height from the sill to the horizontal bar above the fixed lower glazing.
+    #[serde(skip_serializing_if = "crate::joinery::no_transom")]
+    pub fixed_lower: f64,
+    #[serde(skip_serializing_if = "Shutter::absent")]
+    pub shutter: Shutter,
     /// Zero columns selects a width-dependent default.
     pub columns: u8,
     pub rows: u8,
     /// Percentage of the complete travel, from closed to fully open.
     pub open: u8,
+    /// Optional drafting pose, independent of the actual 3D leaf position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_open: Option<u8>,
     pub price: f64,
+}
+fn no_transom(height: &f64) -> bool {
+    *height == 0.
 }
 impl Default for Joinery {
     fn default() -> Self {
@@ -36,9 +78,13 @@ impl Default for Joinery {
             style: DoorStyle::Hinged,
             right: false,
             glazed: false,
+            sash: WindowSash::Fixed,
+            fixed_lower: 0.,
+            shutter: Shutter::None,
             columns: 0,
             rows: 1,
             open: 100,
+            plan_open: None,
             price: 0.,
         }
     }
@@ -51,11 +97,18 @@ impl Joinery {
         self.columns <= 8
             && (1..=8).contains(&self.rows)
             && self.open <= 100
+            && self
+                .plan_open
+                .is_none_or(|v| v <= 100 && !self.original && kind == OpeningKind::Door)
             && (0.0..=1e9).contains(&self.price)
+            && (0.0..=50_000.).contains(&self.fixed_lower)
+            && (kind == OpeningKind::Window
+                || (self.sash == WindowSash::Fixed && self.fixed_lower == 0.))
+            && (self.shutter == Shutter::None || kind != OpeningKind::Passage)
             && (self.original
                 || kind == OpeningKind::Door
                 || self.style == DoorStyle::Hinged
-                    && !self.right
+                    && (!self.right || self.sash != WindowSash::Fixed)
                     && !self.glazed
                     && self.open == 100)
     }
@@ -95,7 +148,14 @@ impl Leaf {
     }
     pub fn trace(&self) -> Vec<Point> {
         match self.motion {
-            Motion::Swing(_) => (0..=24).map(|k| self.at(k as f64 / 24.)[1]).collect(),
+            Motion::Swing(_) => {
+                // A partly open leaf on a plan ends its arc at the visible tip.
+                // Keep the full swing indication on a closed door.
+                let amount = if self.amount == 0. { 1. } else { self.amount };
+                (0..=24)
+                    .map(|k| self.at(amount * k as f64 / 24.)[1])
+                    .collect()
+            }
             Motion::Slide(_) => vec![self.at(0.)[0], self.at(0.)[1]],
             Motion::Return(_) => vec![],
         }
@@ -227,6 +287,46 @@ impl Opening {
                 .is_none_or(|m| m.rest.is_some() || !m.closed)
             && (self.kind == OpeningKind::Passage || self.joinery.open > 0)
     }
+    /// Conventional partly opened symbol for a side-hung window. The hinge
+    /// and opening side agree with the handle in 3D. A window is never
+    /// traversable and its symbol does not reserve a door swing on the floor.
+    pub fn window_symbol(&self, wall: &Wall) -> Option<Leaf> {
+        if self.kind != OpeningKind::Window
+            || self.joinery.sash == WindowSash::Fixed
+            || self.original().is_some()
+        {
+            return None;
+        }
+        let (start, end) = self.range();
+        let (mut hinge, mut tip) = (wall.point(start), wall.point(end));
+        if self.joinery.right {
+            std::mem::swap(&mut hinge, &mut tip);
+        }
+        let sign = if self.flip ^ self.joinery.right {
+            -1.
+        } else {
+            1.
+        };
+        Some(Leaf {
+            hinge,
+            arm: tip - hinge,
+            motion: Motion::Swing(sign * std::f64::consts::FRAC_PI_6),
+            amount: 1.,
+        })
+    }
+
+    /// Plan symbols, print and sheet comparison can preserve a door’s
+    /// drawn position even when it opens further for a visit.
+    pub fn plan_leaves(&self, wall: &Wall) -> Vec<Leaf> {
+        let mut leaves = self.leaves(wall);
+        if let Some(percent) = self.joinery.plan_open {
+            for leaf in &mut leaves {
+                leaf.amount = f64::from(percent) / 100.;
+            }
+        }
+        leaves
+    }
+
     pub fn leaves(&self, wall: &Wall) -> Vec<Leaf> {
         if self.kind != OpeningKind::Door && self.original().is_none() {
             return vec![];

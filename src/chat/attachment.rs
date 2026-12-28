@@ -5,6 +5,49 @@ use home_model::{Blueprint, Command, Point, Project, Result, exchange, storage};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, codecs::jpeg::JpegEncoder};
 use std::{io::Cursor, path::Path, sync::Arc};
 
+pub const MAX_IMAGES: usize = 4;
+pub(super) const LIMIT_MESSAGE: &str = "Attach up to four images per message.";
+
+// 1.0 stored a nullable single image. Accept that format and bound the
+// number of decoded attachments even in manually edited archives.
+#[cfg(feature = "desktop")]
+pub(super) fn read_set<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Vec<Attachment>, D::Error> {
+    use serde::de::{Error, SeqAccess, Visitor};
+    struct Set;
+    impl<'de> Visitor<'de> for Set {
+        type Value = Vec<Attachment>;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("a prepared image or list of images")
+        }
+        fn visit_unit<E: Error>(self) -> std::result::Result<Self::Value, E> {
+            Ok(Vec::new())
+        }
+        fn visit_borrowed_str<E: Error>(self, s: &'de str) -> std::result::Result<Self::Value, E> {
+            let value = serde::de::value::BorrowedStrDeserializer::<E>::new(s);
+            Ok(vec![serde::Deserialize::deserialize(value)?])
+        }
+        fn visit_seq<A: SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> std::result::Result<Self::Value, A::Error> {
+            let mut images = Vec::new();
+            while images.len() < MAX_IMAGES {
+                let Some(image) = seq.next_element()? else {
+                    return Ok(images);
+                };
+                images.push(image);
+            }
+            if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                return Err(Error::custom(LIMIT_MESSAGE));
+            }
+            Ok(images)
+        }
+    }
+    d.deserialize_any(Set)
+}
+
 const MAX_FILE: usize = 20 * 1024 * 1024;
 const MAX_SIDE: u32 = 2048;
 const INVALID: &str = "Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.";
@@ -102,7 +145,7 @@ impl Attachment {
         Self::prepare(DynamicImage::ImageRgba8(image))
     }
 
-    fn prepare(picture: DynamicImage) -> Result<Self> {
+    pub(super) fn prepare(picture: DynamicImage) -> Result<Self> {
         let picture = if picture.width().max(picture.height()) > MAX_SIDE {
             picture.thumbnail(MAX_SIDE, MAX_SIDE)
         } else {
@@ -169,6 +212,10 @@ impl Attachment {
         &self.0.thumbnail
     }
 
+    pub(super) fn encoded_len(&self) -> usize {
+        self.0.bytes.len()
+    }
+
     pub(super) fn data_url(&self) -> String {
         let mut url = format!("data:{};base64,", self.0.media);
         STANDARD.encode_string(&self.0.bytes, &mut url);
@@ -216,6 +263,29 @@ impl Attachment {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "desktop")]
+    #[test]
+    fn history_supports_legacy_images_and_enforces_the_set_limit() {
+        let bytes = exchange::png(&image::RgbaImage::from_pixel(
+            3,
+            3,
+            image::Rgba([1, 2, 3, 255]),
+        ))
+        .unwrap();
+        let data = STANDARD.encode(bytes);
+        let read = |field: &str, value: serde_json::Value| {
+            let raw =
+                serde_json::json!({field:value,"question":"","answer":"","outcome":""}).to_string();
+            serde_json::from_str::<crate::chat::Exchange>(&raw).map(|turn| turn.images.len())
+        };
+        assert_eq!(read("image", serde_json::Value::Null).unwrap(), 0);
+        assert_eq!(read("image", serde_json::json!(data)).unwrap(), 1);
+        assert_eq!(
+            read("images", serde_json::json!(vec![&data; MAX_IMAGES])).unwrap(),
+            MAX_IMAGES
+        );
+        assert!(read("images", serde_json::json!(vec![&data; MAX_IMAGES + 1])).is_err());
+    }
     #[test]
     fn jpeg_and_webp_inputs_and_bounded_photo_output() {
         let photo = image::RgbImage::from_pixel(120, 80, image::Rgb([83, 107, 117]));

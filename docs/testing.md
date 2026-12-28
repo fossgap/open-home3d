@@ -18,6 +18,8 @@ The [opt-in provider test](../src/chat/live_test.rs) ran against OpenAI’s `gpt
 
 A second test replayed the French approval “Oui” after a furnished T3 brief. GPT-6 Astra used two tools and produced four checked stages, ending with 64 edits, six spaces, 65.00 m² and 34 furnishings. The image test sent a synthetic two-room drawing at 10 mm per pixel. The resulting proposal had two rooms, two openings and 20.87 m² of usable area. The source image stayed out of the project.
 
+The [measured drawing tests](../crates/home/tests/survey.rs) check a calibrated shell, shafts, oblique boundaries, outdoor areas, fittings, labelled service routes and visitor clearance. Run `python3 scripts/test-desktop.py target/release/open-home3d --test chat_sheets` to attach two generated sheets to a local test provider, review a coordinated proposal, apply it, save, undo and redo. The original project must remain untouched until approval. [Provider integration tests](../scripts/test-assistant.py) also check image ordering, magnified details, overlay registration and recovery from an invalid drawing batch.
+
 The furniture test sent GPT-6 Astra a generated view of a cabinet, its closed measurements and a French request to reproduce the visible details. The model called `get_project` and `build_furniture`. The resulting proposal had nine named parts, four drawers, three materials and two sampled textures. The editor produced three preview stages. The piece measured 300 × 395 × 800 mm with the drawer extended. Replaying the proposal produced the same draft and left the source home unchanged. This check covers tool use and measured geometry. It does not establish an exact match to a photograph.
 
 The OpenAI-compatible Chat Completions path also worked with `gpt-4.1-mini` and an external Ollama server. A small Qwen2.5 1.5B model answered a room query and handled a rename with an explicit ID. It guessed an invalid ID in a combined request. The editor rejected that proposal. Model quality and tool support affect the results.
@@ -85,7 +87,7 @@ The [example pack check](../scripts/test-examples.py) asks for the kitchen again
 
 [Furniture arrangement tests](../crates/home/tests/arrangements.rs) verify five dining alternatives in two homes. They check office, kitchen and bedroom combinations at four wall headings, including the direction a seated user faces, the working aisle and the clearance from the headboard. They also move a counter carrying a kettle and keep a locked table or a table with a vase in place while arranging chairs.
 
-[Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for each offline `suggest` example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the 204 catalogue items and 16 palette colours.
+[Localized request checks](../crates/home/tests/requests.rs) compare the actual command arrays for each offline `suggest` example in French, German, Spanish and English. They include a fitted wardrobe, an island and kitchen run, a two-step move with a decimal comma, style scope, localized room names and negation. A separate [vocabulary test](../crates/home/src/assistant/language/local.rs) resolves every saved translation of the catalogue items and 16 palette colours.
 
 ## Keyboard help and text input
 

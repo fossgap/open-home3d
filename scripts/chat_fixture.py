@@ -10,8 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 KEY = "test-key-not-a-real-credential"
 MODEL = "fixture-chat"
-READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog", "inspect_furniture"}
-WRITE = {"draw_plan", "create_apartment", "plan_layout", "describe_edit", "propose_edits", "build_furniture"}
+READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog", "inspect_furniture", "review_drawing"}
+WRITE = {
+    "draw_plan", "draw_measured_plan", "adjust_openings", "draw_outdoor", "install_fixtures", "draw_connections",
+    "correct_drawing", "create_apartment", "plan_layout", "describe_edit", "propose_edits", "build_furniture",
+}
 
 
 def encode(value):
@@ -29,6 +32,70 @@ PLAN = {
         {"kind": "door", "at": [800, 3120], "width": 930, "toward": [800, 2000], "hinge": [1265, 3120]},
     ],
 }
+
+
+def reference_step(results):
+    """Check a multi-sheet draft, including a rejected edit and a correction."""
+    frame = {"image": 2, "origin": [20, 20], "mm_per_pixel": 10}
+    step = len(results)
+    if step == 0:
+        return "inspect_sheet", {"image": 2, "mode": "colors"}
+    if step == 1:
+        assert results[0]["pixels"][0] > 420
+        return "draw_measured_plan", {
+            "frame": {"image": 1, "origin": [10, 10], "mm_per_pixel": 20},
+            "walls": [{"points": [[10, 10], [215, 10], [215, 165], [10, 165], [10, 10]], "thickness": 100}],
+            "rooms": [{"name": "Study", "at": [0, 0], "area_m2": 12}],
+            "openings": [{"at": [110, 165], "kind": "door", "width": 900, "toward": [100, 100],
+                          "settings": {"glazed": True, "shutter": "remote"}}],
+            "spans": [{"axis": "x", "at": [75, 120], "mm": 4000}],
+            "show_dimensions": True,
+        }
+    if step == 2:
+        assert not results[-1]["applied"] and "not enclosed" in results[-1]["error"]
+        return "correct_drawing", {"changes": [{"path": "/rooms/0/at", "value": [90, 90]}]}
+    if step == 3:
+        assert not results[-1]["applied"] and not results[-1]["survey"]["check_dimensions"]
+        return "inspect_sheet", {"image": 2, "mode": "detail", "region": [10, 10, 160, 110],
+                                 "frame": frame, "overlay": "architecture"}
+    if step == 4:
+        assert results[-1]["view_pixels"] == [750, 500]
+        return "draw_outdoor", {
+            "name": "Patio", "points": [[0, 3150], [4100, 3150], [4100, 4650], [0, 4650]],
+            "area_m2": 6.15, "rails": [2], "align_edge": 0, "tile_mm": [300, 300],
+        }
+    if step == 5:
+        assert not results[-1]["applied"] and results[-1]["survey"]["outdoor_m2"] == 6.15
+        return "install_fixtures", {
+            "frame": frame, "room": "Study",
+            "items": [{"kind": "dcl", "at": [220, 170]},
+                      {"kind": "switch", "at": [25, 220], "center_height": 1100, "wall": "west"},
+                      {"kind": "wall-light-point", "at": [305, 25], "wall": "north"}],
+        }
+    if step == 6:
+        light, switch, wall = results[-1]["survey"]["installed"]
+        assert switch["center_height"] == 1100 and wall["center_height"] == 1800
+        checks = results[-1]["checks"]
+        assert checks["indoor_m2"] == 12 and checks["outdoor_m2"] == 6.15
+        assert checks["light_points_without_pinned_route"] == [light["id"], wall["id"]]
+        assert "ceiling_mounts_to_check_id_gap_mm" not in checks
+        return "draw_connections", {
+            "frame": frame,
+            "keynotes": [{"at": [75, 56], "code": "L", "text": "Wall light"}],
+            "routes": [{"name": "Study light", "from": switch["id"], "to": light["id"],
+                        "via": [[220, 220]], "system": "lighting"}],
+        }
+    if step == 7:
+        assert not results[-1]["applied"]
+        assert len(results[-1]["checks"]["light_points_without_pinned_route"]) == 1
+        return "review_drawing", {}
+    assert step == 8
+    review = results[-1]
+    assert review["indoor_m2"] == 12 and review["outdoor_m2"] == 6.15
+    assert review["no_opening_path_from_largest_room"] == []
+    assert len(review["light_points_without_pinned_route"]) == 1
+    assert len(review["routes_id_system_from_to_bends"]) == 1
+    return None
 
 
 def chest(photo):
@@ -65,20 +132,22 @@ def user_text(message, responses=False):
     content = message["content"]
     if isinstance(content, str):
         return content
-    text, image = content
-    if responses:
-        assert text["type"] == "input_text" and image["type"] == "input_image"
-        assert image["detail"] == "high"
-        url = image["image_url"]
-    else:
-        assert text["type"] == "text" and image["type"] == "image_url"
-        url = image["image_url"]["url"]
-    header, data = url.split(",", 1)
-    raw = base64.b64decode(data, validate=True)
-    assert (header == "data:image/png;base64" and raw.startswith(b"\x89PNG")) or (
-        header == "data:image/jpeg;base64" and raw.startswith(b"\xff\xd8")
-    )
-    assert b"private-metadata" not in raw
+    text, *images = content
+    assert 1 <= len(images) <= 4
+    for image in images:
+        if responses:
+            assert text["type"] == "input_text" and image["type"] == "input_image"
+            assert image["detail"] == "high"
+            url = image["image_url"]
+        else:
+            assert text["type"] == "text" and image["type"] == "image_url"
+            url = image["image_url"]["url"]
+        header, data = url.split(",", 1)
+        raw = base64.b64decode(data, validate=True)
+        assert (header == "data:image/png;base64" and raw.startswith(b"\x89PNG")) or (
+            header == "data:image/jpeg;base64" and raw.startswith(b"\xff\xd8")
+        )
+        assert b"private-metadata" not in raw
     return text["text"]
 
 
@@ -194,14 +263,29 @@ class Handler(BaseHTTPRequestHandler):
         assert data["store"] is False
         assert data["instructions"] and "messages" not in data and "previous_response_id" not in data
         vision = isinstance(data["input"][0]["content"], list)
-        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan", "sample_material"} if vision else set())
+        assert {tool["name"] for tool in data["tools"]} == READ | WRITE | ({"trace_plan", "sample_material", "inspect_sheet"} if vision else set())
         assert all(tool["type"] == "function" and not tool["strict"] for tool in data["tools"])
         messages = data["input"]
         assert messages[0]["role"] == "user"
         prompt = user_text(messages[0], responses=True)
         furniture = prompt == "build a chest"
         content = ""
-        if len(messages) == 1:
+        if prompt == "use both sheets":
+            assert len(messages[0]["content"]) == 3
+            results = [json.loads(m["output"]) for m in messages if m.get("type") == "function_call_output"]
+            views = [m for m in messages[1:] if m.get("role") == "user"]
+            assert len(views) == int(len(results) >= 4)
+            if views:
+                assert user_text(views[0], responses=True).startswith("Editor detail 1 from attachment 2")
+            action = reference_step(results)
+            if action:
+                name, arguments = action
+                items = [{"type": "function_call", "call_id": f"tool_{len(results)}", "name": name,
+                          "arguments": json.dumps(arguments)}]
+            else:
+                content = "Study, patio and lighting are ready."
+                items = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": content}]}]
+        elif len(messages) == 1:
             items = [
                 {"type": "reasoning", "encrypted_content": "opaque", "summary": []},
                 {
@@ -262,6 +346,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def turn(self, data):
         messages = data["messages"]
+        views = [m for m in messages if m["role"] == "user" and isinstance(m["content"], list)
+                 and user_text(m).startswith("Editor detail ")]
+        messages = [m for m in messages if m not in views]
         assert messages[0]["role"] == "system"
         question = max(i for i, msg in enumerate(messages) if msg["role"] == "user")
         images = [m for m in messages if m["role"] == "user" and isinstance(m["content"], list)]
@@ -269,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
         prompt = user_text(messages[question]).strip().lower()
         answers = messages[question + 1 :]
         names = {t["function"]["name"] for t in data.get("tools", [])}
-        reads = READ | ({"sample_material"} if images else set())
+        reads = READ | ({"sample_material", "inspect_sheet"} if images else set())
         assert names in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
         if not names:
             assert "tools" not in data and "Active level ID" not in messages[0]["content"]
@@ -288,6 +375,16 @@ class Handler(BaseHTTPRequestHandler):
         self.round = len(results)
         self.stream = data["stream"] and prompt != "plain json"
         provider = self.server.provider
+        if prompt == "use both sheets":
+            assert len(images) == 1 and len(images[0]["content"]) == 3
+            assert len(views) == int(len(results) >= 4)
+            if views:
+                assert user_text(views[0]).startswith("Editor detail 1 from attachment 2")
+            action = reference_step(results)
+            if action:
+                return self.calls(action)
+            return self.reply("Study, patio and lighting are ready.")
+        assert not views
         if prompt == "reject image":
             assert images
             return self.respond(400, b'{"error":"private response text"}')

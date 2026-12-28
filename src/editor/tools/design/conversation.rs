@@ -129,7 +129,7 @@ enum Status {
 struct Turn {
     exchange: Exchange,
     #[serde(skip)]
-    thumbnail: Option<egui::TextureHandle>,
+    thumbnails: Vec<egui::TextureHandle>,
     incomplete: bool,
     status: Status,
     tools: Vec<(String, Option<String>)>,
@@ -145,8 +145,8 @@ struct Thread {
     restoring: Option<Task<Vec<Turn>>>,
     entries: Vec<Turn>,
     text: String,
-    image: Option<Picture>,
-    loading: Option<Task<chat::Attachment>>,
+    images: Vec<Picture>,
+    loading: VecDeque<Task<chat::Attachment>>,
     image_error: Option<String>,
     read_only: bool,
     focus: bool,
@@ -242,18 +242,21 @@ impl Chat {
         let profile = settings.profile().clone();
         let key = settings.key();
         let thread = self.session().current();
-        if thread.text.trim().is_empty() && thread.image.is_some() {
+        if thread.text.trim().is_empty() && !thread.images.is_empty() {
             thread.text = thread.image_prompt(&profile, review).into();
         }
-        if thread.text.trim().is_empty() || thread.loading.is_some() {
+        if thread.text.trim().is_empty()
+            || thread.image_error.is_some()
+            || !thread.loading.is_empty()
+        {
             return;
         }
         let question = std::mem::take(&mut thread.text).trim().to_owned();
-        let (image, thumbnail) = thread
-            .image
-            .take()
-            .map(|p| (Some(p.image), Some(p.texture)))
-            .unwrap_or_default();
+        let (images, thumbnails): (Vec<_>, Vec<_>) = thread
+            .images
+            .drain(..)
+            .map(|p| (p.image, p.texture))
+            .unzip();
         thread.image_error = None;
         let read_only = !review && thread.read_only;
         let history: Vec<_> = thread
@@ -273,9 +276,9 @@ impl Chat {
             .rev()
             .collect();
         thread.entries.push(Turn {
-            thumbnail,
+            thumbnails,
             exchange: Exchange {
-                image: image.clone(),
+                images: images.clone(),
                 question: question.clone(),
                 ..Default::default()
             },
@@ -306,7 +309,7 @@ impl Chat {
                 selection: &selected,
                 history: &history,
                 question: &question,
-                image: image.as_ref(),
+                images: &images,
                 // The user can switch Live on or off mid-turn. Hidden results
                 // stay private and only the latest can be redisplayed.
                 live_preview: profile.tools && !read_only,
@@ -465,8 +468,8 @@ impl Editor {
                 sessions.threads.iter().any(|t| {
                     t.unsaved
                         || !t.text.trim().is_empty()
-                        || t.image.is_some()
-                        || t.loading.is_some()
+                        || !t.images.is_empty()
+                        || !t.loading.is_empty()
                 })
             })
     }

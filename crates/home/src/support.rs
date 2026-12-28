@@ -39,6 +39,8 @@ impl Item {
                     | "chandelier"
                     | "track"
                     | "flush"
+                    | "dcl"
+                    | "soffit"
                     | "ceiling-fan"
                     | "smoke-alarm"
                     | "hanging-plant"
@@ -111,9 +113,31 @@ impl Level {
                 r.ceiling_line(self)(p)
             })
     }
+    /// Underside of the actual ceiling or the lower soffit at the
+    /// mounting point. An unroofed terrace has no mounting surface.
+    pub(crate) fn overhead_plane(&self, item: &Item) -> Option<f64> {
+        let room = self.rooms.iter().find(|r| r.contains(item.pos))?;
+        room.ceiling.as_ref()?;
+        let ceiling = room.ceiling_line(self)(item.pos);
+        if item.kind == "soffit" {
+            return Some(ceiling);
+        }
+        Some(
+            self.items
+                .iter()
+                .filter(|other| {
+                    other.kind == "soffit" && other.id != item.id && other.contains(item.pos)
+                })
+                .map(|i| i.elevation)
+                .fold(ceiling, f64::min),
+        )
+    }
     pub(crate) fn drop_height(&self, i: &Item) -> f64 {
         if i.overhead() {
-            return (self.ceiling_at(i.pos) - i.height).max(0.);
+            let plane = self
+                .overhead_plane(i)
+                .unwrap_or_else(|| self.ceiling_at(i.pos));
+            return (plane - i.height).max(0.);
         }
         if i.tabletop() {
             return self.support_at(i).map_or(0., |s| s.elevation + s.height);

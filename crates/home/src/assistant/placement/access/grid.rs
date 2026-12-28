@@ -7,7 +7,7 @@ use crate::footprint::Pad;
 /// circular 160 mm visitor at the midpoint.
 pub(super) struct Grid {
     start: Point,
-    pitch: f64,
+    pub(super) pitch: f64,
     pub width: usize,
     pub count: usize,
     pub radius: f64,
@@ -16,26 +16,29 @@ pub(super) struct Grid {
 impl Grid {
     pub fn new(room: &Room) -> Option<Self> {
         let (lo, hi) = bounds(room.points.iter().copied())?;
+        Some(Self::between(lo, hi, 125., 195.))
+    }
+
+    pub(super) fn between(lo: Point, hi: Point, mut pitch: f64, radius: f64) -> Self {
         let size = hi - lo;
-        let mut pitch = 125.;
         loop {
             let width = ((size.x / pitch).ceil() as usize).max(1);
             let height = ((size.y / pitch).ceil() as usize).max(1);
             let count = width * height;
             if count <= 131_072 {
-                return Some(Self {
+                return Self {
                     start: lo + Point::splat(pitch * 0.5),
                     pitch,
                     width,
                     count,
-                    radius: (pitch * 0.5).hypot(160.).max(195.),
-                });
+                    radius: (pitch * 0.5).hypot(160.).max(radius),
+                };
             }
             pitch *= ((count as f64 / 131_072.).sqrt() * 1.01).max(1.02);
         }
     }
 
-    fn pos(&self, id: usize) -> Point {
+    pub(super) fn pos(&self, id: usize) -> Point {
         self.start + pt((id % self.width) as f64, (id / self.width) as f64) * self.pitch
     }
 

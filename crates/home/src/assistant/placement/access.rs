@@ -108,7 +108,11 @@ impl Routes {
             .filter(|s| s.connects(index) && (s.top_room == room.id || s.bottom_room == room.id))
             .collect();
         let mut landings: Vec<_> = flights.iter().map(|s| s.landing(index)).collect();
-        for wall in level.walls.iter().filter(|w| room.boundary.contains(&w.id)) {
+        for wall in level
+            .walls
+            .iter()
+            .filter(|w| room.boundary.contains(&w.id) && !w.divider())
+        {
             for opening in &wall.openings {
                 if !opening.walkable() {
                     continue;
@@ -281,6 +285,109 @@ impl Routes {
                 .filter(|i| seat(i))
                 .all(|i| !self.seat_access(i, &reached).is_empty())
     }
+}
+
+/// Check the connected walkable floor using the application's visitor
+/// footprint, including the actual door poses. A graph of opening IDs
+/// alone cannot detect a narrow gap behind a partly open door.
+pub(in crate::assistant) fn walk_report(p: &Project, index: usize) -> Option<serde_json::Value> {
+    use serde_json::json;
+    let visible = p.for_display();
+    let l = &visible.levels[index];
+    let rooms = l
+        .rooms
+        .iter()
+        .filter(|r| !r.floor_hidden)
+        .collect::<Vec<_>>();
+    // Bound a tool response on a large imported building. A coarse grid
+    // narrower than a doorway cannot provide a reliable answer.
+    if rooms.len() > 64
+        || l.layers[0].hidden
+        || l.items.len() > 1024
+        || l.walls
+            .iter()
+            .map(|w| w.steps() + w.openings.len())
+            .sum::<usize>()
+            > 2048
+        || rooms.iter().map(|r| r.edges().count()).sum::<usize>() > 16384
+    {
+        return None;
+    }
+    let (lo, hi) = bounds(rooms.iter().flat_map(|r| r.points.iter().copied()))?;
+    let grid = Grid::between(lo, hi, 25., 160.);
+    if grid.pitch > 80. {
+        return None;
+    }
+    let start = rooms
+        .iter()
+        .filter(|r| !r.outdoor)
+        .max_by(|a, b| a.area().total_cmp(&b.area()))?;
+    let mut free = vec![false; grid.count];
+    for room in &rooms {
+        for (i, sample) in grid.interior(room).into_iter().enumerate() {
+            free[i] |= sample;
+        }
+    }
+    // Room floors stop at each finished face. Fill only the threshold
+    // between them, never the open air outside the plan.
+    for w in &l.walls {
+        for o in w.openings.iter().filter(|o| o.walkable()) {
+            let (a, b) = o.range();
+            let (a, b) = (w.point(a), w.point(b));
+            let threshold = rectangle(
+                (a + b) * 0.5,
+                pt(a.distance(b), w.thickness + 2.),
+                (b - a).to_angle(),
+            );
+            let (lo, hi) = bounds(threshold.into_iter())?;
+            for (i, point) in grid.region(lo, hi) {
+                free[i] |= inside(point, &threshold);
+            }
+        }
+    }
+    let cuts = visible.through_cuts(l);
+    for pad in l.visitor_pads(&cuts) {
+        grid.exclude(pad, &mut free);
+    }
+    for (a, b) in cuts.voids(l).iter().flat_map(|r| r.rings()).flat_map(edges) {
+        grid.exclude(crate::footprint::Pad::beam(a, b, 0.), &mut free);
+    }
+    let center = start.center();
+    let origin = grid
+        .interior(start)
+        .into_iter()
+        .enumerate()
+        .filter(|(i, inside)| *inside && free[*i])
+        .map(|(i, _)| (i, center.distance_squared(grid.pos(i))))
+        .min_by(|a, b| a.1.total_cmp(&b.1));
+    let mut visited = vec![0; grid.count];
+    if let Some((id, _)) = origin {
+        Routes::reach(grid.width, id, &mut free, &mut visited, 1);
+    }
+    let mut blocked = Vec::new();
+    for room in &rooms {
+        // Require space to step fully beyond the threshold, so a sliver of
+        // reachable floor on the wrong side of a leaf is not a false pass.
+        let entered = grid
+            .interior(room)
+            .into_iter()
+            .enumerate()
+            .any(|(i, sample)| {
+                sample
+                    && visited[i] != 0
+                    && room
+                        .edges()
+                        .all(|(a, b)| segment_projection(grid.pos(i), a, b).1 >= 160.)
+            });
+        if !entered {
+            blocked.push(room.id);
+        }
+    }
+    Some(json!({
+        "from_room":start.id,"radius_mm":160,"grid_mm":grid.pitch.ceil() as i32,
+        "rooms_without_clear_route":blocked,
+        "scope":"Approximate same-level paths for the default visitor in 3D. A narrow or partly open door can block a path even when rooms are adjacent."
+    }))
 }
 
 #[cfg(test)]

@@ -67,6 +67,7 @@ impl Editor {
         view.shown = Instant::now();
         self.selection.clone_from(&view.selection);
         self.draft = Some(frame.project);
+        self.plan.refit_preview();
         self.refresh();
         ctx.request_repaint();
     }

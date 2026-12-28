@@ -165,7 +165,11 @@ impl Project {
             }
         }
         for n in &mut l.notes {
-            n.id = mapping[&n.id]
+            n.id = mapping[&n.id];
+            if let Some(link) = &mut n.connection {
+                link.from = link.from.and_then(|id| mapping.get(&id).copied());
+                link.to = link.to.and_then(|id| mapping.get(&id).copied());
+            }
         }
         Ok(())
     }

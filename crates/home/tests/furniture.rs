@@ -274,3 +274,22 @@ fn placement_only_updates_preserve_the_link_to_the_preset_and_instance_edits() {
     assert_eq!(moved.assets, p.assets);
     assert_eq!(moved.custom, p.custom);
 }
+
+#[test]
+fn the_printed_footprint_follows_a_custom_return_instead_of_filling_its_box() {
+    let shape = design(json!([
+        {"name":"back","shape":"box","at":[0,0,0],"size":[2000,100,65],"material":"iron"},
+        {"name":"side","shape":"box","at":[0,100,0],"size":[100,900,60],"material":"iron"}
+    ]));
+    let p = Project::blank().preview(0, &[build(shape)]).unwrap();
+    let d = exchange::Drawing::new(&p, 0, exchange::Paper::default()).unwrap();
+    assert!(d.marks.iter().any(|m| match m {
+        exchange::Mark::Path {
+            points,
+            fill: Some(_),
+            ..
+        } if points.len() >= 6 =>
+            (signed_area(points).abs() * d.scale * d.scale - 290000.).abs() < 10.,
+        _ => false,
+    }));
+}

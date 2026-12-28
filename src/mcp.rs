@@ -120,6 +120,18 @@ pub(crate) fn command_schema() -> Value {
             "color":rgb,"background":{"oneOf":[rgb,{"type":"null"}]}
         }
     });
+    let joinery = json!({
+        "type":"object","additionalProperties":false,
+        "properties":{"original":{"type":"boolean"},"style":{"enum":["hinged","double","sliding","folding"]},
+            "right":{"type":"boolean"},"glazed":{"type":"boolean"},
+            "sash":{"enum":["fixed","casement","tilt_turn"]},"fixed_lower":{"type":"number","minimum":0},
+            "shutter":{"enum":["none","manual","motorized","remote"]},
+            "columns":{"type":"integer","minimum":0,"maximum":8},
+            "rows":{"type":"integer","minimum":1,"maximum":8},
+            "open":{"type":"integer","minimum":0,"maximum":100,"description":"3D door opening and default plan symbol as a percentage of travel."},
+            "plan_open":{"type":["integer","null"],"minimum":0,"maximum":100,"description":"Optional door symbol percentage on the plan. Preserve the drawn angle when increasing open for visitor clearance. Null links the plan to 3D."},
+            "price":{"type":"number","minimum":0,"maximum":1000000000}}
+    });
     let options = [
         (
             "add_wall",
@@ -135,6 +147,23 @@ pub(crate) fn command_schema() -> Value {
                     "required":["kind","offset","width"]
                 }}
             }),
+        ),
+        ("tile_size", json!({"id":id,"size":point})),
+        (
+            "keynote",
+            json!({"at":point,"code":{"type":"string","maxLength":6},"text":text,"color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3}}),
+        ),
+        (
+            "set_floor_visible",
+            json!({"id":id,"visible":{"type":"boolean","description":"Show or hide a room floor. A floorless shaft has no usable area."}}),
+        ),
+        (
+            "set_outdoor",
+            json!({"id":id,"outdoor":{"type":"boolean","description":"Separate a floor such as a terrace from indoor area."}}),
+        ),
+        (
+            "plan_info",
+            json!({"project":text,"level_name":text,"north":{"type":"number","minimum":-360,"maximum":360,"description":"Direction of north clockwise from straight up."}}),
         ),
         ("add_room", json!({"a":point,"b":point})),
         (
@@ -155,15 +184,11 @@ pub(crate) fn command_schema() -> Value {
         ),
         (
             "fit",
-            json!({"id":id,"flip":{"type":"boolean"},"settings":{
-                "type":"object","additionalProperties":false,
-                "properties":{"original":{"type":"boolean"},"style":{"enum":["hinged","double","sliding","folding"]},
-                    "right":{"type":"boolean"},"glazed":{"type":"boolean"},
-                    "columns":{"type":"integer","minimum":0,"maximum":8},
-                    "rows":{"type":"integer","minimum":1,"maximum":8},
-                    "open":{"type":"integer","minimum":0,"maximum":100},
-                    "price":{"type":"number","minimum":0,"maximum":1000000000}}
-            }}),
+            json!({"id":id,"flip":{"type":"boolean"},"settings":joinery}),
+        ),
+        (
+            "add_front",
+            json!({"a":point,"b":point,"width":length,"height":length,"thickness":length,"flip":{"type":"boolean"},"settings":joinery}),
         ),
         (
             "place",
@@ -173,6 +198,10 @@ pub(crate) fn command_schema() -> Value {
         (
             "build_furniture",
             json!({"id":id,"design":crate::furniture_schema::design(),"at":point,"angle":scalar,"catalogue":{"type":"boolean"}}),
+        ),
+        (
+            "position",
+            json!({"id":id,"at":point,"angle":scalar,"elevation":{"type":"number","minimum":0,"maximum":50000}}),
         ),
         ("move", json!({"id":id,"delta":point})),
         (
@@ -209,13 +238,21 @@ pub(crate) fn command_schema() -> Value {
         ("rename", json!({"id":id,"name":text})),
         ("delete", json!({"id":id})),
         (
+            "connect",
+            json!({"name":text,"system":{"enum":["lighting","power","data","water","drainage","heating","reference"]},"color":rgb,
+                "from":id,"to":id,"points":{"type":"array","minItems":2,"maxItems":34,"items":point}}),
+        ),
+        (
             "note",
-            json!({"at":point,"text":text,"end":point,"style":lettering}),
+            json!({"at":point,"text":text,"end":{"type":"array","description":"Optional dimension endpoint. With end only the measured length is drawn and text is ignored. For a label omit end.","items":{"type":"number"},"minItems":2,"maxItems":2},"style":lettering}),
         ),
     ];
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
         let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
+            "settings" if op=="add_front"=>false,
+            "color" if op=="keynote" || op=="connect"=>false,
+            "project"|"level_name"|"north"|"from"|"to"=>false,
             "id" if op=="build_furniture"=>false,
             "angle"|"elevation"|"end"|"style"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
             "sill"|"height"=>op!="open",
@@ -297,7 +334,7 @@ fn execute(p: &Project, inbox: &dyn Inbox, name: &str, args: Value) -> Result<Va
             };
             Ok(
                 json!({"name":p.name,"revision":revision,"live":inbox.live(),"units":"mm, +x east, +y south, clockwise degrees",
-                "levels":p.levels.iter().map(|l|json!({"id":l.id,"name":l.name,"elevation":l.elevation,"area_m2":l.area(),"rooms":l.rooms.len(),"furniture":l.items.len()})).collect::<Vec<_>>(),
+                "levels":p.levels.iter().map(|l|json!({"id":l.id,"name":l.name,"elevation":l.elevation,"area_m2":l.area(),"outdoor_m2":l.outdoor_area(),"rooms":l.rooms.iter().filter(|r| !r.outdoor && !r.floor_hidden).count(),"furniture":l.items.len()})).collect::<Vec<_>>(),
                 "floor":floor,"estimate_eur":p.estimate().total()}),
             )
         }
@@ -343,7 +380,7 @@ fn execute(p: &Project, inbox: &dyn Inbox, name: &str, args: Value) -> Result<Va
             }
             Ok(
                 json!({"revision":revision,"pending_review":queued,"edits":edit.commands.len(),"furniture":l.items.len(),
-                "rooms":l.rooms.iter().map(|r|json!({"id":r.id,"name":r.name,"area_m2":r.area()})).collect::<Vec<_>>(),
+                "rooms":l.rooms.iter().map(|r|json!({"id":r.id,"name":r.name,"area_m2":r.area(),"outdoor":r.outdoor,"floor_visible":!r.floor_hidden})).collect::<Vec<_>>(),
                 "warnings":assistant::warnings(p,&draft,idx),"estimate_eur":draft.estimate().total()}),
             )
         }

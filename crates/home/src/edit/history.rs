@@ -87,6 +87,7 @@ enum Change {
     LevelName(usize, String),
     Elevation(usize, f64),
     Storey(usize, Storey),
+    HideServices(usize, bool),
     Layers(usize, [Layer; 4]),
     Blueprint(usize, Option<Box<Blueprint>>),
     Walls(usize, Span<Wall>),
@@ -121,6 +122,7 @@ impl Change {
             Self::Materials(s) => s.added(&p.swatches),
             Self::Levels(s) => s.added(&p.levels),
             Self::LevelName(i, _) => encoded_len(&p.levels[*i].name),
+            Self::HideServices(_, _) => 1,
             Self::Layers(i, _) => encoded_len(&p.levels[*i].layers),
             Self::Storey(i, _) => encoded_len(&p.levels[*i].storey),
             Self::Blueprint(i, _) => encoded_len(&p.levels[*i].blueprint),
@@ -156,6 +158,7 @@ impl Change {
             Self::Levels(s) => s.swap(&mut p.levels),
             Self::LevelName(i, v) => swap(v, &mut p.levels[*i].name),
             Self::Elevation(i, v) => swap(v, &mut p.levels[*i].elevation),
+            Self::HideServices(i, v) => swap(v, &mut p.levels[*i].services_hidden),
             Self::Layers(i, v) => swap(v, &mut p.levels[*i].layers),
             Self::Storey(i, v) => swap(v, &mut p.levels[*i].storey),
             Self::Blueprint(i, v) => {
@@ -244,6 +247,7 @@ impl Step {
                     name,
                     elevation,
                     storey,
+                    services_hidden,
                     layers,
                     blueprint,
                     items,
@@ -257,6 +261,9 @@ impl Step {
                 }
                 if elevation != next.elevation {
                     edits.push(Change::Elevation(i, elevation));
+                }
+                if services_hidden != next.services_hidden {
+                    edits.push(Change::HideServices(i, services_hidden));
                 }
                 if storey != next.storey {
                     edits.push(Change::Storey(i, storey));

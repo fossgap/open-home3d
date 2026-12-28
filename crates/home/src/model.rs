@@ -5,11 +5,14 @@ mod appearance;
 mod baseboard;
 mod horizon;
 mod lettering;
+mod services;
+mod tiles;
 mod visibility;
 pub use appearance::{MapChannel, Optics, SurfaceMaps, TextureMapping};
 pub use baseboard::{Baseboard, Baseboards};
 pub use horizon::{Horizon, Landscape};
 pub use lettering::{LabelAlign, LabelFont, LabelStyle};
+pub use services::{Connection, Service, ServiceMark, dashes};
 use std::sync::Arc;
 
 pub const FORMAT: u32 = 2;
@@ -294,6 +297,10 @@ pub enum WallSide {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Wall {
     pub id: Id,
+    /// Fitted joinery stands on an existing floor. It has a real frame
+    /// and leaves but does not partition the room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fitted_front: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
     pub a: Point,
@@ -301,6 +308,10 @@ pub struct Wall {
     pub thickness: f64,
     pub height: f64,
     pub end_height: f64,
+    /// Fraction of a half-thickness added to each end. Derived when
+    /// detecting room joints. None keeps the ordinary square end caps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_overlap: Option<[f64; 2]>,
     /// Signed circular sweep in degrees, zero for a straight segment.
     pub arc: f64,
     pub surface: Surface,
@@ -317,12 +328,14 @@ impl Wall {
     pub fn new(id: Id, a: Point, b: Point) -> Self {
         Self {
             id,
+            fitted_front: false,
             hidden: false,
             a,
             b,
             thickness: THICKNESS,
             height: HEIGHT,
             end_height: HEIGHT,
+            end_overlap: None,
             arc: 0.,
             surface: Surface::new(PLASTER, Finish::Matte),
             left: None,
@@ -331,6 +344,19 @@ impl Wall {
             openings: vec![],
             locked: false,
         }
+    }
+    pub fn caps(&self) -> [f64; 2] {
+        self.end_overlap.unwrap_or([1.; 2])
+    }
+    /// A zero-volume boundary separates areas of an open-plan floor.
+    pub fn divider(&self) -> bool {
+        self.thickness <= 5.
+            && self.openings.iter().any(|o| {
+                o.kind == OpeningKind::Passage
+                    && o.width >= self.length() - 0.001
+                    && o.height >= self.height.max(self.end_height) - 0.001
+                    && o.sill == 0.
+            })
     }
     pub fn face(&self, side: WallSide) -> &Surface {
         self.override_for(side).unwrap_or(&self.surface)
@@ -427,6 +453,9 @@ impl Wall {
             || !valid(self.b)
             || !(10.0..=1_000_000.).contains(&self.length())
             || !(5.0..=5000.).contains(&self.thickness)
+            || self
+                .end_overlap
+                .is_some_and(|ends| ends.iter().any(|v| !(0.0..=1.0).contains(v)))
             || !self.baseboards.valid()
             || self.arc.abs() > 350.
             || !self.arc.is_finite()
@@ -446,6 +475,8 @@ impl Wall {
         for (i, o) in self.openings.iter().enumerate() {
             let (l, r) = o.range();
             if !o.joinery.valid(o.kind)
+                || (o.joinery.fixed_lower > 0.
+                    && !(50.0..=o.height - 50.).contains(&o.joinery.fixed_lower))
                 || (o.joinery.original && o.original().is_none())
                 || o.alignment
                     .is_some_and(|a| o.source.is_none() || !a.valid())
@@ -503,6 +534,10 @@ pub struct Room {
     pub voids: Vec<Vec<Point>>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub floor_hidden: bool,
+    /// Terraces and balconies are real walkable floors, counted separately
+    /// from the inside floor area. They still contribute material quantities.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdoor: bool,
     /// Empty for manually drawn floor polygons.
     pub boundary: Vec<Id>,
     /// Room-side paint on just the portion of a wall that bounds this room.
@@ -537,6 +572,7 @@ impl Room {
             points,
             voids: vec![],
             floor_hidden: false,
+            outdoor: false,
             boundary: vec![],
             wall_finishes: BTreeMap::new(),
             layouts: vec![],
@@ -843,6 +879,10 @@ impl Item {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Note {
     pub id: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<Connection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
     pub pos: Point,
@@ -897,6 +937,8 @@ pub struct Level {
     pub rooms: Vec<Room>,
     pub items: Vec<Item>,
     pub notes: Vec<Note>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub services_hidden: bool,
     pub blueprint: Option<Blueprint>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shots: Vec<crate::scene::Shot>,
@@ -938,6 +980,7 @@ impl Level {
             rooms: vec![],
             items: vec![],
             notes: vec![],
+            services_hidden: false,
             blueprint: None,
             shots: vec![],
             layers: Default::default(),
@@ -946,7 +989,13 @@ impl Level {
     pub fn area(&self) -> f64 {
         self.rooms
             .iter()
-            .filter(|room| !room.floor_hidden)
+            .filter(|room| !room.floor_hidden && !room.outdoor)
+            .fold(0., |total, room| total + room.area())
+    }
+    pub fn outdoor_area(&self) -> f64 {
+        self.rooms
+            .iter()
+            .filter(|r| r.outdoor && !r.floor_hidden)
             .fold(0., |total, room| total + room.area())
     }
     pub fn wall(&self, id: Id) -> Option<&Wall> {
@@ -979,11 +1028,7 @@ impl Level {
                 .flat_map(|w| w.spans().flat_map(|(a, b)| [a, b]))
                 .chain(self.items.iter().flat_map(Item::points))
                 .chain(self.rooms.iter().flat_map(|r| r.points.iter().copied()))
-                .chain(
-                    self.notes
-                        .iter()
-                        .flat_map(|n| [n.pos, n.end.unwrap_or(n.pos)]),
-                ),
+                .chain(self.notes.iter().flat_map(Note::vertices)),
         )
         .unwrap_or((Point::ZERO, pt(7500., 5500.)))
     }
@@ -1303,6 +1348,13 @@ impl Project {
                     || n.end.is_some_and(|p| !valid(p))
                     || n.text.len() > 4096
                     || !n.style.valid()
+                    || !n.connection_valid()
+                    || n.code.as_ref().is_some_and(|s| {
+                        n.end.is_some()
+                            || s.is_empty()
+                            || s.chars().count() > 6
+                            || s.chars().any(char::is_control)
+                    })
                 {
                     return Err("Invalid annotation".into());
                 }

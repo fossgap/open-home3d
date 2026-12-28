@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 mod floor;
 mod language;
 mod planner;
+pub mod survey;
 pub use floor::{Apartment, FloorPlan, PlanOpening, PlanRoom};
 pub use planner::{Direction, Layout, LayoutPurpose, fit_furniture};
 mod placement;
@@ -363,6 +364,10 @@ fn sequence(
 /// remain available for intentional combinations such as overlapping desks.
 pub fn check_placement(before: &Project, after: &Project, level: usize) -> Result<()> {
     if let Some(first) = warnings(before, after, level).first() {
+        // Some diagnostics already give specific recovery instructions.
+        if first.ends_with('.') {
+            return Err(first.clone());
+        }
         return Err(format!(
             "No clear placement. {first}. Try another location or a smaller piece."
         ));
@@ -411,6 +416,9 @@ pub fn warnings(before: &Project, after: &Project, level: usize) -> Vec<String> 
         })
         .take(12)
         .collect::<Vec<_>>();
+    if !walls_unchanged && previous.walls != l.walls && list.len() < 12 {
+        placement::changed_walls(previous, l, &changed, &mut list);
+    }
     if list.len() < 12 {
         list.extend(placement::circulation(
             &base.levels[level],

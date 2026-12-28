@@ -126,7 +126,9 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 
 Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a model that supports tools. The editor connects directly to the provider you choose. To keep inference local, use a local model served by Ollama. The app does not download weights or run an inference process.
 
-To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.” Check the inferred measurements before applying.
+To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.”
+
+The current source build can [combine up to four drawings](docs/automation.md#build-from-multiple-sheets) in one request. For example, attach a dimensioned plan and an electrical layout together. Ask the Assistant to keep terrace areas separate, place fixed equipment and trace the marked connections. Review the measured spans, room areas and mounting heights before applying.
 
 To [build custom furniture](docs/automation.md#build-custom-furniture), describe it or attach a photo. Try “Recreate this cabinet. It’s 30 cm wide. Match the black frame, curved pulls and wood grain.” Drag the close-up to turn it. Check the dimensions, parts and sampled textures in **Details**. Ask for changes such as “Open just the bottom drawer by 15 cm.” New pieces go into the project catalogue on approval by default.
 
@@ -140,7 +142,7 @@ In Alder, try “Move the kitchen against the north wall and add an island”. T
 
 Click an attachment to zoom and pan before or after sending. **Chats** reopens past conversations saved locally on this device. **Delete chat** removes a conversation and its images. Chat history stays outside the project file.
 
-Sending shares your conversation, the most recent attached image and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
+Sending shares your conversation, the most recent set of attached images and requested project details with the provider. **Read only** allows design questions without editing. Clear **Enable editor tools** to keep project data out of requests. See [provider setup and privacy](docs/automation.md#connect-a-model) for credentials and compatible endpoints.
 
 Editor tools are ready when you start chatting. For a separate MCP client, choose **Edit → External tools → Copy MCP connection settings** or run `open-home3d mcp PATH.oh3d` for one saved design. See [external clients](docs/automation.md#connect-to-a-live-window) and the [example client](examples/mcp_client.py).
 
@@ -150,7 +152,7 @@ Editor tools are ready when you start chatting. For a separate MCP client, choos
 | --- | --- | --- |
 | [Draw and build](docs/editing.md) | Straight and curved walls, sloped ceilings, floor openings, fitted doors and windows, straight, turning and spiral staircases, balconies and six roof profiles | Verify dimensions, landings and clearances. The program does not certify structural safety. |
 | [Trace a scan](docs/editing.md#trace-a-blueprint) | Calibrated photos, drawings and PDF pages, perspective correction, diagonal walls, openings and swing detection | Review uncertain strokes and symbols before applying them. |
-| [Furnish rooms](docs/editing.md#furnish-light-and-visit) | [204 models](docs/images/catalogue.png), editable cabinetry, 29 finishes, fitted trim, libraries, style presets and saved alternatives | Clearance checks use footprints and heights. Imported pieces can have irregular outlines. |
+| [Furnish rooms](docs/editing.md#furnish-light-and-visit) | [Furniture catalogue](docs/images/catalogue.png), editable cabinetry, 29 finishes, fitted trim, libraries, style presets and saved alternatives | Clearance checks use footprints and heights. Imported pieces can have irregular outlines. |
 | [Reconstruct a piece](docs/editing.md#model-recesses-and-curved-surfaces) | Front, side and top masks, stereo pairs, depth maps, measured carving and smoothing | One silhouette gives an extrusion. Use more views or enter depth to describe hidden geometry. |
 | [Visit and share](docs/editing.md#walk-between-floors-and-share-a-tour) | First- and third-person navigation, day and night, ray-traced stills, movies, WebGL 2 and software tours, optional WebXR | Headset mode requires a capable device and secure browser context. Check privacy and credits before sharing. |
 | [Print and estimate](docs/editing.md#estimate-materials-and-furniture) | Scaled plans, elevations, sections, drawing sets, measured quantities, stock, labour, tax, expenses, supplier prices, budget comparisons and CSV | Enter exchange rates, check supplier offers and verify a measured span on paper. |

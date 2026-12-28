@@ -4,6 +4,14 @@ const GLASS: Paint = [167, 205, 220];
 const BRONZE: Paint = [95, 76, 51];
 
 pub(super) fn opening(scene: &mut Scene, w: &Wall, o: &Opening, role: Role) {
+    // A floor-to-ceiling passage across an entire run divides floor
+    // finishes and room labels without placing a lintel across open space.
+    if o.kind == OpeningKind::Passage
+        && o.width >= w.length() - 0.001
+        && o.height >= w.height.max(w.end_height) - 0.001
+    {
+        return;
+    }
     if let Some(item) = o.fitted_piece(w) {
         match scene.models.get(&item) {
             Some(Ok(vertices)) => {
@@ -55,6 +63,20 @@ pub(super) fn opening(scene: &mut Scene, w: &Wall, o: &Opening, role: Role) {
         vec3(width - 2. * edge, edge, depth + 0.018),
         trim,
     );
+    if o.joinery.shutter != Shutter::None {
+        // The blind is rolled up. Its cassette and two guides remain visible.
+        let side = if o.flip { 1. } else { -1. };
+        let z = side * (0.5 * depth + 0.04);
+        let head = 0.15_f32.min(h * 0.2);
+        f.block(vec3(0., h - head * 0.5, z), vec3(width, head, 0.11), trim);
+        for sign in [-1., 1.] {
+            f.block(
+                vec3(sign * (width - edge) * 0.5, h * 0.5, z),
+                vec3(edge * 0.72, h, 0.035),
+                trim,
+            );
+        }
+    }
     if o.kind == OpeningKind::Window {
         let mut g = Builder::new(&mut glass, center, angle);
         f.block(
@@ -75,6 +97,23 @@ pub(super) fn opening(scene: &mut Scene, w: &Wall, o: &Opening, role: Role) {
             h / 2.,
             edge,
         );
+        let fixed = o.joinery.fixed_lower as f32 * 0.001;
+        if fixed > 0. {
+            f.block(vec3(0., fixed, 0.), vec3(width, edge, 0.05), trim);
+        }
+        if o.joinery.sash != WindowSash::Fixed && width > 0.18 && h - fixed > 0.28 {
+            let face = if o.flip { -1.0 } else { 1.0 };
+            let jamb = if o.joinery.right { -1.0 } else { 1.0 };
+            let x = jamb * (width * 0.5 - 0.058);
+            let mut handle = Builder::new(&mut hardware, center, angle);
+            let y = (fixed + h) * 0.5;
+            handle.block(vec3(x, y, face * 0.04), vec3(0.026, 0.026, 0.068), BRONZE);
+            handle.block(
+                vec3(x, y - 0.05, face * 0.077),
+                vec3(0.019, 0.122, 0.018),
+                BRONZE,
+            );
+        }
     } else {
         f.block(
             Vec3::Y * 0.002,

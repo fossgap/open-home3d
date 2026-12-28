@@ -22,7 +22,29 @@ pub struct RoomLayout {
 fn furniture(i: &Item) -> bool {
     !matches!(
         i.kind.as_str(),
-        "stairs" | "roof" | "balcony" | "pillar" | "post" | "beam" | "stair-rail" | "cornice"
+        "stairs"
+            | "roof"
+            | "balcony"
+            | "pillar"
+            | "post"
+            | "beam"
+            | "stair-rail"
+            | "cornice"
+            | "guardrail"
+            | "privacy-screen"
+            | "soffit"
+            | "curb"
+            | "chase"
+            | "downpipe"
+            | "drain"
+            | "tap"
+            | "dcl"
+            | "wall-light-point"
+            | "hob-outlet"
+            | "shutter-feed"
+            | "data-outlet"
+            | "cable-outlet"
+            | "panel-cabinet"
     )
 }
 

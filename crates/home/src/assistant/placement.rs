@@ -1,5 +1,6 @@
 use super::*;
 mod access;
+pub(super) use access::walk_report;
 mod layout;
 pub(super) use layout::set_up;
 mod run;
@@ -61,7 +62,7 @@ fn clear_entry(l: &Level, i: &Item) -> bool {
     if i.walkable() {
         return true;
     }
-    l.walls.iter().all(|w| {
+    l.walls.iter().filter(|w| !w.divider()).all(|w| {
         w.openings
             .iter()
             .filter(|o| o.kind != OpeningKind::Window)
@@ -380,4 +381,103 @@ pub(super) fn planning_space(p: &Project, idx: usize) -> std::borrow::Cow<'_, Pr
         true
     });
     Cow::Owned(plan)
+}
+
+/// Check the actual pose of each door against the other leaves. Adjacent
+/// doors can share a sweep, but cannot occupy the same space at once.
+pub(super) fn overlapping_panels(l: &Level) -> std::collections::BTreeSet<(Id, Id)> {
+    use crate::footprint::Pad;
+    let mut panels = vec![];
+    for w in &l.walls {
+        for o in &w.openings {
+            if o.kind != OpeningKind::Door {
+                continue;
+            }
+            for leaf in o.leaves(w) {
+                let [a, b] = leaf.panel();
+                if a.distance(b) < 1. {
+                    continue;
+                }
+                let pad = Pad {
+                    center: (a + b) * 0.5,
+                    axis: (b - a).normalize_or_zero(),
+                    half: pt(a.distance(b) * 0.5, 19.),
+                    ellipse: false,
+                };
+                panels.push((a.x.min(b.x) - 19., a.x.max(b.x) + 19., o, pad));
+            }
+        }
+    }
+    panels.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut hits = std::collections::BTreeSet::new();
+    for (i, &(_, end, a, pad)) in panels.iter().enumerate() {
+        for &(start, _, b, other) in &panels[i + 1..] {
+            if start >= end {
+                break;
+            }
+            if a.id != b.id
+                && a.sill < b.sill + b.height
+                && b.sill < a.sill + a.height
+                && pad.intersects(other)
+            {
+                hits.insert((a.id.min(b.id), a.id.max(b.id)));
+                if hits.len() == 64 {
+                    return hits;
+                }
+            }
+        }
+    }
+    hits
+}
+
+/// A new wall or a reversed door can also obstruct an existing appliance.
+/// Ignore unchanged problems in the original file.
+pub(super) fn changed_walls(previous: &Level, l: &Level, moved: &[&Item], list: &mut Vec<String>) {
+    let clashes = overlapping_panels(l);
+    if !clashes.is_empty() {
+        let old = overlapping_panels(previous);
+        for (a, b) in clashes.difference(&old) {
+            list.push(format!("Door panels {a} and {b} intersect. Check hinges, opening sides and open percentages."));
+            if list.len() >= 12 {
+                return;
+            }
+        }
+    }
+    let walls = l
+        .walls
+        .iter()
+        .filter(|w| previous.wall(w.id) != Some(*w))
+        .collect::<Vec<_>>();
+    if walls.is_empty() {
+        return;
+    }
+    let moved = moved
+        .iter()
+        .map(|i| i.id)
+        .collect::<std::collections::HashSet<_>>();
+    for item in &l.items {
+        if moved.contains(&item.id) {
+            continue;
+        }
+        let issues = geometry::wall_clearance(l, item, walls.iter().copied());
+        if issues.is_empty() {
+            continue;
+        }
+        let Some(old) = previous.item(item.id) else {
+            continue;
+        };
+        let known = geometry::wall_clearance(
+            previous,
+            old,
+            walls.iter().filter_map(|w| previous.wall(w.id)),
+        );
+        for issue in issues {
+            if !known.contains(&issue) {
+                list.push(format!("{} · {issue}", item.name));
+                if list.len() >= 12 {
+                    return;
+                }
+            }
+        }
+    }
 }

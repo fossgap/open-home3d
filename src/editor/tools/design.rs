@@ -119,6 +119,7 @@ impl Editor {
         panel.problem.clear();
         panel.warnings = ready.warnings;
         self.draft = Some(ready.draft);
+        self.plan.refit_preview();
         self.refresh()
     }
     fn show_proposal(&mut self, result: Result<Vec<Command>>, source: Source) {
@@ -450,6 +451,7 @@ impl Editor {
                 .iter()
                 .map(|cmd| match cmd {
                     Command::AddWall { openings, .. } => openings.len(),
+                    Command::AddFront { .. } => 1,
                     _ => 0,
                 })
                 .sum();
@@ -635,6 +637,27 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
             }
             action
         }
+        Command::Position {
+            id,
+            at,
+            angle,
+            elevation,
+        } => {
+            let mut action = format!(
+                "{} {}   ·   {}, {}",
+                tr("Move"),
+                name(*id),
+                length(at.x),
+                length(at.y)
+            );
+            if let Some(a) = angle {
+                action.push_str(&format!("   ·   {a:.1}°"));
+            }
+            if let Some(z) = elevation {
+                action.push_str(&format!("   ·   {} {}", tr("Elevation"), length(*z)));
+            }
+            action
+        }
         Command::Move { id, delta } => {
             let mut label = format!("{} {}", tr("Move"), name(*id));
             for (shift, negative, positive) in [(delta.x, "Left", "Right"), (delta.y, "Up", "Down")]
@@ -711,6 +734,11 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
             length(*height)
         ),
         Command::Delete { id } => format!("{} {}", tr("Delete"), name(*id)),
+        Command::TileSize { id, size } => {
+            format!("{} · {} × {}", name(*id), length(size.x), length(size.y))
+        }
+        Command::Keynote { code, text, .. } => format!("{code} · {text}"),
+        Command::Connect { name, .. } => format!("{}   {name}", tr("Connect fixtures")),
         Command::Note { text, .. } => format!("{}   {text}", tr("Add a note")),
         Command::SaveLayout { id, name: layout } => {
             format!("{} · {} · {layout}", tr("Save layout"), name(*id))
@@ -739,6 +767,19 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
             length(clear.x.abs()),
             length(clear.y.abs())
         ),
+        Command::AddFront {
+            a,
+            b,
+            height,
+            settings,
+            ..
+        } => format!(
+            "{}   {} × {}   ·   {} %",
+            tr("Fitted front"),
+            length(a.distance(*b)),
+            length(*height),
+            settings.open
+        ),
         Command::AddWall {
             a,
             b,
@@ -756,6 +797,35 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
                 "openings"
             })
         ),
+        Command::SetFloorVisible { id, visible } => format!(
+            "{} · {} · {}",
+            name(*id),
+            tr("Floor"),
+            tr(if *visible { "Visible" } else { "Hidden" })
+        ),
+        Command::SetOutdoor { id, outdoor } => format!(
+            "{} · {}",
+            name(*id),
+            tr(if *outdoor {
+                "Outdoor area"
+            } else {
+                "Indoor area"
+            })
+        ),
+        Command::PlanInfo {
+            project,
+            level_name,
+            north,
+        } => [
+            Some(tr("Plan details").to_owned()),
+            project.clone(),
+            level_name.clone(),
+            north.map(|n| format!("{} {n}°", tr("North"))),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · "),
         Command::CutFloor { id, .. } => format!("{}   {}", tr("Cut floor"), name(*id)),
         Command::AddFloor { name, .. } => format!("{}   {name}", tr("Draw a floor")),
         Command::Open {

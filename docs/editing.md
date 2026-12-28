@@ -118,7 +118,9 @@ Check both ends of a flight before a tour. A closed door will still stop a visit
 
 To add a fanlight over a 2,100 mm door, select the door and press **Ctrl+K**, then **Alt+5**. Keep the same wall ID, enter the door's centre distance and width, then set **Height** to 250 mm and **Sill** to 2,200 mm. Press Enter. The wall needs at least 2,450 mm of height at both ends of the window. Select either frame in 3D or use **Ctrl+F** to select it by ID.
 
-Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line shows the current position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use its current position. Open the doors on your route before exporting.
+Select the opening on the plan or in 3D. Set its **Centre** along the wall, width, sill and height in **Inspect**. For a door, choose hinged, double, sliding or folding panels. Select the hinge or slide direction, reverse the swing and set **Open by** from 0% to 100%. The arc shows the full swing. The solid line normally follows the 3D position. Furniture clearance checks the travel of the leaf. Walk mode and exported tours use the physical position. Open the doors on your route before exporting.
+
+To match a drawing that shows a door partly open, enable **Separate plan symbol** and set **Plan opening** to the illustrated position. You can now increase **Open by** for a walk through the room while keeping the original drawing and printed symbol. Clear the checkbox to make the drawing follow the door again.
 
 In Orbit, select **Door** or **Window**, then click a visible wall on the current floor. Drag an already selected opening along its wall. Drag a selected wall to move it perpendicular to its length. Hold Alt to move the wall freely. Dragging elsewhere rotates the view. [Imported library doors and windows](reference.md#furniture-and-texture-libraries) also fit directly into either view. **Inspect → Actions → Save fitting to library** keeps the model for another wall.
 
@@ -133,6 +135,21 @@ Click the floor of a room and press **Ctrl+C**. Open a second home in the same e
 - Drag the copy, use arrows to place it precisely or press **R** to rotate it 15 degrees clockwise. Hold **Shift** to turn the other way. One **Ctrl+Z** reverses each change. **Ctrl+X** cuts the objects you selected. To cut a detected room, select all of its boundary walls too. Removing a shared wall affects the neighbouring room.
 
 New objects get fresh IDs and independent locks. A copy carries original models, embedded source photos, textures and their credits. Other assets, background plans and camera shots stay in the source home. The clipboard lasts for the current editor session.
+
+## Technical overlay
+
+Use **Technical overlay** beside the plan zoom controls on a level with service marks. On a narrow panel, open **Project → Floor plan → Technical overlay**. Switch it off for a clean architectural plan or on for symbols, mounting heights, dashed connections and references. The 3D fittings remain in place. Select a route in the plan to see its length, system, colour, endpoints and bends in **Inspect**. A solid **Unclassified line** records a visible mark whose purpose is unclear. A pinned endpoint follows its fitting when it moves. **Detach** keeps the current point and lets you edit its position independently.
+
+Select a floor and enable **Outdoor area** in **Inspect** for balconies or terraces. This separates their area from the interior total while keeping the flooring in material quantities. Clear **Show floor** for an enclosed service shaft that has no usable floor. Select a window to choose a fixed, casement or tilt-and-turn sash and an optional **Fixed lower pane**. Shutters can be manual, motorized or remote controlled.
+
+A built-in cupboard’s **Fitted front** can hold a hinged, sliding or folding door without dividing the room into separate areas. Select its opening to adjust the hinges or opening percentage.
+
+A printed plan can include the technical overlay and its legend. Leave a side margin of at least 49 mm for the legend. If entries run out of space, choose a larger paper size or a smaller drawing scale. To export both versions from one project, use the same paper size and scale for each.
+
+```sh
+open-home3d export apartment.oh3d plan.pdf --paper a3 --fit --no-services
+open-home3d export apartment.oh3d services.pdf --paper a3 --fit --services
+```
 
 ## Trace a blueprint
 
@@ -192,7 +209,7 @@ Room scope uses the centre of each furnishing. The inner face of a continuous wa
 
 ## Furnish, light and visit
 
-The [catalogue gallery](images/catalogue.png) shows all 204 built-in pieces. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
+Browse the [catalogue gallery](images/catalogue.png) for examples. The source build includes additional fixed equipment and service fittings. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
 
 Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price.
 
@@ -210,7 +227,7 @@ Hold **Alt** while resizing for millimetre precision. **Escape** cancels a drag 
 
 The plan, drawing exports and tours follow the curved edges of round and oval pieces and the open returns of corner desks, cabinets and sofas. The placement check compares occupied heights with sills, lintels and sloping wall tops. Imported meshes use their overall dimensions for clearance. Review intentional overlaps, such as a chair tucked under a table, in both views.
 
-Drop a laptop, TV, book collection, table lamp, vase or small appliance fully onto a work surface to set the elevation. In 3D, aim at the top face. The highest suitable surface wins if a worktop sits on a cabinet. A piece placed away from a support sits on the floor. Pendants, track lights, fans and other ceiling fixtures hang from the ceiling height at the attachment point, including on a slope.
+Drop a laptop, TV, book collection, table lamp, vase or small appliance fully onto a work surface to set the elevation. In 3D, aim at the top face. The highest suitable surface wins if a worktop sits on a cabinet. A piece placed away from a support sits on the floor. Pendants, track lights, fans, ceiling light points and smoke alarms hang from the ceiling height at the attachment point, including on a slope. A boxed soffit under the ceiling supplies the lower mounting face. Cutaway mode hides ceiling light points and smoke alarms with the ceiling. Switch off **Cutaway** or enter the room in **Walk** to inspect them.
 
 Moving an individual piece from one support to another adjusts its height. An elevation you set manually takes precedence. Use a group to carry objects with a table. Placement leaves the dimensions and elevation of each piece editable.
 

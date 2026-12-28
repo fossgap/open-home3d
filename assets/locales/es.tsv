@@ -1558,6 +1558,9 @@ Preparing image…	Preparando imagen…
 Shared on send	Se comparte al enviar
 Your provider receives this image with your message and follow-ups in this chat.	Tu proveedor recibe esta imagen con tu mensaje y los siguientes en este chat.
 Build this floor plan.	Reproduce este plano.
+Build the design using all attached images.	Crea el diseño usando todas las imágenes adjuntas.
+Describe these images.	Describe estas imágenes.
+Attach up to four images per message.	Adjunta hasta cuatro imágenes por mensaje.
 Describe this image.	Describe esta imagen.
 Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	Elige un PNG, JPEG o WebP de hasta 20 MiB y 32 megapíxeles.
 Clipboard unavailable.	Portapapeles no disponible.
@@ -2012,3 +2015,55 @@ No matching offers. Try another price range or location, or set prices in the sh
 Choose a range for each item, then check the rows to use. Verify web-only prices on the retailer’s site.	Elige una gama por artículo y marca las filas que quieras usar. Comprueba los precios web en la tienda.
 Choose from up to three offers for each product.	Elige entre un máximo de tres ofertas por producto.
 Your provider receives the country, city and product details for all three ranges. The app checks retailer pages. Search fees may be higher.	Tu proveedor recibe el país, la ciudad y los datos del producto para las tres gamas. La aplicación consulta las tiendas. La búsqueda puede costar más.
+Outdoor area	Superficie exterior
+Indoor area	Superficie interior
+outdoors	exteriores
+Count this floor separately from indoor space.	Contabilizar este suelo por separado de la superficie interior.
+Technical overlay	Capa técnica
+Technical reference	Referencia técnica
+Reference code	Código de referencia
+Service route	Trazado de instalaciones
+Service shaft	Patinillo de instalaciones
+Drainage	Desagüe
+Electricity	Electricidad
+Heating	Calefacción
+Water	Agua
+Data	Datos
+Bends	Codos
+Detach	Desvincular
+Plan details	Detalles del plano
+Measured reference	Referencia medida
+Checked drawing	Plano comprobado
+Corrected drawing	Plano corregido
+Drew outdoor area	Superficie exterior dibujada
+Placed fixtures	Equipos colocados
+Connected fixtures	Equipos conectados
+Connect fixtures	Conectar equipos
+Fixed pane	Paño fijo
+Casement	Abatible
+Tilt and turn	Oscilobatiente
+Fixed lower pane	Paño inferior fijo
+Lower pane height	Altura del paño inferior
+Roller shutter	Persiana enrollable
+Manual	Manual
+Motorized	Motorizada
+Remote control	Con mando a distancia
+Balcony guardrail	Barandilla de balcón
+Privacy screen	Panel de privacidad
+Concrete upstand	Resalte de hormigón
+Boxed soffit	Cajón de techo
+Rainwater pipe	Bajante pluvial
+Drain channel	Canaleta de desagüe
+Water tap	Grifo de servicio
+Wall light point	Punto de luz de pared
+32 A cooker outlet	Toma de cocina de 32 A
+Shutter power supply	Alimentación de persiana
+Ceiling light point	Punto de luz de techo
+Network socket	Toma de red
+Cable outlet	Salida de cable
+Electrical cabinet	Armario eléctrico
+Fitted front	Frente de armario
+Unclassified line	Línea sin identificar
+Separate plan symbol	Símbolo de plano independiente
+Keep the drawn angle while changing the opening in 3D.	Conservar el ángulo del dibujo al cambiar la apertura en 3D.
+Plan opening	Apertura en plano

@@ -346,7 +346,8 @@ impl Item {
     }
 
     pub(crate) fn touches_wall(&self, w: &Wall, cuts: &ThroughCuts) -> bool {
-        if self.elevation >= w.height.max(w.end_height) - CLEAR
+        if self.recessed_in(w)
+            || self.elevation >= w.height.max(w.end_height) - CLEAR
             || w.project(self.pos).1 > self.width.hypot(self.depth) * 0.5 + w.thickness
         {
             return false;

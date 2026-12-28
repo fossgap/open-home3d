@@ -156,6 +156,21 @@ pub(super) fn objects(l: &Level, imperial: bool, all: bool) -> Vec<Object> {
         }
     }
     for n in &l.notes {
+        if n.connection.is_some() {
+            if !l.services_hidden {
+                let path = n.path(l);
+                add(
+                    n.id,
+                    2,
+                    "Service route",
+                    &n.text,
+                    at(n.pos),
+                    false,
+                    bounds(path.into_iter()).unwrap(),
+                );
+            }
+            continue;
+        }
         let end = n.end.unwrap_or(n.pos);
         let name = n
             .end

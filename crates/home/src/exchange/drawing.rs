@@ -4,6 +4,7 @@ use tiny_skia as sk;
 mod lettering;
 mod pages;
 mod projection;
+mod symbols;
 mod visibility;
 use pages::*;
 
@@ -173,7 +174,17 @@ impl Drawing {
         );
         let cuts = p.through_cuts(l);
         let scope = if view == SheetView::Plan {
-            area_text(cuts.level_area(l), imp)
+            let inside = area_text(cuts.level_area(l), imp);
+            if l.outdoor_area() > 0. {
+                format!(
+                    "Indoor {}     Outdoor {}     Total {}",
+                    inside,
+                    area_text(l.outdoor_area(), imp),
+                    area_text(cuts.level_area(l) + l.outdoor_area(), imp)
+                )
+            } else {
+                inside
+            }
         } else if view == SheetView::Section {
             let (_, direction, _) = info.cut(paper);
             format!("Cut {:.1}°", direction.rem_euclid(360.))
@@ -205,6 +216,7 @@ impl Drawing {
                         continue;
                     }
                     for plate in cuts.plates(l, r, false, &[]) {
+                        let tiles = r.surface.tile_lines(plate.rings(), 2.5 * d.scale);
                         let positive = signed_area(&plate.outer) > 0.;
                         let voids = plate
                             .holes
@@ -225,14 +237,21 @@ impl Drawing {
                             stroke: DIM,
                             weight: 0.12,
                         });
+                        for joint in tiles {
+                            d.path(&joint, None, [175, 182, 188], 0.085);
+                        }
                     }
                 }
             }
             if !l.layers[1].hidden {
                 let mut items: Vec<_> = l.items.iter().collect();
                 items.sort_by(|a, b| a.elevation.total_cmp(&b.elevation));
+                let mut assembly_budget = 32_768;
                 for item in items {
-                    if flights.iter().any(|f| f.item == item.id) {
+                    if item.service_device() || flights.iter().any(|f| f.item == item.id) {
+                        continue;
+                    }
+                    if d.fitting(item, l) || d.assembly_shape(p, item, &mut assembly_budget) {
                         continue;
                     }
                     let mut pts = item.footprint();
@@ -284,11 +303,27 @@ impl Drawing {
             }
             if !l.layers[0].hidden {
                 for w in &l.walls {
+                    if w.divider() {
+                        continue;
+                    }
                     for (a, b) in w.spans() {
+                        let shift = (b - a).normalize_or_zero() * w.thickness * 0.5;
+                        let a = a - shift
+                            * if a.distance(w.a) < 0.01 {
+                                w.caps()[0]
+                            } else {
+                                1.
+                            };
+                        let b = b + shift
+                            * if b.distance(w.b) < 0.01 {
+                                w.caps()[1]
+                            } else {
+                                1.
+                            };
                         d.path(
                             &rectangle(
                                 (a + b) / 2.,
-                                pt(a.distance(b) + w.thickness, w.thickness),
+                                pt(a.distance(b), w.thickness),
                                 (b - a).to_angle(),
                             ),
                             Some(INK),
@@ -300,13 +335,50 @@ impl Drawing {
                 let mut objects: Vec<_> = if !l.layers[1].hidden && l.items.len() <= 256 {
                     l.items
                         .iter()
-                        .filter(|i| i.kind != "roof")
+                        .filter(|i| i.kind != "roof" && !(l.services_hidden && i.service_device()))
                         .map(Item::points)
                         .collect()
                 } else {
                     Vec::new()
                 };
+                let mut fixed = Vec::new();
+                if !l.layers[2].hidden {
+                    fixed.extend(
+                        l.notes
+                            .iter()
+                            .filter(|n| !n.technical())
+                            .filter_map(|n| {
+                                let end = n.end?;
+                                let chars = length_text(n.pos.distance(end), imp).chars().count();
+                                Some(rectangle(
+                                    (n.pos + end) * 0.5 - pt(0., 2. * d.scale),
+                                    pt(chars as f64 * 1.65, 3.2) * d.scale,
+                                    0.,
+                                ))
+                            })
+                            .take(256),
+                    );
+                    if !l.services_hidden && !l.layers[1].hidden {
+                        fixed.extend(
+                            l.items
+                                .iter()
+                                .filter(|i| i.service_device())
+                                .take(256)
+                                .map(|i| rectangle(i.pos, Point::splat(2.8 * d.scale), 0.)),
+                        );
+                    }
+                }
                 for w in &l.walls {
+                    if w.divider() {
+                        continue;
+                    }
+                    if w.fitted_front {
+                        fixed.push(rectangle(
+                            (w.a + w.b) * 0.5,
+                            pt(w.length(), w.thickness + d.scale),
+                            (w.b - w.a).to_angle(),
+                        ));
+                    }
                     let projected: Vec<_> = cuts.plan_openings(w.id).collect();
                     for o in projected.iter().chain(&w.openings) {
                         let a = w.point(o.range().0);
@@ -314,13 +386,21 @@ impl Drawing {
                         let t = (b - a).normalize_or_zero().perp() * w.thickness * 0.55;
                         d.path(&[a - t, b - t, b + t, a + t], Some([255; 3]), DIM, 0.14);
                         if o.kind == OpeningKind::Door || o.original().is_some() {
-                            for leaf in o.leaves(w) {
+                            for leaf in o.plan_leaves(w) {
                                 if objects.len() < 512 {
                                     let (lo, hi) = leaf.envelope();
                                     objects.push(rectangle(
                                         (lo + hi) * 0.5,
                                         hi - lo + Point::splat(40.),
                                         0.,
+                                    ));
+                                }
+                                if fixed.len() < 1024 {
+                                    let [a, b] = leaf.panel();
+                                    fixed.push(rectangle(
+                                        (a + b) * 0.5,
+                                        pt(a.distance(b), d.scale * 0.9),
+                                        (b - a).to_angle(),
                                     ));
                                 }
                                 let path = leaf.trace();
@@ -332,6 +412,10 @@ impl Drawing {
                         }
                         if o.kind == OpeningKind::Window {
                             d.path(&[a, b], None, [52, 136, 188], 0.4);
+                            if let Some(leaf) = o.window_symbol(w) {
+                                d.path(&leaf.trace(), None, DIM, 0.15);
+                                d.path(&leaf.panel(), None, DIM, 0.24);
+                            }
                             for column in 1..o.columns() {
                                 let at = a.lerp(b, column as f64 / o.columns() as f64);
                                 d.path(&[at - t, at + t], None, DIM, 0.18);
@@ -339,16 +423,30 @@ impl Drawing {
                         }
                     }
                 }
-                for room in &l.rooms {
-                    let c = d.point(room_label(room, &flights, &objects, paper.scale, |p| {
-                        !cuts.over_shaft(l, p, 0.)
-                    }));
-                    d.label(c - pt(0., 1.7), room.name.clone(), 3.2);
+                for room in l.rooms.iter().filter(|r| !r.floor_hidden) {
+                    let area = area_text(cuts.room_area(l, room), imp);
+                    let label = RoomLabel::fit(room, &area, paper.scale);
+                    let c = d.point(room_label(
+                        room,
+                        &flights,
+                        &objects,
+                        &fixed,
+                        label.extent * paper.scale,
+                        |p| !cuts.over_shaft(l, p, 0.),
+                    ));
+                    let top = c.y - label.extent.y * 0.5;
+                    for (n, line) in label.lines.iter().enumerate() {
+                        d.label(
+                            pt(c.x, top + (n as f64 + 0.5) * label.leading),
+                            (*line).to_owned(),
+                            label.size,
+                        );
+                    }
                     d.label(
-                        c + pt(0., 2.1),
-                        area_text(cuts.room_area(l, room), imp),
-                        2.7,
-                    )
+                        pt(c.x, c.y + label.extent.y * 0.5 - label.leading * 0.5),
+                        area,
+                        label.size * 0.85,
+                    );
                 }
                 if let Some((a, b)) = bounds(l.rooms.iter().flat_map(|r| r.points.iter().copied()))
                 {
@@ -359,11 +457,35 @@ impl Drawing {
             }
             if !l.layers[2].hidden {
                 for note in &l.notes {
+                    if note.technical() {
+                        continue;
+                    }
                     if let Some(end) = note.end {
                         d.dimension(note.pos, end, imp)
                     } else {
                         d.note(note)
                     }
+                }
+                if !l.services_hidden && l.has_services() {
+                    let avoid: Vec<_> = d
+                        .marks
+                        .iter()
+                        .filter_map(|m| {
+                            if let Mark::Label { at, text, size, .. } = m {
+                                Some((
+                                    (*at - d.offset) * d.scale,
+                                    pt(text.chars().count() as f64 * 0.315 + 0.4, 0.68)
+                                        * (*size * d.scale),
+                                ))
+                            } else {
+                                None
+                            }
+                        })
+                        .take(1024)
+                        .collect();
+                    let layout = l.service_layout(d.scale, imp, avoid.clone());
+                    d.services(l, layout.marks, &avoid);
+                    d.keynotes(l, lo, hi, &layout.tags);
                 }
             }
             let center = pt(page.x - 15., 18.);
@@ -391,6 +513,107 @@ impl Drawing {
     }
     // Page-space geometry stays independent of the model's origin and
     // orientation. Reserve the middle of the footer for the printed ratio.
+    fn keynotes(
+        &mut self,
+        l: &Level,
+        lo: Point,
+        hi: Point,
+        tags: &std::collections::BTreeMap<Id, Point>,
+    ) {
+        if l.services_hidden {
+            return;
+        }
+        let mut keys = std::collections::BTreeSet::new();
+        let mut entries = Vec::new();
+        for n in &l.notes {
+            let Some(code) = &n.code else { continue };
+            let mut tag = n.clone();
+            tag.text = code.clone();
+            if let Some(&at) = tags.get(&n.id)
+                && at.distance(n.pos) > 0.01
+            {
+                self.path(&[n.pos, at], None, n.style.color, 0.11);
+                tag.pos = at;
+            }
+            self.note(&tag);
+            if keys.insert((code, &n.text)) {
+                entries.push(n);
+            }
+        }
+        let margin = self.point(lo).x.min(self.page.x - self.point(hi).x);
+        self.legend(&entries, margin);
+    }
+
+    fn services(&mut self, l: &Level, marks: Vec<ServiceMark>, avoid: &[(Point, Point)]) {
+        if l.services_hidden {
+            return;
+        }
+        for note in &l.notes {
+            let Some(link) = &note.connection else {
+                continue;
+            };
+            for pair in note.path(l).windows(2) {
+                for line in link.strokes(pair[0], pair[1], 1.3 * self.scale) {
+                    if link.system != Service::Reference
+                        && avoid.iter().any(|(at, half)| {
+                            line.iter()
+                                .any(|v| ((*v - *at).abs() - *half).max_element() < 0.)
+                        })
+                    {
+                        continue;
+                    }
+                    self.path(&line, None, link.ink(), 0.18);
+                }
+            }
+        }
+        for mark in marks {
+            let ink = mark.color;
+            if let Some((at, label)) = mark.label {
+                self.path(&[mark.at, at], None, ink, 0.12);
+                let width = label.chars().count() as f64 * 1.04 + 0.9;
+                self.path(
+                    &rectangle(at, pt(width, 2.4) * self.scale, 0.),
+                    Some([255; 3]),
+                    [255; 3],
+                    0.05,
+                );
+                self.marks.push(Mark::Label {
+                    at: self.point(at),
+                    text: label,
+                    size: 1.9,
+                    style: Some(LabelStyle {
+                        color: ink,
+                        background: None,
+                        bold: false,
+                        ..Default::default()
+                    }),
+                });
+            }
+            let r = self.scale * if mark.light { 1.15 } else { 0.76 };
+            if mark.square {
+                self.path(
+                    &rectangle(mark.at, Point::splat(r * 2.), 0.),
+                    Some([255; 3]),
+                    ink,
+                    0.23,
+                );
+            } else {
+                let circle = (0..=16)
+                    .map(|i| {
+                        mark.at + Point::from_angle(std::f64::consts::TAU * i as f64 / 16.) * r
+                    })
+                    .collect::<Vec<_>>();
+                self.path(&circle, Some([255; 3]), ink, 0.23);
+            }
+            if mark.light {
+                for side in [-1., 1.] {
+                    let v = pt(r * 0.68, side * r * 0.68);
+                    self.path(&[mark.at - v, mark.at + v], None, ink, 0.19);
+                }
+            }
+        }
+    }
+
     fn scale_bar(&mut self, imperial: bool) {
         let available = (self.page.x * 0.5 - 75.).min(44.);
         if available < 18. {
@@ -773,11 +996,62 @@ pub fn escape(s: &str) -> String {
 /// Work in paper millimetres for text and model millimetres for placement.
 /// Prefer open space near the centre, then furniture, then a stair opening.
 /// Bound the search on complex outlines and large furnished plans.
+/// Keep names and areas inside narrow rooms. Prefer a word break over
+/// shrinking all the labels on the sheet because one room is small.
+struct RoomLabel<'a> {
+    lines: Vec<&'a str>,
+    size: f64,
+    leading: f64,
+    extent: Point,
+}
+impl<'a> RoomLabel<'a> {
+    fn fit(room: &'a Room, area: &str, scale: f64) -> Self {
+        let name = room.name.trim();
+        let (lo, hi) = bounds(room.points.iter().copied()).unwrap_or_default();
+        let available = ((hi - lo) / scale - Point::splat(1.)).max(Point::splat(1.));
+        let width = |s: &str| {
+            s.chars()
+                .map(|ch| match ch {
+                    'i' | 'l' | ' ' | '.' | ',' | '(' | ')' => 0.31,
+                    'w' | 'm' | 'M' | 'W' => 0.91,
+                    _ if ch.is_uppercase() => 0.72,
+                    _ => 0.56,
+                })
+                .sum::<f64>()
+        };
+        let mut lines = vec![name];
+        if width(name) * 3.2 > available.x {
+            let at = name
+                .match_indices(' ')
+                .map(|(i, _)| i)
+                .min_by_key(|i| i.abs_diff(name.len() / 2));
+            if let Some(i) = at {
+                lines = vec![name[..i].trim(), name[i..].trim()];
+            }
+        }
+        let w = lines
+            .iter()
+            .map(|s| width(s))
+            .fold(0.85 * width(area), f64::max)
+            .max(1.);
+        let h = 1.22 * (lines.len() + 1) as f64;
+        let limit = if available.x < 23. { 2.55 } else { 3.2 };
+        let size = (available.x / w).min(available.y / h).clamp(0.9, limit);
+        Self {
+            lines,
+            size,
+            leading: size * 1.22,
+            extent: pt(w, h) * size,
+        }
+    }
+}
+
 fn room_label(
     room: &Room,
     flights: &[Stairway],
     objects: &[[Point; 4]],
-    scale: f64,
+    fixed: &[[Point; 4]],
+    size: Point,
     solid: impl Fn(Point) -> bool,
 ) -> Point {
     let center = room.center();
@@ -785,7 +1059,6 @@ fn room_label(
         return center;
     };
     let extent = (hi - lo).length_squared().max(1.);
-    let size = pt((room.name.chars().count() as f64 * 1.65 + 1.).max(17.), 8.5) * scale;
     let score = |at: Point| {
         let label = rectangle(at, size, 0.);
         if !solid(at) || !label.iter().all(|q| room.contains(*q) && solid(*q)) {
@@ -793,7 +1066,11 @@ fn room_label(
         }
         let over_stairs = flights.iter().any(|s| s.overlaps(&label));
         let over_object = objects.iter().any(|o| overlap(o, &label));
+        // A tight entrance can be entirely inside the bounds of door
+        // sweeps. Avoid the actual panels and service symbols first.
+        let covered = fixed.iter().any(|o| overlap(o, &label));
         at.distance_squared(center) / extent
+            + if covered { 8. } else { 0. }
             + if over_stairs {
                 4.
             } else if over_object {

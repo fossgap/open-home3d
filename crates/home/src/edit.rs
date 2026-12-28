@@ -42,6 +42,19 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         openings: Vec<WallCut>,
     },
+    /// Fitted cupboard or recess front, optionally with a fixed return.
+    AddFront {
+        a: Point,
+        b: Point,
+        width: f64,
+        height: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        thickness: Option<f64>,
+        #[serde(default)]
+        flip: bool,
+        #[serde(default, skip_serializing_if = "Joinery::standard")]
+        settings: Joinery,
+    },
     AddRoom {
         a: Point,
         b: Point,
@@ -54,6 +67,22 @@ pub enum Command {
     AddFloor {
         points: Vec<Point>,
         name: String,
+    },
+    SetFloorVisible {
+        id: Id,
+        visible: bool,
+    },
+    SetOutdoor {
+        id: Id,
+        outdoor: bool,
+    },
+    PlanInfo {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        project: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level_name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        north: Option<f64>,
     },
     CutFloor {
         id: Id,
@@ -81,6 +110,16 @@ pub enum Command {
         #[serde(default)]
         angle: f64,
         /// Bottom above the level in mm. Omit for the normal support/ceiling rules.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        elevation: Option<f64>,
+    },
+    /// Absolute position of one fixture. Keep its ID, pinned connections
+    /// and existing height and orientation unless explicitly supplied.
+    Position {
+        id: Id,
+        at: Point,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        angle: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         elevation: Option<f64>,
     },
@@ -147,6 +186,28 @@ pub enum Command {
     Delete {
         id: Id,
     },
+    TileSize {
+        id: Id,
+        size: Point,
+    },
+    Keynote {
+        at: Point,
+        code: String,
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<Paint>,
+    },
+    Connect {
+        name: String,
+        system: Service,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<Paint>,
+        points: Vec<Point>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<Id>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<Id>,
+    },
     Note {
         at: Point,
         text: String,
@@ -169,7 +230,11 @@ impl Command {
         match self {
             Self::BuildFurniture { id, .. } => *id,
             Self::Open { wall, .. } => Some(*wall),
-            Self::Move { id, .. }
+            Self::Position { id, .. }
+            | Self::Move { id, .. }
+            | Self::SetFloorVisible { id, .. }
+            | Self::SetOutdoor { id, .. }
+            | Self::TileSize { id, .. }
             | Self::CutFloor { id, .. }
             | Self::Fit { id, .. }
             | Self::Rotate { id, .. }
@@ -201,7 +266,7 @@ impl Command {
             let layer = match self {
                 Self::BuildFurniture { .. } => 1,
                 Self::Place { kind, .. } if p.fitting(kind).is_none() => 1,
-                Self::Note { .. } => 2,
+                Self::Note { .. } | Self::Connect { .. } | Self::Keynote { .. } => 2,
                 _ => 0,
             };
             if l.layers[layer].hidden || l.layers[layer].locked {
@@ -250,6 +315,44 @@ impl Command {
                 p.detect_rooms(level)?;
                 selected = Some(id);
             }
+            Self::AddFront {
+                a,
+                b,
+                width,
+                height,
+                thickness,
+                flip,
+                settings,
+            } => {
+                if l.walls
+                    .iter()
+                    .any(|w| w.project(*a).1 < JOIN && w.project(*b).1 < JOIN && w.arc == 0.)
+                {
+                    return Err("There is already a wall or fitted front here.".into());
+                }
+                let id = p.id();
+                let mut wall = Wall::new(id, *a, *b);
+                wall.fitted_front = true;
+                wall.end_overlap = Some([0.; 2]);
+                wall.baseboards = Box::new(Baseboards::none());
+                wall.thickness = thickness.unwrap_or(50.);
+                wall.height = *height;
+                wall.end_height = *height;
+                let offset = if settings.right {
+                    wall.length() - width * 0.5
+                } else {
+                    width * 0.5
+                };
+                let mut door = Opening::new(p.id(), OpeningKind::Door, offset);
+                door.width = *width;
+                door.height = *height;
+                door.joinery = settings.clone();
+                door.flip = *flip;
+                wall.openings.push(door);
+                wall.validate()?;
+                p.levels[level].walls.push(wall);
+                selected = Some(id);
+            }
             Self::AddRoom { a, b } => {
                 p.room_rect(level, *a, *b)?;
                 selected = p.levels[level]
@@ -270,6 +373,45 @@ impl Command {
                     .rooms
                     .push(Room::new(id, name.clone(), points.clone()));
                 selected = Some(id)
+            }
+            Self::SetFloorVisible { id, visible } => {
+                let room = p.levels[level]
+                    .rooms
+                    .iter_mut()
+                    .find(|r| r.id == *id)
+                    .ok_or("Select a room or floor first.")?;
+                room.floor_hidden = !visible;
+            }
+            Self::SetOutdoor { id, outdoor } => {
+                let room = p.levels[level]
+                    .rooms
+                    .iter_mut()
+                    .find(|r| r.id == *id)
+                    .ok_or("Select a room or floor first.")?;
+                room.outdoor = *outdoor;
+            }
+            Self::PlanInfo {
+                project,
+                level_name,
+                north,
+            } => {
+                if project
+                    .iter()
+                    .chain(level_name)
+                    .any(|s| s.trim().is_empty() || s.len() > 256)
+                    || north.is_some_and(|x| !(-360.0..=360.0).contains(&x))
+                {
+                    return Err("Use non-empty titles up to 256 bytes and a north angle between -360 and 360 degrees.".into());
+                }
+                if let Some(name) = project {
+                    p.name = name.trim().into();
+                }
+                if let Some(name) = level_name {
+                    p.levels[level].name = name.trim().into();
+                }
+                if let Some(angle) = north {
+                    p.sun.north = *angle;
+                }
             }
             Self::CutFloor { id, points } => {
                 let room = l.room(*id).ok_or("Select a room or floor first.")?;
@@ -321,10 +463,31 @@ impl Command {
                     .flat_map(|w| &mut w.openings)
                     .find(|o| o.id == *id)
                     .ok_or("Select a door, window or passage.")?;
-                if !settings.valid(o.kind) {
-                    return Err("These settings do not fit this opening.".into());
+                let mut settings = settings.clone();
+                if o.kind == OpeningKind::Window && !settings.original {
+                    settings.glazed = false;
+                    if settings.sash == WindowSash::Fixed {
+                        settings.right = false;
+                    }
+                    if settings.open == 0 {
+                        settings.open = 100;
+                    }
                 }
-                o.joinery = settings.clone();
+                if !settings.valid(o.kind) {
+                    let hint = match o.kind {
+                        OpeningKind::Window => {
+                            "Use sash fixed, casement or tilt_turn. Omit door style, opening percentage and glazed. Use 1–8 rows and 0–8 columns."
+                        }
+                        OpeningKind::Door => {
+                            "Use style hinged, double, sliding or folding, 0–100 percent opening, 1–8 rows and 0–8 columns. Omit window sash and fixed_lower."
+                        }
+                        OpeningKind::Passage => {
+                            "A passage has no door leaf, sash or roller shutter."
+                        }
+                    };
+                    return Err(format!("Opening {id} is a {:?}. {hint}", o.kind));
+                }
+                o.joinery = settings;
                 o.flip = *flip;
                 selected = Some(*id);
             }
@@ -361,6 +524,35 @@ impl Command {
                 l.items.last_mut().unwrap().elevation = height;
                 selected = Some(id)
             }
+            Self::Position {
+                id,
+                at,
+                angle,
+                elevation,
+            } => {
+                let item = p.levels[level]
+                    .items
+                    .iter_mut()
+                    .find(|i| i.id == *id)
+                    .ok_or("Select an installed item.")?;
+                if item.group.is_some() {
+                    return Err("Move the whole group or ungroup the item first.".into());
+                }
+                if !valid(*at)
+                    || elevation.is_some_and(|z| !(0. ..=50000.).contains(&z))
+                    || angle.is_some_and(|a| !a.is_finite())
+                {
+                    return Err("Check the fixture position, angle and bottom elevation.".into());
+                }
+                item.pos = *at;
+                if let Some(angle) = angle {
+                    item.angle = angle.rem_euclid(360.);
+                }
+                if let Some(z) = elevation {
+                    item.elevation = *z;
+                }
+                selected = Some(*id);
+            }
             Self::Move { id, delta } => {
                 if l.wall(*id).is_some() {
                     p.move_wall(level, *id, *delta, None)?
@@ -393,6 +585,10 @@ impl Command {
                     }
                 } else if let Some(n) = p.levels[level].notes.iter_mut().find(|n| n.id == *id) {
                     n.pos += *delta;
+                    if let Some(link) = &mut n.connection {
+                        link.from = None;
+                        link.to = None;
+                    }
                     if let Some(e) = &mut n.end {
                         *e += *delta
                     }
@@ -554,6 +750,101 @@ impl Command {
                 }
                 selected = None
             }
+            Self::TileSize { id, size } => {
+                let surface = &mut p.levels[level]
+                    .rooms
+                    .iter_mut()
+                    .find(|r| r.id == *id)
+                    .ok_or("Select a tiled floor.")?
+                    .surface;
+                let [x, y] = surface
+                    .finish
+                    .tiles()
+                    .ok_or("Apply a tiled finish first.")?;
+                let repeat = [size.x as f32 * x as f32, size.y as f32 * y as f32];
+                if !repeat.iter().all(|n| (1.0..=100_000.).contains(n)) {
+                    return Err("Use valid tile dimensions in millimetres.".into());
+                }
+                surface.repeat = Some(repeat);
+            }
+            Self::Keynote {
+                at,
+                code,
+                text,
+                color,
+            } => {
+                if !valid(*at)
+                    || code.trim().is_empty()
+                    || code.chars().count() > 6
+                    || code.chars().any(char::is_control)
+                    || text.trim().is_empty()
+                    || text.chars().count() > 160
+                {
+                    return Err("Supply a 1–6 character reference code and a description up to 160 characters.".into());
+                }
+                let id = p.id();
+                p.levels[level].notes.push(Note {
+                    id,
+                    pos: *at,
+                    hidden: false,
+                    text: text.trim().to_owned(),
+                    end: None,
+                    connection: None,
+                    code: Some(code.trim().to_owned()),
+                    style: LabelStyle {
+                        color: color.unwrap_or([124, 74, 134]),
+                        size: 7,
+                        ..Default::default()
+                    },
+                });
+                selected = Some(id)
+            }
+            Self::Connect {
+                name,
+                system,
+                color,
+                points,
+                from,
+                to,
+            } => {
+                if !(2..=34).contains(&points.len())
+                    || name.trim().is_empty()
+                    || name.len() > 180
+                    || points.iter().any(|&v| !valid(v))
+                    || points.windows(2).any(|p| p[0].distance(p[1]) < 0.01)
+                {
+                    return Err(
+                        "Supply a connection name and 2–34 distinct consecutive points.".into(),
+                    );
+                }
+                for id in from.iter().chain(to) {
+                    if l.item(*id).is_none() {
+                        return Err(format!("Missing fixture {id} on this floor."));
+                    }
+                }
+                let id = p.id();
+                let pos = points[0];
+                p.levels[level].notes.push(Note {
+                    id,
+                    pos,
+                    hidden: false,
+                    text: name.trim().to_owned(),
+                    style: LabelStyle::default(),
+                    end: points.last().copied(),
+                    code: None,
+                    connection: Some(Connection {
+                        system: *system,
+                        color: *color,
+                        via: points[1..points.len() - 1]
+                            .iter()
+                            .map(|v| *v - pos)
+                            .collect(),
+                        from: *from,
+                        to: *to,
+                    }),
+                });
+                selected = Some(id)
+            }
             Self::Note {
                 at,
                 text,
@@ -565,6 +856,8 @@ impl Command {
                 }
                 let id = p.id();
                 p.levels[level].notes.push(Note {
+                    connection: None,
+                    code: None,
                     id,
                     hidden: false,
                     pos: *at,
@@ -819,14 +1112,18 @@ impl History {
     pub fn execute(&mut self, level: usize, command: Command) -> Result<Option<Id>> {
         let name = match command {
             Command::AddWall { .. } => "Draw wall",
+            Command::AddFront { .. } => "Fitted front",
             Command::AddRoom { .. } | Command::AddMeasuredRoom { .. } => "Draw room",
             Command::AddFloor { .. } => "Draw floor",
             Command::CutFloor { .. } => "Cut floor",
+            Command::SetFloorVisible { .. } => "Show floor",
+            Command::SetOutdoor { .. } => "Outdoor area",
+            Command::PlanInfo { .. } => "Plan details",
             Command::Place { .. } => "Add furniture",
             Command::BuildFurniture { .. } => "Build furniture",
             Command::Open { .. } => "Cut opening",
             Command::Fit { .. } => "Change opening",
-            Command::Move { .. } => "Move",
+            Command::Position { .. } | Command::Move { .. } => "Move",
             Command::Configure { .. } => "Configure",
             Command::Resize { .. } => "Resize",
             Command::Rotate { .. } => "Rotate",
@@ -837,6 +1134,9 @@ impl History {
             Command::RestoreLayout { .. } => "Apply layout",
             Command::Rename { .. } => "Rename",
             Command::Note { .. } => "Annotate",
+            Command::Connect { .. } => "Connect fixtures",
+            Command::TileSize { .. } => "Tile size",
+            Command::Keynote { .. } => "Technical reference",
         };
         self.change(name, |p| command.apply(p, level))
     }

@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_sheets", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -1937,6 +1937,54 @@ def exercise_attachments(root):
         assert read(path) == before
 
 
+def exercise_chat_sheets(root):
+    """Review, apply and undo a coordinated two-image construction draft."""
+    path = root / "blank.oh3d"
+    sp.run([binary, "example", path, "--blank"], check=True)
+    original, before = path.read_bytes(), read(path)
+    with Provider() as provider, provider.configured(), editor("chat-sheets", path) as window:
+        window.click(1171, 26)
+        for i, size in enumerate((660, 580)):
+            image = root / f"reference-{i}.png"
+            shade = (110 + i * 75, 120, 45)
+            Image.new("RGB", (size, 450), shade).save(image)
+            window.click(294, 842)
+            window.wait_file_field(f"sheet-picker-{i}")
+            xdo("type", "--delay", "18", str(image))
+            window.key("Return")
+            window.wait_for(f"sheet-picked-{i}", lambda frame: frame.getpixel((52 + i * 194, 728))[:3] == shade)
+        submit_chat(window, "use both sheets")
+        window.wait_for("sheets-review", chat_preview)
+        assert not provider.errors and len(provider.requests) == 9
+        assert path.read_bytes() == original
+        window.click(44, 160)
+        window.key("ctrl+s")
+        level = read(path)
+        assert len(level["rooms"]) == 2 and sum(bool(r.get("outdoor")) for r in level["rooms"]) == 1
+        assert len(level["items"]) == 4 and len(level["notes"]) == 3
+        assert len([n for n in level["notes"] if n.get("connection")]) == 1
+        assert not level.get("blueprint")
+        window.shot("sheets-applied")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == before
+        window.key("ctrl+y")
+        window.key("ctrl+s")
+        assert read(path) == level
+        # The split view can be too narrow for the overlay checkbox.
+        window.click(1258, 77)
+        window.shot("sheets-plan")
+        window.click(1190, 124)
+        window.key("ctrl+s")
+        architectural = read(path)
+        assert architectural.pop("services_hidden", False) is True
+        assert architectural == level
+        window.shot("sheets-architecture")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == level
+
+
 def exercise_chat_storage(root):
     """Continue an image turn after a restart without reading the source file."""
     path = root / "storage.oh3d"
@@ -1945,6 +1993,9 @@ def exercise_chat_storage(root):
     image = root / "private-reference.png"
     color = (211, 135, 62)
     Image.new("RGB", (1100, 660), color).save(image)
+    detail = root / "second-reference.png"
+    other_color = (28, 173, 137)
+    Image.new("RGB", (880, 528), other_color).save(detail)
     folder = root / "state/open-home3d/chats"
 
     def contains(frame, x, y):
@@ -1962,14 +2013,27 @@ def exercise_chat_storage(root):
             window.wait_for("chat-record-open", lambda frame: contains(frame, 720, 450))
             window.key("Escape")
             assert not contains(window.shot("chat-record-closed"), 720, 450)
+            window.click(294, 842)
+            window.wait_file_field("chat-detail-chooser")
+            xdo("type", "--delay", "18", str(detail))
+            window.key("Return")
+            def second(frame):
+                return max(abs(a - b) for a, b in zip(other_color, frame.getpixel((246, 728)))) < 6
+            window.wait_for("chat-record-pair", second)
+            window.click(246, 728)
+            window.wait_for("chat-detail-open", lambda frame: frame.getpixel((720, 450))[:3] == other_color)
+            window.key("Escape")
             assert not provider.requests and not list(folder.rglob("*.jsonl"))
             submit_chat(window, "use the picture")
             window.wait_for("chat-record-sent", lambda frame: contains(frame, 88, 335))
             assert len(provider.requests) == 1
+            assert len(provider.requests[0]["messages"][1]["content"]) == 3
+        detail.unlink()
         image.unlink()
         (record,) = folder.rglob("*.jsonl")
         assert not record.stat().st_mode & 0o077
         assert KEY.encode() not in record.read_bytes() and image.name.encode() not in record.read_bytes()
+        assert detail.name.encode() not in record.read_bytes()
         assert b"What is the width" in record.read_bytes()
         with editor("chat-reopen", path) as window:
             window.click(1171, 26)
@@ -3201,18 +3265,19 @@ def exercise_duplex(root):
         orbit = window.shot("duplex-orbit").crop(viewport)
         window.click(1008, 124)
         ground = plan(window.shot("duplex-ground"))
-        xdo("keydown", "w")
-        time.sleep(2.6)
-        xdo("keyup", "w")
-        time.sleep(.5)
-        upstairs = plan(window.shot("duplex-studio"))
-        assert difference(ground, upstairs) > 25
-        xdo("keydown", "s")
-        time.sleep(2.8)
-        xdo("keyup", "s")
-        time.sleep(.55)
-        back = plan(window.shot("duplex-back"))
-        assert difference(ground, back) < 6
+        # Walking speed is frame-limited on a busy software renderer. Keep
+        # walking until the plan follows the visitor to the next storey.
+        for key, label, arrived in [
+            ("w", "duplex-studio", lambda delta: delta > 25),
+            ("s", "duplex-back", lambda delta: delta < 6),
+        ]:
+            xdo("keydown", key)
+            try:
+                window.wait_for(label, lambda image: arrived(difference(ground, plan(image))))
+            finally:
+                xdo("keyup", key)
+            time.sleep(.55)
+            assert arrived(difference(ground, plan(window.shot(label))))
         window.click(953, 124)
         time.sleep(.5)
         restored = window.shot("duplex-return").crop(viewport)

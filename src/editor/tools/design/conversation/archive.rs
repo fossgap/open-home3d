@@ -351,7 +351,7 @@ mod tests {
                 question: question.into(),
                 answer: "Answer".into(),
                 outcome: "previous".into(),
-                image: None,
+                images: vec![],
             },
             status,
             tokens: 205,
@@ -401,8 +401,8 @@ mod tests {
         image::RgbImage::from_pixel(600, 370, image::Rgb([53, 67, 103]))
             .save(&path)
             .unwrap();
-        t.exchange.image = Some(chat::Attachment::load(&path).unwrap());
-        let image = serde_json::to_string(&t.exchange.image).unwrap();
+        t.exchange.images = vec![chat::Attachment::load(&path).unwrap(); 2];
+        let image = serde_json::to_string(&t.exchange.images).unwrap();
         s.current().entries = vec![
             t,
             turn("Count", Status::Answered),
@@ -425,7 +425,7 @@ mod tests {
         assert!(t.entries.is_empty()); // Defer reading the full-size image.
         let entries = t.saved.as_ref().unwrap().load().unwrap();
         assert_eq!(
-            serde_json::to_string(&entries[0].exchange.image).unwrap(),
+            serde_json::to_string(&entries[0].exchange.images).unwrap(),
             image
         );
         assert!(entries[0].status == Status::Applied && entries[1].status == Status::Answered);

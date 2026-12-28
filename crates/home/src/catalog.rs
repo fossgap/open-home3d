@@ -223,6 +223,21 @@ stock![
     ("smoke-alarm", "Smoke alarm", "Electrical", [130,130,48], [230,232,228], Matte, 35),
     ("doorbell", "Intercom", "Electrical", [150,63,230], [94,108,116], Metal, 150),
     ("outlet-strip", "Triple outlet", "Electrical", [235,45,82], [215,215,203], Matte, 38),
+    ("guardrail", "Balcony guardrail", "Structure", [2200,60,1050], [83,91,97], Metal, 310),
+    ("privacy-screen", "Privacy screen", "Structure", [1500,60,2150], [185,201,204], Matte, 260),
+    ("curb", "Concrete upstand", "Structure", [2000,110,140], [187,187,181], Concrete, 65),
+    ("soffit", "Boxed soffit", "Structure", [1500,625,220], [236,235,227], Plaster, 180),
+    ("chase", "Service shaft", "Structure", [400,460,2550], [227,226,217], Plaster, 230),
+    ("downpipe", "Rainwater pipe", "Structure", [110,115,2550], [166,171,176], Steel, 95),
+    ("drain", "Drain channel", "Structure", [1000,120,26], [156,160,163], Steel, 80),
+    ("tap", "Water tap", "Bathroom", [90,150,140], [164,175,180], Steel, 30),
+    ("dcl", "Ceiling light point", "Electrical", [98,98,28], [238,238,232], Matte, 12),
+    ("wall-light-point", "Wall light point", "Electrical", [98,18,98], [238,238,232], Matte, 14),
+    ("hob-outlet", "32 A cooker outlet", "Electrical", [102,18,102], [244,244,238], Matte, 32),
+    ("shutter-feed", "Shutter power supply", "Electrical", [86,14,86], [244,244,238], Matte, 20),
+    ("data-outlet", "Network socket", "Electrical", [82,12,82], [242,242,235], Matte, 24),
+    ("cable-outlet", "Cable outlet", "Electrical", [86,14,86], [244,244,238], Matte, 18),
+    ("panel-cabinet", "Electrical cabinet", "Electrical", [450,270,2400], [231,232,229], Metal, 395),
 ];
 pub const PALETTE: &[(&str, Paint)] = &[
     ("Chalk", [242, 239, 229]),
@@ -246,6 +261,14 @@ pub fn make(key: &str, id: Id, pos: Point) -> Option<Item> {
     CATALOG.iter().find(|p| p.key == key).map(|p| {
         let [width, depth, height] = p.size.map(f64::from);
         let elevation = match key {
+            "dcl" => crate::HEIGHT - 28.,
+            "wall-light-point" => 1751.,
+            "shutter-feed" => 1057.,
+            "hob-outlet" => 249.,
+            "data-outlet" => 259.,
+            "cable-outlet" => 257.,
+            "tap" => 550.,
+            "soffit" => crate::HEIGHT - 220.,
             "art" | "mirror" => 1200.,
             "outlet" => 300.,
             "switch" => 1100.,

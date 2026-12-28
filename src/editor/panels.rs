@@ -212,7 +212,20 @@ impl Editor {
                         .font(bold(13.))
                         .color(INK),
                     );
-                    let count = self.floor().rooms.len();
+                    let outside = self.floor().outdoor_area();
+                    if outside > 0. {
+                        ui.label(sub(format!(
+                            "+ {} {}",
+                            area_text(outside, unit),
+                            tr("outdoors")
+                        )));
+                    }
+                    let count = self
+                        .floor()
+                        .rooms
+                        .iter()
+                        .filter(|r| !r.outdoor && !r.floor_hidden)
+                        .count();
                     ui.label(sub(format!(
                         "{count} {}",
                         tr(if count == 1 { "room" } else { "rooms" })

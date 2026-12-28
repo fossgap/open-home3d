@@ -207,6 +207,8 @@ fn excessive_metadata_never_replaces_the_active_revision_or_the_last_valid_save(
     for _ in 0..4200 {
         let id = large.id();
         large.levels[0].notes.push(Note {
+            connection: None,
+            code: None,
             style: Default::default(),
             hidden: false,
             id,

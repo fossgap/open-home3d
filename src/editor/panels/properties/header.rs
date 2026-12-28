@@ -50,8 +50,12 @@ impl Editor {
                 "balcony" => "Balcony",
                 _ => "Furniture",
             }
-        } else if floor.wall(id).is_some() {
-            "Wall"
+        } else if let Some(w) = floor.wall(id) {
+            if w.fitted_front {
+                "Fitted front"
+            } else {
+                "Wall"
+            }
         } else if let Some(room) = floor.room(id) {
             if room.boundary.is_empty() {
                 "Floor"
@@ -60,6 +64,14 @@ impl Editor {
             }
         } else if let Some((_, opening)) = floor.opening(id) {
             return format!("{} #{id}", tr(&opening.label()));
+        } else if floor.notes.iter().any(|n| n.id == id && n.code.is_some()) {
+            "Technical reference"
+        } else if floor
+            .notes
+            .iter()
+            .any(|n| n.id == id && n.connection.is_some())
+        {
+            "Service route"
         } else if floor.notes.iter().any(|n| n.id == id && n.end.is_some()) {
             "Dimension"
         } else {

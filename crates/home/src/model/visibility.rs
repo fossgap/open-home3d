@@ -51,7 +51,12 @@ impl Level {
     /// Does not include the level ID or the tracing image.
     pub fn visible_ids(&self) -> impl Iterator<Item = Id> + '_ {
         self.visibility().filter_map(|(id, layer, hidden, _)| {
-            (!hidden && !self.layers[layer].hidden).then_some(id)
+            (!hidden
+                && !self.layers[layer].hidden
+                && !(layer == 2
+                    && self.services_hidden
+                    && self.notes.iter().any(|n| n.id == id && n.technical())))
+            .then_some(id)
         })
     }
 
@@ -118,7 +123,8 @@ impl Level {
     fn remove_hidden(&mut self) {
         self.items.retain(|i| !i.hidden);
         self.rooms.retain(|r| !r.hidden);
-        self.notes.retain(|n| !n.hidden);
+        self.notes
+            .retain(|n| !n.hidden && !(self.services_hidden && n.technical()));
         self.walls.retain(|w| !w.hidden);
         for w in &mut self.walls {
             w.openings.retain(|o| !o.hidden);
@@ -131,7 +137,11 @@ impl Project {
     /// Preserve the underlying construction for editing, validation, cost
     /// estimates and file saves. The common all-visible case borrows in place.
     pub fn for_display(&self) -> Cow<'_, Self> {
-        if !self.levels.iter().any(|l| l.hidden_ids().next().is_some()) {
+        if !self
+            .levels
+            .iter()
+            .any(|l| l.hidden_ids().next().is_some() || l.services_hidden && l.has_services())
+        {
             return Cow::Borrowed(self);
         }
         let mut view = self.clone();

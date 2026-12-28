@@ -24,11 +24,11 @@ const HELP:&str="Open Home 3D
   open-home3d export PROJECT OUT [options]
   open-home3d render-devices
   open-home3d models
-  open-home3d chat PROJECT \"message\" [--level N] [--image PLAN.png]
+  open-home3d chat PROJECT \"message\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
   open-home3d render PROJECT OUT.png|OUT.mp4 [--device auto|cpu|gpu] [--panorama] [--walk | --shot N] [--width N] [--samples N] [--seconds N] [--fps N] [--resume] [--level N] [--all]
                        [--sky hills|meadow|IMAGE] [--sky-angle DEGREES] [--sky-ev STOPS]
-  open-home3d consult PROJECT \"design question\" [--level N] [--image PLAN.png]
-  open-home3d interpret PROJECT \"design request\" [--level N] [--image PLAN.png]
+  open-home3d consult PROJECT \"design question\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
+  open-home3d interpret PROJECT \"design request\" [--level N] [--image PLAN.png] [--image DETAILS.png ...] [--progress]
   open-home3d mcp PROJECT.oh3d
   open-home3d mcp --live SOCKET
   open-home3d plugin PROJECT PLUGIN.json|SCRIPT.rhai [--level N] [--selected ID] [key=value ...]
@@ -51,6 +51,8 @@ Export by extension
 Options
   --level N   One-based floor number (default 1)
   --all       Include all levels in a drawing, 3D model, render or HTML tour
+  --services | --no-services   Show or hide service routes and device callouts on PDF, PNG and SVG drawings
+  --progress  Write Assistant tool names and validation errors to stderr
   --scale N   Paper scale denominator (default 50), or --fit for all sheets
   --paper a4|a3|a2|a1|a0|letter|legal|tabloid   --portrait
   --view plan|south|east|north|west|section|set   (sets require PDF)
@@ -64,7 +66,9 @@ pub fn count(n: Option<&String>) -> Result<usize> {
         .ok_or_else(|| "Choose a count from 1 to 10000".into())
 }
 struct Options {
-    image: Option<std::path::PathBuf>,
+    images: Vec<std::path::PathBuf>,
+    progress: bool,
+    services: Option<bool>,
     variant: usize,
     level: usize,
     paper: Paper,
@@ -77,7 +81,9 @@ struct Options {
 impl Options {
     fn parse(args: &[String], allow_image: bool) -> Result<Self> {
         let mut o = Self {
-            image: None,
+            images: vec![],
+            progress: false,
+            services: None,
             variant: 0,
             level: 0,
             paper: Paper::default(),
@@ -95,7 +101,18 @@ impl Options {
                     .ok_or_else(|| format!("{k} needs a value"))
             };
             match k.as_str() {
-                "--image" if allow_image && o.image.is_none() => o.image = Some(value()?.into()),
+                "--services" | "--no-services" if !allow_image => {
+                    if o.services.replace(k == "--services").is_some() {
+                        return Err("Choose --services or --no-services once per drawing.".into());
+                    }
+                }
+                "--progress" if allow_image => o.progress = true,
+                "--image" if allow_image => {
+                    if o.images.len() >= crate::chat::MAX_IMAGES {
+                        return Err("Attach up to four images per message.".into());
+                    }
+                    o.images.push(value()?.into());
+                }
                 "--variant" => {
                     o.variant = value()?
                         .parse::<usize>()
@@ -369,6 +386,11 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             if o.location {
                 return Err("Use --location only when exporting a KMZ.".into());
             }
+            if o.services.is_some() {
+                return Err(
+                    "Use --services or --no-services only when exporting a drawing.".into(),
+                );
+            }
             let (edits, warnings) = if command == "suggest" {
                 let ready = assistant::prepare(
                     &p,
@@ -384,7 +406,11 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                 let profile = chat::config::Profile::from_cli()?;
                 let stop = std::sync::atomic::AtomicBool::new(false);
                 let mut activity = Vec::new();
-                let image = o.image.as_deref().map(chat::Attachment::load).transpose()?;
+                let images = o
+                    .images
+                    .iter()
+                    .map(|path| chat::Attachment::load(path))
+                    .collect::<Result<Vec<_>>>()?;
                 let request = chat::Request {
                     profile: &profile,
                     key: None,
@@ -393,7 +419,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     selection: &[],
                     history: &[],
                     question: text,
-                    image: image.as_ref(),
+                    images: &images,
                     live_preview: false,
                     pending: &[],
                     read_only: command == "consult",
@@ -403,6 +429,23 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                     Progress::BeginReply | Progress::Preview(_) => (),
                     Progress::Text(_text) => (),
                     Progress::Tool { name, error } => {
+                        if o.progress {
+                            eprintln!(
+                                "{} · {} · {}",
+                                activity.len() + 1,
+                                name.chars()
+                                    .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                                    .take(50)
+                                    .collect::<String>(),
+                                error
+                                    .as_deref()
+                                    .unwrap_or("OK")
+                                    .chars()
+                                    .filter(|c| !c.is_control())
+                                    .take(640)
+                                    .collect::<String>()
+                            );
+                        }
                         activity.push(serde_json::json!({"name": name, "ok": error.is_none()}))
                     }
                 })?;
@@ -451,7 +494,7 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             p.validate()?;
             let mut result = serde_json::json!({"project":p.name,"revision":storage::fingerprint(&p)?,
                 "assets":p.assets.len(),"levels":p.levels.iter().map(|l|serde_json::json!({
-                    "id":l.id,"name":l.name,"rooms":l.rooms.len(),"area_m2":l.area(),"walls":l.walls.len(),
+                    "id":l.id,"name":l.name,"rooms":l.rooms.iter().filter(|r| !r.outdoor && !r.floor_hidden).count(),"area_m2":l.area(),"outdoor_m2":l.outdoor_area(),"walls":l.walls.len(),
                     "openings":l.walls.iter().map(|w|w.openings.len()).sum::<usize>(),"items":l.items.len()
                 })).collect::<Vec<_>>()});
             match &args[2..] {
@@ -470,6 +513,11 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
             let o = Options::parse(&args[n + 1..], false)?;
             if o.location && command != "export" {
                 return Err("Use --location only when exporting a KMZ.".into());
+            }
+            if o.services.is_some() && command != "export" {
+                return Err(
+                    "Use --services or --no-services only when exporting a drawing.".into(),
+                );
             }
             let out = output(dest, o.force, command != "export")?;
             if o.level >= p.levels.len() {
@@ -491,6 +539,17 @@ pub fn dispatch(args: &[String]) -> Result<bool> {
                             return Err("Use --location only when exporting a KMZ.".into());
                         }
                         kind = Output::KmzLocated;
+                    }
+                    let mut p = p;
+                    if let Some(shown) = o.services {
+                        if !matches!(kind, Output::Pdf | Output::Svg | Output::Png) {
+                            return Err(
+                                "Service visibility applies to PDF, PNG and SVG drawings.".into()
+                            );
+                        }
+                        for l in &mut p.levels {
+                            l.services_hidden = !shown;
+                        }
                     }
                     let mut paper = o.paper;
                     if o.fit {

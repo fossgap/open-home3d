@@ -53,7 +53,7 @@ def main():
         advice = chat("advice")
         assert "27.05 m²" in advice["text"] and advice["commands"] is None
         assert advice["calls"] == 4 and advice["tokens"] == 74
-        assert {t["name"] for t in advice["tools"]} == READ - {"inspect_furniture"}
+        assert {t["name"] for t in advice["tools"]} == {"get_project", "inspect_objects", "get_estimate", "list_catalog"}
         assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | WRITE
         assert "27.05 m²" in cli("consult", home, "read")
         assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ
@@ -150,14 +150,42 @@ def main():
         cli("export", apartment, diagram, "--width", "1440")
         with diagram.open("ab") as stream:
             stream.write(b"private-metadata")
+        second = root / "detail.png"
+        cli("export", apartment, second, "--width", "900")
         for settings in (env, responses_env):
             image = json.loads(cli("chat", blank, "build the following plan", "--image", diagram, settings=settings))
             assert image["tools"] == [{"name": "draw_plan", "ok": True}]
             assert len(image["commands"]) >= 7 and not image["applied"]
+            pair = json.loads(cli("chat", blank, "build the following plan",
+                                  "--image", diagram, "--image", second, settings=settings))
+            assert pair["commands"] == image["commands"]
+            request = provider.requests[-1]
+            message = request["input"][0] if "input" in request else request["messages"][1]
+            _, a, b = message["content"]
+            assert a["image_url"] != b["image_url"]
+        for i, settings in enumerate((env, responses_env)):
+            result = json.loads(cli("chat", blank, "use both sheets", "--image", diagram,
+                                    "--image", second, "--progress", settings=settings))
+            assert not result["incomplete"] and not result["applied"] and result["calls"] == 8
+            assert [step["name"] for step in result["tools"] if not step["ok"]] == ["draw_measured_plan"]
+            edit_file.write_text(json.dumps(result["commands"]))
+            house = root / f"study-{i}.oh3d"
+            cli("apply", blank, edit_file, house)
+            summary = json.loads(cli("check", house))["levels"][0]
+            assert summary["area_m2"] == 12 and summary["outdoor_m2"] == 6.15
+            assert summary["rooms"] == 1 and summary["items"] == 4
+            drawing = root / f"review-{i}.png"
+            cli("export", house, drawing, "--fit", "--services")
+            plain = root / f"review-plain-{i}.png"
+            cli("export", house, plain, "--fit", "--no-services")
+            assert drawing.read_bytes() != plain.read_bytes()
+            assert blank.read_bytes() == untouched
+        print("Multi-sheet registration, detail overlay, correction, pinned routes and review passed.", flush=True)
         assert "annotated" in cli("consult", blank, "describe this image.", "--image", diagram)
         cli("chat", blank, "reject image", "--image", diagram, error="supports images")
         count = len(provider.requests)
         cli("chat", blank, "invalid", "--image", home, error="PNG, JPEG or WebP")
+        cli("chat", blank, "invalid", *(["--image", diagram] * 5), error="up to four")
         assert len(provider.requests) == count and blank.read_bytes() == untouched
         print("Both vision formats, metadata removal, image rejection and read-only input passed.", flush=True)
 

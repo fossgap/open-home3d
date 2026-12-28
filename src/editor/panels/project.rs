@@ -9,7 +9,7 @@ pub(in crate::editor) enum ProjectPage {
     Blueprint,
 }
 
-fn name_field(ui: &mut Ui, label: &str, name: &mut String) -> bool {
+pub(super) fn name_field(ui: &mut Ui, label: &str, name: &mut String) -> bool {
     ui.label(RichText::new(tr(label)).font(bold(14.)));
     let field = ui.add(
         egui::TextEdit::singleline(name)
@@ -110,6 +110,19 @@ impl Editor {
         self.sidebar = true;
     }
 
+    pub(in crate::editor) fn technical_overlay(&mut self, ui: &mut Ui) {
+        if self.floor().has_services() {
+            let mut shown = !self.floor().services_hidden;
+            if ui.checkbox(&mut shown, tr("Technical overlay")).changed() {
+                let level = self.level;
+                self.modified(ui, "Technical overlay", move |p| {
+                    p.levels[level].services_hidden = !shown;
+                    Ok(())
+                });
+            }
+        }
+    }
+
     fn overview(&mut self, ui: &mut Ui) {
         let mut name = self.project().name.clone();
         if name_field(ui, "Project name", &mut name) {
@@ -125,6 +138,7 @@ impl Editor {
         section(ui, "Floor plan");
         ui.checkbox(&mut self.labels, tr("Room labels"));
         ui.checkbox(&mut self.dimensions, tr("Inside dimensions"));
+        self.technical_overlay(ui);
         let exists = self.floor().blueprint.is_some();
         let label = if exists {
             "Edit blueprint"

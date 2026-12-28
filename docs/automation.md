@@ -23,9 +23,27 @@ Use the model menu to switch profiles or **Add provider**. **Settings → More s
 ### Build a plan from an image
 
 1. Open a blank home with **Ctrl+N** or choose an empty level. Select a model that supports images and function calls. Leave **Read only** off to request an editable plan.
-2. Click the paperclip beside **Send**, drag an image onto the chat panel, or focus the message box and paste with **Ctrl+V**. Attach one PNG, JPEG or WebP of up to 20 MiB and 32 megapixels per message. Click the thumbnail before or after sending to open the prepared image. Scroll to zoom, drag to pan, or double-click to zoom in and back out. **Fit** restores the whole image. **Esc** closes just the image, including while reviewing proposed edits. Click the cross in the composer to remove an attachment before sending.
+2. Click the paperclip beside **Send**, drag an image onto the chat panel, or focus the message box and paste with **Ctrl+V**. Attach up to four PNG, JPEG or WebP images per message. Each image can be up to 20 MiB and 32 megapixels. Click the thumbnail before or after sending to open the prepared image. Scroll to zoom, drag to pan, or double-click to zoom in and back out. **Fit** restores the whole image. **Esc** closes just the image, including while reviewing proposed edits. Click the cross in the composer to remove an attachment before sending.
 3. Include a measurement, for example “Build this plan. The top wall is 7.24 m between wall centres. Keep the two rooms unfurnished.” Sending just the image uses the prompt shown in the message box. A model can also ask for a measurement in a follow-up.
 4. Compare the preview against the drawing. Check scale, room shapes, door swings and window positions before approving. Ask for a correction if needed, for example “Hinge the bedroom door on the west jamb and open it into the bedroom.” Dimensions inferred from a picture are approximate. For a precise reference or PDF, use [the calibrated blueprint workflow](editing.md#trace-a-blueprint).
+
+### Build from multiple sheets
+
+Attach the floor plan, technical sheet and any separate legend **together**. Start on an empty level with a model that supports several images and tool calls. Keep **Live** enabled to watch the proposal develop in the plan and 3D views. A detailed build can require many provider requests. Watch usage and use **Stop** to interrupt it.
+
+> Build the whole apartment as one editable proposal. Use the first drawing for the wall geometry, dimensions, room areas and door swings. Use the second for fixed equipment, lighting, sockets and their heights. Check its scale separately. Preserve the angled walls, shafts and outside floor. Trace only the connections shown. Leave out loose furniture. Check the result against both sheets, correct discrepancies and list anything uncertain.
+
+The Assistant can measure lines and colour clusters, magnify a region and compare the staged geometry with either drawing. Each sheet can have a different origin, scale or rotation. The editor fits shared wall axes to the requested internal areas and spans. Estimated wall thicknesses can vary within a specified tolerance. Dimensioned walls can stay fixed. A span can run across a room at a particular point or measure the overall width or depth to its furthest corner.
+
+When a sheet is registered, the editor compares hinged door symbols with nearby straight strokes and swing arcs. It also checks for misplaced ceiling points when a coloured symbol repeats consistently. These are visual clues. Closely spaced marks, a rough calibration or a faint line can hide a discrepancy or suggest a false match. Check the enlarged detail before moving a fixture or reversing a hinge.
+
+If a cupboard shares a hall floor, ask for a fitted front. Indicate the pivot and how far the door should open. The editor checks the 3D panels for intersections and checks new swings against existing furniture. Nearby doors may still pass through each other’s travel paths as they move. If a sheet shows a line without a readable legend, ask to retain it as an unclassified line in its original colour.
+
+After each drawing batch the model receives the indoor and outdoor totals and a check of the whole preview. It can act on unreachable rooms, overlapping door panels, gaps at ceiling mounts and lighting points without a pinned route. A light without a route can be intentional when the source drawing omits the connection. For an attached terrace, the editor can align both ends of a slightly skewed edge with a straight facade while preserving the measured area and lengths. It checks for gaps at the door separately from the walking simulation.
+
+After saving, you can ask for a fresh drawing review without attaching the sheets again. It includes a list of ceiling fixtures that may need adjustment. A positive gap means the fixture sits below its support. A negative gap means it extends above the support. A missing measurement indicates there is no ceiling at that point. For example, ask the Assistant to check which rooms the visitor can reach. The check starts in the largest indoor room and tests paths on the same level with the default 160 mm visitor radius. It uses the actual door positions. A very large or complex floor can exceed the grid limit and return no result. This check is an estimate for the 3D tour and cannot establish accessibility or emergency egress. To keep the original door symbol while opening the door farther for a visit, use [Separate plan symbol](editing.md#fit-a-door-window-or-passage).
+
+Before approving, compare the room areas and the printed dimensions independently. A matching total can conceal a shifted partition. Check openings, the direction of each swing and the alignment of fittings. Inspect the [technical overlay](editing.md#technical-overlay) for misplaced connections or heights. Drawings can disagree, and small or overprinted symbols can be ambiguous. The result is a design model. Confirm measurements and service details with the source documents before relying on them for work on site.
 
 ![A plan attached in chat and the two editable rooms awaiting approval](images/assistant-plan.png)
 
@@ -62,19 +80,32 @@ If a turn reaches its tool budget or stops making progress after successful edit
 
 ### What leaves the editor
 
-Opening Assistant and editing settings do not contact a provider. Listing models sends a discovery request. Sending a message shares the current conversation, any active image, preferences and interface language with the selected provider. With **Enable editor tools** on, the initial request also reports the active level, selected IDs, display units and number of pending edits. The provider can ask for names, dimensions, positions, finishes, notes, prices, cost estimates and catalogue information. Names and notes may contain personal information. Turn tools off for a separate chat without project context. Read-only mode still allows project queries.
+Opening Assistant and editing settings do not contact a provider. Listing models sends a discovery request. Sending a message shares the current conversation, the active set of images, preferences and interface language with the selected provider. With **Enable editor tools** on, the initial request also reports the active level, selected IDs, display units and number of pending edits. The provider can ask for names, dimensions, positions, finishes, notes, prices, cost estimates and catalogue information. Names and notes may contain personal information. Turn tools off for a separate chat without project context. Read-only mode still allows project queries.
 
 The client sends selected fields from the in-memory design, including unsaved edits. It does not automatically attach project archives, file paths, coordinates from the sun-location settings, textures, blueprints or model geometry assets.
 
 `get_estimate` returns the project currency, breakdown, tax, expenses total, amount paid, outstanding amount and any budget limit and balance. It omits supplier names, links, individual expense descriptions and saved alternatives. Fields explicitly named `price_eur` or `estimate_eur` always use euros.
 
-Only images you attach are sent. The editor rotates the image according to its metadata, scales its longest side to at most 2048 pixels and re-encodes the pixels without the original metadata or filename. Text visible in the image remains visible to the provider. The latest attachment in the retained conversation is included with follow-ups and tool rounds. Send a new image to replace the reference, or use **New chat** to start without one.
+The editor prepares each attached image by applying its orientation, limiting the longest side to 2048 pixels and re-encoding without the filename or original metadata. Text visible in the image remains visible to the provider. The most recent set of attachments in the retained conversation travels with follow-ups and tool rounds. Sending another set replaces it. Use **New chat** to start without a reference.
+
+With editor tools enabled, a model can request magnified crops of those images. It can ask to see the project's wall outlines, fitting footprints or service positions overlaid on a crop. These extra views stay within the current turn. They do not include a desktop screenshot, other files or model textures.
 
 Sent messages and prepared images are saved in private local files in `$XDG_STATE_HOME/open-home3d/chats` (normally `~/.local/state/open-home3d/chats`). These files are readable by your user account and are not encrypted. The limit is 128 MiB per conversation including its encoded images. If a save fails, the affected chat shows a warning. Fix the storage problem and click **Retry** to save again without sending a new message. For an oversized conversation, copy what you need before starting a new chat. **Chats → Delete chat** removes the local conversation and its images. The editor keeps drafts, credentials and pending edits out of chat storage and keeps chat history out of the home file. An approved piece can include 128 × 128 RGB texture samples extracted from the attachment. Review those patches in **Details** before sharing a project, catalogue or export. CLI command lists with photo materials also contain the sampled pixels. When inspecting a saved piece, the provider can read component geometry and material settings, including which materials have photo textures. Inspection never returns the saved image data or GLB file.
 
 The provider also receives information that you type into chat. Its own retention and billing terms apply. Open Home 3D requests `store: false` on Responses. Opening a chat or previewing an image makes no provider request. Up to 32 completed exchanges within a 48 KiB history window are reused. Tool results stay within the current turn. Profiles, endpoints, models and chats without tools have separate conversation histories. History is associated with a saved home's canonical path. Moving or renaming a project outside the editor leaves its history at the old location. Replacing a key starts a fresh chat. Removing a provider also deletes its local chats across homes.
 
-Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan`, `build_furniture`, `inspect_furniture` and `propose_edits`. With an attachment the model can also use `trace_plan` for walls and openings or `sample_material` to measure a colour. They operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
+Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_estimate`, `describe_edit`, `plan_layout`, `create_apartment`, `draw_plan`, `build_furniture`, `inspect_furniture` and `propose_edits`. When an image is attached, `trace_plan` can trace clean walls and openings, and `sample_material` can measure a colour. The optional one-based `image` number selects the reference. All these tools operate on a private snapshot. A tool call cannot read a file, run a script, approve a preview, or save a project. No MCP setup is needed. A request that outlives a change to the design, selection or floor cannot update the preview.
+
+| Drawing tool | Purpose |
+| --- | --- |
+| `inspect_sheet` | Measure line runs and colour clusters or request a detail view of an attachment. Use whole-image pixel coordinates even when measuring a crop. |
+| `draw_measured_plan` | Build straight and angled wall paths, open boundaries, service shafts, named rooms, openings and editable dimensions. Check the returned areas and residuals. |
+| `adjust_openings` | Correct hinges, swing directions or glazing by opening ID. Add `fronts` for built-in cupboard doors within a room. |
+| `draw_outdoor` | Add a separate floor polygon, tile size, edge dimensions, guards and privacy screens. |
+| `install_fixtures` | Place batches of up to 48 catalogue items, including fixed appliances and services. Specify a room, mounting wall and centre height as needed. Use an existing ID to preserve connections. For a ceiling point, send its ID and `ceiling: true` alone to adjust only the height. |
+| `draw_connections` | Add legend codes and routes between fixture IDs or positions, with optional bends. Trace legible but unclassified lines as `reference` with their original colour. |
+| `correct_drawing` | Revise the most recent drawing batch before another edit. The editor reruns validation on the corrected arguments and preserves prior batches. |
+| `review_drawing` | Read back areas, dimensions, legends, door swings, visitor routes, fixtures and service connections. With a sheet registration, also return pixel positions for comparison. |
 
 ### Shopping search and privacy
 
@@ -148,7 +179,7 @@ open-home3d interpret home.oh3d "Rename the bedroom to Reading room" > edits.jso
 
 - `chat` returns JSON with the answer, tool activity, available usage counts, warnings, proposed commands, `incomplete` and `applied: false`. Check `incomplete` before using the proposal.
 - `consult` allows only design queries. `interpret` prints only validated commands and fails when the response has no proposal or only a partial one.
-- With a vision model, add `--image PLAN.png` to `chat`, `consult` or `interpret`. The client sends inline [image inputs](https://developers.openai.com/api/docs/guides/images-vision/) through the selected API.
+- With a vision model, add `--image PLAN.png` to `chat`, `consult` or `interpret`. Repeat the flag for related drawings, such as `--image plan.png --image services.png`. Use `--progress` to follow tool calls on standard error. The client sends inline [image inputs](https://developers.openai.com/api/docs/guides/images-vision/) through the selected API.
 - Each invocation starts a new conversation and leaves the input untouched. Pass `--level N` for a different floor. Inspect the result before using `apply` to create a separate home.
 - Supply `OH3D_AI_API_KEY` through your environment or a secret manager. Keep credentials out of shell arguments. `OPENAI_BASE_URL`, `OPENAI_MODEL` and `OPENAI_API_KEY` are also recognized. Each environment key is used only at its matching base, defaulting to OpenAI’s official URL. `OH3D_AI_API` accepts `auto`, `chat` and `responses`.
 
@@ -161,14 +192,22 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `op` | Other fields | Meaning |
 | --- | --- | --- |
 | `add_wall` | `a`, `b`, optional `thickness`, `openings` | Centreline endpoints and thickness (default 120 mm). Each opening has `kind`, `offset`, `width` and optional `height` and `sill` as for `open`. Doors also accept `swing` with optional boolean `flip`, `right` and `double` fields. The wall and all openings are added together |
+| `add_front` | `a`, `b`, `width`, `height`, optional `thickness`, `settings`, `flip` | Fit a door in a recess without splitting the room. A width smaller than the frame leaves a fixed strip opposite the hinge. |
 | `add_room` | `a`, `b` | Opposite centreline corners, reusing shared wall runs |
 | `add_measured_room` | `a`, `clear` | Starting centreline corner and signed inside width and depth, e.g. `[4000,3000]` |
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
+| `plan_info` | Optional `project`, `level_name`, `north` | Project and floor titles and direction of north in degrees clockwise from up. |
+| `set_outdoor` | `id`, `outdoor` | Count a floor separately from the internal area. |
+| `set_floor_visible` | `id`, `visible` | A floorless enclosure contributes no usable area. |
+| `tile_size` | `id`, `size` | Set the individual tile dimensions in millimetres. |
+| `connect` | `name`, `system`, `points`, optional `from`, `to`, `color` | Draw a service route, optionally pinning the first and last points to fixture IDs. |
+| `keynote` | `at`, `code`, `text`, optional `color` | Add a short reference and a description for the legend. |
 | `cut_floor` | `id`, `points` | Cut a closed polygon inside a room by ID. The opening passes through that room’s floor and ceiling. |
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |
 | `place` | `kind`, `at`, optional `angle` and `elevation` | Catalogue key, bottom centre and rotation in degrees. Omit elevation for automatic placement on supports or below the ceiling. For furniture, set the base to a measured height above the floor in mm, such as 750 for a vase on a table. Wall fittings use the opening sill. |
 | `build_furniture` | `design`, `at`, optional `id`, `angle`, `catalogue` | Assemble a [custom piece](#furniture-geometry) at its bottom centre. Supply an assembled item's ID to replace its design. Set `catalogue` to `true` for a reusable copy. |
 | `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). Set `original` to `true` to use an attached model. For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |
+| `position` | `id`, `at`, optional `angle`, `elevation` | Set the absolute centre of one ungrouped item. Keep its ID and pinned service routes. |
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |
 | `rotate` | `id`, `degrees` | Relative furniture rotation, including grouped items |
 | `resize` | `id`, `width`, `depth`, `height` | Replace a furniture item's dimensions |

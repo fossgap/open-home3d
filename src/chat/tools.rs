@@ -5,6 +5,7 @@ mod assembly;
 mod assembly_tests;
 mod definitions;
 mod inspect;
+mod sheets;
 pub use definitions::schema;
 use home_model::{
     assistant::{self, Layout, Suggestion},
@@ -45,6 +46,12 @@ pub(super) fn writes(name: &str) -> bool {
         "propose_edits"
             | "plan_layout"
             | "create_apartment"
+            | "draw_measured_plan"
+            | "adjust_openings"
+            | "draw_outdoor"
+            | "install_fixtures"
+            | "draw_connections"
+            | "correct_drawing"
             | "draw_plan"
             | "trace_plan"
             | "build_furniture"
@@ -52,7 +59,7 @@ pub(super) fn writes(name: &str) -> bool {
 }
 
 pub struct Workspace<'a> {
-    pub image: Option<&'a super::Attachment>,
+    pub images: &'a [super::Attachment],
     pub project: &'a Project,
     pub level: usize,
     pub selection: &'a [Id],
@@ -63,6 +70,18 @@ pub struct Workspace<'a> {
     // Any later failed write needs a successful correction before we can
     // show a proposal. Never silently submit a prefix of a compound edit.
     pub rejected: Option<String>,
+    /// Retain the last drawing input only within this turn. Never part of
+    /// history, saved projects or the provider's future context.
+    pub(super) drawing: Option<Drawing>,
+    pub(super) views: sheets::Views,
+}
+
+#[derive(Clone)]
+pub(super) struct Drawing {
+    name: String,
+    input: Value,
+    /// Number of validated commands preceding this batch.
+    before: usize,
 }
 
 #[derive(Deserialize)]
@@ -80,30 +99,136 @@ struct Trace {
 }
 impl Workspace<'_> {
     pub fn call(&mut self, name: &str, args: &str) -> Result<Value> {
-        let result = self.execute(name, args);
+        let result = if self.editable && name == "correct_drawing" {
+            self.correct(args)
+        } else if self.editable
+            && matches!(
+                name,
+                "draw_measured_plan"
+                    | "adjust_openings"
+                    | "draw_outdoor"
+                    | "install_fixtures"
+                    | "draw_connections"
+            )
+        {
+            self.draw(name, args, None)
+        } else {
+            if writes(name) {
+                self.drawing = None;
+            }
+            self.execute(name, args, None)
+        };
         if writes(name) {
             self.rejected = result.as_ref().err().cloned();
         }
         result
     }
-    fn execute(&mut self, name: &str, arguments: &str) -> Result<Value> {
+
+    fn draw(&mut self, name: &str, args: &str, prefix: Option<usize>) -> Result<Value> {
+        self.drawing = None;
+        let before =
+            prefix.unwrap_or_else(|| self.proposal.as_ref().map_or(0, |p| p.ready.commands.len()));
+        let result = self.execute(name, args, prefix);
+        if args.len() <= 256 * 1024
+            && let Ok(input @ Value::Object(_)) = serde_json::from_str::<Value>(args)
+        {
+            self.drawing = Some(Drawing {
+                name: name.into(),
+                before: if input["replace"] == true { 0 } else { before },
+                input,
+            });
+            return result.map_err(|e|format!("{e} You can use correct_drawing to change individual fields of this {name} call."));
+        }
+        result
+    }
+
+    fn correct(&mut self, args: &str) -> Result<Value> {
+        let Drawing {
+            name,
+            mut input,
+            before,
+        } = self
+            .drawing
+            .clone()
+            .ok_or("Retry a failed drawing or fixture batch first.")?;
+        sheets::correct(&mut input, args)?;
+        let text = input.to_string();
+        if text.len() > 256 * 1024 {
+            return Err("Use a smaller drawing.".into());
+        }
+        self.draw(&name, &text, Some(before))
+    }
+
+    fn execute(&mut self, name: &str, arguments: &str, prefix: Option<usize>) -> Result<Value> {
         let mut args: Value =
             serde_json::from_str(arguments).map_err(|_| "Use a valid JSON arguments object.")?;
         if !args.is_object() {
             return Err("Use an arguments object.".into());
         }
-        let current = self
-            .proposal
-            .as_ref()
-            .map(|q| &q.ready.draft)
-            .unwrap_or(self.project);
-        let previous = self
-            .proposal
-            .as_ref()
-            .map(|q| q.ready.commands.as_slice())
-            .unwrap_or_default();
+        let index = if matches!(
+            name,
+            "sample_material" | "build_furniture" | "trace_plan" | "inspect_sheet"
+        ) && let Some(n) = args.as_object_mut().unwrap().remove("image")
+        {
+            let i = n
+                .as_u64()
+                .and_then(|i| i.checked_sub(1))
+                .ok_or("Use an image number starting at 1.")?;
+            if i >= self.images.len() as u64 {
+                return Err("Choose an image in the current reference set.".into());
+            }
+            i as usize
+        } else {
+            0
+        };
+        let image = self.images.get(index);
+        let reference = if let Some(frame) = args.get("frame") {
+            let index = frame.get("image").and_then(Value::as_u64).unwrap_or(0);
+            if !(1..=self.images.len() as u64).contains(&index) {
+                return Err("Use a one-based image number for the frame, or omit frame for positions in mm.".into());
+            }
+            Some((
+                &self.images[index as usize - 1],
+                serde_json::from_value::<assistant::survey::Frame>(frame.clone())
+                    .map_err(storage::err)?,
+            ))
+        } else {
+            None
+        };
+        let last = self.proposal.as_ref().map(|q| &q.ready);
+        let commands = last.map(|q| q.commands.as_slice()).unwrap_or_default();
+        let previous = commands
+            .get(..prefix.unwrap_or(commands.len()))
+            .ok_or("Missing drawing history.")?;
+        // Replay the prefix only for a correction of a successful batch.
+        // Keep the entire last preview intact until the revision validates.
+        let prior;
+        let current = if previous.is_empty() {
+            self.project
+        } else if previous.len() < commands.len() {
+            prior =
+                assistant::checked_preview(self.project, self.level, previous.to_vec(), self.stop)?;
+            &prior.draft
+        } else {
+            &last.unwrap().draft
+        };
         match name {
-            "sample_material" => return assembly::measure(self.image, args),
+            "review_drawing" => {
+                let mut report = serde_json::from_value::<assistant::survey::Review>(args)
+                    .map_err(storage::err)?
+                    .report(current, self.level)?;
+                if let Some((source, frame)) = reference {
+                    report["sheet_checks"] =
+                        sheets::verify(source, frame, &current.levels[self.level])?;
+                }
+                return Ok(report);
+            }
+            "inspect_sheet" => {
+                let image = image.ok_or("Attach a reference sheet first.")?;
+                let floor = current.levels.get(self.level).ok_or("Unknown level.")?;
+                return self.views.inspect(image, index + 1, args, floor);
+            }
+            "sample_material" => return assembly::measure(image, args),
             "inspect_furniture" => return assembly::inspect(current, self.level, args),
             "get_project" | "inspect_objects" | "list_catalog" | "get_estimate" => {
                 return inspect::call(
@@ -135,6 +260,7 @@ impl Workspace<'_> {
                 .map_err(storage::err)?;
         let base = if replace { self.project } else { current };
         let mut plan = None;
+        let mut survey = None;
         let mut built = None;
         let mut amend = None;
         let edits = match name {
@@ -154,7 +280,7 @@ impl Workspace<'_> {
             }
             "build_furniture" => {
                 let prev = if replace { &[][..] } else { previous };
-                let build = assembly::prepare(base, self.level, self.image, prev, args)?;
+                let build = assembly::prepare(base, self.level, image, prev, args)?;
                 amend = build.amend;
                 built = Some((build.id, build.metrics));
                 vec![build.command]
@@ -162,11 +288,39 @@ impl Workspace<'_> {
             "create_apartment" => serde_json::from_value::<assistant::Apartment>(args)
                 .map_err(storage::err)?
                 .commands(base, self.level, self.stop)?,
+            "draw_connections" => serde_json::from_value::<assistant::survey::Connections>(args)
+                .map_err(storage::err)?
+                .commands(base, self.level, self.stop)?,
+            "install_fixtures" => {
+                let (commands, report) =
+                    serde_json::from_value::<assistant::survey::Fixtures>(args)
+                        .map_err(storage::err)?
+                        .commands(base, self.level, self.stop)?;
+                survey = Some(report);
+                commands
+            }
+            "adjust_openings" => serde_json::from_value::<assistant::survey::Refit>(args)
+                .map_err(storage::err)?
+                .commands(base, self.level)?,
+            "draw_outdoor" => {
+                let (commands, report) = serde_json::from_value::<assistant::survey::Outdoor>(args)
+                    .map_err(storage::err)?
+                    .commands(base, self.level, self.stop)?;
+                survey = Some(report);
+                commands
+            }
+            "draw_measured_plan" => {
+                let (commands, report) = serde_json::from_value::<assistant::survey::Survey>(args)
+                    .map_err(storage::err)?
+                    .commands(base, self.level, self.stop)?;
+                survey = Some(report);
+                commands
+            }
             "draw_plan" => serde_json::from_value::<assistant::FloorPlan>(args)
                 .map_err(storage::err)?
                 .commands(base, self.level, self.stop)?,
             "trace_plan" => {
-                let image = self.image.ok_or("Attach a plan first.")?;
+                let image = image.ok_or("Attach a plan first.")?;
                 let floor = base.levels.get(self.level).ok_or("Unknown level")?;
                 if !floor.rooms.is_empty() || !floor.walls.is_empty() || !floor.items.is_empty() {
                     return Err(
@@ -253,6 +407,29 @@ impl Workspace<'_> {
         let mut result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
             "edits":ready.commands.len(),"created_ids_and_types":created,"estimate_eur":ready.draft.estimate().total(),
             "details":"Success. Do not send these edits again. Complete remaining work or summarize the pending preview."});
+        if let Some(report) = survey {
+            result["survey"] = report;
+        }
+        // Give the model fresh diagnostics in the batch response itself.
+        // Partial work (for example lights before their switches) can still
+        // be staged. Never assume that unmarked wiring should be invented.
+        if matches!(
+            name,
+            "draw_measured_plan"
+                | "adjust_openings"
+                | "draw_outdoor"
+                | "install_fixtures"
+                | "draw_connections"
+        ) {
+            result["checks"] = drawing_checks(&ready.draft, self.level)?;
+            if matches!(
+                name,
+                "draw_measured_plan" | "adjust_openings" | "install_fixtures"
+            ) && let Some((source, frame)) = reference
+            {
+                result["sheet_checks"] = sheets::verify(source, frame, floor)?;
+            }
+        }
         if let Some((id, metrics)) = built {
             let item = floor.item(id).ok_or("Missing assembled item.")?;
             result["furniture"] = json!({
@@ -262,19 +439,22 @@ impl Workspace<'_> {
                 "revision":"For corrections call build_furniture with this id and only the named changes."
             });
         }
-        if matches!(name, "draw_plan" | "trace_plan" | "create_apartment") {
+        if matches!(
+            name,
+            "draw_measured_plan" | "draw_plan" | "trace_plan" | "create_apartment"
+        ) {
             result["floor"] = json!({
                 "area_m2":(floor.area()*100.).round()/100.,
                 "rooms":floor.rooms.iter().take(64).map(|r|json!({
                     "id":r.id,"name":r.name.chars().take(100).collect::<String>(),
-                    "area_m2":(r.area()*100.).round()/100.
+                    "area_m2":(r.area()*100.).round()/100.,"floor_visible":!r.floor_hidden,"outdoor":r.outdoor
                 })).collect::<Vec<_>>(),
                 "walls":floor.walls.len(),
                 "openings":floor.walls.iter().map(|w|w.openings.len()).sum::<usize>(),
                 "furniture":floor.items.len()
             });
         }
-        if matches!(name, "draw_plan" | "trace_plan") {
+        if matches!(name, "draw_measured_plan" | "draw_plan" | "trace_plan") {
             // Let the model check the drawing, including door/window types,
             // without a separate round trip for every object category.
             let point = |p: Point| [p.x.round() as i64, p.y.round() as i64];
@@ -290,7 +470,7 @@ impl Workspace<'_> {
                     .take(48)
                     .map(|(w, o)| {
                         let mut opening = json!({"id":o.id,"wall":w.id,"kind":o.kind,
-                            "at":point(w.point(o.offset)),"width":o.width});
+                            "at":point(w.point(o.offset)),"width":o.width,"sill":o.sill,"height":o.height,"settings":o.joinery});
                         if let Some(leaf) = o.leaves(w).first() {
                             let [hinge, tip] = leaf.at(1.);
                             opening["hinge"] = json!(point(hinge));
@@ -301,6 +481,15 @@ impl Workspace<'_> {
                     .collect::<Vec<_>>()
             );
         }
+        // Preserve the acknowledgement even if a large set of names,
+        // axes and openings would exceed the tool transport limit.
+        if result.to_string().len() > 47 * 1024 {
+            result["floor"] = json!({"area_m2":floor.area(),"outdoor_m2":floor.outdoor_area(),
+                "truncated":true,"details":"Use review_drawing or page through inspect_objects."});
+            if result.to_string().len() > 47 * 1024 {
+                result["survey"] = json!({"truncated":true,"check_dimensions":result["survey"]["check_dimensions"]});
+            }
+        }
         self.proposal = Some(Draft {
             ready,
             plan: plan.filter(|_| !append),
@@ -310,13 +499,35 @@ impl Workspace<'_> {
     }
 }
 
+fn drawing_checks(p: &Project, level: usize) -> Result<Value> {
+    let report = assistant::survey::Review::default().report(p, level)?;
+    let mut checks = json!({
+        "indoor_m2":report["indoor_m2"], "outdoor_m2":report["outdoor_m2"],
+        "visitor_rooms_without_clear_route":report["visitor"]["rooms_without_clear_route"]
+    });
+    for key in [
+        "overlapping_door_panels",
+        "threshold_gap_room_edge_door_mm",
+        "ceiling_mounts_to_check_id_gap_mm",
+        "light_points_without_pinned_route",
+    ] {
+        if let Some(list) = report[key].as_array().filter(|v| !v.is_empty()) {
+            checks[key] = json!(list);
+        }
+    }
+    if report["truncated"] == true {
+        checks["truncated"] = json!(true);
+    }
+    Ok(checks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     pub(super) fn workspace(p: &Project) -> Workspace<'_> {
         static STOP: AtomicBool = AtomicBool::new(false);
         Workspace {
-            image: None,
+            images: &[],
             project: p,
             level: 0,
             selection: &[23],
@@ -325,6 +536,93 @@ mod tests {
             proposal: None,
             changed: false,
             rejected: None,
+            drawing: None,
+            views: Default::default(),
+        }
+    }
+
+    #[test]
+    fn drawing_corrections_are_validated_and_never_repeat_an_installation() {
+        let p = Project::blank();
+        let mut ws = workspace(&p);
+        let spec = json!({"walls":[{"points":[[0,0],[4200,0],[4200,3500],[0,3500],[0,0]]}],
+            "rooms":[{"name":"Studio","at":[1000,1000]}]});
+        ws.call("draw_measured_plan", &spec.to_string()).unwrap();
+        ws.call(
+            "correct_drawing",
+            r#"{"changes":[{"path":"/rooms/0/name","value":"Suite"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            ws.proposal.as_ref().unwrap().ready.draft.levels[0].rooms[0].name,
+            "Suite"
+        );
+        let bad = r#"{"room":"Suite","items":[{"kind":"stove","at":[2000,350]},{"kind":"fridge","at":[2000,350]}]}"#;
+        assert!(
+            ws.call("install_fixtures", bad)
+                .unwrap_err()
+                .contains("items[1]")
+        );
+        assert!(ws.rejected.is_some());
+        assert!(
+            ws.call(
+                "correct_drawing",
+                r#"{"changes":[{"path":"/replace","value":true}]}"#
+            )
+            .is_err()
+        );
+        assert!(
+            ws.proposal.as_ref().unwrap().ready.draft.levels[0]
+                .items
+                .is_empty()
+        );
+        let delta = r#"{"changes":[{"path":"/items/0/wall","value":"north"},{"path":"/items/1/at","value":[1100,600]},{"path":"/items/-","value":{"kind":"dcl","at":[1150,2100]}}]}"#;
+        let repaired = ws.call("correct_drawing", delta).unwrap();
+        assert_eq!(
+            repaired["checks"]["visitor_rooms_without_clear_route"],
+            json!([])
+        );
+        assert_eq!(
+            repaired["checks"]["light_points_without_pinned_route"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(
+            repaired["checks"]
+                .get("ceiling_mounts_to_check_id_gap_mm")
+                .is_none()
+        );
+        assert!(ws.rejected.is_none());
+        assert_eq!(
+            ws.proposal.as_ref().unwrap().ready.draft.levels[0]
+                .items
+                .len(),
+            3
+        );
+        let before = ws.proposal.as_ref().unwrap().ready.draft.clone();
+        assert!(ws.call("correct_drawing", delta).is_err());
+        assert_eq!(ws.proposal.as_ref().unwrap().ready.draft, before);
+        ws.call(
+            "correct_drawing",
+            r#"{"changes":[{"path":"/items/3"},{"path":"/items/2/at","value":[1800,2250]}]}"#,
+        )
+        .unwrap();
+        let revised = &ws.proposal.as_ref().unwrap().ready.draft.levels[0];
+        assert_eq!(revised.items.len(), 3);
+        assert_eq!(revised.items[2].pos, pt(1800., 2250.));
+        assert_eq!(revised.rooms[0].name, "Suite");
+        assert!(p.levels[0].rooms.is_empty());
+        ws.editable = false;
+        for tool in [
+            "install_fixtures",
+            "correct_drawing",
+            "draw_outdoor",
+            "adjust_openings",
+            "draw_measured_plan",
+        ] {
+            assert!(ws.call(tool, "{}").unwrap_err().contains("unavailable"));
         }
     }
 
@@ -536,6 +834,47 @@ mod tests {
             }
         }
         assert!(ws.call("inspect_objects", r#"{"limit":0}"#).is_err());
+    }
+
+    #[test]
+    fn reviews_work_without_attachments_in_read_only_and_bound_dense_reports() {
+        let schema = schema(false, false);
+        let review = schema
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["function"]["name"] == "review_drawing")
+            .unwrap();
+        assert!(
+            review["function"]["parameters"]["properties"]
+                .get("frame")
+                .is_none()
+        );
+        let mut p = Project::example();
+        for n in 0..160 {
+            let item = p.add_item(0, "outlet", pt(n as f64 * 150., 50.)).unwrap();
+            p.levels[0]
+                .items
+                .iter_mut()
+                .find(|i| i.id == item)
+                .unwrap()
+                .name = "🛋".repeat(55);
+        }
+        let mut ws = workspace(&p);
+        ws.editable = false;
+        let result = ws.call("review_drawing", r#"{"axes":true}"#).unwrap();
+        assert!(result["indoor_m2"].as_f64().unwrap() > 0.);
+        assert!(result.get("visitor").is_some());
+        assert_eq!(result["truncated"], true);
+        assert!(result.to_string().len() < 48 * 1024);
+        assert!(
+            ws.call(
+                "review_drawing",
+                r#"{"frame":{"image":1,"origin":[0,0],"mm_per_pixel":10}}"#
+            )
+            .is_err()
+        );
+        assert!(ws.proposal.is_none());
     }
 
     #[test]

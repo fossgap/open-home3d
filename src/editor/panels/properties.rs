@@ -628,10 +628,14 @@ impl Editor {
                 tr("Inside bounds")
             )));
             section(ui, "Floor and ceiling");
-            let mut shown = !r.floor_hidden;
-            if ui.checkbox(&mut shown, tr("Show floor")).changed() {
-                r.floor_hidden = !shown;
-            }
+            ui.horizontal_wrapped(|ui| {
+                let mut shown = !r.floor_hidden;
+                if ui.checkbox(&mut shown, tr("Show floor")).changed() {
+                    r.floor_hidden = !shown;
+                }
+                ui.checkbox(&mut r.outdoor, tr("Outdoor area"))
+                    .on_hover_text(tr("Count this floor separately from indoor space."));
+            });
             let mut top = r.ceiling.is_some();
             if ui
                 .checkbox(&mut top, tr("Show ceiling on visits"))
@@ -721,7 +725,76 @@ impl Editor {
         } else if let Some(n) = l.notes.iter().find(|n| n.id == id) {
             let mut n = n.clone();
             let original = n.clone();
-            if let Some(e) = &mut n.end {
+            if let Some(link) = &mut n.connection {
+                let path = original.path(l);
+                let pins = (link.from, link.to);
+                let length = path.windows(2).map(|s| s[0].distance(s[1])).sum();
+                ui.label(
+                    RichText::new(length_text(length, imp))
+                        .font(bold(20.))
+                        .color(BLUE),
+                );
+                super::project::name_field(ui, "Name", &mut n.text);
+                egui::ComboBox::from_id_salt("network")
+                    .selected_text(tr(link.system.label()))
+                    .show_ui(ui, |ui| {
+                        for system in Service::ALL {
+                            ui.selectable_value(&mut link.system, system, tr(system.label()));
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    ui.label(tr("Line colour"));
+                    let mut ink = link.ink();
+                    if ui.color_edit_button_srgb(&mut ink).changed() {
+                        link.color = Some(ink);
+                    }
+                    if link.color.is_some() && ui.small_button(tr("Reset")).clicked() {
+                        link.color = None;
+                    }
+                });
+                section(ui, "Endpoints");
+                for (idx, pin) in [(0, &mut link.from), (path.len() - 1, &mut link.to)] {
+                    ui.push_id(idx, |ui| {
+                        let target = pin.and_then(|id| l.item(id));
+                        if let Some(i) = target {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(&i.name);
+                                if ui.button(tr("Detach")).clicked() {
+                                    *pin = None;
+                                }
+                            });
+                        } else {
+                            let mut at = path[idx];
+                            value(ui, "X", &mut at.x, -1e6..=1e6, imp);
+                            value(ui, "Y", &mut at.y, -1e6..=1e6, imp);
+                            if idx == 0 {
+                                for v in &mut link.via {
+                                    *v += n.pos - at;
+                                }
+                                n.pos = at;
+                            } else {
+                                n.end = Some(at);
+                            }
+                        }
+                    });
+                }
+                if (link.from, link.to) != pins {
+                    n.pos = path[0];
+                    n.end = path.last().copied();
+                    link.via = path[1..path.len() - 1].iter().map(|p| *p - n.pos).collect();
+                }
+                if !link.via.is_empty() {
+                    section(ui, "Bends");
+                    for (i, p) in link.via.iter_mut().enumerate() {
+                        ui.push_id(("via", i), |ui| {
+                            let mut at = *p + n.pos;
+                            value(ui, "X", &mut at.x, -1e6..=1e6, imp);
+                            value(ui, "Y", &mut at.y, -1e6..=1e6, imp);
+                            *p = at - n.pos;
+                        });
+                    }
+                }
+            } else if let Some(e) = &mut n.end {
                 ui.label(
                     RichText::new(length_text((*e - n.pos).length(), imp))
                         .font(bold(20.))
@@ -733,6 +806,10 @@ impl Editor {
                 value(ui, "End X", &mut e.x, -1e6..=1e6, imp);
                 value(ui, "End Y", &mut e.y, -1e6..=1e6, imp);
             } else {
+                if let Some(code) = &mut n.code {
+                    ui.label(tr("Reference code"));
+                    ui.add(egui::TextEdit::singleline(code).char_limit(6));
+                }
                 let start = self.plan.focus_label.take() == Some(id);
                 lettering::edit(ui, &mut n.text, &mut n.style, start || focus);
                 if n.style != original.style {
@@ -870,6 +947,7 @@ fn set_imported(o: &mut Opening, original: bool) {
     j.original = original;
     if original {
         j.open = rest.unwrap_or(100);
+        j.plan_open = None;
     } else if o.kind != OpeningKind::Door {
         *j = Joinery {
             price: j.price,
@@ -942,6 +1020,22 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
             }),
         );
         ui.checkbox(&mut j.glazed, tr("Glazed panels"));
+        let mut separate = j.plan_open.is_some();
+        if ui
+            .checkbox(&mut separate, tr("Separate plan symbol"))
+            .on_hover_text(tr("Keep the drawn angle while changing the opening in 3D."))
+            .changed()
+        {
+            j.plan_open = separate.then_some(j.open);
+        }
+        if let Some(symbol) = &mut j.plan_open {
+            ui.horizontal(|ui| {
+                ui.label(tr("Plan opening"));
+                ui.spacing_mut().slider_width = (ui.available_width() - 66.).clamp(56., 115.);
+                let slider = ui.add(egui::Slider::new(symbol, 0..=100).suffix(" %"));
+                accessibility::field(&slider, "Plan opening", false);
+            });
+        }
     }
     if !j.original && (o.kind == OpeningKind::Window || j.glazed) {
         let mut shown = visible_columns as u8;
@@ -953,6 +1047,68 @@ fn joinery(ui: &mut Ui, o: &mut Opening, imp: bool, cache: &mut Samples) -> Opti
             j.columns = if auto { 0 } else { shown }
         }
         count_input(ui, "Panes high", &mut j.rows, 1..=8);
+    }
+    if !j.original && o.kind == OpeningKind::Window {
+        let options = [
+            (WindowSash::Fixed, "Fixed pane"),
+            (WindowSash::Casement, "Casement"),
+            (WindowSash::TiltTurn, "Tilt and turn"),
+        ];
+        ui.horizontal(|ui| {
+            ui.label(tr("Window"));
+            egui::ComboBox::from_id_salt("sash")
+                .selected_text(tr(options.iter().find(|(k, _)| *k == j.sash).unwrap().1))
+                .show_ui(ui, |ui| {
+                    for (value, label) in options {
+                        if ui.selectable_value(&mut j.sash, value, tr(label)).clicked()
+                            && value == WindowSash::Fixed
+                        {
+                            j.right = false;
+                        }
+                    }
+                });
+        });
+        if j.sash != WindowSash::Fixed {
+            ui.checkbox(&mut j.right, tr("Hinge on the right"));
+            ui.checkbox(&mut o.flip, tr("Opposite face"));
+        }
+        if o.height >= 100. {
+            let mut fixed = j.fixed_lower > 0.;
+            if ui.checkbox(&mut fixed, tr("Fixed lower pane")).changed() {
+                j.fixed_lower = if fixed {
+                    750_f64.min(o.height * 0.5)
+                } else {
+                    0.
+                };
+            }
+            if fixed {
+                value(
+                    ui,
+                    "Lower pane height",
+                    &mut j.fixed_lower,
+                    50.0..=o.height - 50.,
+                    imp,
+                );
+            }
+        }
+    }
+    if !j.original && o.kind != OpeningKind::Passage {
+        let options = [
+            (Shutter::None, "None"),
+            (Shutter::Manual, "Manual"),
+            (Shutter::Motorized, "Motorized"),
+            (Shutter::Remote, "Remote control"),
+        ];
+        ui.horizontal(|ui| {
+            ui.label(tr("Roller shutter"));
+            egui::ComboBox::from_id_salt("roller-shutter")
+                .selected_text(tr(options.iter().find(|(k, _)| *k == j.shutter).unwrap().1))
+                .show_ui(ui, |ui| {
+                    for (value, label) in options {
+                        ui.selectable_value(&mut j.shutter, value, tr(label));
+                    }
+                });
+        });
     }
     ui.menu_button(tr("Convert opening"), |ui| {
         for kind in [OpeningKind::Door, OpeningKind::Window, OpeningKind::Passage] {

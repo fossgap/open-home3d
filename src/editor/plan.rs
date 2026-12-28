@@ -126,6 +126,14 @@ impl PlanState {
             k,
         }
     }
+    /// The blank canvas or an early wall batch may be much smaller
+    /// than the finished proposal. Keep fitting subsequent stages until
+    /// the reviewer deliberately moves or magnifies the plan.
+    pub(super) fn refit_preview(&mut self) {
+        if self.zoom == 1. && self.pan == Vec2::ZERO {
+            self.fit = None;
+        }
+    }
     fn zoom(&mut self, ratio: f32, mouse: Pos2, rect: Rect) {
         let zoom = (self.zoom * ratio).clamp(0.08, 24.);
         let at = mouse - rect.center();
@@ -268,8 +276,42 @@ impl Editor {
         let slop = 7. / map.k as f64;
         let l = self.display_floor();
         let body = |id| Some((id, DragKind::Body));
+        // A flush wall plate can be entirely inside the wall or under a
+        // counter. Pick its visible symbol before the other plan geometry.
+        if !l.layers[1].hidden
+            && !l.layers[2].hidden
+            && !l.services_hidden
+            && let Some(i) = l
+                .items
+                .iter()
+                .filter(|i| i.service_device() && i.pos.distance(p) < slop)
+                .min_by(|a, b| {
+                    a.pos
+                        .distance_squared(p)
+                        .total_cmp(&b.pos.distance_squared(p))
+                })
+        {
+            return body(i.id);
+        }
         if !l.layers[2].hidden {
             for n in l.notes.iter().rev() {
+                if n.connection.is_some() {
+                    // A fixture remains selectable at either pinned endpoint.
+                    if !l.layers[1].hidden
+                        && l.items
+                            .iter()
+                            .any(|i| i.pos.distance(p) < slop && i.service().is_some())
+                    {
+                        continue;
+                    }
+                    if n.path(l)
+                        .windows(2)
+                        .any(|s| segment_projection(p, s[0], s[1]).1 < slop * 0.65)
+                    {
+                        return body(n.id);
+                    }
+                    continue;
+                }
                 let hit = match n.end {
                     Some(end) => segment_projection(p, n.pos, end).1 < slop * 1.6,
                     None => {
@@ -303,7 +345,9 @@ impl Editor {
                 .items
                 .iter()
                 .filter(|i| {
-                    if i.kind == "roof" {
+                    if i.service_device() {
+                        false
+                    } else if i.kind == "roof" {
                         edges(&i.points()).any(|(a, b)| segment_projection(p, a, b).1 < slop * 1.6)
                     } else {
                         i.contains(p)
@@ -316,10 +360,14 @@ impl Editor {
         if !l.layers[0].hidden {
             for w in &l.walls {
                 for o in &w.openings {
-                    if o.leaves(w).iter().any(|leaf| {
-                        let [a, b] = leaf.panel();
-                        segment_projection(p, a, b).1 < slop
-                    }) {
+                    if o.plan_leaves(w)
+                        .into_iter()
+                        .chain(o.window_symbol(w))
+                        .any(|leaf| {
+                            let [a, b] = leaf.panel();
+                            segment_projection(p, a, b).1 < slop
+                        })
+                    {
                         return body(o.id);
                     }
                 }
@@ -883,6 +931,11 @@ impl Editor {
                     {
                         self.start_rectangle();
                     }
+                }
+                if !self.previewing() && ui.available_width() > 166. && self.floor().has_services()
+                {
+                    ui.add_space(12.);
+                    self.technical_overlay(ui);
                 }
             });
         });
@@ -1614,6 +1667,25 @@ mod tests {
             CursorIcon::Grabbing
         );
     }
+    #[test]
+    fn preview_refits_an_expanding_floor_until_the_reviewer_pans_or_zooms() {
+        let fit = Some((pt(-200., -600.), pt(4100., 3300.)));
+        let mut plan = PlanState {
+            fit,
+            ..Default::default()
+        };
+        plan.refit_preview();
+        assert_eq!(plan.fit, None);
+        plan.fit = fit;
+        plan.pan = vec2(12., 34.);
+        plan.refit_preview();
+        assert_eq!(plan.fit, fit);
+        plan.pan = Vec2::ZERO;
+        plan.zoom = 2.;
+        plan.refit_preview();
+        assert_eq!(plan.fit, fit);
+    }
+
     #[test]
     fn drag_distance_is_independent_of_inspector_reflow() {
         let mut plan = PlanState::default();

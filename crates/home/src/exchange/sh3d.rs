@@ -195,6 +195,8 @@ pub fn import_sh3d(path: &Path) -> Result<Migration> {
             let id = p.id();
             let dim = t == "dimensionLine";
             p.levels[index].notes.push(Note {
+                connection: None,
+                code: None,
                 style: Default::default(),
                 id,
                 hidden: n.attribute("visible") == Some("false"),

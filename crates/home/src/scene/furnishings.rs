@@ -39,7 +39,7 @@ pub(super) fn build(
     distant: bool,
 ) -> (Part, Option<String>) {
     let mut part = Part::new(i.id, &i.surface);
-    if i.kind == "roof" {
+    if matches!(i.kind.as_str(), "roof" | "dcl" | "smoke-alarm") {
         part.role = Role::Ceiling
     }
     let mut b = Builder::new(

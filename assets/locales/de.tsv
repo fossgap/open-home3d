@@ -1558,6 +1558,9 @@ Preparing image…	Bild wird vorbereitet…
 Shared on send	Beim Senden geteilt
 Your provider receives this image with your message and follow-ups in this chat.	Ihr Anbieter erhält dieses Bild mit Ihrer Nachricht und den Folgenachrichten in diesem Chat.
 Build this floor plan.	Diesen Grundriss nachzeichnen.
+Build the design using all attached images.	Erstelle den Entwurf anhand aller angehängten Bilder.
+Describe these images.	Beschreibe diese Bilder.
+Attach up to four images per message.	Füge bis zu vier Bilder pro Nachricht hinzu.
 Describe this image.	Dieses Bild beschreiben.
 Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	PNG, JPEG oder WebP mit bis zu 20 MiB und 32 Megapixeln wählen.
 Clipboard unavailable.	Zwischenablage nicht verfügbar.
@@ -2012,3 +2015,55 @@ No matching offers. Try another price range or location, or set prices in the sh
 Choose a range for each item, then check the rows to use. Verify web-only prices on the retailer’s site.	Preisklasse je Artikel wählen und gewünschte Zeilen ankreuzen. Reine Webpreise beim Händler prüfen.
 Choose from up to three offers for each product.	Wählen Sie für jedes Produkt aus bis zu drei Angeboten.
 Your provider receives the country, city and product details for all three ranges. The app checks retailer pages. Search fees may be higher.	Ihr Anbieter erhält Land, Stadt und Produktdaten für alle drei Preisklassen. Die App prüft Händlerseiten. Die Suche kann mehr kosten.
+Outdoor area	Außenfläche
+Indoor area	Innenfläche
+outdoors	außen
+Count this floor separately from indoor space.	Diese Fläche getrennt von der Innenfläche erfassen.
+Technical overlay	Technikplan
+Technical reference	Technischer Hinweis
+Reference code	Kennzeichen
+Service route	Leitungsverlauf
+Service shaft	Installationsschacht
+Drainage	Entwässerung
+Electricity	Strom
+Heating	Heizung
+Water	Wasser
+Data	Daten
+Bends	Knickpunkte
+Detach	Lösen
+Plan details	Plandetails
+Measured reference	Vorlage vermessen
+Checked drawing	Zeichnung geprüft
+Corrected drawing	Zeichnung korrigiert
+Drew outdoor area	Außenfläche gezeichnet
+Placed fixtures	Ausstattung platziert
+Connected fixtures	Anschlüsse verbunden
+Connect fixtures	Anschlüsse verbinden
+Fixed pane	Festverglasung
+Casement	Drehflügel
+Tilt and turn	Dreh-Kipp
+Fixed lower pane	Festes Unterlicht
+Lower pane height	Höhe des Unterlichts
+Roller shutter	Rollladen
+Manual	Manuell
+Motorized	Motorisiert
+Remote control	Fernbedienung
+Balcony guardrail	Balkongeländer
+Privacy screen	Sichtschutz
+Concrete upstand	Betonaufkantung
+Boxed soffit	Deckenabkofferung
+Rainwater pipe	Regenfallrohr
+Drain channel	Entwässerungsrinne
+Water tap	Wasserhahn
+Wall light point	Wandleuchtenanschluss
+32 A cooker outlet	Herdanschluss 32 A
+Shutter power supply	Rollladenanschluss
+Ceiling light point	Deckenanschluss
+Network socket	Netzwerkdose
+Cable outlet	Kabelauslass
+Electrical cabinet	Elektroschrank
+Fitted front	Schrankfront
+Unclassified line	Unbestimmte Linie
+Separate plan symbol	Eigenes Plansymbol
+Keep the drawn angle while changing the opening in 3D.	Den gezeichneten Winkel beim Ändern der Öffnung in 3D beibehalten.
+Plan opening	Öffnung im Plan

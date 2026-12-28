@@ -194,7 +194,7 @@ impl RegionTest {
         if frame == self.crossing {
             return frame;
         }
-        for leaf in o.leaves(w) {
+        for leaf in o.plan_leaves(w) {
             let [a, b] = leaf.panel();
             if self.segment(a, b) == self.crossing
                 || leaf
@@ -232,6 +232,9 @@ impl RegionTest {
         if !l.layers[1].hidden {
             let mut groups = HashSet::new();
             for item in &l.items {
+                if item.service_device() && (l.services_hidden || l.layers[2].hidden) {
+                    continue;
+                }
                 if !item.hidden && self.polygon(&item.points(), item.kind != "roof") {
                     hits.insert(item.id);
                     groups.extend(item.group);
@@ -248,7 +251,12 @@ impl RegionTest {
         }
         if !l.layers[2].hidden {
             for note in l.notes.iter().filter(|n| !n.hidden) {
-                let hit = if let Some(end) = note.end {
+                if l.services_hidden && note.technical() {
+                    continue;
+                }
+                let hit = if note.connection.is_some() {
+                    !l.services_hidden && note.path(l).windows(2).any(|s| self.segment(s[0], s[1]))
+                } else if let Some(end) = note.end {
                     self.segment(note.pos, end)
                 } else if let Some(r) = labels.get(&note.id) {
                     let points = [
@@ -404,7 +412,7 @@ mod tests {
         assert!(hits(pt(4800., 2450.), pt(5000., 2580.)).is_empty());
         let w = &e.floor().walls[6];
         let o = &w.openings[0];
-        let [a, b] = o.leaves(w)[0].panel();
+        let [a, b] = o.plan_leaves(w)[0].panel();
         let midpoint = (a + b) * 0.5;
         let span = pt(50., 50.);
         assert!(hits(midpoint + span, midpoint - span).contains(&o.id));

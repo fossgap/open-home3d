@@ -11,6 +11,7 @@ mod lighting;
 mod office;
 mod outdoor;
 mod seating;
+mod services;
 mod storage;
 mod structure;
 mod utility;
@@ -71,7 +72,8 @@ pub(super) fn build(b: &mut Builder, item: &Item) -> bool {
         || decor::draw(&mut m, k)
         || outdoor::draw(&mut m, k)
         || utility::draw(&mut m, k)
-        || structure::draw(&mut m, k);
+        || structure::draw(&mut m, k)
+        || services::draw(&mut m, k);
     b.center = center;
     b.rotation = rotation;
     if !drawn {

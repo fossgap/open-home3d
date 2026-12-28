@@ -24,81 +24,121 @@ impl Editor {
 }
 
 impl Thread {
+    pub(super) fn can_attach(&self) -> bool {
+        self.images.len() + self.loading.len() < chat::MAX_IMAGES
+    }
+
     pub(super) fn load_image(
         &mut self,
         read: impl FnOnce() -> Result<chat::Attachment> + Send + 'static,
     ) {
-        self.image = None;
+        if !self.can_attach() {
+            self.image_error = Some("Attach up to four images per message.".into());
+            return;
+        }
         self.image_error = None;
         match Task::spawn(move |_| read()) {
-            Ok(task) => self.loading = Some(task),
+            Ok(task) => self.loading.push_back(task),
             Err(error) => self.image_error = Some(error),
         }
     }
 
     pub(super) fn poll_image(&mut self, ctx: &egui::Context) {
-        let Some(result) = self.loading.as_mut().and_then(|task| task.poll(ctx)) else {
-            return;
-        };
-        self.loading = None;
-        match result {
-            Ok(image) => {
-                let texture = texture(ctx, image.thumbnail());
-                self.image = Some(Picture { image, texture });
+        // Consume simultaneous drops in the order received, regardless of decode time.
+        while let Some(result) = self.loading.front_mut().and_then(|task| task.poll(ctx)) {
+            self.loading.pop_front();
+            match result {
+                Ok(image) => self.images.push(Picture {
+                    texture: texture(ctx, image.thumbnail()),
+                    image,
+                }),
+                Err(error) => self.image_error = Some(error),
             }
-            Err(error) => self.image_error = Some(error),
+            self.focus = true;
+            ctx.request_repaint();
         }
-        self.focus = true;
-        ctx.request_repaint();
     }
 
     pub(super) fn image_height(&self) -> f32 {
-        if self.image.is_some() || self.image_error.is_some() || self.loading.is_some() {
-            54.
-        } else {
-            0.
-        }
+        let rows = usize::from(!self.images.is_empty())
+            + usize::from(self.image_error.is_some() || !self.loading.is_empty());
+        rows as f32 * 54.
     }
 
     pub(super) fn show_attachment(&mut self, ui: &mut Ui, view: &mut Option<Preview>) {
-        if self.image_height() == 0. {
-            return;
-        }
-        let mut clear = false;
-        ui.horizontal(|ui| {
-            ui.set_height(48.);
-            if let Some(photo) = &self.image {
-                thumbnail(ui, &photo.image, &photo.texture, vec2(80., 46.), view);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.;
-                    let (w, h) = photo.image.dimensions();
-                    ui.label(RichText::new(format!("{w} × {h} px")).font(bold(13.)).color(INK));
-                    let tooltip = tr("Your provider receives this image with your message and follow-ups in this chat.");
-                    ui.label(sub("Shared on send")).on_hover_text(tooltip);
-                });
-            } else if let Some(error) = &self.image_error {
-                let message = RichText::new(locale::notice(error)).size(13.).color(RED);
-                ui.add_sized(vec2(ui.available_width()-38., 48.), egui::Label::new(message).wrap());
-            } else {
-                ui.spinner();
-                ui.label(sub("Preparing image…"));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                clear = control(ui, "Remove image", "", false, false)
-                    .on_hover_text(tr("Remove image"))
-                    .clicked();
+        if !self.images.is_empty() {
+            let mut remove = None;
+            ui.horizontal(|ui|{
+                ui.set_height(48.);
+                ui.spacing_mut().item_spacing.x=3.;
+                let count=self.images.len();
+                let cell=(ui.available_width()+3.) / count as f32 - 3.;
+                for (i,photo) in self.images.iter().enumerate(){
+                    ui.push_id(i,|ui|{
+                        ui.allocate_ui_with_layout(vec2(cell,48.),egui::Layout::left_to_right(egui::Align::Center),|ui|{
+                            ui.spacing_mut().item_spacing.x=3.;
+                            let width=(cell-35.).clamp(24.,80.);
+                            thumbnail(ui,&photo.image,&photo.texture,vec2(width,46.),view);
+                            if count==1 {
+                                ui.vertical(|ui|{
+                                    ui.spacing_mut().item_spacing.y=2.;
+                                    let (w,h)=photo.image.dimensions();
+                                    ui.label(RichText::new(format!("{w} × {h} px")).font(bold(13.)).color(INK));
+                                    ui.label(sub("Shared on send")).on_hover_text(tr("Your provider receives this image with your message and follow-ups in this chat."));
+                                });
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
+                                if control(ui,"Remove image","",false,false).on_hover_text(tr("Remove image")).clicked(){
+                                    remove=Some(i);
+                                }
+                            });
+                        });
+                    });
+                }
             });
-        });
-        if clear {
-            self.image = None;
-            self.image_error = None;
-            self.loading = None;
-            self.focus = true;
+            if let Some(i) = remove {
+                self.images.remove(i);
+                self.focus = true;
+            }
+        }
+        if self.image_error.is_some() || !self.loading.is_empty() {
+            ui.horizontal(|ui| {
+                ui.set_height(48.);
+                if let Some(error) = &self.image_error {
+                    let message = RichText::new(locale::notice(error)).size(13.).color(RED);
+                    ui.add_sized(
+                        vec2(ui.available_width() - 38., 48.),
+                        egui::Label::new(message).wrap(),
+                    );
+                } else {
+                    ui.spinner();
+                    ui.label(sub("Preparing image…"));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if control(ui, "Remove image", "", false, false)
+                        .on_hover_text(tr("Remove image"))
+                        .clicked()
+                    {
+                        if self.image_error.take().is_none() {
+                            self.loading.clear();
+                        }
+                        self.focus = true;
+                    }
+                });
+            });
         }
     }
 
     pub(super) fn image_prompt(&self, profile: &Profile, review: bool) -> &'static str {
-        tr(if profile.tools && (review || !self.read_only) {
+        let editing = profile.tools && (review || !self.read_only);
+        if self.images.len() > 1 {
+            return tr(if editing {
+                "Build the design using all attached images."
+            } else {
+                "Describe these images."
+            });
+        }
+        tr(if editing {
             "Build the floor plan or furniture shown in this image."
         } else {
             "Describe this image."

@@ -252,3 +252,53 @@ fn cli_stair_report_is_one_based_optional_and_read_only() {
             .success()
     );
 }
+
+#[test]
+fn service_visibility_is_a_drawing_override_and_never_changes_the_project() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("diagram.oh3d");
+    let mut p = Project::prototype();
+    Command::Keynote {
+        at: pt(1800., 1350.),
+        code: "P".into(),
+        text: "Power point".into(),
+        color: None,
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    p.levels[0].services_hidden = true;
+    storage::create_project(&file, &p, false).unwrap();
+    let out = tmp.path().join("plan.svg");
+    for flag in ["--services", "--no-services"] {
+        let result = app()
+            .arg("export")
+            .arg(&file)
+            .arg(&out)
+            .args(["--paper", "a3", flag, "--force"])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        let content = std::fs::read_to_string(&out).unwrap();
+        assert_eq!(content.contains("Power point"), flag == "--services");
+    }
+    let invalid = tmp.path().join("invalid.json");
+    for args in [vec!["--services", "--no-services"], vec!["--services"]] {
+        assert!(
+            !app()
+                .arg("export")
+                .arg(&file)
+                .arg(&invalid)
+                .args(args)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        assert!(!invalid.exists());
+    }
+    assert_eq!(storage::load(&file).unwrap(), p);
+}

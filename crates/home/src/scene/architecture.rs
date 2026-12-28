@@ -81,12 +81,12 @@ pub(crate) fn wall_span(w: &Wall, cell: &mut Cell) -> (Point, Point, Point) {
         half * (w.arc.to_radians().abs() * (cell.right - cell.left) / w.length() * 0.5).tan()
     };
     if cell.left < 0.01 {
-        a -= unit * half
+        a -= unit * half * w.caps()[0]
     } else {
         a -= unit * k
     }
     if cell.right > w.length() - 0.01 {
-        b += unit * half
+        b += unit * half * w.caps()[1]
     } else {
         b += unit * k
     }

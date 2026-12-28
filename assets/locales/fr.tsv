@@ -1558,6 +1558,9 @@ Preparing image…	Préparation de l’image…
 Shared on send	Partagée à l’envoi
 Your provider receives this image with your message and follow-ups in this chat.	Votre fournisseur reçoit cette image avec votre message et les suivants dans cette discussion.
 Build this floor plan.	Reproduis ce plan.
+Build the design using all attached images.	Reproduis le projet en utilisant toutes les images jointes.
+Describe these images.	Décris ces images.
+Attach up to four images per message.	Joignez jusqu’à quatre images par message.
 Describe this image.	Décris cette image.
 Choose a PNG, JPEG or WebP up to 20 MiB and 32 megapixels.	Choisissez une image PNG, JPEG ou WebP de 20 Mio et 32 mégapixels maximum.
 Clipboard unavailable.	Presse-papiers inaccessible.
@@ -2012,3 +2015,55 @@ No matching offers. Try another price range or location, or set prices in the sh
 Choose a range for each item, then check the rows to use. Verify web-only prices on the retailer’s site.	Choisissez une gamme par article, puis cochez les lignes à retenir. Vérifiez les prix du Web sur le site marchand.
 Choose from up to three offers for each product.	Choisissez parmi trois offres au maximum pour chaque produit.
 Your provider receives the country, city and product details for all three ranges. The app checks retailer pages. Search fees may be higher.	Votre fournisseur reçoit le pays, la ville et les détails des produits pour les trois gammes. L’application consulte les sites marchands. La recherche peut coûter plus cher.
+Outdoor area	Surface extérieure
+Indoor area	Surface habitable
+outdoors	à l’extérieur
+Count this floor separately from indoor space.	Compter ce sol séparément de la surface intérieure.
+Technical overlay	Calque technique
+Technical reference	Repère technique
+Reference code	Code du repère
+Service route	Liaison technique
+Service shaft	Gaine technique
+Drainage	Évacuation
+Electricity	Électricité
+Heating	Chauffage
+Water	Eau
+Data	Données
+Bends	Coudes
+Detach	Détacher
+Plan details	Informations du plan
+Measured reference	Plan de référence mesuré
+Checked drawing	Plan vérifié
+Corrected drawing	Plan corrigé
+Drew outdoor area	Surface extérieure dessinée
+Placed fixtures	Équipements installés
+Connected fixtures	Équipements reliés
+Connect fixtures	Relier les équipements
+Fixed pane	Châssis fixe
+Casement	À la française
+Tilt and turn	Oscillo-battant
+Fixed lower pane	Allège vitrée fixe
+Lower pane height	Hauteur de l’allège vitrée
+Roller shutter	Volet roulant
+Manual	Manuel
+Motorized	Motorisé
+Remote control	Télécommandé
+Balcony guardrail	Garde-corps de balcon
+Privacy screen	Pare-vue
+Concrete upstand	Relevé béton
+Boxed soffit	Soffite
+Rainwater pipe	Descente d’eaux pluviales
+Drain channel	Caniveau
+Water tap	Robinet de puisage
+Wall light point	Point lumineux mural
+32 A cooker outlet	Prise de cuisson 32 A
+Shutter power supply	Alimentation de volet roulant
+Ceiling light point	Point lumineux au plafond
+Network socket	Prise réseau
+Cable outlet	Sortie de câble
+Electrical cabinet	Armoire électrique
+Fitted front	Façade de placard
+Unclassified line	Tracé non identifié
+Separate plan symbol	Symbole de plan distinct
+Keep the drawn angle while changing the opening in 3D.	Conserver l’angle du dessin en modifiant l’ouverture en 3D.
+Plan opening	Ouverture en plan

@@ -33,15 +33,15 @@ pub struct FloorPlan {
 
 /// Resolve IDs by applying the same commands that the editor will review.
 /// In particular, adding an adjacent room can change the boundary graph.
-struct Builder<'a> {
-    home: Project,
-    level: usize,
-    edits: Vec<Command>,
-    stop: &'a AtomicBool,
+pub(super) struct Builder<'a> {
+    pub(super) home: Project,
+    pub(super) level: usize,
+    pub(super) edits: Vec<Command>,
+    pub(super) stop: &'a AtomicBool,
 }
 
 impl Builder<'_> {
-    fn push(&mut self, edit: Command) -> Result<Option<Id>> {
+    pub(super) fn push(&mut self, edit: Command) -> Result<Option<Id>> {
         if self.stop.load(Ordering::Relaxed) {
             return Err("Stopped.".into());
         }

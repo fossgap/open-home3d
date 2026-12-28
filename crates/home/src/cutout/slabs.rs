@@ -130,9 +130,8 @@ impl ThroughCuts {
         if self.has_shafts(l) {
             l.rooms
                 .iter()
-                .filter(|r| !r.floor_hidden)
-                .map(|r| self.room_area(l, r))
-                .sum()
+                .filter(|r| !r.floor_hidden && !r.outdoor)
+                .fold(0., |total, r| total + self.room_area(l, r))
         } else {
             l.area()
         }

@@ -125,6 +125,7 @@ fn label_position(
     map: Map,
     size: Vec2,
     obstacles: &[Rect],
+    reserved: &[Rect],
     solid: impl Fn(Point) -> bool,
 ) -> Option<Pos2> {
     let center = map.to_px(room.center());
@@ -156,18 +157,30 @@ fn label_position(
         let distance = pos.distance(center) / rect.size().length().max(1.);
         let area = obstacles
             .iter()
+            .filter(|o| o.intersects(box_))
             .map(|o| o.intersect(box_).area())
             .sum::<f32>();
+        // Fixed symbols cannot move. Return no position when even the
+        // best candidate would cover one so a compact label can be tried.
+        if reserved.iter().any(|o| o.intersects(box_)) {
+            return None;
+        }
         Some(distance + area / box_.area() * 1.25)
     };
     if let Some(s) = evaluate(center) {
-        if s == 0. || obstacles.is_empty() || room.points.len() > 150 {
+        if s == 0. || (obstacles.is_empty() && reserved.is_empty()) || room.points.len() > 150 {
             return Some(center);
         }
         score = s;
         best = Some(center)
     }
-    let divisions = if room.points.len() > 150 { 2 } else { 6 };
+    let divisions = if room.points.len() > 150 {
+        2
+    } else if reserved.is_empty() {
+        6
+    } else {
+        10
+    };
     for j in 0..=divisions {
         for i in 0..=divisions {
             let at = safe.min + safe.size() * vec2(i as f32, j as f32) / divisions as f32;
@@ -187,7 +200,33 @@ fn badge(p: &Painter, at: Pos2, text: &str, accent: bool) {
     p.rect_filled(r, 4, if accent { BLUE } else { WHITE });
     p.galley(at - galley.size() * 0.5, galley, INK);
 }
+/// Slide a conflicting value along its own dimension line. Endpoints
+/// and hit testing stay in model coordinates.
+fn dimension_tag(a: Pos2, b: Pos2, text: &str, occupied: &[Rect]) -> Rect {
+    let size = vec2(11. + text.chars().count() as f32 * 6.7, 21.);
+    let mid = a + (b - a) * 0.5;
+    let mut tag = Rect::from_center_size(mid, size);
+    if occupied.iter().any(|r| r.intersects(tag)) {
+        let v = (b - a).normalized();
+        let limit = a.distance(b) * 0.5 - size.dot(v.abs()) * 0.5 - 2.;
+        for off in (1..=16).flat_map(|j| [j as f32 * 8., -(j as f32) * 8.]) {
+            if off.abs() > limit {
+                break;
+            }
+            let candidate = Rect::from_center_size(mid + v * off, size);
+            if !occupied.iter().any(|r| r.intersects(candidate)) {
+                tag = candidate;
+                break;
+            }
+        }
+    }
+    tag
+}
+
 pub(in crate::editor) fn dimension(p: &Painter, a: Pos2, b: Pos2, text: &str, active: bool) {
+    dimension_at(p, a, b, text, active, a + (b - a) * 0.5)
+}
+fn dimension_at(p: &Painter, a: Pos2, b: Pos2, text: &str, active: bool, at: Pos2) {
     let c = if active { BLUE } else { MUTED };
     let vec = (b - a).normalized();
     let tick = (vec + vec.rot90()) * 3.;
@@ -195,24 +234,45 @@ pub(in crate::editor) fn dimension(p: &Painter, a: Pos2, b: Pos2, text: &str, ac
     for v in [a, b] {
         line(p, v - tick, v + tick, 1.35, c)
     }
-    badge(p, a + (b - a) * 0.5, text, active)
+    badge(p, at, text, active)
 }
 fn wall_line(p: &Painter, map: Map, w: &Wall, selected: bool) {
+    if w.divider() && !selected {
+        return;
+    }
     let thickness = (map.k * w.thickness as f32).max(3.2);
     let color = if selected { BLUE } else { INK };
     for (a, b) in w.spans() {
+        let start = if a.distance(w.a) < 0.01 {
+            w.caps()[0] as f32
+        } else {
+            1.
+        };
+        let end = if b.distance(w.b) < 0.01 {
+            w.caps()[1] as f32
+        } else {
+            1.
+        };
         let a = map.to_px(a);
         let b = map.to_px(b);
         let v = (b - a).normalized() * thickness / 2.;
         let t = v.rot90();
         p.add(Shape::convex_polygon(
-            vec![a - v + t, a - v - t, b + v - t, b + v + t],
+            vec![
+                a - v * start + t,
+                a - v * start - t,
+                b + v * end - t,
+                b + v * end + t,
+            ],
             color,
             Stroke::NONE,
         ));
     }
 }
 fn opening(p: &Painter, map: Map, w: &Wall, o: &Opening, selected: bool) {
+    if w.divider() && !selected {
+        return;
+    }
     let (left, right) = o.range();
     let a = map.to_px(w.point(left));
     let b = map.to_px(w.point(right));
@@ -235,13 +295,24 @@ fn opening(p: &Painter, map: Map, w: &Wall, o: &Opening, selected: bool) {
             Color::from_rgb(181, 222, 239),
             Stroke::new(1.0_f32, color),
         ));
+        if let Some(leaf) = o.window_symbol(w) {
+            let [hinge, tip] = leaf.panel();
+            line(p, map.to_px(hinge), map.to_px(tip), 1.15, color);
+            p.add(Shape::line(
+                leaf.trace()
+                    .into_iter()
+                    .map(|point| map.to_px(point))
+                    .collect(),
+                Stroke::new(1.0_f32, color),
+            ));
+        }
         for k in 1..o.columns() {
             let at = a + axis * k as f32 / o.columns() as f32;
             line(p, at - offset, at + offset, 1., color);
         }
     }
     if o.kind == OpeningKind::Door || o.original().is_some() {
-        for leaf in o.leaves(w) {
+        for leaf in o.plan_leaves(w) {
             let path = leaf.trace();
             if path.len() > 1 {
                 p.add(Shape::line(
@@ -332,6 +403,8 @@ impl Editor {
             .as_ref()
             .map_or(&self.selection, |m| &m.proposed);
         let selected = selection_filter(preview);
+        let mut avoid = Vec::new();
+        let k = map.k as f64;
         if !l.layers[0].hidden {
             for room in &l.rooms {
                 let c = if selected(room.id) {
@@ -344,9 +417,29 @@ impl Editor {
                 if !room.floor_hidden && cuts.has_shafts(l) {
                     for plate in cuts.plates(l, room, false, &[]) {
                         draw_surface(p, map, plate.rings(), Some(plate.triangles()), c, stroke);
+                        for [a, b] in room.surface.tile_lines(plate.rings(), 10. / map.k as f64) {
+                            line(
+                                p,
+                                map.to_px(a),
+                                map.to_px(b),
+                                0.7,
+                                Color::from_black_alpha(32),
+                            );
+                        }
                     }
                 } else {
                     draw_floor(p, map, room, c, stroke);
+                    if !room.floor_hidden {
+                        for [a, b] in room.surface.tile_lines(room.rings(), 10. / map.k as f64) {
+                            line(
+                                p,
+                                map.to_px(a),
+                                map.to_px(b),
+                                0.7,
+                                Color::from_black_alpha(32),
+                            );
+                        }
+                    }
                 }
             }
         }
@@ -362,6 +455,9 @@ impl Editor {
                 }
             };
             for item in items {
+                if item.service_device() {
+                    continue;
+                }
                 let points = item.points().map(|v| map.to_px(v));
                 if !r.intersects(Rect::from_points(&points)) {
                     continue;
@@ -456,6 +552,71 @@ impl Editor {
                     )
                 }
             }
+        }
+        let mut reserved = Vec::new();
+        if !l.layers[2].hidden {
+            // Paint links under the room lettering. Device symbols and
+            // reference tags are positioned after the lettering is known.
+            for note in &l.notes {
+                let Some(link) = &note.connection else {
+                    continue;
+                };
+                let active = selected(note.id);
+                let ink = if active { BLUE } else { rgb(link.ink()) };
+                let path = note.path(l);
+                for pair in path.windows(2) {
+                    for [a, b] in link.strokes(pair[0], pair[1], 6. / map.k as f64) {
+                        line(
+                            p,
+                            map.to_px(a),
+                            map.to_px(b),
+                            if active { 2.3 } else { 1.25 },
+                            ink,
+                        );
+                    }
+                }
+                if active {
+                    for v in path {
+                        disc(p, map.to_px(v), 3.2);
+                    }
+                }
+            }
+
+            if !l.services_hidden && !l.layers[1].hidden {
+                reserved.extend(
+                    l.items
+                        .iter()
+                        .filter(|i| i.service_device())
+                        .take(512)
+                        .map(|i| Rect::from_center_size(map.to_px(i.pos), Vec2::splat(15.))),
+                );
+            }
+            // Draw the dimension lines below room names. Keep the
+            // values legible by reserving their rectangles first.
+            for (index, n) in l
+                .notes
+                .iter()
+                .filter(|n| !n.technical() && n.end.is_some())
+                .enumerate()
+            {
+                let end = n.end.unwrap();
+                let text = length_text(n.pos.distance(end), home.imperial);
+                let (a, b) = (map.to_px(n.pos), map.to_px(end));
+                let at = if index < 256 {
+                    let tag = dimension_tag(a, b, &text, &reserved);
+                    reserved.push(tag);
+                    avoid.push((
+                        map.world(tag.center()),
+                        pt(tag.width() as f64, tag.height() as f64) * (0.53 / k),
+                    ));
+                    tag.center()
+                } else {
+                    a + (b - a) * 0.5
+                };
+                dimension_at(p, a, b, &text, selected(n.id), at);
+            }
+        }
+        if !l.layers[0].hidden {
             if self.labels {
                 // In dense overviews the labels stay fixed while furniture moves.
                 let mut obstacles: Vec<_> = self
@@ -478,10 +639,20 @@ impl Editor {
                             }),
                     );
                 }
+                if !l.layers[2].hidden {
+                    for n in l.notes.iter().filter(|n| !n.technical()).take(256) {
+                        if let Some(b) = n.end {
+                            obstacles.push(
+                                Rect::from_two_pos(map.to_px(n.pos), map.to_px(b)).expand(1.1),
+                            );
+                        }
+                    }
+                }
                 if l.walls.len() < 150 {
                     for wall in &l.walls {
                         for o in &wall.openings {
-                            for leaf in o.leaves(wall) {
+                            for leaf in o.plan_leaves(wall).into_iter().chain(o.window_symbol(wall))
+                            {
                                 let (lo, hi) = leaf.envelope();
                                 obstacles.push(
                                     Rect::from_two_pos(map.to_px(lo), map.to_px(hi)).expand(2.),
@@ -490,42 +661,66 @@ impl Editor {
                         }
                     }
                 }
-                for room in &l.rooms {
+                for room in l.rooms.iter().filter(|r| !r.floor_hidden) {
                     let (lo, hi) = bounds(room.points.iter().copied()).unwrap();
                     let width = (hi.x - lo.x) as f32 * map.k;
-                    if width < 62. {
+                    if width < 28. {
                         continue;
                     }
-                    let label = p.layout_no_wrap(room.name.clone(), bold(13.5), INK);
-                    let area_text =
-                        area_text(self.scene.through_cuts().room_area(l, room), home.imperial);
-                    let show_name = width > label.size().x + 10.;
-                    let height = if show_name { 40. } else { 21. };
-                    let size = vec2(
-                        if show_name {
-                            (label.size().x + 16.).max(78.)
-                        } else {
-                            65.
-                        },
-                        height,
+                    let compact = width < 102.;
+                    let label = p.layout_no_wrap(
+                        room.name.clone(),
+                        bold(if compact { 11.5 } else { 13.5 }),
+                        INK,
                     );
-                    let Some(center) = label_position(room, map, size, &obstacles, |point| {
-                        !self.scene.through_cuts().over_shaft(l, point, 0.)
-                    }) else {
-                        continue;
-                    };
-                    let rect = Rect::from_center_size(center, size);
-                    p.rect_filled(rect, 4, Color::from_white_alpha(231));
-                    if show_name {
-                        p.galley(center - vec2(label.size().x / 2., 16.8), label, INK);
-                    }
-                    p.text(
-                        center + vec2(0., if show_name { 8. } else { 0. }),
-                        Align2::CENTER_CENTER,
-                        area_text,
-                        FontId::proportional(12.5),
+                    let area = p.layout_no_wrap(
+                        area_text(self.scene.through_cuts().room_area(l, room), home.imperial),
+                        FontId::proportional(if compact { 11. } else { 12.5 }),
                         MUTED,
                     );
+                    let padding = if compact { 6. } else { 14. };
+                    let place = |(name, measure): (bool, bool)| {
+                        let size = match (name, measure) {
+                            (true, true) => vec2(
+                                label.size().x.max(area.size().x) + padding,
+                                if compact { 33. } else { 40. },
+                            ),
+                            (true, false) => label.size() + vec2(5., 2.),
+                            _ => area.size() + vec2(5., 2.),
+                        };
+                        if size.x + 8. > width {
+                            return None;
+                        }
+                        let center =
+                            label_position(room, map, size, &obstacles, &reserved, |point| {
+                                !self.scene.through_cuts().over_shaft(l, point, 0.)
+                            })?;
+                        Some((center, size, name, measure))
+                    };
+                    let Some((center, size, show_name, show_measure)) =
+                        [(true, true), (true, false), (false, true)]
+                            .into_iter()
+                            .find_map(place)
+                    else {
+                        continue;
+                    };
+                    let offset = if show_name && show_measure {
+                        size.y * 0.2
+                    } else {
+                        0.
+                    };
+                    let rect = Rect::from_center_size(center, size);
+                    avoid.push((
+                        map.world(center),
+                        pt(size.x as f64, size.y as f64) * (0.5 / k),
+                    ));
+                    p.rect_filled(rect, 4, Color::from_white_alpha(231));
+                    if show_name {
+                        p.galley(center - label.size() * 0.5 - vec2(0., offset), label, INK);
+                    }
+                    if show_measure {
+                        p.galley(center - area.size() * 0.5 + vec2(0., offset), area, MUTED);
+                    }
                 }
             }
             if self.dimensions && !l.walls.is_empty() {
@@ -544,33 +739,79 @@ impl Editor {
                     for q in [x, y] {
                         line(p, q + v * 0.34, q + v * 1.25, 1., DIVIDER)
                     }
-                    dimension(
-                        p,
-                        x + v,
-                        y + v,
-                        &length_text(a.distance(b), home.imperial),
-                        false,
-                    )
+                    let text = length_text(a.distance(b), home.imperial);
+                    let at = dimension_tag(x + v, y + v, &text, &reserved).center();
+                    dimension_at(p, x + v, y + v, &text, false, at)
                 }
             }
         }
         self.plan.label_boxes.clear();
         if !l.layers[2].hidden {
-            for note in &l.notes {
-                let pos = map.to_px(note.pos);
-                if let Some(end) = note.end {
-                    dimension(
-                        p,
-                        pos,
-                        map.to_px(end),
-                        &length_text(note.pos.distance(end), home.imperial),
-                        selected(note.id),
-                    )
+            let layout = l.service_layout(5.3 / k, home.imperial, avoid);
+            for mark in layout.marks {
+                let at = map.to_px(mark.at);
+                let ink = if selected(mark.id) {
+                    BLUE
                 } else {
-                    let bounds =
-                        lettering::draw(p, pos, &note.text, &note.style, selected(note.id));
-                    self.plan.label_boxes.insert(note.id, bounds);
+                    rgb(mark.color)
+                };
+                if map.k > 0.065
+                    && let Some((pos, label)) = mark.label
+                {
+                    let to = map.to_px(pos);
+                    line(p, at, to, 0.9, ink);
+                    let text = p.layout_no_wrap(label, FontId::proportional(10.5), ink);
+                    p.rect_filled(
+                        Rect::from_center_size(to, text.size() + vec2(4., 2.)),
+                        2,
+                        Color::from_white_alpha(240),
+                    );
+                    p.galley(to - text.size() * 0.5, text, ink);
                 }
+                let radius = if mark.light { 5.5 } else { 3.65 };
+                let stroke = Stroke::new(1.45_f32, ink);
+                if mark.square {
+                    p.rect(
+                        Rect::from_center_size(at, vec2(radius * 2., radius * 2.)),
+                        1,
+                        WHITE,
+                        stroke,
+                        egui::StrokeKind::Middle,
+                    );
+                } else {
+                    p.circle(at, radius, WHITE, stroke);
+                }
+                if mark.light {
+                    for side in [-1., 1.] {
+                        let v = vec2(3.35, 3.35 * side);
+                        line(p, at - v, at + v, 1.1, ink);
+                    }
+                }
+            }
+            for note in l
+                .notes
+                .iter()
+                .filter(|n| n.end.is_none() && n.connection.is_none())
+            {
+                let pos = map.to_px(note.pos);
+                let anchor = layout.tags.get(&note.id).map_or(pos, |at| map.to_px(*at));
+                if anchor.distance(pos) > 0.5 {
+                    line(p, pos, anchor, 0.8, rgb(note.style.color));
+                }
+                let bounds = lettering::draw(
+                    p,
+                    anchor,
+                    note.code.as_deref().unwrap_or(&note.text),
+                    &note.style,
+                    selected(note.id),
+                );
+                // Pointer and marquee tests use local axes about the
+                // original anchor, including a displaced reference tag.
+                let local = egui::emath::Rot2::from_angle(-note.style.angle.to_radians() as f32)
+                    * (anchor - pos);
+                self.plan
+                    .label_boxes
+                    .insert(note.id, bounds.translate(local));
             }
             if self.tool == Tool::Text
                 && let Some(at) = self.plan.cursor
@@ -1009,5 +1250,51 @@ pub(in crate::editor) fn floor_preview(
         for o in &wall.openings {
             opening(&p, map, wall, o, false);
         }
+    }
+}
+
+#[cfg(test)]
+mod annotation_tests {
+    use super::*;
+    #[test]
+    fn neighbouring_dimensions_keep_their_readouts_separate_and_on_the_line() {
+        let first = dimension_tag(pos2(40., 0.), pos2(40., 250.), "2.50 m", &[]);
+        let other = dimension_tag(pos2(58., 50.), pos2(58., 200.), "1.50 m", &[first]);
+        assert!(!other.intersects(first));
+        assert_eq!(other.center().x, 58.);
+        assert!((50.0..200.0).contains(&other.center().y));
+    }
+    #[test]
+    fn compact_room_name_can_replace_two_lines_beside_a_central_light() {
+        let mut p = Project::blank();
+        p.room_rect(0, Point::ZERO, pt(1480., 1640.)).unwrap();
+        let room = &p.levels[0].rooms[0];
+        let map = Map {
+            screen: pos2(0., 0.),
+            focus: Point::ZERO,
+            k: 0.04,
+        };
+        let fixed = Rect::from_center_size(map.to_px(room.center()), Vec2::splat(15.));
+        assert!(label_position(room, map, vec2(41., 33.), &[], &[fixed], |_| true).is_none());
+        let size = vec2(27., 16.);
+        let at = label_position(room, map, size, &[], &[fixed], |_| true).unwrap();
+        assert!(!Rect::from_center_size(at, size).intersects(fixed));
+    }
+
+    #[test]
+    fn room_labels_clear_light_points_at_plan_scale() {
+        let mut p = Project::blank();
+        p.room_rect(0, Point::ZERO, pt(3050., 4200.)).unwrap();
+        let room = &p.levels[0].rooms[0];
+        let map = Map {
+            screen: pos2(0., 0.),
+            focus: Point::ZERO,
+            k: 0.06,
+        };
+        let fixed = Rect::from_center_size(map.to_px(room.center()), Vec2::splat(15.));
+        let size = vec2(80., 40.);
+        let at = label_position(room, map, size, &[], &[fixed], |_| true).unwrap();
+        assert!(!Rect::from_center_size(at, size).intersects(fixed));
+        assert!(room.contains(map.world(at)));
     }
 }
