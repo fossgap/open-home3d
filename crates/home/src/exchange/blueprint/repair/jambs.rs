@@ -203,14 +203,24 @@ impl Scan {
                     attempts += 1;
                     let (x, swing) = page.symbol(left, right, thickness);
                     let prediction = weights::OPENING.predict(&x).1;
-                    let recessed = span < 340.
-                        && before.max(after) < 400.
-                        && x[12] > 0.16
-                        && prediction[0] > 0.97;
-                    if !(recessed
-                        || swing.is_some() && prediction[0] > 0.75 && x[12].max(x[13]) > 0.18
-                        || span < 420. && prediction[1] > 0.94 && x[9] > 0.23)
-                    {
+                    // Two crossing walls can bound a gap with no projecting jambs.
+                    // In that case a faint arc from a nearby fixture is not enough
+                    // to close off a room. Keep clearly drawn full-width doors.
+                    let flush = |p| {
+                        lines.iter().filter(substantial).any(|v| {
+                            v.dir().dot(axis).abs() < 0.25
+                                && v.distance(p) <= v.weight * 0.5 + self.scale * 1.5
+                        })
+                    };
+                    let clear_door = prediction[0] > 0.97;
+                    let recessed =
+                        span < 340. && before.max(after) < 400. && x[12] > 0.16 && clear_door;
+                    let hinged = swing.is_some()
+                        && prediction[0] > 0.75
+                        && x[12].max(x[13]) > 0.18
+                        && (clear_door || !flush(left) || !flush(right));
+                    let sliding = span < 420. && prediction[1] > 0.94 && x[9] > 0.23;
+                    if !(recessed || hinged || sliding) {
                         continue;
                     }
                     let Some((a, start)) =

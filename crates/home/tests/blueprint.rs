@@ -291,6 +291,38 @@ fn a_framed_scale_gap_is_not_a_door_or_a_reason_to_drop_a_real_gap() {
 }
 
 #[test]
+fn bathroom_fixtures_and_section_guides_do_not_introduce_walls() {
+    let house = Project::townhouse();
+    let paper = Paper {
+        size: [297., 420.],
+        view: SheetView::Set,
+        section: 0.53,
+        section_b: 0.44,
+        angle: 24.,
+        ..Paper::default()
+    };
+    let page = Drawing::page(&house, 0, paper, true, 2).unwrap();
+    let options = TraceOptions {
+        openings: true,
+        ..TraceOptions::default()
+    };
+    // The finer print also resolves individual dashes of the section cuts.
+    for pixels in [2000, 3200] {
+        let mut p = home(page.raster(pixels).unwrap());
+        p.levels[0].blueprint.as_mut().unwrap().width = page.page.x * page.scale;
+        let commands = trace_plan(&p, 0, options).unwrap();
+        let traced = p.preview(0, &commands).unwrap();
+        let level = &traced.levels[0];
+        let openings = level.walls.iter().map(|w| w.openings.len()).sum::<usize>();
+        assert_eq!(
+            (level.walls.len(), level.rooms.len(), openings),
+            (6, 3, 8),
+            "{pixels}px"
+        );
+    }
+}
+
+#[test]
 fn drawing_does_not_bridge_corner_gaps_and_legacy_commands_still_work() {
     let mut img = paper();
     ink(&mut img, 10, 75, 180, 12);

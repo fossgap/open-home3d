@@ -443,11 +443,21 @@ impl Scan {
         result
     }
     pub(super) fn walls(&self, mut lines: Vec<Run>, origin: Point) -> Result<Vec<Command>> {
-        let diagonal = if self.options.angles {
+        let mut diagonal = if self.options.angles {
             self.fit_angles()?
         } else {
             vec![]
         };
+        // A plan with only axis-aligned solid walls can still have diagonal
+        // section guides. Don't fuse short pen dashes into a row of doors.
+        // Paired outlines have already been combined by fit_angles.
+        if self.options.openings
+            && lines
+                .iter()
+                .any(|r| r.weight >= 45. && r.end - r.start >= self.options.min_mm)
+        {
+            diagonal.retain(|s| s.weight >= 45. || s.len() >= self.options.min_mm);
+        }
         if diagonal.is_empty() {
             return Ok(self
                 .link(lines)
