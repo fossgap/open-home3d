@@ -1197,3 +1197,89 @@ fn margin_references_are_not_duplicated_unless_the_legend_does_not_fit() {
     assert_eq!(count(&narrow, "PL"), 1);
     assert_eq!(p.levels[0].notes.len(), 2);
 }
+
+#[test]
+fn revising_bends_preserves_moved_pins_style_and_identity() {
+    use home_model::assistant::survey::Connections;
+    let mut p = Project::blank();
+    Command::AddRoom {
+        a: pt(0., 0.),
+        b: pt(4000., 4200.),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let from = p.add_item(0, "switch", pt(100., 1500.)).unwrap();
+    let to = p.add_item(0, "dcl", pt(1600., 2000.)).unwrap();
+    let stop = AtomicBool::new(false);
+    let id = Command::Connect {
+        name: "Light".into(),
+        system: Service::Lighting,
+        color: Some([10, 40, 120]),
+        points: vec![pt(100., 1500.), pt(100., 2000.), pt(1600., 2000.)],
+        from: Some(from),
+        to: Some(to),
+    }
+    .apply(&mut p, 0)
+    .unwrap()
+    .unwrap();
+    p.levels[0].items[0].pos.x = 120.;
+    p.levels[0].items[1].pos.y = 2200.;
+    let spec = json!({"frame":{"image":1,"origin":[5,8],"mm_per_pixel":10,"y_mm_per_pixel":20},
+        "reroute":[{"id":id,"via":[[45,83],[45,118]]}]});
+    let commands = serde_json::from_value::<Connections>(spec)
+        .unwrap()
+        .commands(&p, 0, &stop)
+        .unwrap();
+    let json = serde_json::to_string(&commands).unwrap();
+    let preview = checked_preview(&p, 0, serde_json::from_str(&json).unwrap(), &stop).unwrap();
+    assert_eq!(preview.draft.next_id, p.next_id);
+    assert_eq!(preview.draft.levels[0].items, p.levels[0].items);
+    let mut revised = preview.draft;
+    let l = &mut revised.levels[0];
+    assert_eq!(l.notes.len(), 1);
+    let n = &l.notes[0];
+    assert_eq!(n.id, id);
+    assert_eq!(n.text, "Light");
+    let link = n.connection.as_ref().unwrap();
+    assert_eq!((link.from, link.to), (Some(from), Some(to)));
+    assert_eq!(link.color, Some([10, 40, 120]));
+    assert_eq!(
+        n.path(l),
+        vec![
+            pt(120., 1500.),
+            pt(400., 1500.),
+            pt(400., 2200.),
+            pt(1600., 2200.)
+        ]
+    );
+    l.items[1].pos.y += 60.;
+    assert_eq!(l.notes[0].path(l)[2], pt(400., 2260.));
+    Command::Reroute { id, via: vec![] }
+        .apply(&mut revised, 0)
+        .unwrap();
+    assert_eq!(
+        revised.levels[0].notes[0].path(&revised.levels[0]),
+        vec![pt(120., 1500.), pt(1600., 2260.)]
+    );
+    let invalid = |id, via| Command::Reroute { id, via };
+    for bad in [
+        invalid(from, vec![]),
+        invalid(id, vec![pt(120., 1500.)]),
+        invalid(id, vec![pt(400., 1500.); 2]),
+        invalid(id, vec![pt(1600., 2200.)]),
+        invalid(id, (1..35).map(|i| pt(i as f64, 10.)).collect()),
+    ] {
+        let mut copy = p.clone();
+        assert!(bad.apply(&mut copy, 0).is_err());
+        assert_eq!(p, copy);
+    }
+    let dup = json!({"reroute":[{"id":id,"via":[]},{"id":id,"via":[]}]});
+    assert!(
+        serde_json::from_value::<Connections>(dup)
+            .unwrap()
+            .commands(&p, 0, &stop)
+            .is_err()
+    );
+    p.levels[0].layers[2].locked = true;
+    assert!(checked_preview(&p, 0, commands, &stop).is_err());
+}

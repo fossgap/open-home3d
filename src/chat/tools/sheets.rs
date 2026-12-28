@@ -5,6 +5,7 @@ use crate::chat::Attachment;
 use assistant::survey::Frame;
 mod compare;
 mod detail;
+mod routes;
 mod swings;
 pub(super) use compare::verify;
 pub(in crate::chat) use detail::Views;

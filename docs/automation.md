@@ -35,7 +35,9 @@ Attach the floor plan, technical sheet and any separate legend **together**. Sta
 
 The Assistant can measure lines and colour clusters, magnify a region and compare the staged geometry with either drawing. Each sheet can have a different origin, scale or rotation. The editor fits shared wall axes to the requested internal areas and spans. Estimated wall thicknesses can vary within a specified tolerance. Dimensioned walls can stay fixed. A span can run across a room at a particular point or measure the overall width or depth to its furthest corner.
 
-When a sheet is registered, the editor compares hinged door symbols with nearby straight strokes and swing arcs. It also checks for misplaced ceiling points when a coloured symbol repeats consistently. These are visual clues. Closely spaced marks, a rough calibration or a faint line can hide a discrepancy or suggest a false match. Check the enlarged detail before moving a fixture or reversing a hinge.
+When a sheet is registered, the editor compares hinged door symbols with nearby straight strokes and swing arcs. It also checks for misplaced ceiling points when a coloured symbol repeats consistently. On a technical sheet it looks for nearby, parallel sequences of dashes along horizontal and vertical service lines. Short, oblique or ambiguous runs can go undetected. These are visual clues. Closely spaced marks, a rough calibration or a faint line can hide a discrepancy or suggest a false match. Check the enlarged detail before moving a fixture or reversing a hinge.
+
+Ask the Assistant to compare overlapping lighting lines with the dotted routes on the technical sheet. With a registered frame, `review_drawing` gives the projected paths in `sheet_pixels.route_id_path`. A hint in `sheet_checks.route_id_segmentIndex_axis_possibleSheetPixel` identifies the line, the zero-based segment, the axis to check and a possible pixel coordinate. Check the original and the overlay before moving a bend. In `draw_connections` send the same frame and an entry in `reroute` with the line ID and all desired `via` points in order, excluding the endpoints. A pinned endpoint follows its device.
 
 If a cupboard shares a hall floor, ask for a fitted front. Indicate the pivot and how far the door should open. The editor checks the 3D panels for intersections and checks new swings against existing furniture. Nearby doors may still pass through each other’s travel paths as they move. If a sheet shows a line without a readable legend, ask to retain it as an unclassified line in its original colour.
 
@@ -108,7 +110,7 @@ Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_esti
 | `install_fixtures` | Place batches of up to 48 catalogue items, including fixed appliances and services. Specify a room, mounting wall and centre height as needed. Use an existing ID to preserve connections. For a ceiling point, send its ID and `ceiling: true` alone to adjust only the height. |
 | `install_fixtures` with `span_room` | Fit a `drop-beam` or `soffit` to an interior span using the full width of its footprint. Supply a room, a point, a wall side or angle and the section size. The plan shows its dashed outline. |
 | `install_fixtures` with `front_of` | Place controls flush on an electrical cabinet or chase by support ID. The editor uses the actual front plane, angle and size. The devices remain independently editable. |
-| `draw_connections` | Add legend codes and routes between fixture IDs or positions, with optional bends. Trace legible but unclassified lines as `reference` with their original colour. |
+| `draw_connections` | Add legend codes and routes between fixture IDs or positions, with optional bends. Use `reroute` with a line ID and new intermediate points to correct bends without losing pins. Trace legible but unclassified lines as `reference` with their original colour. |
 | `correct_drawing` | Revise the most recent drawing batch before another edit. The editor reruns validation on the corrected arguments and preserves prior batches. |
 | `review_drawing` | Read back areas, dimensions, legends, door swings, visitor routes, fixtures and service connections. With a sheet registration, also return pixel positions for comparison. Use `checks_only: true` for repeated checks to keep measurements, counts, issues and sheet comparisons while omitting large object and pixel tables. |
 
@@ -209,6 +211,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `set_floor_visible` | `id`, `visible` | A floorless enclosure contributes no usable area. |
 | `tile_size` | `id`, `size` | Set the individual tile dimensions in millimetres. |
 | `connect` | `name`, `system`, `points`, optional `from`, `to`, `color` | Draw a service route, optionally pinning the first and last points to fixture IDs. |
+| `reroute` | `id`, `via` | Replace the interior bends of a service line with up to 32 absolute points in millimetres. Use `[]` for a straight segment. Keeps its endpoints, pins, style, text and ID. |
 | `keynote` | `at`, `code`, `text`, optional `color` | Add a short reference and a description for the legend. |
 | `cut_floor` | `id`, `points` | Cut a closed polygon inside a room by ID. The opening passes through that room’s floor and ceiling. |
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |

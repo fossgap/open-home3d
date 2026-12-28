@@ -171,13 +171,15 @@ def main():
         for i, settings in enumerate((env, responses_env)):
             result = json.loads(cli("chat", blank, "use both sheets", "--image", diagram,
                                     "--image", second, "--progress", settings=settings))
-            assert not result["incomplete"] and not result["applied"] and result["calls"] == 8
+            assert not result["incomplete"] and not result["applied"] and result["calls"] == 9
+            assert result["commands"][-1]["op"] == "reroute"
+            assert result["commands"][-1]["via"] == [[1600, 2000], [1600, 1500]]
             assert [step["name"] for step in result["tools"] if not step["ok"]] == ["draw_measured_plan"]
             for prompt, reason in (("disconnect after sheets", "interrupted"), ("incomplete after sheets", "stopped early")):
                 sent = len(provider.requests)
                 partial = json.loads(cli("chat", blank, prompt, "--image", diagram, "--image", second, settings=settings))
                 assert partial["incomplete"] and not partial["applied"] and partial["calls"] == 7
-                assert partial["tools"] == result["tools"][:7] and partial["commands"] == result["commands"]
+                assert partial["tools"] == result["tools"][:7] and partial["commands"] == result["commands"][:-1]
                 assert reason in partial["text"] and "unfinished reply" not in partial["text"]
                 assert len(provider.requests) == sent + 8 and blank.read_bytes() == untouched
             edit_file.write_text(json.dumps(result["commands"]))
@@ -192,7 +194,7 @@ def main():
             cli("export", house, plain, "--fit", "--no-services")
             assert drawing.read_bytes() != plain.read_bytes()
             assert blank.read_bytes() == untouched
-        print("Multi-sheet registration, detail overlay, correction, pinned routes and review passed.", flush=True)
+        print("Multi-sheet registration, detail overlay, correction, pinned routes, rerouting and review passed.", flush=True)
         assert "annotated" in cli("consult", blank, "describe this image.", "--image", diagram)
         cli("chat", blank, "reject image", "--image", diagram, error="supports images")
         count = len(provider.requests)

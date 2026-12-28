@@ -215,6 +215,11 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         color: Option<Paint>,
     },
+    Reroute {
+        id: Id,
+        /// Interior vertices in absolute model coordinates, excluding pins.
+        via: Vec<Point>,
+    },
     Connect {
         name: String,
         system: Service,
@@ -265,6 +270,7 @@ impl Command {
             | Self::Delete { id }
             | Self::SaveLayout { id, .. }
             | Self::RestoreLayout { id, .. }
+            | Self::Reroute { id, .. }
             | Self::Rename { id, .. } => Some(*id),
             _ => None,
         }
@@ -875,6 +881,31 @@ impl Command {
                 });
                 selected = Some(id)
             }
+            Self::Reroute { id, via } => {
+                let index = l
+                    .notes
+                    .iter()
+                    .position(|n| n.id == *id && n.connection.is_some())
+                    .ok_or("Choose a service line.")?;
+                let path = l.notes[index].path(l);
+                let a = path[0];
+                let b = path[path.len() - 1];
+                if via.len() > 32
+                    || via.iter().any(|&v| !valid(v))
+                    || std::iter::once(&a)
+                        .chain(via)
+                        .zip(via.iter().chain([&b]))
+                        .any(|(x, y)| x.distance(*y) < 0.01)
+                {
+                    return Err("Supply up to 32 bends without repeated consecutive points.".into());
+                }
+                // Rebase on today's endpoints. The stored coordinates can
+                // predate a move of either pinned fixture.
+                let note = &mut p.levels[level].notes[index];
+                note.pos = a;
+                note.end = Some(b);
+                note.connection.as_mut().unwrap().via = via.iter().map(|&v| v - a).collect();
+            }
             Self::Connect {
                 name,
                 system,
@@ -1212,6 +1243,7 @@ impl History {
             Command::Rename { .. } => "Rename",
             Command::Note { .. } => "Annotate",
             Command::Connect { .. } => "Connect fixtures",
+            Command::Reroute { .. } => "Adjust service line",
             Command::TileSize { .. } => "Tile size",
             Command::Keynote { .. } => "Technical reference",
         };

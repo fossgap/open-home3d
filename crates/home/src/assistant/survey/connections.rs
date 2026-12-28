@@ -34,6 +34,13 @@ struct Route {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Reroute {
+    id: Id,
+    via: Vec<Point>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Keynote {
     at: Point,
     code: String,
@@ -48,15 +55,36 @@ pub struct Connections {
     #[serde(default)]
     routes: Vec<Route>,
     #[serde(default)]
+    reroute: Vec<Reroute>,
+    #[serde(default)]
     keynotes: Vec<Keynote>,
 }
 impl Connections {
     pub fn commands(&self, p: &Project, level: usize, stop: &AtomicBool) -> Result<Vec<Command>> {
         let l = p.levels.get(level).ok_or("Unknown level")?;
-        if !(1..=64).contains(&(self.routes.len() + self.keynotes.len())) {
-            return Err("Use 1–64 service routes or keynotes.".into());
+        if !(1..=64).contains(&(self.routes.len() + self.reroute.len() + self.keynotes.len())) {
+            return Err("Use 1–64 service routes, revisions or keynotes.".into());
         }
         let mut edits = vec![];
+        for (i, update) in self.reroute.iter().enumerate() {
+            if stop.load(Ordering::Relaxed) {
+                return Err("Stopped.".into());
+            }
+            if self.reroute[..i].iter().any(|prior| prior.id == update.id) {
+                return Err("Revise each service line only once per batch.".into());
+            }
+            if update.via.len() > 32 {
+                return Err(format!("Use up to 32 bends in reroute[{i}]."));
+            }
+            edits.push(Command::Reroute {
+                id: update.id,
+                via: update
+                    .via
+                    .iter()
+                    .map(|&v| self.frame.map(v))
+                    .collect::<Result<_>>()?,
+            });
+        }
         for (i, r) in self.routes.iter().enumerate() {
             if stop.load(Ordering::Relaxed) {
                 return Err("Stopped.".into());

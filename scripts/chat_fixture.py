@@ -89,13 +89,19 @@ def reference_step(results):
         assert not results[-1]["applied"]
         assert len(results[-1]["checks"]["light_points_without_pinned_route"]) == 1
         return "review_drawing", {}
+    if step == 9:
+        assert not results[-1]["applied"]
+        assert len(results[-1]["checks"]["light_points_without_pinned_route"]) == 1
+        return None
     assert step == 8
     review = results[-1]
     assert review["indoor_m2"] == 12 and review["outdoor_m2"] == 6.15
     assert review["no_opening_path_from_largest_room"] == []
     assert len(review["light_points_without_pinned_route"]) == 1
-    assert len(review["routes_id_system_from_to_bends"]) == 1
-    return None
+    route, = review["routes_id_system_from_to_bends"]
+    return "draw_connections", {
+        "frame": frame, "reroute": [{"id": route[0], "via": [[180, 220], [180, 170]]}],
+    }
 
 
 def chest(photo):

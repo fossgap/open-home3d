@@ -757,6 +757,7 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
         }
         Command::Keynote { code, text, .. } => format!("{code} · {text}"),
         Command::Connect { name, .. } => format!("{}   {name}", tr("Connect fixtures")),
+        Command::Reroute { id, .. } => format!("{}   {}", tr("Adjust service line"), name(*id)),
         Command::Note { text, .. } => format!("{}   {text}", tr("Add a note")),
         Command::SaveLayout { id, name: layout } => {
             format!("{} · {} · {layout}", tr("Save layout"), name(*id))

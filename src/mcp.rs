@@ -246,6 +246,10 @@ pub(crate) fn command_schema() -> Value {
         ("rename", json!({"id":id,"name":text})),
         ("delete", json!({"id":id})),
         (
+            "reroute",
+            json!({"id":id,"via":{"type":"array","maxItems":32,"items":point,"description":"Replacement bends in mm, excluding endpoints. Use [] for a straight line."}}),
+        ),
+        (
             "connect",
             json!({"name":text,"system":{"enum":["lighting","power","data","water","drainage","heating","reference"]},"color":rgb,
                 "from":id,"to":id,"points":{"type":"array","minItems":2,"maxItems":34,"items":point}}),

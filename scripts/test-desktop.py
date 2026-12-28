@@ -1958,14 +1958,16 @@ def exercise_chat_sheets(root):
             window.wait_for(f"sheet-picked-{i}", lambda frame: frame.getpixel((52 + i * 194, 728))[:3] == shade)
         submit_chat(window, "use both sheets")
         window.wait_for("sheets-review", chat_preview)
-        assert not provider.errors and len(provider.requests) == 9
+        assert not provider.errors and len(provider.requests) == 10
         assert path.read_bytes() == original
         window.click(44, 160)
         window.key("ctrl+s")
         level = read(path)
         assert len(level["rooms"]) == 2 and sum(bool(r.get("outdoor")) for r in level["rooms"]) == 1
         assert len(level["items"]) == 4 and len(level["notes"]) == 3
-        assert len([n for n in level["notes"] if n.get("connection")]) == 1
+        route, = [n for n in level["notes"] if n.get("connection")]
+        x, y = route["pos"]
+        assert [[x + dx, y + dy] for dx, dy in route["connection"]["via"]] == [[1600, 2000], [1600, 1500]]
         assert not level.get("blueprint")
         window.shot("sheets-applied")
         window.key("ctrl+z")

@@ -17,6 +17,10 @@ pub(in crate::chat::tools) fn verify(
     if !pivots.is_empty() {
         result["door_ids_possible_opposite_hinge"] = json!(pivots);
     }
+    let bends = routes::differences(&pixels, level, frame);
+    if !bends.is_empty() {
+        result["route_id_segmentIndex_axis_possibleSheetPixel"] = json!(bends);
+    }
     let points = level
         .items
         .iter()
@@ -33,7 +37,7 @@ pub(in crate::chat::tools) fn verify(
     }
     if result.as_object().is_some_and(|o| !o.is_empty()) {
         result["check"] = json!(
-            "Possible differences in the source ink. Check the indicated symbols in a detail before editing. The door value is percent of a quarter turn."
+            "Possible differences in the source ink. Check the indicated symbols in a detail before editing. The door value is percent of a quarter turn. Route segment indices start at zero. Verify dashes before using draw_connections reroute."
         );
     }
     Ok(result)

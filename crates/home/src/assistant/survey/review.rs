@@ -266,6 +266,8 @@ impl Review {
         } else if let Some(frame) = self.frame {
             report["sheet_pixels"] = json!({
                 "image":frame.image,
+                "route_id_path":l.notes.iter().filter(|n|n.connection.is_some()).take(96)
+                    .map(|n|json!([n.id,n.path(l).into_iter().map(|p|mm(frame.pixel(p))).collect::<Vec<_>>()])).collect::<Vec<_>>(),
                 "swing_id_center_pivot_drawnTip":reference,
                 "room_id_outline":l.rooms.iter().take(32).map(|r|json!([r.id, r.points.iter().take(48).map(|p|mm(frame.pixel(*p))).collect::<Vec<_>>()])).collect::<Vec<_>>(),
                 "fixture_id_center":l.items.iter().take(160).map(|i|json!([i.id,mm(frame.pixel(i.pos))])).collect::<Vec<_>>()
@@ -299,6 +301,7 @@ impl Review {
                 "/keynotes_id_code_text",
                 "/walls_id_a_b_thickness",
                 "/sheet_pixels/swing_id_center_pivot_drawnTip",
+                "/sheet_pixels/route_id_path",
                 "/sheet_pixels/room_id_outline",
                 "/sheet_pixels/fixture_id_center",
             ] {
