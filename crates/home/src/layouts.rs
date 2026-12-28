@@ -33,6 +33,7 @@ fn furniture(i: &Item) -> bool {
             | "guardrail"
             | "privacy-screen"
             | "soffit"
+            | "drop-beam"
             | "curb"
             | "chase"
             | "downpipe"

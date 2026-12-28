@@ -1475,6 +1475,10 @@ Copy	Copiar
 Retry	Reintentar
 Details	Detalles
 Commands	Comandos
+Floor after edits	Planta tras los cambios
+Placed items	Objetos colocados
+Service lines	Líneas técnicas
+Legend entries	Entradas de leyenda
 Pending edits	Cambios pendientes
 See all {value} edits in Details.	Consulta los {value} cambios en Detalles.
 Marked for deletion   {value}	Para eliminar   {value}
@@ -1541,6 +1545,7 @@ Edit · Sharing	Editar · Compartiendo
 Enter a question of up to 16 KiB.	Escribe una pregunta de hasta 16 KiB.
 The assistant timed out. Try a smaller request.	Se agotó el tiempo. Prueba con una solicitud más corta.
 The provider returned an invalid chat response. Check the API base URL and model.	Respuesta no válida. Revisa la URL base de la API y el modelo.
+The response stopped early. Continue from the last checked preview.	La respuesta se interrumpió. Continúa desde la última vista previa verificada.
 The response stopped early. No changes were made.	La respuesta se interrumpió. No se hizo ningún cambio.
 The response was too large. Try a smaller request.	La respuesta era demasiado larga. Prueba con una solicitud más corta.
 The model ran out of space. Try a shorter request or a new chat.	Se alcanzó el límite del modelo. Acorta la solicitud o inicia otro chat.
@@ -2051,6 +2056,7 @@ Remote control	Con mando a distancia
 Balcony guardrail	Barandilla de balcón
 Privacy screen	Panel de privacidad
 Concrete upstand	Resalte de hormigón
+Downstand beam	Viga de cuelgue
 Boxed soffit	Cajón de techo
 Rainwater pipe	Bajante pluvial
 Drain channel	Canaleta de desagüe

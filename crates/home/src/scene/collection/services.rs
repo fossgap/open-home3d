@@ -43,6 +43,26 @@ pub(super) fn draw(m: &mut Piece, k: &str) -> bool {
             m.rect([0., 0.45, 0.], [0.998, 0.9, 0.95], c);
             m.rect([0., 0.95, 0.], [1., 0.1, 1.], shade(c, 0.94));
         }
+        "drop-beam" => {
+            // A small chamfer along the two exposed bottom edges catches
+            // the light. Leave the top and both ends flush with the shell.
+            let [length, h, depth] = m.size.to_array();
+            let z = depth * 0.5;
+            let e = 0.004_f32.min(z * 0.25).min(h * 0.25);
+            let section = |x| {
+                [(0., e - z), (0., z - e), (e, z), (h, z), (h, -z), (e, -z)]
+                    .map(|(y, z)| vec3(x, y, z))
+            };
+            let (a, b) = (section(-length * 0.5), section(length * 0.5));
+            for i in 0..6 {
+                let j = (i + 1) % 6;
+                m.b.quad([a[i], b[i], b[j], a[j]], c);
+            }
+            for [i, j, k, n] in [[0, 1, 2, 5], [5, 2, 3, 4]] {
+                m.b.quad([a[i], a[j], a[k], a[n]], c);
+                m.b.quad([b[n], b[k], b[j], b[i]], c);
+            }
+        }
         "soffit" => {
             m.rect([0., 0.55, 0.], [1., 0.9, 1.], c);
             m.rect([0., 0.05, 0.], [0.985, 0.1, 0.98], shade(c, 0.96));

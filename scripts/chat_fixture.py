@@ -214,6 +214,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def drop_stream(self, *, incomplete=False):
+        # A provider stream can end with ordinary EOF or with a broken body
+        # while it is still proposing work. Neither is an accepted reply.
+        if self.path == "/v1/responses":
+            event = {"type": "response.output_text.delta", "delta": "unfinished reply"}
+        else:
+            tool = {"name": "propose_edits", "arguments": '{"commands":[{"op":"rename","id":20,"name":"Unfinished"}]}'}
+            event = {"choices": [{"delta": {"content": "unfinished reply", "tool_calls": [
+                {"id": "unfinished", "type": "function", "index": 0, "function": tool}]}}]}
+        chunk = b"data: " + encode(event) + b"\n\n"
+        if incomplete:
+            return self.respond(200, chunk, "text/event-stream")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(chunk) + 32))
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(chunk)
+        self.close_connection = True
+
     def authorized(self):
         expected = self.server.provider.key
         auth = self.headers.get("Authorization")
@@ -270,13 +290,15 @@ class Handler(BaseHTTPRequestHandler):
         prompt = user_text(messages[0], responses=True)
         furniture = prompt == "build a chest"
         content = ""
-        if prompt == "use both sheets":
+        if prompt in ("use both sheets", "disconnect after sheets", "incomplete after sheets"):
             assert len(messages[0]["content"]) == 3
             results = [json.loads(m["output"]) for m in messages if m.get("type") == "function_call_output"]
             views = [m for m in messages[1:] if m.get("role") == "user"]
             assert len(views) == int(len(results) >= 4)
             if views:
                 assert user_text(views[0], responses=True).startswith("Editor detail 1 from attachment 2")
+            if len(results) == 7 and prompt != "use both sheets":
+                return self.drop_stream(incomplete=prompt == "incomplete after sheets")
             action = reference_step(results)
             if action:
                 name, arguments = action
@@ -375,11 +397,13 @@ class Handler(BaseHTTPRequestHandler):
         self.round = len(results)
         self.stream = data["stream"] and prompt != "plain json"
         provider = self.server.provider
-        if prompt == "use both sheets":
+        if prompt in ("use both sheets", "disconnect after sheets", "incomplete after sheets"):
             assert len(images) == 1 and len(images[0]["content"]) == 3
             assert len(views) == int(len(results) >= 4)
             if views:
                 assert user_text(views[0]).startswith("Editor detail 1 from attachment 2")
+            if len(results) == 7 and prompt != "use both sheets":
+                return self.drop_stream(incomplete=prompt == "incomplete after sheets")
             action = reference_step(results)
             if action:
                 return self.calls(action)
@@ -479,11 +503,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply("Le T3 de 65 m² est prêt à vérifier.")
         if prompt == "creer un t3 completement amenage":
             return self.reply("Je vous propose environ 65 m². Je pars sur cette base ?")
-        if prompt in ("stall after edit", "stalled rejection"):
+        if prompt in ("stall after edit", "stalled rejection", "disconnect after edit", "disconnect after rejection"):
             if not results:
                 return self.calls(("propose_edits", {"commands": [{"op": "rename", "id": 20, "name": "Den"}]}))
-            if prompt == "stalled rejection" and len(results) == 1:
+            if prompt in ("stalled rejection", "disconnect after rejection") and len(results) == 1:
                 return self.calls(("propose_edits", {"commands": [{"op": "delete", "id": 999999}]}))
+            if prompt.startswith("disconnect"):
+                return self.drop_stream()
             return self.calls(("get_project", {}))
         if prompt.startswith("continue the original"):
             assert "incomplete" in messages[question - 1]["content"].lower()

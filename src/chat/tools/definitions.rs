@@ -51,8 +51,8 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             &[],
         ),
     ];
-    let mut review =
-        json!({"axes":{"type":"boolean","description":"Include wall endpoints and thicknesses."}});
+    let mut review = json!({"axes":{"type":"boolean","description":"Include wall endpoints and thicknesses."},
+        "checks_only":{"type":"boolean","description":"For repeat checks, keep measurements, IDs with problems, counts, visit, terrace and sheet checks. Omit large inventories and pixel tables."}});
     if has_image {
         review["frame"] = frame.clone();
     }
@@ -107,7 +107,7 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             .unwrap()["properties"]["settings"]
             .clone();
         list.push(function("draw_measured_plan","Build an irregular floor from shared wall axes on a blank level. Positions in mm or original pixels via frame. List each wall ONCE, including full lengths through doors. Each path is consecutive points, repeat first to close. Use exact shared coordinates and join T junctions. open:true marks a room boundary with NO solid wall (e.g. entrance to living). Label every enclosed region, including floorless shafts (shaft:true), excluding terraces. Fit printed areas and dimensions to inside faces. Width/depth are full extents. Supply spans for dimension lines. Opening at = centre near axis, hinge = pivot end, toward = point on swing side. Windows take sash, fixed_lower mm and shutter. Style and glazed are for doors.",
-            json!({"frame":frame,"project":text,"level_name":text,"north":{"type":"number","description":"Degrees clockwise from up."},
+            json!({"frame":frame,"project":text,"level_name":text,"ceiling_mm":{"type":"number","minimum":10,"maximum":50000,"description":"Set the ceiling and ordinary wall heights only when the floor-to-ceiling height is given. Omit if unknown."},"north":{"type":"number","description":"Degrees clockwise from up."},
                 "walls":{"type":"array","items":{"type":"object","properties":{"points":path,"thickness":number,"thickness_tolerance":{"type":"number","minimum":0,"maximum":100,"description":"Override global tolerance, 0 to fix this thickness."},"open":{"type":"boolean"}},"required":["points"],"additionalProperties":false}},
                 "rooms":{"type":"array","items":{"type":"object","properties":{"name":text,"at":point,"shaft":{"type":"boolean","description":"An enclosed service void with no usable floor."},"area_m2":number,"width":number,"depth":number,"tile_mm":point,"finish":{"type":"string","enum":["oak","tile","stone","concrete","parquet","matte"]},"color":color},"required":["name","at"],"additionalProperties":false}},
                 "show_dimensions":{"type":"boolean","description":"Display the measured spans as editable dimensions on the drawing."},
@@ -116,20 +116,22 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
                 "snap":{"type":"number","description":"Merge near-identical X/Y axes within mm, defaults to 36 for pixels, 1 for mm."},
                 "thickness_tolerance":{"type":"number","minimum":0,"maximum":100,"description":"For estimated wall thicknesses, allow up to this many mm change per wall path to reconcile rounded dimensions and areas. Omit for fixed thicknesses."},
                 "max_shift":{"type":"number","minimum":0,"maximum":400,"description":"Max fitting adjustment per axis in mm, default 200, zero to keep geometry."},"replace":replace}),&["walls","rooms"]));
-        list.push(function("adjust_openings","Change existing doors or windows by ID without redrawing the shell. Supply a hinge point at the pivot jamb or toward on the opening side using the same frame as the drawing. Settings only change specified fields. Keep other settings. Use open percentage on doors only. To add a NEW fitted cupboard door within a room without splitting its floor, supply fronts. Set a and b at the frame ends, toward on the opening side, and height in mm. Default hinge at a, right=true at b. Optional opening width in mm leaves a stationary strip at the other end.",
+        list.push(function("adjust_openings","Change existing doors or windows by ID without redrawing the shell. Use at to move the centre along its existing wall. Width, height and sill are in mm. Omitted values are preserved. Supply a hinge point at the pivot jamb or toward on the opening side using the same frame as the drawing. Settings only change specified fields. Keep other settings. Use open percentage on doors only. To add a NEW fitted cupboard door within a room without splitting its floor, supply fronts. Set a and b at the frame ends, toward on the opening side, and height in mm. Default hinge at a, right=true at b. Resizing the height of an existing full-height fitted front also resizes its supporting frame. Optional opening width in mm leaves a stationary strip at the other end.",
             json!({"frame":frame,"openings":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{
-                "id":id,"hinge":point,"toward":point,"settings":joinery
+                "id":id,"at":point,"width":number,"height":number,"sill":number,"hinge":point,"toward":point,"settings":joinery
             },"required":["id"],"additionalProperties":false}},
             "fronts":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{
                 "a":point,"b":point,"toward":point,"width":number,"height":number,"thickness":number,"settings":joinery
             },"required":["a","b","toward","height"],"additionalProperties":false}}}),&[]));
         let room_ref = json!({"description":"Exact room name or ID.","anyOf":[id,text]});
-        list.push(function("install_fixtures","Place or revise up to 48 items as one batch. Use kind to add or id to refit a fixture without losing its attachments. Use id for corrections after review. Supply at for new items. Omit at with an existing id to preserve its exact position. Use a frame for symbol centres in pixels. All sizes and mounting heights in mm. Wall is the side the BACK touches (north = top of sheet), or nearest, or wall ID. Specify room when snapping. Without wall, at is the exact centre and angle clockwise from facing down. adjust is the allowed clearance correction, default 160 mm in image mode and 0 in model mm. Nothing is staged if any item fails. For technical symbols use actual centre heights.",
+        list.push(function("install_fixtures","Place or revise up to 48 items as one batch. Use kind to add or id to refit a fixture without losing its attachments. Use id for corrections after review. Supply at for new items unless centering on front_of. Omit at with an existing id to preserve its exact position. Use a frame for symbol centres in pixels. All sizes and mounting heights in mm. Wall is the side the BACK touches (north = top of sheet), or nearest, or wall ID. Specify room when snapping. Without wall, at is the exact centre and angle clockwise from facing down. adjust is the allowed clearance correction, default 160 mm in image mode and 0 in model mm. Nothing is staged if any item fails. For technical symbols use actual centre heights.",
             json!({"frame":frame,"room":room_ref,"items":{"type":"array","minItems":1,"maxItems":48,"items":{"type":"object","properties":{
-                "id":id,"kind":{"type":"string","description":"Catalogue key, e.g. sink, dishwasher, stove, counter, fridge, washer, toilet, wall-toilet, shower, rain-shower, twin-basin, towel-rail, soffit, chase, radiator, panel-cabinet, breaker, outlet, outlet-strip, data-outlet, cable-outlet, hob-outlet (32 A), shutter-feed (VR power), switch, dcl (ceiling light point), wall-light-point, thermostat, doorbell, smoke-alarm, tap, downpipe, drain, curb."},
+                "id":id,"kind":{"type":"string","description":"Catalogue key, e.g. sink, dishwasher, stove, counter, fridge, washer, toilet, wall-toilet, shower, rain-shower, twin-basin, towel-rail, soffit, drop-beam (downstand below ceiling), chase, radiator, panel-cabinet, breaker, outlet, outlet-strip, data-outlet, cable-outlet, hob-outlet (32 A), shutter-feed (VR power), switch, dcl (ceiling light point), wall-light-point, thermostat, doorbell, smoke-alarm, tap, downpipe, drain, curb."},
                 "name":text,"at":point,"room":room_ref,"wall":{"anyOf":[id,{"type":"string","enum":["north","south","west","east","nearest"]}]},
                 "size":{"type":"array","items":number,"minItems":3,"maxItems":3,"description":"[width,depth,height] in local axes, optional."},
-                "ceiling":{"type":"boolean","description":"Fit to the ceiling or underside of the soffit at this point. Use id and ceiling:true for height-only corrections. Automatic for new overhead fixtures without stated heights. Incompatible with wall and explicit heights."},
+                "span_room":{"type":"boolean","description":"For a drop-beam or soffit on a flat ceiling, fit its length to both room edges. Specify room, at inside the strip, wall side or angle along the beam and size [nominal length overridden by span, projection from wall, drop] in mm. One per room. Omit adjust."},
+                "front_of":{"type":"integer","minimum":1,"description":"Electrical cabinet or chase ID. Snap a control to its front at the lateral location of at, default centre for a new control. Use adjust for lateral clearance. Omit wall and angle. Positions are independent after placement."},
+                "ceiling":{"type":"boolean","description":"Fit to the ceiling or underside of a soffit or beam at this point. Use id and ceiling:true for height-only corrections. Automatic for new overhead fixtures without stated heights. Incompatible with wall and explicit heights."},
                 "elevation":{"type":"number","description":"Bottom above floor. Omit for standard mounting."},"center_height":number,"angle":number,"gap":number,"adjust":number,"color":color,"finish":text
                 },"additionalProperties":false}}}),&["items"]));
         let pin = json!({"anyOf":[id,point],"description":"Installed fixture ID (follows it), or exact drawing point."});
@@ -183,6 +185,8 @@ pub fn schema(editable: bool, has_image: bool) -> Value {
             "part":{"anyOf":[{"type":"string"},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},"finish":text,"side":text,
             "openings":{"type":"array","items":{"type":"object"}},"points":{"type":"array","items":point}
         });
+        fields["align_walls"] = json!({"type":"boolean"});
+        fields["settings"] = json!({"type":"object"});
         fields["size"] = point.clone();
         fields["code"] = text.clone();
         fields["from"] = id.clone();

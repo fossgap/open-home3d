@@ -509,6 +509,7 @@ fn drawing_checks(p: &Project, level: usize) -> Result<Value> {
         "overlapping_door_panels",
         "threshold_gap_room_edge_door_mm",
         "ceiling_mounts_to_check_id_gap_mm",
+        "check_control_id_panel_id_gap_overhang_mm",
         "light_points_without_pinned_route",
     ] {
         if let Some(list) = report[key].as_array().filter(|v| !v.is_empty()) {
@@ -867,6 +868,26 @@ mod tests {
         assert!(result.get("visitor").is_some());
         assert_eq!(result["truncated"], true);
         assert!(result.to_string().len() < 48 * 1024);
+        let short = ws
+            .call("review_drawing", r#"{"checks_only":true}"#)
+            .unwrap();
+        for field in [
+            "indoor_m2",
+            "visitor",
+            "overlapping_door_panels",
+            "ceiling_mounts_to_check_id_gap_mm",
+            "light_points_without_pinned_route",
+            "truncated",
+        ] {
+            assert_eq!(short[field], result[field]);
+        }
+        assert_eq!(short["counts"]["fixtures"], p.levels[0].items.len());
+        assert!(
+            short
+                .get("fixtures_id_kind_name_room_at_centerHeight")
+                .is_none()
+        );
+        assert!(short.to_string().len() * 3 < result.to_string().len());
         assert!(
             ws.call(
                 "review_drawing",

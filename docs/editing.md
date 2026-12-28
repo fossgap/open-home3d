@@ -144,7 +144,7 @@ Select a floor and enable **Outdoor area** in **Inspect** for balconies or terra
 
 A built-in cupboard’s **Fitted front** can hold a hinged, sliding or folding door without dividing the room into separate areas. Select its opening to adjust the hinges or opening percentage.
 
-A printed plan can include the technical overlay and its legend. Leave a side margin of at least 49 mm for the legend. If entries run out of space, choose a larger paper size or a smaller drawing scale. To export both versions from one project, use the same paper size and scale for each.
+A printed plan can include the technical overlay and its legend. Leave a side margin of at least 49 mm for the legend. For a general reference such as a ceiling height, place the code at least 10 mm on paper beyond the left or right edge of the drawing. When the full reference fits in the printed legend, it appears there once. The code remains editable on the canvas. If entries run out of space, choose a larger paper size or a smaller drawing scale. To export both versions from one project, use the same paper size and scale for each.
 
 ```sh
 open-home3d export apartment.oh3d plan.pdf --paper a3 --fit --no-services

@@ -143,6 +143,11 @@ def main():
         assert partial["incomplete"] and len(partial["commands"]) == 1
         assert not partial["applied"] and partial["calls"] == 4
         chat("stalled rejection", error="failed validation")
+        chat("disconnect after rejection", error="failed validation")
+        kept = chat("disconnect after edit")
+        assert kept["calls"] == 1 and kept["incomplete"] and "interrupted" in kept["text"]
+        assert kept["commands"] == [{"op": "rename", "id": 20, "name": "Den"}]
+        cli("interpret", home, "disconnect after edit", error="partial proposal")
         cli("interpret", home, "stall after edit", error="partial proposal")
         print("18-call apartment, loop detection, incomplete reviews and rejected drafts passed.", flush=True)
 
@@ -168,6 +173,13 @@ def main():
                                     "--image", second, "--progress", settings=settings))
             assert not result["incomplete"] and not result["applied"] and result["calls"] == 8
             assert [step["name"] for step in result["tools"] if not step["ok"]] == ["draw_measured_plan"]
+            for prompt, reason in (("disconnect after sheets", "interrupted"), ("incomplete after sheets", "stopped early")):
+                sent = len(provider.requests)
+                partial = json.loads(cli("chat", blank, prompt, "--image", diagram, "--image", second, settings=settings))
+                assert partial["incomplete"] and not partial["applied"] and partial["calls"] == 7
+                assert partial["tools"] == result["tools"][:7] and partial["commands"] == result["commands"]
+                assert reason in partial["text"] and "unfinished reply" not in partial["text"]
+                assert len(provider.requests) == sent + 8 and blank.read_bytes() == untouched
             edit_file.write_text(json.dumps(result["commands"]))
             house = root / f"study-{i}.oh3d"
             cli("apply", blank, edit_file, house)

@@ -162,6 +162,10 @@ pub(crate) fn command_schema() -> Value {
             json!({"id":id,"outdoor":{"type":"boolean","description":"Separate a floor such as a terrace from indoor area."}}),
         ),
         (
+            "set_ceiling",
+            json!({"height":{"type":"number","minimum":10,"maximum":50000,"description":"Level ceiling height in mm. Keep flush overhead fixtures mounted."},"align_walls":{"type":"boolean","description":"Match standard flat walls and open dividers to the new height. Default false."}}),
+        ),
+        (
             "plan_info",
             json!({"project":text,"level_name":text,"north":{"type":"number","minimum":-360,"maximum":360,"description":"Direction of north clockwise from straight up."}}),
         ),
@@ -181,6 +185,10 @@ pub(crate) fn command_schema() -> Value {
         (
             "open",
             json!({"wall":id,"kind":{"enum":["door","window","passage"]},"offset":length,"width":length,"height":length,"sill":{"type":"number","minimum":0,"maximum":50000}}),
+        ),
+        (
+            "set_opening",
+            json!({"id":id,"offset":{"type":"number","minimum":0,"description":"Centre along its current wall, measured from the start in mm."},"width":length,"height":length,"sill":{"type":"number","minimum":0,"maximum":50000},"flip":{"type":"boolean"},"settings":joinery}),
         ),
         (
             "fit",
@@ -250,9 +258,10 @@ pub(crate) fn command_schema() -> Value {
     let schemas:Vec<_>=options.into_iter().map(|(op,mut properties)|{
         properties["op"]=json!({"const":op,"type":"string"});
         let required:Vec<_>=properties.as_object().unwrap().keys().filter(|k|match k.as_str(){
+            "flip" if op=="set_opening"=>true,
             "settings" if op=="add_front"=>false,
             "color" if op=="keynote" || op=="connect"=>false,
-            "project"|"level_name"|"north"|"from"|"to"=>false,
+            "project"|"level_name"|"north"|"from"|"to"|"align_walls"=>false,
             "id" if op=="build_furniture"=>false,
             "angle"|"elevation"|"end"|"style"|"thickness"|"openings"|"flip"|"finishes"|"part"|"finish"|"catalogue"=>false,
             "sill"|"height"=>op!="open",

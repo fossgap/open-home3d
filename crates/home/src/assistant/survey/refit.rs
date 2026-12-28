@@ -30,6 +30,10 @@ struct Front {
 #[serde(deny_unknown_fields)]
 struct Change {
     id: Id,
+    at: Option<Point>,
+    width: Option<f64>,
+    height: Option<f64>,
+    sill: Option<f64>,
     hinge: Option<Point>,
     toward: Option<Point>,
     #[serde(default)]
@@ -61,8 +65,20 @@ impl Refit {
                 .extend(change.settings.clone());
             let mut settings: Joinery = serde_json::from_value(data).map_err(storage::err)?;
             let mut flip = o.flip;
-            let at = w.point(o.offset);
-            let dir = (w.point(o.offset + 1.) - w.point(o.offset - 1.)).normalize_or_zero();
+            let offset = if let Some(point) = change.at {
+                let (projected, distance) = w.project(self.frame.map(point)?);
+                if distance > w.thickness * 0.5 + 325. {
+                    return Err(format!("Place opening {id} on its existing wall {}.", w.id));
+                }
+                projected
+            } else {
+                o.offset
+            };
+            let width = change.width.unwrap_or(o.width);
+            let height = change.height.unwrap_or(o.height);
+            let sill = change.sill.unwrap_or(o.sill);
+            let at = w.point(offset);
+            let dir = (w.point(offset + 1.) - w.point(offset - 1.)).normalize_or_zero();
             if let Some(toward) = change.toward {
                 let side = dir.perp_dot(self.frame.map(toward)? - at);
                 if side.abs() < 1. {
@@ -79,7 +95,7 @@ impl Refit {
                 let delta = self.frame.map(hinge)? - at;
                 let along = dir.dot(delta);
                 if along.abs() < 1.
-                    || (along.abs() - o.width * 0.5).abs() > 325.
+                    || (along.abs() - width * 0.5).abs() > 325.
                     || dir.perp_dot(delta).abs() > 325.
                 {
                     return Err(format!("Place the pivot near one jamb of opening {id}."));
@@ -89,7 +105,21 @@ impl Refit {
             if o.kind == OpeningKind::Window && settings.sash == WindowSash::Fixed {
                 settings.right = false;
             }
-            if o.flip != flip || o.joinery != settings {
+            if (offset - o.offset).abs() > 0.001
+                || width != o.width
+                || height != o.height
+                || sill != o.sill
+            {
+                result.push(Command::SetOpening {
+                    id,
+                    offset,
+                    width,
+                    height,
+                    sill,
+                    settings,
+                    flip,
+                });
+            } else if o.flip != flip || o.joinery != settings {
                 result.push(Command::Fit { id, settings, flip });
             }
         }

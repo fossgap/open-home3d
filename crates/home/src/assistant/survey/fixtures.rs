@@ -76,8 +76,11 @@ struct Fitting {
     at: Option<Point>,
     #[serde(default)]
     ceiling: bool,
+    #[serde(default)]
+    span_room: bool,
     room: Option<RoomRef>,
     wall: Option<Back>,
+    front_of: Option<Id>,
     size: Option<[f64; 3]>,
     angle: Option<f64>,
     gap: Option<f64>,
@@ -102,6 +105,52 @@ struct Mount {
     pos: Point,
     axis: Point,
     wall: Option<Id>,
+}
+
+/// Fit a rectangular ceiling element to both sides of the actual room.
+/// Clip each boundary edge to the entire strip, including recesses and
+/// holes between the two long sides. A centreline alone can overrun a mitre.
+fn span_room(room: &Room, mount: &mut Mount, item: &mut Item) -> Result<()> {
+    if !item.ceiling_drop() || room.ceiling.is_none() || room.outdoor || room.slope != 0. {
+        return Err(
+            "Use span_room for a soffit or downstand beam below a flat interior ceiling.".into(),
+        );
+    }
+    let at = mount.pos;
+    if !room.contains(at) {
+        return Err("Place the beam centre inside the selected room.".into());
+    }
+    let half = item.depth * 0.5;
+    let local = |p: Point| pt(mount.axis.dot(p - at), mount.axis.perp_dot(p - at));
+    let mut lo = f64::NEG_INFINITY;
+    let mut hi = f64::INFINITY;
+    for (a, b) in room.edges() {
+        let (mut a, mut b) = (local(a), local(b));
+        if a.y > b.y {
+            std::mem::swap(&mut a, &mut b);
+        }
+        if b.y <= -half + 0.001 || a.y >= half - 0.001 {
+            continue;
+        }
+        let x_at = |y: f64| a.lerp(b, (y - a.y) / (b.y - a.y)).x;
+        let x = if a.y < -half { x_at(-half) } else { a.x };
+        let y = if b.y > half { x_at(half) } else { b.x };
+        if x.max(y) < 0. {
+            lo = lo.max(x.max(y));
+        } else if x.min(y) > 0. {
+            hi = hi.min(x.min(y));
+        } else {
+            return Err(
+                "The beam crosses the boundary here. Check its width and wall side.".into(),
+            );
+        }
+    }
+    if !lo.is_finite() || !hi.is_finite() || hi - lo < 10.5 {
+        return Err("No clear span at this point.".into());
+    }
+    mount.pos = at + mount.axis * ((lo + hi) * 0.5);
+    item.width = hi - lo - 0.2;
+    Ok(())
 }
 
 fn mounted(
@@ -181,6 +230,43 @@ fn plate(k: &str) -> bool {
     )
 }
 
+fn panel_device(item: &Item) -> bool {
+    item.faceplate() || matches!(item.kind.as_str(), "thermostat" | "doorbell")
+}
+fn supports_controls(item: &Item) -> bool {
+    matches!(item.kind.as_str(), "panel-cabinet" | "chase") && item.model.is_none()
+}
+fn within_height(panel: &Item, device: &Item) -> bool {
+    device.elevation >= panel.elevation - 0.01
+        && device.elevation + device.height <= panel.elevation + panel.height + 0.01
+}
+
+/// Only suggest a face when the control is already parallel, in front of
+/// it and vertically contained. A nearby appliance is not a mounting plate.
+pub(super) fn panel_gap(l: &Level, device: &Item) -> Option<(Id, f64, f64)> {
+    if !panel_device(device) {
+        return None;
+    }
+    let right = rotate(Point::X, device.angle.to_radians());
+    l.items
+        .iter()
+        .filter(|p| supports_controls(p) && within_height(p, device))
+        .filter_map(|p| {
+            let axis = rotate(Point::X, p.angle.to_radians());
+            let delta = device.pos - p.pos;
+            if right.dot(axis) < 0.99999 || delta.dot(axis).abs() > p.width * 0.5 {
+                return None;
+            }
+            let overhang = delta.dot(axis).abs() + (device.width - p.width) * 0.5;
+            let gap = delta.dot(axis.perp()) - (device.depth + p.depth) * 0.5;
+            (-0.01..=60.)
+                .contains(&gap)
+                .then_some((p.id, gap, overhang.max(0.)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .filter(|&(_, gap, overhang)| gap > 1. || overhang > 1.)
+}
+
 impl Fitting {
     fn candidate(&self, level: &Level, at: Point) -> Result<Item> {
         let mut item = if let Some(id) = self.id {
@@ -206,7 +292,7 @@ impl Fitting {
             _ if self.id.is_some() => size(&item),
             "outlet" | "switch" => [82., 10., 82.],
             "outlet-strip" => [235., 10., 82.],
-            "chase" | "downpipe" => [item.width, item.depth, HEIGHT],
+            "chase" | "downpipe" => [item.width, item.depth, level.ceiling_at(at)],
             _ => size(&item),
         };
         [item.width, item.depth, item.height] = self.size.unwrap_or(defaults);
@@ -263,11 +349,26 @@ impl Fitting {
             .or(default_room)
             .map(|r| r.resolve(l))
             .transpose()?;
+        let panel = self
+            .front_of
+            .map(|id| {
+                if self.wall.is_some() || self.angle.is_some() || self.ceiling {
+                    return Err(
+                        "Use front_of alone to orient a control on the cabinet or chase."
+                            .to_string(),
+                    );
+                }
+                l.item(id).filter(|p| supports_controls(p)).ok_or_else(|| {
+                    format!("Select an electrical cabinet or chase for front_of, got {id}.")
+                })
+            })
+            .transpose()?;
         let at = match self.at {
             Some(pt) => frame.map(pt)?,
             None => {
                 self.id
                     .and_then(|id| l.item(id))
+                    .or(panel)
                     .ok_or("Supply at for a new fixture or an existing fixture id.")?
                     .pos
             }
@@ -278,18 +379,45 @@ impl Fitting {
                 && self.id.is_none()
                 && self.elevation.is_none()
                 && self.center_height.is_none());
-        let gap = self.gap.unwrap_or(if plate(&item.kind) { 1. } else { 18. });
-        let adjust = self
-            .adjust
-            .unwrap_or(if frame.image == 0 || self.at.is_none() {
-                0.
-            } else {
-                160.
-            });
+        let gap = self.gap.unwrap_or(if panel.is_some() {
+            0.
+        } else if self.span_room {
+            0.1
+        } else if plate(&item.kind) {
+            1.
+        } else {
+            18.
+        });
+        let adjust =
+            self.adjust
+                .unwrap_or(if self.span_room || frame.image == 0 || self.at.is_none() {
+                    0.
+                } else {
+                    160.
+                });
         if !(0.0..=1000.).contains(&gap) || !(0.0..=500.).contains(&adjust) {
             return Err("Use gap 0–1000 mm, adjust 0–500 mm.".into());
         }
-        let mount = if let Some(back) = self.wall {
+        let mut mount = if let Some(p) = panel {
+            if !panel_device(&item) || !within_height(p, &item) || item.width > p.width {
+                return Err(format!(
+                    "Fit a control within the {:.0} mm face of {}, between {:.0} and {:.0} mm above the floor.",
+                    p.width,
+                    p.id,
+                    p.elevation,
+                    p.elevation + p.height
+                ));
+            }
+            let axis = rotate(Point::X, p.angle.to_radians());
+            let pos = p.pos
+                + axis * axis.dot(at - p.pos)
+                + axis.perp() * ((p.depth + item.depth) * 0.5 + gap);
+            Mount {
+                pos,
+                axis,
+                wall: None,
+            }
+        } else if let Some(back) = self.wall {
             let plane = mounted(l, room, back, at, item.depth, gap)?;
             if self
                 .angle
@@ -310,8 +438,15 @@ impl Fitting {
                 wall: None,
             }
         };
-        if mount.wall.is_some() {
+        if mount.wall.is_some() || panel.is_some() {
             item.angle = mount.axis.to_angle().to_degrees().rem_euclid(360.);
+        }
+        if self.span_room {
+            if adjust > 0. {
+                return Err("Omit adjust when fitting the full room span.".into());
+            }
+            let room = room.ok_or("Specify a room for span_room.")?;
+            span_room(room, &mut mount, &mut item)?;
         }
         // Prefer the surveyed centre. Only if obstructed, search in small
         // increments along this same face. Never move a plate to another wall.
@@ -321,7 +456,7 @@ impl Fitting {
         for i in 1..=steps {
             let d = (i as f64 * 5.).min(adjust);
             tries.extend([mount.axis * d, -mount.axis * d]);
-            if self.wall.is_none() {
+            if self.wall.is_none() && panel.is_none() {
                 tries.extend([mount.axis.perp() * d, -mount.axis.perp() * d]);
             }
         }
@@ -332,6 +467,13 @@ impl Fitting {
                 return Err("Stopped.".into());
             }
             item.pos = mount.pos + delta;
+            if let Some(p) = panel
+                && (item.pos - p.pos).dot(mount.axis).abs() + item.width * 0.5
+                    > p.width * 0.5 + 0.01
+            {
+                first.get_or_insert(format!("Control extends past the edge of panel {}", p.id));
+                continue;
+            }
             if on_ceiling {
                 let Some(z) = l.overhead_plane(&item) else {
                     first.get_or_insert("No ceiling at this point. Check the room or specify an explicit mounting height".into());
@@ -393,7 +535,8 @@ impl Fitting {
             Command::Position {
                 id,
                 at: item.pos,
-                angle: (mount.wall.is_some() || self.angle.is_some()).then_some(item.angle),
+                angle: (mount.wall.is_some() || panel.is_some() || self.angle.is_some())
+                    .then_some(item.angle),
                 elevation: Some(item.elevation),
             }
         } else {
@@ -431,10 +574,15 @@ impl Fitting {
                 color: self.color.unwrap_or(item.surface.color),
             })?;
         }
-        Ok(
-            json!({"id":id,"kind":item.kind,"at_mm":[item.pos.x.round(),item.pos.y.round()],"room":room_id,"wall":mount.wall,
-            "center_height":item.elevation+item.height*0.5,"recessed":recessed,"adjustment_mm":mount.pos.distance(item.pos).round()}),
-        )
+        let mut installed = json!({"id":id,"kind":item.kind,"at_mm":[item.pos.x.round(),item.pos.y.round()],"room":room_id,"wall":mount.wall,
+            "center_height":item.elevation+item.height*0.5,"recessed":recessed,"adjustment_mm":mount.pos.distance(item.pos).round()});
+        if self.span_room {
+            installed["length_mm"] = json!(item.width.round());
+        }
+        if let Some(panel) = self.front_of {
+            installed["front_of"] = json!(panel);
+        }
+        Ok(installed)
     }
 }
 

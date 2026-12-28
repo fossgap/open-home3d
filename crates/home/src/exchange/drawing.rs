@@ -523,10 +523,49 @@ impl Drawing {
         if l.services_hidden {
             return;
         }
-        let mut keys = std::collections::BTreeSet::new();
+        let mut keys = std::collections::BTreeMap::new();
         let mut entries = Vec::new();
         for n in &l.notes {
             let Some(code) = &n.code else { continue };
+            keys.entry((code, &n.text)).or_insert_with(|| {
+                entries.push(n);
+                entries.len() - 1
+            });
+        }
+        if entries.is_empty() {
+            return;
+        }
+        let margin = self.point(lo).x.min(self.page.x - self.point(hi).x);
+        let listed = self.legend(&entries, margin);
+        // General notes parked in an empty side margin belong to the
+        // legend. Avoid a second, isolated code on the page, but never
+        // drop it when the legend is missing or that row did not fit.
+        let extent = bounds(
+            l.rooms
+                .iter()
+                .flat_map(|r| r.points.iter().copied())
+                .chain(
+                    l.walls
+                        .iter()
+                        .flat_map(|w| w.spans().flat_map(|(a, b)| [a, b])),
+                )
+                .chain(l.items.iter().flat_map(Item::points))
+                .chain(
+                    l.notes
+                        .iter()
+                        .filter(|n| n.code.is_none())
+                        .flat_map(Note::vertices),
+                ),
+        );
+        for n in &l.notes {
+            let Some(code) = &n.code else { continue };
+            if keys[&(code, &n.text)] < listed
+                && extent.is_some_and(|(a, b)| {
+                    n.pos.x < a.x - self.scale * 10. || n.pos.x > b.x + self.scale * 10.
+                })
+            {
+                continue;
+            }
             let mut tag = n.clone();
             tag.text = code.clone();
             if let Some(&at) = tags.get(&n.id)
@@ -536,12 +575,7 @@ impl Drawing {
                 tag.pos = at;
             }
             self.note(&tag);
-            if keys.insert((code, &n.text)) {
-                entries.push(n);
-            }
         }
-        let margin = self.point(lo).x.min(self.page.x - self.point(hi).x);
-        self.legend(&entries, margin);
     }
 
     fn services(&mut self, l: &Level, marks: Vec<ServiceMark>, avoid: &[(Point, Point)]) {

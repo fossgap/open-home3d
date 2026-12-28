@@ -704,6 +704,24 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
         Command::Rotate { id, degrees } => {
             format!("{} {}   {degrees:.0}°", tr("Rotate"), name(*id))
         }
+        Command::SetOpening {
+            id,
+            offset,
+            width,
+            height,
+            sill,
+            ..
+        } => format!(
+            "{} {}   {} × {}   ·   {} {}   ·   {} {}",
+            tr("Change opening"),
+            name(*id),
+            length(*width),
+            length(*height),
+            tr("Sill"),
+            length(*sill),
+            tr("Position"),
+            length(*offset)
+        ),
         Command::Fit { id, settings, .. } => format!(
             "{} {}   ·   {} %",
             tr("Change opening"),
@@ -812,6 +830,16 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
                 "Indoor area"
             })
         ),
+        Command::SetCeiling {
+            height,
+            align_walls,
+        } => {
+            let mut label = format!("{} {}", tr("Ceiling height"), length(*height));
+            if *align_walls {
+                label.push_str(&format!(" · {} {}", tr("Walls"), length(*height)));
+            }
+            label
+        }
         Command::PlanInfo {
             project,
             level_name,

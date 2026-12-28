@@ -437,6 +437,28 @@ impl Wall {
             )
         })
     }
+    /// Intervals on a straight wall occupied by the thickness of another
+    /// partition. A crossing or a T-joint cannot serve as a free jamb.
+    pub(crate) fn junctions(&self, walls: &[Wall]) -> Vec<(f64, f64)> {
+        let mut occupied = Vec::new();
+        let n = self.length();
+        let axis = (self.b - self.a).normalize();
+        for other in walls.iter().filter(|w| w.id != self.id && !w.divider()) {
+            let dir = (other.b - other.a).normalize();
+            let cross = axis.perp_dot(dir);
+            if cross.abs() < 0.1 {
+                continue;
+            }
+            let s = (other.a - self.a).perp_dot(dir) / cross;
+            let t = (other.a - self.a).perp_dot(axis) / cross;
+            if !(-JOIN..=n + JOIN).contains(&s) || !(-JOIN..=other.length() + JOIN).contains(&t) {
+                continue;
+            }
+            let half = other.thickness * 0.5 / cross.abs();
+            occupied.push(((s - half).max(0.), (s + half).min(n)));
+        }
+        occupied
+    }
     pub fn project(&self, p: Point) -> (f64, f64) {
         let n = self.steps() as f64;
         self.spans()

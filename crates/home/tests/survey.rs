@@ -812,3 +812,388 @@ fn terrace_alignment_closes_a_skew_threshold_at_both_ends() {
         assert!((r.area() - 8.0002).abs() < 0.0001);
     }
 }
+
+#[test]
+fn a_registered_opening_can_move_and_resize_atomically_without_redrawing() {
+    use home_model::assistant::survey::Refit;
+    let stop = AtomicBool::new(false);
+    let p = Project::blank();
+    let (edits, _) = make(example()).commands(&p, 0, &stop).unwrap();
+    let original = checked_preview(&p, 0, edits, &stop).unwrap().draft;
+    let wall = &original.levels[0].walls[0];
+    let id = wall.openings[0].id;
+    let request: Refit = serde_json::from_value(json!({
+        "frame": example()["frame"],
+        "openings":[{"id":id, "at":[300,104], "width":950, "height":550,
+                     "sill":1750, "hinge":[252.5,100], "settings":{"fixed_lower":150}}]
+    }))
+    .unwrap();
+    let commands = request.commands(&original, 0).unwrap();
+    assert!(matches!(commands.as_slice(), [Command::SetOpening { .. }]));
+    let replay: Vec<Command> =
+        serde_json::from_value(serde_json::to_value(commands).unwrap()).unwrap();
+    let draft = checked_preview(&original, 0, replay, &stop).unwrap().draft;
+    let (owner, updated) = draft.levels[0].opening(id).unwrap();
+    assert_eq!(owner.id, wall.id);
+    assert!((updated.offset - wall.project(pt(2000., 40.)).0).abs() < 0.01);
+    assert_eq!(
+        (updated.width, updated.height, updated.sill),
+        (950., 550., 1750.)
+    );
+    assert_eq!(updated.joinery.fixed_lower, 150.);
+    assert_eq!(updated.joinery.sash, WindowSash::TiltTurn);
+    assert_eq!(updated.joinery.shutter, Shutter::Remote);
+    assert!(!updated.joinery.right);
+    assert_eq!(updated.flip, wall.openings[0].flip);
+    assert_eq!(draft.levels[0].rooms, original.levels[0].rooms);
+    let mut expected = original.clone();
+    expected.levels[0].walls[0].openings[0] = updated.clone();
+    assert_eq!(draft, expected);
+}
+
+#[test]
+fn opening_repairs_keep_junctions_other_glazing_and_dividers_intact() {
+    use home_model::assistant::survey::Refit;
+    let stop = AtomicBool::new(false);
+    let p = Project::blank();
+    let mut spec = example();
+    spec["openings"].as_array_mut().unwrap().push(json!({
+        "kind":"window","at":[310,100],"width":350,"height":1200,"sill":800
+    }));
+    spec["walls"][1] = json!({"points":[[411,100],[411,506]],"thickness":80});
+    let (edits, _) = make(spec).commands(&p, 0, &stop).unwrap();
+    let original = checked_preview(&p, 0, edits, &stop).unwrap().draft;
+    let id = original.levels[0].walls[0].openings[0].id;
+    let attempt = |change: Value| {
+        let fix: Refit =
+            serde_json::from_value(json!({"frame":example()["frame"],"openings":[change]}))
+                .unwrap();
+        let mut copy = original.clone();
+        let fail = fix
+            .commands(&original, 0)
+            .and_then(|cmds| cmds[0].apply(&mut copy, 0))
+            .unwrap_err();
+        assert_eq!(original, copy);
+        fail
+    };
+    assert!(attempt(json!({"id":id,"at":[410,100]})).contains("junction"));
+    assert!(attempt(json!({"id":id,"at":[310,100]})).contains("overlap"));
+    assert!(attempt(json!({"id":id,"at":[260,300]})).contains("existing wall"));
+    assert!(attempt(json!({"id":id,"height":2550})).contains("fit wall"));
+    assert!(attempt(json!({"id":id,"width":0})).contains("fit wall"));
+
+    let (edits, _) = make(example()).commands(&p, 0, &stop).unwrap();
+    let mut divided = checked_preview(&p, 0, edits, &stop).unwrap().draft;
+    let divider = divided.levels[0]
+        .walls
+        .iter()
+        .find(|w| w.divider())
+        .unwrap();
+    let fix: Refit =
+        serde_json::from_value(json!({"openings":[{"id":divider.openings[0].id,"width":900}]}))
+            .unwrap();
+    let mut command = fix.commands(&divided, 0).unwrap();
+    assert!(
+        command
+            .pop()
+            .unwrap()
+            .apply(&mut divided, 0)
+            .unwrap_err()
+            .contains("open boundaries")
+    );
+    assert!(divided.levels[0].walls.iter().any(Wall::divider));
+}
+
+#[test]
+fn explicit_ceiling_height_follows_the_shell_without_closing_open_boundaries() {
+    use home_model::assistant::survey::Review;
+    let stop = AtomicBool::new(false);
+    let p = Project::blank();
+    let mut spec = example();
+    let (_, default) = make(spec.clone()).commands(&p, 0, &stop).unwrap();
+    assert_eq!(default["ceiling_mm"], HEIGHT);
+    assert!(
+        default["ceiling_source"]
+            .as_str()
+            .unwrap()
+            .contains("default")
+    );
+    spec["ceiling_mm"] = json!(3090);
+    spec["openings"][0]["height"] = json!(2750);
+    let (edits, metrics) = make(spec.clone()).commands(&p, 0, &stop).unwrap();
+    assert_eq!(metrics["ceiling_mm"], 3090.);
+    let replay = serde_json::from_value(serde_json::to_value(edits).unwrap()).unwrap();
+    let built = checked_preview(&p, 0, replay, &stop).unwrap().draft;
+    let l = &built.levels[0];
+    assert!(
+        l.walls
+            .iter()
+            .all(|w| w.height == 3090. && w.end_height == 3090.)
+    );
+    assert!(l.walls.iter().any(Wall::divider));
+    assert_eq!(l.walls[0].openings[0].height, 2750.);
+    assert_eq!(l.ceiling_at(pt(1500., 1500.)), 3090.);
+    let review = Review::default().report(&built, 0).unwrap();
+    assert_eq!(review["ceiling_room_id_base_rise_mm"][0][1], 3090.);
+    assert_eq!(review["ceiling_mode"], "level override");
+    assert!(
+        built
+            .preview(
+                0,
+                &[Command::SetCeiling {
+                    height: 2500.,
+                    align_walls: true
+                }]
+            )
+            .is_err()
+    );
+    spec["ceiling_mm"] = json!(-1);
+    assert!(make(spec).commands(&p, 0, &stop).is_err());
+}
+
+#[test]
+fn ceiling_revision_moves_only_seated_fixtures_and_respects_locks() {
+    use home_model::assistant::survey::Fixtures;
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(5800., 4400.)).unwrap();
+    let stop = AtomicBool::new(false);
+    let batch: Fixtures = serde_json::from_value(json!({"items":[
+        {"kind":"soffit","at":[2000,1100],"size":[2000,800,400]},
+        {"kind":"dcl","at":[2000,1100]},
+        {"kind":"dcl","at":[3200,3300],"center_height":2200},
+        {"kind":"smoke-alarm","at":[4400,2000]}
+    ]}))
+    .unwrap();
+    let mut built = checked_preview(&p, 0, batch.commands(&p, 0, &stop).unwrap().0, &stop)
+        .unwrap()
+        .draft;
+    let change = Command::SetCeiling {
+        height: 2500.,
+        align_walls: false,
+    };
+    let adjusted = checked_preview(&built, 0, vec![change.clone()], &stop)
+        .unwrap()
+        .draft;
+    let l = &adjusted.levels[0];
+    assert_eq!(l.storey.ceiling, Some(2500.));
+    assert_eq!(l.walls, built.levels[0].walls);
+    assert_eq!(l.items[0].elevation, 2100.);
+    assert_eq!(l.items[1].elevation + l.items[1].height, 2100.);
+    assert_eq!(l.items[2], built.levels[0].items[2]);
+    assert_eq!(l.items[3].elevation + l.items[3].height, 2500.);
+    let too_low = Command::SetCeiling {
+        height: 2100.,
+        align_walls: false,
+    };
+    assert!(
+        too_low
+            .apply(&mut built, 0)
+            .unwrap_err()
+            .contains("Lower or resize")
+    );
+    built.levels[0].items[1].locked = true;
+    let unchanged = built.clone();
+    assert!(change.apply(&mut built, 0).is_err());
+    assert_eq!(built, unchanged);
+}
+
+#[test]
+fn cabinet_controls_snap_to_the_real_face_and_fit_within_the_edges() {
+    use home_model::assistant::survey::{Fixtures, Review};
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(5000., 4800.)).unwrap();
+    let stop = AtomicBool::new(false);
+    let place = |p: &Project, items: Value| {
+        let batch: Fixtures = serde_json::from_value(json!({"items":items})).unwrap();
+        let (edits, _) = batch.commands(p, 0, &stop)?;
+        checked_preview(p, 0, edits, &stop).map(|s| s.draft)
+    };
+    let p = place(
+        &p,
+        json!([{"kind":"panel-cabinet","at":[2000,1700],"size":[350,600,2400],"angle":90}]),
+    )
+    .unwrap();
+    let support = p.levels[0].items[0].id;
+    let p = place(
+        &p,
+        json!([
+            {"kind":"switch","front_of":support,"center_height":1100},
+            {"kind":"thermostat","front_of":support,"center_height":1200},
+            {"kind":"switch","at":[1675,1850],"angle":90,"center_height":1100}
+        ]),
+    )
+    .unwrap();
+    let first = &p.levels[0].items[1];
+    let second = &p.levels[0].items[2];
+    let original = &p.levels[0].items[3];
+    assert!(first.pos.distance(pt(1695., 1700.)) < 0.001);
+    assert_eq!(first.angle, 90.);
+    assert!(second.pos.distance(pt(1676., 1700.)) < 0.001);
+    let field = "check_control_id_panel_id_gap_overhang_mm";
+    assert_eq!(
+        Review::default().report(&p, 0).unwrap()[field],
+        json!([[original.id, support, 20., 16.]])
+    );
+    let input = json!([{"id":original.id,"front_of":support,"adjust":20}]);
+    let fixed = place(&p, input).unwrap();
+    let third = fixed.levels[0].item(original.id).unwrap();
+    assert!(third.pos.distance(pt(1695., 1830.)) < 0.001);
+    assert_eq!(third.elevation, original.elevation);
+    assert_eq!(
+        Review::default().report(&fixed, 0).unwrap()[field],
+        json!([])
+    );
+    let wrong = [
+        json!({"front_of":support,"kind":"outlet","at":[2000,2300]}),
+        json!({"front_of":support,"kind":"outlet","center_height":2500}),
+        json!({"front_of":support,"kind":"outlet","wall":"west"}),
+        json!({"front_of":support,"kind":"outlet","angle":0}),
+        json!({"front_of":support,"kind":"outlet","center_height":1100}),
+        json!({"front_of":support,"kind":"dcl"}),
+        json!({"front_of":first.id,"kind":"switch"}),
+    ];
+    for item in wrong {
+        assert!(place(&fixed, json!([item])).is_err(), "{item}");
+    }
+}
+
+#[test]
+fn a_downstand_matches_the_room_and_tracks_the_ceiling_with_its_light_and_chase() {
+    use home_model::assistant::survey::{Fixtures, Review};
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(4800., 3400.)).unwrap();
+    let room = &p.levels[0].rooms[0];
+    let (a, b) = bounds(room.points.iter().copied()).unwrap();
+    let batch: Fixtures = serde_json::from_value(json!({"room":room.id,"items":[
+        {"kind":"drop-beam","at":[4770,1400],"wall":"east","span_room":true,"size":[1000,210,180]},
+        {"kind":"dcl","at":[b.x-105.1,1500.]},
+        {"kind":"chase","at":[500,500]},
+        {"kind":"chase","at":[1900,500],"size":[200,250,1090]}
+    ]}))
+    .unwrap();
+    let stop = AtomicBool::new(false);
+    let (mut commands, info) = batch.commands(&p, 0, &stop).unwrap();
+    assert_eq!(info["installed"][0]["length_mm"], (b.y - a.y).round());
+    commands.push(Command::SetCeiling {
+        height: 2500.,
+        align_walls: true,
+    });
+    let next = checked_preview(&p, 0, commands, &stop).unwrap().draft;
+    let l = &next.levels[0];
+    let beam = &l.items[0];
+    assert!(beam.ceiling_drop());
+    assert!((beam.width - (b.y - a.y - 0.2)).abs() < 0.01);
+    assert!((beam.pos.x - (b.x - 105.1)).abs() < 0.01);
+    assert_eq!(beam.elevation, 2320.);
+    assert_eq!(l.items[1].height + l.items[1].elevation, 2320.);
+    assert_eq!(l.items[2].height, 2500.);
+    assert_eq!(l.items[3].height, 1090.);
+    assert!(
+        Review::default().report(&next, 0).unwrap()["ceiling_mounts_to_check_id_gap_mm"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(l.area(), p.levels[0].area());
+}
+
+#[test]
+fn a_beam_respects_both_corners_on_an_angled_wall_and_clearance_over_a_fitted_front() {
+    use home_model::assistant::survey::{Fixtures, Refit};
+    let mut p = Project::blank();
+    Command::AddFloor {
+        points: vec![
+            pt(0., 0.),
+            pt(3000., 0.),
+            pt(5000., 2000.),
+            pt(5000., 3000.),
+            pt(0., 3000.),
+        ],
+        name: "Bay".into(),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let stop = AtomicBool::new(false);
+    let beam: Fixtures = serde_json::from_value(json!({"room":"Bay","items":[
+        {"kind":"drop-beam","at":[1000,1000],"span_room":true,"size":[1200,400,200]}
+    ]}))
+    .unwrap();
+    assert!(
+        beam.commands(&p, 0, &stop)
+            .unwrap_err()
+            .contains("flat interior ceiling")
+    );
+    p.levels[0].rooms[0].ceiling = Some(Surface::new([221; 3], Finish::Matte));
+    let (commands, _) = beam.commands(&p, 0, &stop).unwrap();
+    let draft = checked_preview(&p, 0, commands, &stop).unwrap().draft;
+    let beam_item = &draft.levels[0].items[0];
+    assert!((beam_item.width - 3799.8).abs() < 0.01);
+    assert!(
+        beam_item
+            .points()
+            .iter()
+            .all(|&v| draft.levels[0].rooms[0].contains(v))
+    );
+    let request: Refit = serde_json::from_value(
+        json!({"fronts":[{"a":[600,300],"b":[600,1700],"height":2520,"toward":[900,900]}]}),
+    )
+    .unwrap();
+    let before = checked_preview(&p, 0, request.commands(&p, 0).unwrap(), &stop)
+        .unwrap()
+        .draft;
+    assert!(beam.commands(&before, 0, &stop).is_err());
+    let id = before.levels[0].walls[0].openings[0].id;
+    let change: Refit =
+        serde_json::from_value(json!({"openings":[{"id":id,"height":2420}]})).unwrap();
+    let after = checked_preview(&before, 0, change.commands(&before, 0).unwrap(), &stop)
+        .unwrap()
+        .draft;
+    let wall = &after.levels[0].walls[0];
+    assert!(wall.fitted_front);
+    assert_eq!((wall.height, wall.end_height), (2420., 2420.));
+    let (edits, _) = beam.commands(&after, 0, &stop).unwrap();
+    assert!(checked_preview(&after, 0, edits, &stop).is_ok());
+}
+
+#[test]
+fn margin_references_are_not_duplicated_unless_the_legend_does_not_fit() {
+    use home_model::exchange::{Drawing, Mark, Paper};
+    let mut p = Project::blank();
+    p.room_rect(0, Point::ZERO, pt(4600., 3000.)).unwrap();
+    for (at, code, text) in [
+        (pt(2200., 1800.), "PL", "Cupboard"),
+        (pt(5600., 2200.), "H", "Ceiling height"),
+    ] {
+        Command::Keynote {
+            at,
+            code: code.into(),
+            text: text.into(),
+            color: None,
+        }
+        .apply(&mut p, 0)
+        .unwrap();
+    }
+    let count = |d: &Drawing, s: &str| {
+        d.marks
+            .iter()
+            .filter(|m| matches!(m,Mark::Label{text,..} if text==s))
+            .count()
+    };
+    let wide = Drawing::new(&p, 0, Paper::default()).unwrap();
+    assert_eq!(count(&wide, "H"), 1);
+    assert_eq!(count(&wide, "Ceiling height"), 1);
+    assert_eq!(count(&wide, "PL"), 2);
+    let narrow = Drawing::new(
+        &p,
+        0,
+        Paper {
+            size: [170., 190.],
+            ..Paper::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(count(&narrow, "Legend"), 0);
+    assert_eq!(count(&narrow, "H"), 1);
+    assert_eq!(count(&narrow, "PL"), 1);
+    assert_eq!(p.levels[0].notes.len(), 2);
+}

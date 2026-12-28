@@ -151,6 +151,7 @@ pub struct Survey {
     show_dimensions: bool,
     project: Option<String>,
     level_name: Option<String>,
+    ceiling_mm: Option<f64>,
     north: Option<f64>,
 }
 
@@ -345,6 +346,12 @@ impl Survey {
                 openings,
             })?;
         }
+        if let Some(height) = self.ceiling_mm {
+            plan.push(Command::SetCeiling {
+                height,
+                align_walls: true,
+            })?;
+        }
         let (residuals, metrics) = self.measures(&plan.home.levels[level], true)?;
         let ids = self
             .named(&plan.home.levels[level])?
@@ -414,6 +421,8 @@ impl Survey {
         }
         let mismatch = residuals.iter().any(|diff| diff.abs() >= 5.);
         let report = json!({"measurements":metrics,"max_axis_adjustment_mm":shift.round(),
+            "ceiling_mm":self.ceiling_mm.or(l.storey.ceiling).unwrap_or(HEIGHT),
+            "ceiling_source":if self.ceiling_mm.is_some() {"specified in tool call"} else if l.storey.ceiling.is_some() {"existing level"} else {"model default, not a reading from the sheet"},
             "check_dimensions":mismatch,"adjusted_thickness_mm_by_wall_index":thicknesses,
             "guidance":if mismatch {"Compare the measured values above with the printed dimensions. Use extent:true for dimensions referring to extrema. If thicknesses are estimated, try thickness_tolerance. Use correct_drawing to fix the shell before fitting it out."}else{"Measurements fitted. Inspect openings and continue with any outdoor areas and fixtures."}});
         Ok((plan.edits, report))
@@ -475,8 +484,12 @@ impl Cut {
         let mut proto = Opening::new(0, kind, 0.);
         proto.width = width;
         proto.sill = self.sill.unwrap_or(proto.sill);
-        proto.height = self.height.unwrap_or(proto.height.min(HEIGHT - proto.sill));
         let level = &plan.home.levels[plan.level];
+        proto.height = self.height.unwrap_or(
+            proto
+                .height
+                .min(level.storey.ceiling.unwrap_or(HEIGHT) - proto.sill),
+        );
         let mut nearest = None;
         // Project a measured symbol onto the nearest free interval. This also
         // places a fixed light flush against an adjoining glazed door.
@@ -495,28 +508,7 @@ impl Cut {
                 .filter(|o| o.sill < proto.sill + proto.height && o.sill + o.height > proto.sill)
                 .map(Opening::range)
                 .collect();
-            // Reserve the thickness of a crossing partition at a T-joint.
-            // A wall that continues on the other side is not a free jamb.
-            let axis = (wall.b - wall.a).normalize();
-            for other in level
-                .walls
-                .iter()
-                .filter(|w| w.id != wall.id && !w.divider())
-            {
-                let dir = (other.b - other.a).normalize();
-                let cross = axis.perp_dot(dir);
-                if cross.abs() < 0.1 {
-                    continue;
-                }
-                let s = (other.a - wall.a).perp_dot(dir) / cross;
-                let t = (other.a - wall.a).perp_dot(axis) / cross;
-                if !(-JOIN..=n + JOIN).contains(&s) || !(-JOIN..=other.length() + JOIN).contains(&t)
-                {
-                    continue;
-                }
-                let half = other.thickness * 0.5 / cross.abs();
-                used.push(((s - half).max(0.), (s + half).min(n)));
-            }
+            used.extend(wall.junctions(&level.walls));
             used.sort_by(|x, y| x.0.total_cmp(&y.0));
             let mut left: f64 = 0.;
             for (right, end) in used.into_iter().chain([(n, n)]) {

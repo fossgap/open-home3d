@@ -1475,6 +1475,10 @@ Copy	Copier
 Retry	Réessayer
 Details	Détails
 Commands	Commandes
+Floor after edits	Niveau après modification
+Placed items	Éléments placés
+Service lines	Tracés techniques
+Legend entries	Repères de légende
 Pending edits	Modifications en attente
 See all {value} edits in Details.	Consultez les {value} modifications dans Détails.
 Marked for deletion   {value}	À supprimer   {value}
@@ -1541,6 +1545,7 @@ Edit · Sharing	Édition · Partage
 Enter a question of up to 16 KiB.	Posez une question de 16 Kio maximum.
 The assistant timed out. Try a smaller request.	Délai dépassé. Essayez une demande plus courte.
 The provider returned an invalid chat response. Check the API base URL and model.	Réponse incorrecte. Vérifiez l’URL de base de l’API et le modèle.
+The response stopped early. Continue from the last checked preview.	La réponse a été interrompue. Reprenez à partir du dernier aperçu vérifié.
 The response stopped early. No changes were made.	Réponse interrompue. Aucune modification effectuée.
 The response was too large. Try a smaller request.	Réponse trop longue. Essayez une demande plus simple.
 The model ran out of space. Try a shorter request or a new chat.	Limite du modèle atteinte. Raccourcissez la demande ou ouvrez une autre discussion.
@@ -2051,6 +2056,7 @@ Remote control	Télécommandé
 Balcony guardrail	Garde-corps de balcon
 Privacy screen	Pare-vue
 Concrete upstand	Relevé béton
+Downstand beam	Retombée de poutre
 Boxed soffit	Soffite
 Rainwater pipe	Descente d’eaux pluviales
 Drain channel	Caniveau

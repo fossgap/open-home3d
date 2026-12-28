@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[serde(default, deny_unknown_fields)]
 pub struct Review {
     axes: bool,
+    checks_only: bool,
     frame: Option<Frame>,
 }
 fn mm(p: Point) -> [i64; 2] {
@@ -170,6 +171,7 @@ impl Review {
         }
         let mut unlinked = vec![];
         let mut mounts = vec![];
+        let mut panels = vec![];
         let fixtures = l
             .items
             .iter()
@@ -183,6 +185,9 @@ impl Review {
                 if matches!(i.kind.as_str(), "dcl" | "wall-light-point") && !linked.contains(&i.id)
                 {
                     unlinked.push(i.id);
+                }
+                if let Some((id, gap, overhang)) = fixtures::panel_gap(l, i) {
+                    panels.push(json!([i.id, id, gap.round(), overhang.round()]));
                 }
                 if i.overhead() {
                     let gap = l
@@ -212,6 +217,11 @@ impl Review {
             "units":"mm and square metres. This checks geometric adjacency via walkable openings, not egress or utility compliance.",
             "indoor_m2":area(l.area()),"outdoor_m2":area(l.outdoor_area()),"total_m2":area(l.area()+l.outdoor_area()),
             "north":p.sun.north,"rooms_id_name_area_clearBounds_outdoor":rooms,
+            "ceiling_mode":if l.storey.ceiling.is_some() {"level override"} else {"follows walls"},
+            "ceiling_room_id_base_rise_mm":l.rooms.iter().filter(|r| r.ceiling.is_some() && !r.floor_hidden && !r.outdoor).take(64).map(|r| {
+                let (lo,_) = bounds(r.points.iter().copied()).unwrap_or_default();
+                json!([r.id, r.ceiling_line(l)(lo).round(), r.slope])
+            }).collect::<Vec<_>>(),
             "dimensions_id_start_end_length":dimensions,
             "keynotes_id_code_text":keynotes,
             "openings_id_type_at_width_sill_fixedLower_shutter_roomPair":openings,
@@ -226,13 +236,34 @@ impl Review {
             "fixtures_id_kind_name_room_at_centerHeight":fixtures,
             "routes_id_system_from_to_bends":routes,"light_points_without_pinned_route":unlinked,
             "ceiling_mounts_to_check_id_gap_mm":mounts,
+            "check_control_id_panel_id_gap_overhang_mm":panels,
             "truncated":truncated || l.rooms.len()>64 || l.items.len()>160 || count>96
                 || l.notes.iter().filter(|n|n.connection.is_some()).count()>96
                 || self.axes && l.walls.len()>96
                 || self.frame.is_some() && (l.rooms.len()>32 || l.rooms.iter().any(|r|r.points.len()>48))
                 || l.rooms.iter().filter(|r|r.outdoor).map(|r|r.points.len()).sum::<usize>()>64,
         });
-        if let Some(frame) = self.frame {
+        // Repeat verification after repairs without carrying every object,
+        // route and projected coordinate into the following model requests.
+        // Keep measured values, device IDs requiring attention, warnings
+        // and the truncation flag. Sheet comparisons are added by the caller.
+        if self.checks_only {
+            report["counts"] = json!({
+                "walls":l.walls.len(), "openings":count, "fixtures":l.items.len(),
+                "routes":l.notes.iter().filter(|n|n.connection.is_some()).count(),
+                "keynotes":l.notes.iter().filter(|n|n.code.is_some()).count(),
+            });
+            for key in [
+                "keynotes_id_code_text",
+                "openings_id_type_at_width_sill_fixedLower_shutter_roomPair",
+                "swing_id_pivot_drawnTip_flip_right",
+                "door_id_open3D_openPlan_percent",
+                "fixtures_id_kind_name_room_at_centerHeight",
+                "routes_id_system_from_to_bends",
+            ] {
+                report.as_object_mut().unwrap().remove(key);
+            }
+        } else if let Some(frame) = self.frame {
             report["sheet_pixels"] = json!({
                 "image":frame.image,
                 "swing_id_center_pivot_drawnTip":reference,

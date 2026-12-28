@@ -43,6 +43,8 @@ After each drawing batch the model receives the indoor and outdoor totals and a 
 
 After saving, you can ask for a fresh drawing review without attaching the sheets again. It includes a list of ceiling fixtures that may need adjustment. A positive gap means the fixture sits below its support. A negative gap means it extends above the support. A missing measurement indicates there is no ceiling at that point. For example, ask the Assistant to check which rooms the visitor can reach. The check starts in the largest indoor room and tests paths on the same level with the default 160 mm visitor radius. It uses the actual door positions. A very large or complex floor can exceed the grid limit and return no result. This check is an estimate for the 3D tour and cannot establish accessibility or emergency egress. To keep the original door symbol while opening the door farther for a visit, use [Separate plan symbol](editing.md#fit-a-door-window-or-passage).
 
+For a full floor, the review shows the proposed indoor and outdoor areas, room and opening counts, placed items and any service lines or legend entries. **Details** lists the individual commands and shows any custom assemblies. The deletion warning counts removals from the original floor. Replacing a temporary component created in the same proposal leaves that count unchanged.
+
 Before approving, compare the room areas and the printed dimensions independently. A matching total can conceal a shifted partition. Check openings, the direction of each swing and the alignment of fittings. Inspect the [technical overlay](editing.md#technical-overlay) for misplaced connections or heights. Drawings can disagree, and small or overprinted symbols can be ambiguous. The result is a design model. Confirm measurements and service details with the source documents before relying on them for work on site.
 
 ![A plan attached in chat and the two editable rooms awaiting approval](images/assistant-plan.png)
@@ -76,7 +78,7 @@ The provider chooses the geometry. The editor builds it locally from the returne
 
 Try “Create a fully furnished 65 m² T3 with a separate WC” on an empty floor. The apartment tool supports one to four bedrooms. For a French T3 it creates two bedrooms and a living area with an open kitchen. The other spaces include a bathroom, separate WC and entrance hall.
 
-If a turn reaches its tool budget or stops making progress after successful edits, **Partial preview** preserves the validated draft. Choose **Continue** to resume from that draft, request a revision, approve the visible subset, or discard it. Unresolved validation errors block the new proposal. A rejected or cancelled revision leaves any earlier preview available.
+If the provider disconnects, a turn times out, reaches its tool budget or stops making progress after successful edits, **Partial preview** keeps the last validated draft. An interrupted reply contributes no edits. The editor waits for you to choose **Continue** before sending another request. You can also request a revision, approve the visible subset or discard it. Unresolved validation errors block the new proposal. A rejected or cancelled revision leaves any earlier preview available.
 
 ### What leaves the editor
 
@@ -99,13 +101,18 @@ Editor tools include `get_project`, `inspect_objects`, `list_catalog`, `get_esti
 | Drawing tool | Purpose |
 | --- | --- |
 | `inspect_sheet` | Measure line runs and colour clusters or request a detail view of an attachment. Use whole-image pixel coordinates even when measuring a crop. |
-| `draw_measured_plan` | Build straight and angled wall paths, open boundaries, service shafts, named rooms, openings and editable dimensions. Check the returned areas and residuals. |
-| `adjust_openings` | Correct hinges, swing directions or glazing by opening ID. Add `fronts` for built-in cupboard doors within a room. |
+| `draw_measured_plan` | Build straight and angled wall paths, open boundaries, service shafts, named rooms, openings and editable dimensions. Check the returned areas and residuals. Use `ceiling_mm` for a stated floor-to-ceiling dimension. Otherwise the editor keeps the level default. |
+| `propose_edits` → `set_ceiling` | Use a known `height` in mm on an existing level. Flush soffits and ceiling fittings follow their supports. With `align_walls: true`, standard flat walls and open boundaries follow the new height. Sloping walls, fitted fronts and individually lowered fittings are preserved. |
+| `adjust_openings` | Move a door or window along its wall with `at` or change its `width`, `height`, `sill` (mm), hinge, swing or glazing by ID. Omitted values are preserved. Add `fronts` for built-in cupboard doors within a room. |
 | `draw_outdoor` | Add a separate floor polygon, tile size, edge dimensions, guards and privacy screens. |
 | `install_fixtures` | Place batches of up to 48 catalogue items, including fixed appliances and services. Specify a room, mounting wall and centre height as needed. Use an existing ID to preserve connections. For a ceiling point, send its ID and `ceiling: true` alone to adjust only the height. |
+| `install_fixtures` with `span_room` | Fit a `drop-beam` or `soffit` to an interior span using the full width of its footprint. Supply a room, a point, a wall side or angle and the section size. The plan shows its dashed outline. |
+| `install_fixtures` with `front_of` | Place controls flush on an electrical cabinet or chase by support ID. The editor uses the actual front plane, angle and size. The devices remain independently editable. |
 | `draw_connections` | Add legend codes and routes between fixture IDs or positions, with optional bends. Trace legible but unclassified lines as `reference` with their original colour. |
 | `correct_drawing` | Revise the most recent drawing batch before another edit. The editor reruns validation on the corrected arguments and preserves prior batches. |
-| `review_drawing` | Read back areas, dimensions, legends, door swings, visitor routes, fixtures and service connections. With a sheet registration, also return pixel positions for comparison. |
+| `review_drawing` | Read back areas, dimensions, legends, door swings, visitor routes, fixtures and service connections. With a sheet registration, also return pixel positions for comparison. Use `checks_only: true` for repeated checks to keep measurements, counts, issues and sheet comparisons while omitting large object and pixel tables. |
+
+Large builds can use many model requests. The provider may count the original images, instructions and previous tool results again on each request. The token total covers the full turn when the provider supplies usage. To review a saved plan without sending the drawings again, open a fresh conversation and ask for geometry checks. For an exact repeat, keep the approved home or replay its command list locally.
 
 ### Shopping search and privacy
 
@@ -177,7 +184,7 @@ open-home3d consult home.oh3d "How much room is there beside the bed?"
 open-home3d interpret home.oh3d "Rename the bedroom to Reading room" > edits.json
 ```
 
-- `chat` returns JSON with the answer, tool activity, available usage counts, warnings, proposed commands, `incomplete` and `applied: false`. Check `incomplete` before using the proposal.
+- `chat` returns JSON with the answer, tool activity, available usage counts, warnings, proposed commands, `incomplete` and `applied: false`. Check `incomplete` before using the proposal. If the connection drops after a successful batch, the result contains the checked commands from completed replies and the interruption message.
 - `consult` allows only design queries. `interpret` prints only validated commands and fails when the response has no proposal or only a partial one.
 - With a vision model, add `--image PLAN.png` to `chat`, `consult` or `interpret`. Repeat the flag for related drawings, such as `--image plan.png --image services.png`. Use `--progress` to follow tool calls on standard error. The client sends inline [image inputs](https://developers.openai.com/api/docs/guides/images-vision/) through the selected API.
 - Each invocation starts a new conversation and leaves the input untouched. Pass `--level N` for a different floor. Inspect the result before using `apply` to create a separate home.
@@ -196,6 +203,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `add_room` | `a`, `b` | Opposite centreline corners, reusing shared wall runs |
 | `add_measured_room` | `a`, `clear` | Starting centreline corner and signed inside width and depth, e.g. `[4000,3000]` |
 | `add_floor` | `points`, `name` | A simple polygon of 3–4,096 points on this level |
+| `set_ceiling` | `height`, optional `align_walls` | Set the level ceiling and reseat flush ceiling equipment. Enable wall alignment for standard flat walls, open boundaries and full-height chases. |
 | `plan_info` | Optional `project`, `level_name`, `north` | Project and floor titles and direction of north in degrees clockwise from up. |
 | `set_outdoor` | `id`, `outdoor` | Count a floor separately from the internal area. |
 | `set_floor_visible` | `id`, `visible` | A floorless enclosure contributes no usable area. |
@@ -206,6 +214,7 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `open` | `wall`, `kind`, `offset`, `width`, optional `height`, `sill` | Wall ID, `door`, `window` or `passage`, centre distance from the start, clear width and height, sill above the floor |
 | `place` | `kind`, `at`, optional `angle` and `elevation` | Catalogue key, bottom centre and rotation in degrees. Omit elevation for automatic placement on supports or below the ceiling. For furniture, set the base to a measured height above the floor in mm, such as 750 for a vase on a table. Wall fittings use the opening sill. |
 | `build_furniture` | `design`, `at`, optional `id`, `angle`, `catalogue` | Assemble a [custom piece](#furniture-geometry) at its bottom centre. Supply an assembled item's ID to replace its design. Set `catalogue` to `true` for a reusable copy. |
+| `set_opening` | `id`, `offset`, `width`, `height`, `sill`, `settings`, `flip` | Refit an opening on its current wall in one edit. Use the centre distance along that wall in mm. A full-height fitted cupboard frame follows the new door height. |
 | `fit` | `id`, `settings`, optional `flip` | Replace [opening settings](project-format.md#walls-openings-and-rooms). Set `original` to `true` to use an attached model. For example `{"op":"fit","id":9,"settings":{"style":"double","glazed":true,"rows":3,"open":80,"price":470},"flip":true}` |
 | `position` | `id`, `at`, optional `angle`, `elevation` | Set the absolute centre of one ungrouped item. Keep its ID and pinned service routes. |
 | `move` | `id`, `delta` | Plan displacement vector. A wall carries its openings and attached endpoints |

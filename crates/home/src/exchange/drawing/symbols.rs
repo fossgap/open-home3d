@@ -8,6 +8,7 @@ impl Drawing {
         if !matches!(
             kind,
             "soffit"
+                | "drop-beam"
                 | "shower"
                 | "shower-stall"
                 | "rain-shower"
@@ -52,12 +53,12 @@ impl Drawing {
         let body = rect(0.5, 0.5, 1., 1.);
         if !matches!(
             kind,
-            "soffit" | "toilet" | "wall-toilet" | "rain-shower" | "downpipe"
+            "soffit" | "drop-beam" | "toilet" | "wall-toilet" | "rain-shower" | "downpipe"
         ) {
             self.path(&body, grey, DIM, 0.18);
         }
         match kind {
-            "soffit" => {
+            "soffit" | "drop-beam" => {
                 for (a, b) in edges(&body) {
                     for dash in dashes(a, b, self.scale * 1.6) {
                         self.path(&dash, None, DIM, 0.16);

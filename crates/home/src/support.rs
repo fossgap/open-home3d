@@ -29,6 +29,9 @@ impl Item {
                     | "aquarium"
             )
     }
+    pub fn ceiling_drop(&self) -> bool {
+        matches!(self.kind.as_str(), "soffit" | "drop-beam") && self.model.is_none()
+    }
     pub fn overhead(&self) -> bool {
         self.preset.is_none()
             && self.model.is_none()
@@ -41,6 +44,7 @@ impl Item {
                     | "flush"
                     | "dcl"
                     | "soffit"
+                    | "drop-beam"
                     | "ceiling-fan"
                     | "smoke-alarm"
                     | "hanging-plant"
@@ -105,6 +109,105 @@ impl Level {
             .filter(|other| other.supports(i))
             .max_by(|a, b| (a.height + a.elevation).total_cmp(&(b.height + b.elevation)))
     }
+    /// Stage a new ceiling on a copy so a locked light, tall door or
+    /// impossible clearance cannot leave the level half adjusted.
+    pub(crate) fn with_ceiling_height(&self, height: f64, align_walls: bool) -> Result<Self> {
+        if !(10.0..=50_000.).contains(&height) {
+            return Err("Supply a ceiling height between 10 and 50000 mm.".into());
+        }
+        let mut next = self.clone();
+        next.storey.ceiling = Some(height);
+        let old = self.storey.ceiling.unwrap_or(HEIGHT);
+        if align_walls {
+            for w in &mut next.walls {
+                if w.fitted_front
+                    || w.height == height
+                    || w.end_height != w.height
+                    || (w.height != old && w.height != HEIGHT)
+                {
+                    continue;
+                }
+                self.editable(w.id)?;
+                if w.divider() {
+                    for o in &mut w.openings {
+                        self.editable(o.id)?;
+                        o.height = height;
+                    }
+                }
+                w.height = height;
+                w.end_height = height;
+                w.validate()?;
+            }
+            // Only a full-height architectural chase follows a change
+            // in storey height. Preserve lower and free-standing boxing.
+            for item in &mut next.items {
+                if item.kind == "chase"
+                    && item.model.is_none()
+                    && item.preset.is_none()
+                    && item.elevation == 0.
+                    && item.height != height
+                    && (item.height - self.ceiling_at(item.pos)).abs() < 0.01
+                    && self
+                        .rooms
+                        .iter()
+                        .any(|r| r.contains(item.pos) && !r.outdoor && r.slope == 0.)
+                {
+                    self.editable(item.id)?;
+                    item.height = height;
+                }
+            }
+        }
+        // Move beams and soffits before anything suspended from their underside.
+        // Leave deliberately lowered items and fixtures outdoors alone.
+        for structural in [true, false] {
+            for (index, item) in self.items.iter().enumerate() {
+                if !item.overhead() || item.ceiling_drop() != structural {
+                    continue;
+                }
+                let Some(plane) = self.overhead_plane(item) else {
+                    continue;
+                };
+                if (item.elevation + item.height - plane).abs() > 0.01 {
+                    continue;
+                }
+                let target = next
+                    .overhead_plane(item)
+                    .ok_or("Missing support for a ceiling fixture.")?;
+                let elevation = target - item.height;
+                if (elevation - item.elevation).abs() < 0.01 {
+                    continue;
+                }
+                self.editable(item.id)?;
+                if item.group.is_some() || elevation < 0. {
+                    return Err(format!(
+                        "Check the clearance and group of ceiling fixture {}.",
+                        item.id
+                    ));
+                }
+                next.items[index].elevation = elevation;
+            }
+        }
+        // An unchanged tall item can still become obstructed by a newly
+        // lowered ceiling. Report the first new conflict, excluding outdoors.
+        let low = height + self.rooms.iter().map(|r| r.slope).fold(0., f64::min);
+        for (prior, item) in self.items.iter().zip(&next.items) {
+            if item.elevation + item.height <= low {
+                continue;
+            }
+            if let Some(room) = self.rooms.iter().find(|r| r.contains(item.room_point()))
+                && !room.outdoor
+                && room.ceiling.is_some()
+                && prior.elevation + prior.height <= room.ceiling_line(self)(item.pos) + 0.01
+                && item.elevation + item.height > room.ceiling_line(&next)(item.pos) + 0.01
+            {
+                return Err(format!(
+                    "Lower or resize {} (id {}) before changing the ceiling.",
+                    item.name, item.id
+                ));
+            }
+        }
+        Ok(next)
+    }
     pub fn ceiling_at(&self, p: Point) -> f64 {
         self.rooms
             .iter()
@@ -113,20 +216,20 @@ impl Level {
                 r.ceiling_line(self)(p)
             })
     }
-    /// Underside of the actual ceiling or the lower soffit at the
+    /// Underside of the actual ceiling or the lowest downstand at the
     /// mounting point. An unroofed terrace has no mounting surface.
     pub(crate) fn overhead_plane(&self, item: &Item) -> Option<f64> {
         let room = self.rooms.iter().find(|r| r.contains(item.pos))?;
         room.ceiling.as_ref()?;
         let ceiling = room.ceiling_line(self)(item.pos);
-        if item.kind == "soffit" {
+        if item.ceiling_drop() {
             return Some(ceiling);
         }
         Some(
             self.items
                 .iter()
                 .filter(|other| {
-                    other.kind == "soffit" && other.id != item.id && other.contains(item.pos)
+                    other.ceiling_drop() && other.id != item.id && other.contains(item.pos)
                 })
                 .map(|i| i.elevation)
                 .fold(ceiling, f64::min),

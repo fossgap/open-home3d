@@ -76,6 +76,13 @@ pub enum Command {
         id: Id,
         outdoor: bool,
     },
+    /// Change the level ceiling and keep flush-mounted fittings seated.
+    /// Wall edits are opt-in and limited to the previous standard height.
+    SetCeiling {
+        height: f64,
+        #[serde(default)]
+        align_walls: bool,
+    },
     PlanInfo {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         project: Option<String>,
@@ -97,6 +104,17 @@ pub enum Command {
         height: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         sill: Option<f64>,
+    },
+    /// One atomic replacement, so a change of sill, frame height and
+    /// lower glazing never needs an invalid intermediate opening.
+    SetOpening {
+        id: Id,
+        offset: f64,
+        width: f64,
+        height: f64,
+        sill: f64,
+        settings: Joinery,
+        flip: bool,
     },
     Fit {
         id: Id,
@@ -237,6 +255,7 @@ impl Command {
             | Self::TileSize { id, .. }
             | Self::CutFloor { id, .. }
             | Self::Fit { id, .. }
+            | Self::SetOpening { id, .. }
             | Self::Rotate { id, .. }
             | Self::Configure { id, .. }
             | Self::Resize { id, .. }
@@ -390,6 +409,12 @@ impl Command {
                     .ok_or("Select a room or floor first.")?;
                 room.outdoor = *outdoor;
             }
+            Self::SetCeiling {
+                height,
+                align_walls,
+            } => {
+                p.levels[level] = l.with_ceiling_height(*height, *align_walls)?;
+            }
             Self::PlanInfo {
                 project,
                 level_name,
@@ -456,13 +481,46 @@ impl Command {
                 w.validate()?;
                 selected = Some(id)
             }
-            Self::Fit { id, settings, flip } => {
-                let o = p.levels[level]
+            Self::Fit { id, settings, flip }
+            | Self::SetOpening {
+                id, settings, flip, ..
+            } => {
+                if let Self::SetOpening { offset, width, .. } = self {
+                    let (wall, old) = l.opening(*id).ok_or("Select a door, window or passage.")?;
+                    if wall.divider() || old.source.is_some() {
+                        return Err("Keep open boundaries and imported frames unchanged.".into());
+                    }
+                    if wall.arc == 0.
+                        && (*offset != old.offset || *width != old.width)
+                        && wall.junctions(&l.walls).iter().any(|(a, b)| {
+                            offset - width / 2. < b - 0.001 && offset + width / 2. > a + 0.001
+                        })
+                    {
+                        return Err(format!("Opening {id} would cross a wall junction."));
+                    }
+                }
+                let (wall, index) = p.levels[level]
                     .walls
                     .iter_mut()
-                    .flat_map(|w| &mut w.openings)
-                    .find(|o| o.id == *id)
+                    .find_map(|wall| {
+                        let index = wall.openings.iter().position(|o| o.id == *id)?;
+                        Some((wall, index))
+                    })
                     .ok_or("Select a door, window or passage.")?;
+                let mut o = wall.openings[index].clone();
+                if let Self::SetOpening {
+                    offset,
+                    width,
+                    height,
+                    sill,
+                    ..
+                } = self
+                {
+                    o.offset = *offset;
+                    o.width = *width;
+                    o.height = *height;
+                    o.sill = *sill;
+                }
                 let mut settings = settings.clone();
                 if o.kind == OpeningKind::Window && !settings.original {
                     settings.glazed = false;
@@ -489,6 +547,24 @@ impl Command {
                 }
                 o.joinery = settings;
                 o.flip = *flip;
+                let prior_top = (wall.height, wall.end_height);
+                // A fitted cupboard front contains its own frame. A change
+                // of a full-height front must clear an overhead beam too.
+                if wall.fitted_front
+                    && wall.openings.len() == 1
+                    && wall.openings[index].height == wall.height
+                    && wall.height == wall.end_height
+                    && o.sill == 0.
+                {
+                    wall.height = o.height;
+                    wall.end_height = o.height;
+                }
+                let old = std::mem::replace(&mut wall.openings[index], o);
+                if let Err(why) = wall.validate() {
+                    (wall.height, wall.end_height) = prior_top;
+                    wall.openings[index] = old;
+                    return Err(why);
+                }
                 selected = Some(*id);
             }
             Self::BuildFurniture {
@@ -637,7 +713,7 @@ impl Command {
                     .items
                     .iter_mut()
                     .find(|i| i.id == *id)
-                    .ok_or("Select a piece of furniture to resize")?;
+                    .ok_or("Resize applies to furniture. Use set_opening or adjust_openings for a door or window.")?;
                 item.width = *width;
                 item.depth = *depth;
                 item.height = *height;
@@ -1118,11 +1194,12 @@ impl History {
             Command::CutFloor { .. } => "Cut floor",
             Command::SetFloorVisible { .. } => "Show floor",
             Command::SetOutdoor { .. } => "Outdoor area",
+            Command::SetCeiling { .. } => "Ceiling height",
             Command::PlanInfo { .. } => "Plan details",
             Command::Place { .. } => "Add furniture",
             Command::BuildFurniture { .. } => "Build furniture",
             Command::Open { .. } => "Cut opening",
-            Command::Fit { .. } => "Change opening",
+            Command::Fit { .. } | Command::SetOpening { .. } => "Change opening",
             Command::Position { .. } | Command::Move { .. } => "Move",
             Command::Configure { .. } => "Configure",
             Command::Resize { .. } => "Resize",

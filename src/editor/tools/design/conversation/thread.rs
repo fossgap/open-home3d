@@ -1,6 +1,89 @@
 use super::*;
 use egui::{Align, Frame, ScrollArea};
 
+fn is_floor_build(changes: &[Command]) -> bool {
+    changes.len() > 4
+        && changes
+            .iter()
+            .any(|change| matches!(change, Command::AddRoom { .. } | Command::AddWall { .. }))
+}
+
+// A proposal can replace a temporary component created in an earlier batch.
+// Warn about deletions from the user's project, not those intermediate objects.
+fn deletes_existing(change: &Command, original: &Level) -> bool {
+    matches!(change, Command::Delete { id } if original.layer(*id).is_some())
+}
+
+#[test]
+fn deletion_notice_only_counts_objects_owned_by_the_original_floor() {
+    let source = Project::example();
+    let floor = &source.levels[0];
+    assert!(deletes_existing(
+        &Command::Delete {
+            id: floor.items[0].id
+        },
+        floor
+    ));
+    assert!(deletes_existing(
+        &Command::Delete {
+            id: floor.walls[0].id
+        },
+        floor
+    ));
+    assert!(!deletes_existing(
+        &Command::Delete { id: source.next_id },
+        floor
+    ));
+}
+
+fn floor_summary(ui: &mut Ui, editor: &Editor) {
+    let floor = editor.floor();
+    let imperial = editor.project().imperial;
+    let rooms = floor
+        .rooms
+        .iter()
+        .filter(|room| !room.floor_hidden && !room.outdoor)
+        .count();
+    let openings: usize = floor.walls.iter().map(|w| w.openings.len()).sum();
+    let routes = floor
+        .notes
+        .iter()
+        .filter(|n| n.connection.is_some())
+        .count();
+    let codes = floor.notes.iter().filter(|n| n.code.is_some()).count();
+    let indoor = editor.scene.through_cuts().level_area(floor);
+    let outdoor = floor.outdoor_area();
+    ui.label(
+        RichText::new(tr("Floor after edits"))
+            .font(bold(14.))
+            .color(INK),
+    );
+    let metric = |ui: &mut Ui, label: &'static str, value: String| {
+        ui.label(
+            RichText::new(format!("{}   {value}", tr(label)))
+                .size(13.5)
+                .color(INK),
+        );
+    };
+    metric(ui, "Indoor area", area_text(indoor, imperial));
+    if outdoor > 0. {
+        metric(ui, "Outdoor area", area_text(outdoor, imperial));
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 14.;
+        metric(ui, "Rooms", rooms.to_string());
+        metric(ui, "Openings", openings.to_string());
+        metric(ui, "Placed items", floor.items.len().to_string());
+    });
+    if routes + codes > 0 {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.;
+            metric(ui, "Service lines", routes.to_string());
+            metric(ui, "Legend entries", codes.to_string());
+        });
+    }
+}
+
 fn summary(ui: &mut Ui, editor: &Editor) {
     let changes = &editor.tools.design.commands;
     ui.add_space(6.);
@@ -10,20 +93,24 @@ fn summary(ui: &mut Ui, editor: &Editor) {
         .corner_radius(5)
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
-            ui.label(
-                RichText::new(tr("Pending edits"))
-                    .font(bold(14.))
-                    .color(INK),
-            );
-            for change in changes.iter().take(4) {
-                let text = description(change, editor.history.project(), editor.level);
-                ui.label(RichText::new(text).size(13.5).color(
-                    if matches!(change, Command::Delete { .. }) {
+            if is_floor_build(changes) {
+                floor_summary(ui, editor);
+            } else {
+                ui.label(
+                    RichText::new(tr("Pending edits"))
+                        .font(bold(14.))
+                        .color(INK),
+                );
+                let base = editor.history.project();
+                for change in changes.iter().take(4) {
+                    let text = description(change, base, editor.level);
+                    let color = if deletes_existing(change, &base.levels[editor.level]) {
                         RED
                     } else {
                         INK
-                    },
-                ));
+                    };
+                    ui.label(RichText::new(text).size(13.5).color(color));
+                }
             }
             if changes.len() > 4 {
                 ui.label(sub(locale::with_value(
@@ -141,7 +228,11 @@ impl Chat {
                     thread.welcome(editor, ui, profile, h);
                 } else {
                     send = thread.turns(ui, busy, review, &mut self.image_view);
-                    if let Some(piece) = piece::choose(piece, editor, ui) {
+                    // A small assembly such as a drain should not displace
+                    // the floor summary. Its close-up stays available in Details.
+                    if !is_floor_build(&editor.tools.design.commands)
+                        && let Some(piece) = piece::choose(piece, editor, ui)
+                    {
                         piece.show(ui, false);
                     }
                     if let Some(view) = &editor.tools.design.live_view {
@@ -249,7 +340,7 @@ impl Chat {
         let deletes = panel
             .commands
             .iter()
-            .filter(|cmd| matches!(cmd, Command::Delete { .. }))
+            .filter(|cmd| deletes_existing(cmd, &editor.history.project().levels[editor.level]))
             .count();
         if deletes > 0 {
             ui.colored_label(

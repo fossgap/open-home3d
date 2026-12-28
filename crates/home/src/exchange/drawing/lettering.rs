@@ -82,9 +82,9 @@ pub(super) fn font(style: &LabelStyle) -> ttf_parser::Face<'static> {
 /// Keep legend headings, code and meaning columns aligned in paper units,
 /// independent of zoom, the length of the code or edited plan lettering.
 impl Drawing {
-    pub(super) fn legend(&mut self, entries: &[&Note], margin: f64) {
+    pub(super) fn legend(&mut self, entries: &[&Note], margin: f64) -> usize {
         if margin < 49. || entries.is_empty() {
-            return;
+            return 0;
         }
         let style = LabelStyle {
             align: LabelAlign::Left,
@@ -171,5 +171,6 @@ impl Drawing {
                 rows.next();
             }
         }
+        entries.len() - rows.len()
     }
 }

@@ -1808,7 +1808,10 @@ def exercise_chat_live(root):
         time.sleep(0.3)
         window.click(100, 842)
         submit_chat(window, "live failure")
-        window.wait_for("live-failure", blank)
+        window.wait_for("live-failure-preview", lambda im: chat_preview(im) and full(im))
+        assert path.read_bytes() == original
+        window.click(114, 160)
+        window.wait_for("live-failure-discarded", blank)
         assert path.read_bytes() == original
         submit_chat(window, "Creer un T3 completement amenage")
         submit_chat(window, "Oui")

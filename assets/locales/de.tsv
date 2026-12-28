@@ -1475,6 +1475,10 @@ Copy	Kopieren
 Retry	Erneut versuchen
 Details	Details
 Commands	Befehle
+Floor after edits	Etage nach den Änderungen
+Placed items	Platzierte Objekte
+Service lines	Technische Linien
+Legend entries	Legendeneinträge
 Pending edits	Ausstehende Änderungen
 See all {value} edits in Details.	Alle {value} Änderungen unter Details ansehen.
 Marked for deletion   {value}	Zum Löschen markiert   {value}
@@ -1541,6 +1545,7 @@ Edit · Sharing	Bearbeiten · Freigabe
 Enter a question of up to 16 KiB.	Frage mit bis zu 16 KiB eingeben.
 The assistant timed out. Try a smaller request.	Zeitüberschreitung. Kürzere Anfrage versuchen.
 The provider returned an invalid chat response. Check the API base URL and model.	Ungültige Chat-Antwort. API-Basis-URL und Modell prüfen.
+The response stopped early. Continue from the last checked preview.	Die Antwort wurde unterbrochen. Setzen Sie die Arbeit mit der letzten geprüften Vorschau fort.
 The response stopped early. No changes were made.	Antwort unterbrochen. Keine Änderungen vorgenommen.
 The response was too large. Try a smaller request.	Antwort zu groß. Kürzere Anfrage versuchen.
 The model ran out of space. Try a shorter request or a new chat.	Modellgrenze erreicht. Kürzere Anfrage oder neuen Chat versuchen.
@@ -2051,6 +2056,7 @@ Remote control	Fernbedienung
 Balcony guardrail	Balkongeländer
 Privacy screen	Sichtschutz
 Concrete upstand	Betonaufkantung
+Downstand beam	Unterzug
 Boxed soffit	Deckenabkofferung
 Rainwater pipe	Regenfallrohr
 Drain channel	Entwässerungsrinne

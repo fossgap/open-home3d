@@ -462,6 +462,16 @@ impl Editor {
                 if !r.intersects(Rect::from_points(&points)) {
                     continue;
                 }
+                if item.ceiling_drop() && !selected(item.id) {
+                    flush(&mut footprints);
+                    p.extend(Shape::dashed_line(
+                        &[points[0], points[1], points[2], points[3], points[0]],
+                        Stroke::new(1.15_f32, rgb([108, 117, 127])),
+                        6.,
+                        4.,
+                    ));
+                    continue;
+                }
                 if item.kind == "roof" {
                     flush(&mut footprints);
                     p.add(Shape::closed_line(
