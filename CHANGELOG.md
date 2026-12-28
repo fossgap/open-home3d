@@ -1,8 +1,15 @@
 # Open Home 3D release notes
 
-## Unreleased
+## 1.2.0 · 28 December 2026
 
-- Enable [Web search](docs/automation.md#search-the-web) for a compatible model to research products and measurements. Check the linked sources in the reply and review proposed edits before applying them.
+### Check a product against your floor plan
+
+- Turn on [Web search](docs/automation.md#search-the-web) above the Assistant message box. Ask for a manufacturer’s dimensions and check whether a piece fits. Use **Read only** for advice or review a proposed edit in plan and 3D before applying it.
+- Open a numbered citation or a title under **Sources** to check the original page. Saved chats retain their links. Copying an answer or a whole chat includes the source URLs.
+- Search starts off in new chats and when you reopen the app. It requires a compatible provider and may incur search fees. **Stop** cancels a lookup in progress.
+- Use `--web-search` with `chat`, `consult` or `interpret` to allow a lookup for one command. The `chat` result includes a `sources` array.
+
+Version 1.2 uses the same [project format](docs/project-format.md) as 1.1. Conversations and sources stay in local chat history, separate from the home file.
 
 ## 1.1.0 · 28 December 2026
 

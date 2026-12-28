@@ -34,6 +34,14 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.2.0" date="2026-12-28">
+      <description>
+        <p>Enable web search in the Assistant to look up product dimensions with a compatible provider. Check the linked sources and preview how the furniture fits before applying changes.</p>
+        <p xml:lang="de">Aktivieren Sie die Websuche im Assistenten, um mit einem kompatiblen Anbieter Produktmaße nachzuschlagen. Prüfen Sie die verlinkten Quellen und sehen Sie in der Vorschau, ob die Möbel passen.</p>
+        <p xml:lang="es">Activa la búsqueda web en el asistente para consultar las medidas de un producto con un proveedor compatible. Revisa las fuentes enlazadas y comprueba en la vista previa si el mueble cabe antes de aplicar los cambios.</p>
+        <p xml:lang="fr">Activez la recherche web dans l’Assistant avec un fournisseur compatible pour connaître les dimensions d’un produit. Consultez les sources et vérifiez dans l’aperçu si le meuble convient avant d’appliquer les modifications.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-28">
       <description>
         <p>Combine up to four drawings in one Assistant request. Review dimensions, door swings and lighting connections, then print the plan with or without technical details.</p>
