@@ -117,6 +117,8 @@ impl Joinery {
 #[derive(Clone, Copy, Debug)]
 enum Motion {
     Swing(f64),
+    /// Imported sashes define the full plan arc separately from the panel pose.
+    ImportedSwing(f64),
     Slide(Point),
     Return(f64),
 }
@@ -134,7 +136,7 @@ impl Leaf {
     pub fn at(&self, fraction: f64) -> [Point; 2] {
         let t = fraction.clamp(0., 1.);
         let (origin, arm) = match self.motion {
-            Motion::Swing(a) => (self.hinge, rotate(self.arm, t * a)),
+            Motion::Swing(a) | Motion::ImportedSwing(a) => (self.hinge, rotate(self.arm, t * a)),
             Motion::Slide(delta) => (self.hinge + t * delta, self.arm),
             Motion::Return(a) => (
                 self.hinge + rotate(self.arm, t * a),
@@ -147,18 +149,15 @@ impl Leaf {
         self.at(self.amount)
     }
     pub fn trace(&self) -> Vec<Point> {
-        match self.motion {
-            Motion::Swing(_) => {
-                // A partly open leaf on a plan ends its arc at the visible tip.
-                // Keep the full swing indication on a closed door.
-                let amount = if self.amount == 0. { 1. } else { self.amount };
-                (0..=24)
-                    .map(|k| self.at(amount * k as f64 / 24.)[1])
-                    .collect()
-            }
-            Motion::Slide(_) => vec![self.at(0.)[0], self.at(0.)[1]],
-            Motion::Return(_) => vec![],
-        }
+        let amount = match self.motion {
+            Motion::Swing(_) if self.amount > 0. => self.amount,
+            Motion::Swing(_) | Motion::ImportedSwing(_) => 1.,
+            Motion::Slide(_) => return self.at(0.).to_vec(),
+            Motion::Return(_) => return vec![],
+        };
+        (0..=24)
+            .map(|k| self.at(amount * k as f64 / 24.)[1])
+            .collect()
     }
     /// Reserve the whole path for labels and furniture, even with the leaf
     /// currently closed. The obstacle for a walking visitor is only the leaf.
@@ -182,7 +181,7 @@ impl Leaf {
             });
         }
         let speed = match self.motion {
-            Motion::Swing(a) => a.abs() * (length + 19.),
+            Motion::Swing(a) | Motion::ImportedSwing(a) => a.abs() * (length + 19.),
             Motion::Return(a) => a.abs() * (length * 2. + 19.),
             Motion::Slide(_) => unreachable!(),
         };
@@ -362,7 +361,7 @@ impl Opening {
                     Leaf {
                         hinge,
                         arm,
-                        motion: Motion::Swing(angle),
+                        motion: Motion::ImportedSwing(angle),
                         amount: if m.rest.is_some() {
                             self.joinery.open as f64 / 100.
                         } else if m.closed {

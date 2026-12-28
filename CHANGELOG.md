@@ -11,7 +11,7 @@
 ### Technical plans and fittings
 
 - Toggle the [technical overlay](docs/editing.md#technical-overlay) to show symbols, mounting heights, service lines and legend entries. Export the same plan with or without these details. Connections can follow fixtures as they move, and you can adjust bends independently.
-- Count a terrace or balcony separately from the interior and exclude a service shaft from usable floor area. Fit cupboard doors without dividing a room. Set the door swing symbol independently of its position during a 3D visit.
+- Count a terrace or balcony separately from the interior and exclude a service shaft from usable floor area. Fit cupboard doors without dividing a room. Set the door swing symbol independently of its position during a 3D visit. Imported doors keep their original swing arcs when you print and trace a plan.
 - Choose tilt-and-turn windows, fixed lower panes and shutter controls. The library adds 16 items, including light points, outlets, an electrical cabinet, soffits, beams, guardrails and drainage fittings.
 
 ### Opening and sharing projects

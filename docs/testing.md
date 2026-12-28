@@ -44,7 +44,7 @@ The [budget tests](../crates/home/tests/budget.rs) cover stock, paid labour, fra
 
 ### Project, Inspect and Export
 
-The [desktop suite](../scripts/test-desktop.py) covers 76 workflows. Run `--test project --test inspector --test outputs` together for the three redesigned views.
+The [desktop suite](../scripts/test-desktop.py) covers 77 workflows. Run `--test project --test inspector --test outputs` together for the three redesigned views.
 
 - `project` renames a home, toggles visibility and locking independently, enables the 3D building view before copying the first storey and compares both views. It edits elevation and ceiling height, cancels and confirms removal, undoes the change, then reopens the project. It also checks that a fifth level scrolls into view with its edit control accessible.
 - `blueprint` saves 37.25% opacity, checks the layer lock, calibrates against the plan with the image hidden and undoes the change before tracing. `pages` switches PDF pages and restores the original after perspective correction.

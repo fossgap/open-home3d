@@ -139,6 +139,20 @@ fn hinged_catalogue_fitting_moves_its_pane_and_saves_the_original_assets() {
     assert!(p.validate().is_err());
 }
 #[test]
+fn imported_sash_keeps_its_drawn_sweep_when_the_panel_is_partly_open() {
+    let (mut p, id) = fitted(None);
+    let wall = &mut p.levels[0].walls[0];
+    wall.openings[0].joinery.open = 50;
+    let (wall, door) = p.levels[0].opening(id).unwrap();
+    let leaf = door.plan_leaves(wall)[0];
+    let path = leaf.trace();
+    assert_eq!(leaf.panel(), leaf.at(0.5));
+    assert_ne!(leaf.panel(), leaf.at(1.));
+    assert_eq!(path.first(), Some(&leaf.at(0.)[1]));
+    assert_eq!(path.last(), Some(&leaf.at(1.)[1]));
+}
+
+#[test]
 fn curved_and_triangular_openings_share_the_mesh_and_takeoff() {
     for (path, area) in [
         ("M0,0 v1 h1 z", 0.5),
