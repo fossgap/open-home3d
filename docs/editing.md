@@ -209,7 +209,7 @@ Room scope uses the centre of each furnishing. The inner face of a continuous wa
 
 ## Furnish, light and visit
 
-Browse the [catalogue gallery](images/catalogue.png) for examples. The source build includes additional fixed equipment and service fittings. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
+Browse the [catalogue gallery](images/catalogue.png) for examples. The library includes 220 items, from loose furniture to fixed equipment and service fittings. Filter **Library** by room or search for a word such as “pendant”, “pantry” or “bicycle”. Hover over a tile for the full name, width, depth, height and price. All geometry is generated locally. A resized piece uses its new measurements in the plan, 3D view and exports.
 
 Drag furniture from **Library** onto the plan or into 3D. Alternatively click a library item, then click to place it. Select a piece to edit its dimensions, height above the floor, angle, finish, colour and price.
 

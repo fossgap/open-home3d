@@ -1,5 +1,23 @@
 # Open Home 3D release notes
 
+## 1.1.0 · 28 December 2026
+
+### Build a home from several drawings
+
+- [Attach up to four images](docs/automation.md#build-from-multiple-sheets) in one Assistant message. Combine a dimensioned floor plan, an electrical layout and a legend, even when the sheets use different scales or orientations.
+- The Assistant can enlarge details, compare the draft with each sheet and fit adjoining rooms to printed areas and dimensions. It can revise a wall, opening or fitting while retaining the rest of the proposal.
+- Review room areas, door swings, paths through the home, ceiling fixtures and lighting connections before applying the edits together. If the provider disconnects after a successful batch, **Continue** resumes the last checked preview.
+
+### Technical plans and fittings
+
+- Toggle the [technical overlay](docs/editing.md#technical-overlay) to show symbols, mounting heights, service lines and legend entries. Export the same plan with or without these details. Connections can follow fixtures as they move, and you can adjust bends independently.
+- Count a terrace or balcony separately from the interior and exclude a service shaft from usable floor area. Fit cupboard doors without dividing a room. Set the door swing symbol independently of its position during a 3D visit.
+- Choose tilt-and-turn windows, fixed lower panes and shutter controls. The library adds 16 items, including light points, outlets, an electrical cabinet, soffits, beams, guardrails and drainage fittings.
+
+### Opening and sharing projects
+
+Version 1.1 opens existing homes and continues to save [format 2](docs/project-format.md). Keep a separate copy for anyone still using 1.0. Older editors may omit new details when saving. Check inferred dimensions and ambiguous symbols against the original drawings before relying on them.
+
 ## 1.0.0 · 25 December 2026
 
 ### Budget and supplier prices

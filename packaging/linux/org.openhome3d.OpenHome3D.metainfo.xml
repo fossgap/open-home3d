@@ -34,6 +34,14 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.1.0" date="2026-12-28">
+      <description>
+        <p>Combine up to four drawings in one Assistant request. Review dimensions, door swings and lighting connections, then print the plan with or without technical details.</p>
+        <p xml:lang="de">Kombinieren Sie bis zu vier Zeichnungen in einer Anfrage an den Assistenten. Prüfen Sie Maße, Türanschläge und Lichtanschlüsse und drucken Sie den Grundriss mit oder ohne technische Details.</p>
+        <p xml:lang="es">Combina hasta cuatro planos en una sola petición al asistente. Revisa las cotas, la apertura de las puertas y las conexiones de iluminación e imprime el plano con o sin detalles técnicos.</p>
+        <p xml:lang="fr">Joignez jusqu’à quatre plans à une demande dans l’Assistant. Vérifiez les cotes, le sens d’ouverture des portes et les liaisons d’éclairage, puis imprimez le plan avec ou sans les détails techniques.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-25">
       <description>
         <p>Edit multi-storey homes, compare furniture arrangements, import existing designs and export measured drawings or offline tours.</p>
