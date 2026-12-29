@@ -112,7 +112,17 @@ impl Surface {
     pub fn set_map(&mut self, channel: MapChannel, key: Option<String>) {
         let maps = self.maps.get_or_insert_with(Default::default);
         match channel {
-            MapChannel::Colour => self.texture = key,
+            MapChannel::Colour => {
+                if key.is_some() || self.texture.is_some() {
+                    self.planks = false;
+                    if let Some(product) = self.product.as_deref_mut()
+                        && product.sample.take().is_some()
+                    {
+                        product.provisional = true;
+                    }
+                }
+                self.texture = key;
+            }
             MapChannel::Normal => maps.normal = key,
             MapChannel::Orm => maps.orm = key,
             MapChannel::Emissive => maps.emissive = key,
@@ -126,8 +136,13 @@ impl Surface {
         self.texture.is_some() || self.maps.is_some() || self.finish.textured()
     }
 
+    pub(crate) fn builtin_relief(&self) -> bool {
+        self.finish.textured()
+            && (self.texture.is_none() || self.finish.tiles().is_some() && self.sample().is_some())
+    }
+
     pub fn has_relief(&self) -> bool {
-        self.map(MapChannel::Normal).is_some() || (self.texture.is_none() && self.finish.textured())
+        self.map(MapChannel::Normal).is_some() || self.builtin_relief()
     }
 
     pub fn roughness(&self) -> f32 {

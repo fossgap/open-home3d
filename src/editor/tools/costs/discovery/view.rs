@@ -585,7 +585,7 @@ fn offer_row(
     match &line.id {
         LineId::Material(k) => {
             let m = &summary.materials[k];
-            unit = format!(" / {}", unit_name(m.rate.unit, 1.));
+            unit = format!(" / {}", unit_name(m, m.rate.unit, 1.));
             name.push_str(&format!("   ·   {}", colour(m)));
             if matches!(m.rate.unit, Unit::Pack | Unit::Tile) {
                 name.push_str(&format!(
@@ -595,7 +595,10 @@ fn offer_row(
             }
             if m.rate.unit == Unit::Pack {
                 let n = m.rate.per_pack;
-                name.push_str(&format!("   ·   {n} {}", unit_name(Unit::Tile, n as f64)));
+                name.push_str(&format!(
+                    "   ·   {n} {}",
+                    unit_name(m, Unit::Tile, n as f64)
+                ));
             } else if m.rate.unit == Unit::Tin {
                 name.push_str(&format!("   ·   {} L", quantity(m.rate.litres_per_tin)));
             }

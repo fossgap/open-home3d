@@ -8,6 +8,8 @@ mod cutout;
 pub use cutout::ThroughCuts;
 mod finishes;
 pub use finishes::{SurfacePart, WallRun};
+mod coverings;
+pub use coverings::{Covering, ProductRef, SampleRef, SurfacePatch};
 mod fittings;
 mod footprint;
 pub use fittings::*;

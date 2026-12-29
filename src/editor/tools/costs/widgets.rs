@@ -32,7 +32,7 @@ pub(super) fn dimensions(size: [f64; 3], imperial: bool) -> String {
     }
 }
 
-pub(super) fn unit_name(unit: Unit, count: f64) -> &'static str {
+pub(super) fn unit_name(m: &Material, unit: Unit, count: f64) -> &'static str {
     let one = count == 1.;
     tr(match unit {
         Unit::Pack => {
@@ -40,6 +40,13 @@ pub(super) fn unit_name(unit: Unit, count: f64) -> &'static str {
                 "pack"
             } else {
                 "packs"
+            }
+        }
+        Unit::Tile if m.surface.is_plank_floor() => {
+            if one {
+                "plank"
+            } else {
+                "planks"
             }
         }
         Unit::Tile => {
@@ -70,7 +77,7 @@ pub(super) fn material_name(m: &Material) -> String {
 }
 
 pub(super) fn colour(m: &Material) -> String {
-    let [r, g, b] = m.surface.color;
+    let [r, g, b] = m.surface.representative_color();
     format!("#{r:02X}{g:02X}{b:02X}")
 }
 

@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 // Pattern coordinates wrap at 512 texels. Keep patterns neutral so a single
 // chosen colour can tint the same material in a plan, render and glTF asset.
-const N: u32 = 512;
+const N: u32 = crate::coverings::TEXELS;
 fn noise(x: u32, y: u32) -> f32 {
     let mut h = x.wrapping_mul(0x9e3779b9) ^ y.wrapping_mul(0x85ebca6b);
     h = (h ^ (h >> 16)).wrapping_mul(0x7feb352d);
@@ -52,10 +52,11 @@ fn sample(finish: Finish, x: u32, y: u32) -> Rgba<u8> {
     let sp = noise(x, y);
     let value = match finish {
         Oak => {
-            let row = y / 64;
-            let offset = (x + (row * 197) % 512) % 512;
+            const COURSE: u32 = N / crate::coverings::COURSES;
+            let row = y / COURSE;
+            let offset = (x + Surface::plank_offset(row)) % N;
             let sw = noise(row, 2);
-            let across = (y % 64) as f32 - 24. - sw * 21.;
+            let across = (y % COURSE) as f32 - 24. - sw * 21.;
             let along = (offset as f32 - 76. - noise(row, 8) * 330.) / 5.5;
             let knot = (along * along + across * across).sqrt();
             let distortion = (1. - knot / 34.).max(0.).powi(2);
@@ -66,7 +67,7 @@ fn sample(finish: Finish, x: u32, y: u32) -> Rgba<u8> {
             let ring = flow * 0.49 + (flow * 0.18 + u).sin() + 0.36 * (flow * 1.2).sin();
             let grain = (flow * 2.4 + (flow * 0.32).sin() * 4.).sin();
             let pores = (noise(x / 9, y) - 0.77).max(0.) * 71.;
-            if y.is_multiple_of(64) || offset == 0 {
+            if y.is_multiple_of(COURSE) || offset == 0 {
                 142.
             } else {
                 222. + sw * 25. + grain * 6. + ring.sin() * 4. - ring.cos().max(0.).powi(8) * 12.

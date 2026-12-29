@@ -63,7 +63,7 @@ cargo build --release --locked -j2
 
 Run from the repository root. The first build downloads the locked crates. Subsequent builds can use `--offline` once the dependencies are cached. For machines with limited memory use `-j1`. The desktop targets Wayland and X11. The status bar shows the graphics backend and whether the adapter is a GPU or a CPU. Hover for driver details or click it to [choose a GPU](docs/linux.md#graphics). To try the OpenGL fallback, set `WGPU_BACKEND=gl` before the executable.
 
-**Plan and movie tools** · The Linux packages read PDF and SVG plans offline. A source build can use MuPDF’s `mutool` or the [bundled reader](docs/linux.md#include-the-offline-plan-reader). MP4 export uses FFmpeg with libx264 or libaom-av1. PDF, SVG, PNG and HTML exports are built in. See [Linux distribution](docs/linux.md) for sandbox and driver details.
+**Plan and movie tools** · The Linux packages read PDF and SVG plans offline. A source build can use MuPDF’s `mutool` or the [bundled reader](docs/linux.md#include-the-offline-plan-reader). To sample a colour chart in a public PDF with the Assistant, build the reader with Rust 1.92 or newer using `cargo build --manifest-path crates/page-reader/Cargo.toml --release --locked --target-dir target/pdf`. MP4 export uses FFmpeg with libx264 or libaom-av1. PDF, SVG, PNG and HTML exports are built in. See [Linux distribution](docs/linux.md) for sandbox and driver details.
 
 ## Try the editor
 
@@ -127,6 +127,8 @@ The CLI refuses to replace an existing output unless given `--force`. Run `open-
 Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a model that supports tools. The editor connects directly to the provider you choose. To keep inference local, use a local model served by Ollama. The app does not download weights or run an inference process.
 
 With a compatible model, enable [**Web search**](docs/automation.md#search-the-web) and ask “Look up the manufacturer’s dimensions for the 80 cm wide IKEA BILLY bookcase. Would it fit beside the bedroom window?” Open the numbered sources to check the measurements. You can ask for a preview or keep **Read only** on for advice.
+
+To [apply a list of finishes](docs/automation.md#apply-a-product-schedule), open the existing home, turn off **Read only** and paste the product references, room names and any known dimensions. The Assistant can check technical drawings, lay measured planks, tile individual wall faces and refit a vanity in place. With a vision model, attach a swatch or enable **Web search** to match a published finish. The model locates the material and the editor samples its colour and texture. **Inspect** shows the measured colour and available source. Review provisional matches and the layout in plan and 3D before applying the changes. Use this build to retain the [product details](docs/project-format.md#coordinates-and-identities) when saving.
 
 To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.”
 

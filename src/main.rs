@@ -4,6 +4,8 @@ mod cli;
 mod editor;
 mod furniture_schema;
 mod mcp;
+mod product_schema;
+mod public_http;
 #[cfg(feature = "desktop")]
 mod world;
 

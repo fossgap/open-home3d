@@ -113,7 +113,7 @@ pub(super) fn choose<'a>(
     piece.selection = selection;
     Some(piece)
 }
-fn texture(ui: &Ui, image: image::RgbaImage) -> egui::TextureHandle {
+pub(super) fn texture(ui: &Ui, image: image::RgbaImage) -> egui::TextureHandle {
     ui.ctx().load_texture(
         "Assembled furniture",
         egui::ColorImage::from_rgba_unmultiplied(

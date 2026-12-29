@@ -150,6 +150,15 @@ pub(crate) fn command_schema() -> Value {
         ),
         ("tile_size", json!({"id":id,"size":point})),
         (
+            "cover",
+            json!({"id":id,"part":{"oneOf":[{"enum":["main","left","right","left_trim","right_trim","ceiling"]},{"type":"object","properties":{"room":id},"required":["room"],"additionalProperties":false}]},
+            "material":crate::product_schema::covering(false)}),
+        ),
+        (
+            "fit_vanity",
+            json!({"id":id,"spec":crate::product_schema::vanity(false)}),
+        ),
+        (
             "keynote",
             json!({"at":point,"code":{"type":"string","maxLength":6},"text":text,"color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3}}),
         ),

@@ -2085,3 +2085,27 @@ Web search limit reached. Use the existing sources.	Limite de recherches web att
 Web search is disabled for this chat.	La recherche web est désactivée pour cette discussion.
 Search the web	Rechercher sur le Web
 In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	Dans l’assistant, activez Recherche web pour consulter des informations publiques avec un modèle compatible. Ouvrez une source numérotée pour vérifier les détails avant d’appliquer les modifications.
+Specified finishes	Revêtements définis
+Fitted vanity	Meuble vasque adapté
+Fit vanity	Adapter le meuble vasque
+Provisional	À confirmer
+Copy product link	Copier le lien du produit
+Clear reference	Retirer la référence
+Plank length	Longueur de lame
+Plank width	Largeur de lame
+Piece width	Largeur du carreau
+Piece height	Hauteur du carreau
+Count cut planks	Compter les lames découpées
+plank	lame
+planks	lames
+Plank	Lame
+Product sheet unavailable	Fiche produit indisponible
+Read the product sheet	Fiche produit consultée
+Choose a public PDF source from this turn’s web search.	Choisissez une source PDF publique issue de la recherche web de ce tour.
+The provider could not read this product sheet. Use the search results and label estimates.	Le fournisseur n’a pas pu lire cette fiche produit. Utilisez les résultats de la recherche et signalez les estimations.
+Sampled colour	Teinte prélevée
+Estimated appearance	Aspect estimé
+Copy sample link	Copier le lien de l’échantillon
+Product image unavailable	Image du produit indisponible
+Sampled product image	Échantillon du produit prélevé
+Allow web searches and reading public product PDFs. Open Home 3D can fetch cited images and PDFs and send a raster to your model to match finishes. Fees may apply.	Autoriser les recherches en ligne et la lecture de fiches produit PDF publiques. Pour reproduire les finitions, Open Home 3D peut télécharger les images et PDF cités et envoyer une image à votre modèle. Des frais peuvent s’appliquer.

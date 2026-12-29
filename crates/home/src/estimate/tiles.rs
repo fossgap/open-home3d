@@ -4,7 +4,7 @@
 use super::*;
 
 pub(super) fn count(rings: &[Vec<Point>], tile: [f64; 2], budget: &mut usize) -> Option<u64> {
-    grid(rings, tile, budget, false)
+    grid(rings, tile, budget, false, false)
 }
 
 /// In pattern space each grid cell is again an axis-aligned rectangle.
@@ -16,9 +16,11 @@ pub(super) fn count_mapped(
     s: &Surface,
     work: Work,
 ) -> Option<u64> {
-    let Some(map) = s.mapping else {
+    let boards = s.is_plank_floor();
+    if s.mapping.is_none() && !boards && s.product.is_none() {
         return count(&rings, tile, budget);
-    };
+    }
+    let map = s.mapping.unwrap_or_default();
     let repeat = Point::from(s.repeat.unwrap_or([1000.; 2]).map(f64::from));
     let offset = Point::from(map.offset.map(f64::from)) * repeat;
     let axis = Point::from_angle(-(map.angle as f64).to_radians());
@@ -28,15 +30,22 @@ pub(super) fn count_mapped(
         }
         *p = axis.rotate(*p - offset);
     }
-    grid(&rings, tile, budget, true)
+    grid(&rings, tile, budget, true, boards)
 }
 
-fn grid(rings: &[Vec<Point>], tile: [f64; 2], budget: &mut usize, aligned: bool) -> Option<u64> {
+fn grid(
+    rings: &[Vec<Point>],
+    tile: [f64; 2],
+    budget: &mut usize,
+    aligned: bool,
+    boards: bool,
+) -> Option<u64> {
     let (mut lo, hi) = bounds(rings.first()?.iter().copied())?;
     let size = Point::from(tile);
     if aligned {
         lo = (lo / size).floor() * size;
     }
+    let first_course = (lo.y / size.y).round() as i64;
     let rows = ceil((hi.y - lo.y) / size.y);
     let count = rings.iter().map(Vec::len).sum::<usize>();
     let cost = (rows as usize).saturating_add(count).saturating_mul(count);
@@ -74,7 +83,12 @@ fn grid(rings: &[Vec<Point>], tile: [f64; 2], budget: &mut usize, aligned: bool)
             if y < a.y || y >= b.y {
                 continue;
             }
-            let x = |t: f64| (a.x - lo.x + (b.x - a.x) * (t - a.y) / (b.y - a.y)) / size.x;
+            let shift = if boards {
+                Surface::plank_shift(first_course + row as i64)
+            } else {
+                0.
+            };
+            let x = |t: f64| (a.x - lo.x + (b.x - a.x) * (t - a.y) / (b.y - a.y)) / size.x - shift;
             crossings.push([x(y), x(y0), x(y1)]);
         }
         crossings.sort_by(|a, b| a[0].total_cmp(&b[0]));

@@ -1,7 +1,10 @@
 //! Model-facing inputs are geometry and named material patches. Only a
-//! sanitized, explicit chat attachment can supply pixels to this module.
+//! sanitized patch from a chat attachment or a cited swatch supplies pixels.
 use super::*;
-use crate::chat::Attachment;
+use crate::chat::{
+    Attachment,
+    samples::{Measured, Samples},
+};
 use home_model::furniture::{Component, Design, Material, Metrics, Sample};
 use serde::de::DeserializeOwned;
 use std::collections::BTreeSet;
@@ -18,16 +21,44 @@ struct Read {
 #[serde(deny_unknown_fields)]
 struct Measure {
     sample: Sample,
+    rows: Option<u32>,
+    across: Option<f64>,
+    #[serde(default)]
+    vertical: bool,
 }
 
-pub(super) fn measure(image: Option<&Attachment>, args: Value) -> Result<Value> {
+pub(super) fn measure(
+    image: Option<&Attachment>,
+    args: Value,
+    samples: &mut Samples,
+) -> Result<Value> {
     let query: Measure = serde_json::from_value(args).map_err(storage::err)?;
     let pixels = image
         .ok_or("Attach an image to sample a material.")?
         .pixels()?;
-    Ok(
-        json!({"average_rgb":query.sample.extract(&pixels)?.average()?,"source":"active attachment"}),
-    )
+    let patch = match query.sample {
+        Sample::Rectangle(bounds) => {
+            let rows = query.rows.unwrap_or(1);
+            let (swatch, detail) = crate::chat::samples::crop(
+                &pixels,
+                bounds,
+                query.vertical,
+                rows,
+                query.across.unwrap_or(1.),
+            )?;
+            let mut patch = Measured::local(swatch)?;
+            patch.detail = detail;
+            patch.proof.courses = rows > 1;
+            patch
+        }
+        Sample::Corners(_) if query.rows.is_some() || query.across.is_some() || query.vertical => {
+            return Err("Use a rectangular sample for a field of planks, or four corners for a single surface.".into());
+        }
+        other => Measured::local(other.extract(&pixels)?)?,
+    };
+    let mut result = samples.add(patch)?;
+    result["source"] = json!("active attachment");
+    Ok(result)
 }
 
 pub(super) fn inspect(project: &Project, level: usize, args: Value) -> Result<Value> {
@@ -174,6 +205,7 @@ pub(super) fn prepare(
     image: Option<&Attachment>,
     previous: &[Command],
     args: Value,
+    pool: &Samples,
 ) -> Result<Build> {
     let mut q: Request = serde_json::from_value(args).map_err(storage::err)?;
     let floor = base.levels.get(level).ok_or("Unknown floor.")?;
@@ -216,6 +248,15 @@ pub(super) fn prepare(
         let map = m.as_object_mut().ok_or("Expected a named material.")?;
         if map.contains_key("swatch") {
             return Err("Use sample coordinates on a chat image. Raw data is not allowed.".into());
+        }
+        if let Some(id) = map.remove("sample_id") {
+            if map.contains_key("sample") {
+                return Err("Supply sample_id or sample, not both.".into());
+            }
+            let measured = pool.get(serde_json::from_value(id).map_err(storage::err)?)?;
+            map.insert("color".into(), json!(measured.proof.rgb));
+            map.insert("swatch".into(), json!(measured.swatch));
+            samples += 1;
         }
         if let Some(sample) = map.remove("sample") {
             samples += 1;

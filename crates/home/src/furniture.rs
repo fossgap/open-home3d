@@ -3,16 +3,32 @@
 //! No external files, executable expressions or runtime model dependencies.
 mod geometry;
 mod texture;
+mod vanity;
 use crate::{exchange, scene, storage, *};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 pub use texture::{Sample, Swatch};
+pub use vanity::Vanity;
 
 const PREFIX: &str = "assembly-";
 const SOURCE: &str = "Open Home 3D · assembled furniture";
 pub const MAX_PARTS: usize = 96;
 pub const MAX_MATERIALS: usize = 16;
 pub const MAX_SWATCHES: usize = 8;
+// User imports, earlier catalogue variants and saved layouts may share assets.
+fn retire_unused(staged: &mut Project, old: &Item) {
+    let used = staged.used_assets();
+    let retired: Vec<_> = old
+        .asset_keys()
+        .filter(|key| {
+            !used.contains(key.as_str())
+                && staged.assets.get(*key).is_some_and(|a| a.source == SOURCE)
+        })
+        .collect();
+    for key in retired {
+        staged.assets.remove(key);
+    }
+}
 const MAX_TRIANGLES: usize = 32_000;
 const MAX_COPIES: usize = 256;
 const MAX_RECIPE: usize = 768 * 1024;
@@ -246,7 +262,11 @@ impl Design {
         let mut textures = Project::blank();
         for (index, material) in self.materials.iter().enumerate() {
             if let Some(part) = scene.parts.iter_mut().find(|p| p.id == index as Id + 1) {
-                part.surface = material.surface(&mut textures)?;
+                let on_drawers = self
+                    .parts
+                    .iter()
+                    .any(|c| c.shape == Shape::Drawer && c.material == material.name);
+                part.surface = material.surface(&mut textures, on_drawers)?;
             }
         }
         let bytes = exchange::gltf_with_extras(
@@ -326,6 +346,7 @@ impl Design {
                 item.group = old.group;
                 item.surface.color = old.surface.color;
                 item.surface.optics = old.surface.optics;
+                item.surface.product.clone_from(&old.surface.product);
             }
             item
         };
@@ -341,17 +362,7 @@ impl Design {
             *floor.items.iter_mut().find(|i| i.id == id).unwrap() = item;
             // A revised one-off model may no longer need its old GLB or
             // sampled map. Preserve other imports, presets and layout copies.
-            let used = staged.used_assets();
-            let retired: Vec<_> = old
-                .asset_keys()
-                .filter(|key| {
-                    !used.contains(key.as_str())
-                        && staged.assets.get(*key).is_some_and(|a| a.source == SOURCE)
-                })
-                .collect();
-            for key in retired {
-                staged.assets.remove(key);
-            }
+            retire_unused(&mut staged, old);
         } else {
             item.elevation = floor.drop_height(&item);
             floor.items.push(item);

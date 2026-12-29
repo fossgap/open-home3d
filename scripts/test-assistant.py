@@ -6,9 +6,10 @@ import json
 import os
 import subprocess as sp
 import tempfile
+import zipfile
 from pathlib import Path
 
-from chat_fixture import KEY, MODEL, READ, SOURCE, WRITE, Provider
+from chat_fixture import FINISH_SHEETS, KEY, MODEL, PRODUCT_PDF, READ, SOURCE, WRITE, Provider
 
 
 def main():
@@ -165,14 +166,73 @@ def main():
             assert researched["calls"] == 1 and "[1]" in researched["text"]
             assert researched["sources"] == [{"url": SOURCE, "title": "Furniture guide"}]
             assert researched["tokens"] == (2*37+19 if settings is env else 2*12+19)
+        sent = len(provider.requests)
+        pdf = json.loads(cli("chat", home, "private case", "--web-search", "--image", diagram, settings=responses_env))
+        assert not pdf["applied"] and not pdf["incomplete"] and home.read_bytes() == original
+        assert len(provider.requests) - sent == 8 and pdf["tokens"] == 6*12 + 19 + 23
+        assert [x["ok"] for x in pdf["tools"]] == [True, True, True, False, True]
+        assert pdf["sources"] == [{"url": PRODUCT_PDF + "#page=2", "title": "Dimensioned washstand"}]
+        spec = pdf["commands"][0]["spec"]
+        assert spec["product"]["source"] == PRODUCT_PDF + "#page=2"
+        assert spec["bowl_mm"] == [455, 285] and spec["foot_width_mm"] == 35 and spec["drawer_front_mm"] == 296
+        bad = json.loads(cli("chat", home, "sheet unavailable", "--web-search", settings=responses_env))
+        assert not bad["tools"][-1]["ok"] and not bad["commands"] and bad["tokens"] == 3*12+19+23
+        sent = len(provider.requests)
+        off = json.loads(cli("chat", home, "sheet disabled", settings=responses_env))
+        assert len(provider.requests) == sent + 2 and not off["tools"][0]["ok"]
+        print("PDF source restrictions, private document requests, reuse, unsupported and disabled reads passed.", flush=True)
         assert SOURCE in cli("consult", home, "look up sofa clearance", "--web-search")
-        assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search"}
+        assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search", "inspect_product_image"}
         combined = json.loads(cli("chat", home, "research and move sofa", "--web-search"))
         assert not combined["applied"] and combined["commands"] == [{"op": "move", "id": 23, "delta": [100, 0]}]
         assert [t["name"] for t in combined["tools"]] == ["web_search", "inspect_objects", "propose_edits"]
         assert combined["sources"] == researched["sources"] and home.read_bytes() == original
         commands = cli("interpret", home, "research and move sofa", "--web-search", expect_stderr=SOURCE)
         assert json.loads(commands) == combined["commands"] and home.read_bytes() == original
+        products = json.loads(cli("chat", home, "research and fit products", "--web-search"))
+        assert not products["incomplete"] and not products["applied"] and home.read_bytes() == original
+        assert [e["op"] for e in products["commands"]] == ["cover"] * 6 + ["fit_vanity"]
+        edit_file.write_text(json.dumps(products["commands"]))
+        fitted = root / "fitted.oh3d"
+        cli("apply", home, edit_file, fitted)
+        cli("check", fitted)
+        with zipfile.ZipFile(fitted) as archive:
+            level = json.loads(archive.read("project.json"))["levels"][0]
+        rooms = {r["id"]: r for r in level["rooms"]}
+        assert "product" not in rooms[19]["surface"]
+        for i in [20, 21]:
+            assert rooms[i]["surface"]["repeat"] == [1100, 1440]
+            assert rooms[i]["surface"]["product"]["source"] == FINISH_SHEETS["Plank data"][0]
+        vanity, = [i for i in level["items"] if i["id"] == 48]
+        assert vanity["surface"]["product"]["source"] == FINISH_SHEETS["Vanity data"][0]
+        assert vanity["width"] == 610 and home.read_bytes() == original
+        print("Multi-product search, room-scoped finishes and refitting an existing basin passed.", flush=True)
+        for args in [[], ["--web-search"]]:
+            sent = len(provider.requests)
+            invalid = json.loads(cli("chat", home, "blocked visual", *args))
+            assert len(provider.requests) == sent + 2
+            assert invalid["tools"] == [{"name": "inspect_product_image", "ok": False}]
+            assert not invalid["commands"]
+        photo = json.loads(cli("chat", home, "finish from attachment", "--image", diagram))
+        assert not photo["applied"] and not photo["incomplete"] and home.read_bytes() == original
+        assert [x["name"] for x in photo["tools"]] == ["sample_material", "apply_finishes", "fit_vanity"]
+        assert len(photo["commands"]) == 4
+        specs = [op.get("spec") or op["material"] for op in photo["commands"]]
+        assert all(0 < len(s["swatch"]["jpeg"]) <= 65536 for s in specs[:-1])
+        assert len(specs[-1]["swatch"]) == 65536
+        assert all(s["color"] == s["product"]["sample"]["rgb"] == specs[0]["color"] for s in specs)
+        assert all("source" not in s["product"]["sample"] and "sample_id" not in s for s in specs)
+        edit_file.write_text(json.dumps(photo["commands"]))
+        sampled = root / "sampled.oh3d"
+        cli("apply", home, edit_file, sampled)
+        cli("check", sampled)
+        with zipfile.ZipFile(sampled) as archive:
+            saved = json.loads(archive.read("project.json"))
+            rooms = {r["id"]: r for r in saved["levels"][0]["rooms"]}
+            assert rooms[20]["surface"]["texture"] == rooms[21]["surface"]["texture"]
+            assert rooms[20]["surface"]["product"]["sample"]["rgb"] == specs[0]["color"]
+            assert not any("private-diagram" in entry for entry in archive.namelist())
+        print("Attached sample reuse, offline replay, source restrictions and disabled vision passed.", flush=True)
         # A local project question still only needs editor tools.
         sent = len(provider.requests)
         answer = json.loads(cli("chat", home, "advice", "--web-search"))

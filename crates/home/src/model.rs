@@ -197,6 +197,12 @@ pub struct Swatch {
 pub struct Surface {
     pub color: Paint,
     pub finish: Finish,
+    /// An optional purchasing reference. Never a source of network requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product: Option<Box<crate::ProductRef>>,
+    /// Measured staggered boards, distinct from a generic wood texture.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub planks: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<String>,
     /// Additional registered textures sharing the same UV coordinates.
@@ -215,6 +221,8 @@ impl Surface {
         Self {
             color,
             finish,
+            product: None,
+            planks: false,
             texture: None,
             maps: None,
             repeat: None,
@@ -1286,6 +1294,8 @@ impl Project {
             |id: &Option<String>| id.as_ref().is_none_or(|key| self.assets.contains_key(key));
         let surface_ok = |s: &Surface| {
             s.asset_keys().all(|key| self.assets.contains_key(key))
+                && s.product.as_deref().is_none_or(crate::ProductRef::valid)
+                && (!s.planks || s.is_plank_floor())
                 && s.mapping.is_none_or(TextureMapping::valid)
                 && s.repeat
                     .is_none_or(|size| size.iter().all(|v| (1.0..=100_000.).contains(v)))

@@ -38,14 +38,21 @@ impl Sample {
             Self::Corners(c) => c,
         };
         let patch = exchange::rectify_patch(image, corners, SIDE, SIDE)?;
+        Swatch::from_rgb_patch(&patch)
+    }
+}
+impl Swatch {
+    /// Construct a fixed-size sample without importing an encoded image.
+    pub fn from_rgb_patch(patch: &RgbaImage) -> Result<Self> {
+        if patch.dimensions() != (SIDE, SIDE) {
+            return Err("Expected a 128 × 128 RGB material sample.".into());
+        }
         let mut bytes = Vec::with_capacity(BYTES);
         for p in patch.pixels() {
             bytes.extend_from_slice(&p.0[..3]);
         }
         Ok(Swatch(STANDARD.encode(bytes)))
     }
-}
-impl Swatch {
     fn bytes(&self) -> Result<Vec<u8>> {
         const ERR: &str = "Expected a 128 × 128 RGB material sample.";
         if self.0.len() != BYTES * 4 / 3 {
@@ -79,6 +86,26 @@ impl Swatch {
     }
 }
 
+/// Continuous oak on a drawer front and its matching cabinet panels.
+/// Whole cycles across the atlas tile avoid seams at the UV wrap. Grain
+/// direction remains under the component's vertical_grain control.
+fn veneer() -> RgbaImage {
+    let frequency = std::f32::consts::TAU / SIDE as f32;
+    RgbaImage::from_fn(SIDE, SIDE, |x, y| {
+        let (u, v) = (x as f32 * frequency, y as f32 * frequency);
+        let flow = v
+            + 0.052 * (u + 2. * v).sin()
+            + 0.021 * (3. * u - v).cos()
+            + 0.011 * (5. * u + 3. * v).sin();
+        let ring = (flow * 11. + 1.8 * (3. * flow + u).cos()).cos();
+        let fibre = (47. * flow + 1.6 * (9. * flow).sin() + u).sin();
+        let pores = (33. * v + (2. * u + v).sin() * 3.).cos().max(0.).powi(8);
+        let value =
+            (232. + 8. * ring + 7. * fibre + 5. * (4. * flow).cos() - 18. * pores).round() as u8;
+        Rgba([value, value, value, 255])
+    })
+}
+
 impl Material {
     pub fn paint(&self) -> Paint {
         use Finish::*;
@@ -96,7 +123,7 @@ impl Material {
         })
     }
 
-    pub(super) fn surface(&self, scratch: &mut Project) -> Result<Surface> {
+    pub(super) fn surface(&self, scratch: &mut Project, on_drawers: bool) -> Result<Surface> {
         let mut surface = Surface::new(self.paint(), Finish::Matte);
         surface.optics = Some(Optics::new(
             self.roughness.unwrap_or(self.finish.roughness()),
@@ -104,6 +131,8 @@ impl Material {
         ));
         let texture = if let Some(tile) = &self.swatch {
             Some(tile.image()?)
+        } else if on_drawers && self.finish == Finish::Oak {
+            Some(veneer())
         } else {
             // Keep texture density comparable across materials in the
             // packed atlas, including procedural patterns without a photo.

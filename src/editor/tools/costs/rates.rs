@@ -4,7 +4,7 @@ fn tile_size(ui: &mut Ui, label: &str, v: &mut f64) {
     decimal(ui, label, v, 0.1..=100_000., " mm", 2);
 }
 
-fn packet(ui: &mut Ui, rate: &mut Rate) {
+fn packet(ui: &mut Ui, rate: &mut Rate, boards: bool) {
     let litres = matches!(rate.unit, Unit::Litre | Unit::Tin);
     let pack = rate.unit == Unit::Pack;
     if litres {
@@ -39,8 +39,16 @@ fn packet(ui: &mut Ui, rate: &mut Rate) {
             rate.tile = [300.; 2];
         }
         ui.columns(if pack { 3 } else { 2 }, |cols| {
-            tile_size(&mut cols[0], "Tile width", &mut rate.tile[0]);
-            tile_size(&mut cols[1], "Tile height", &mut rate.tile[1]);
+            tile_size(
+                &mut cols[0],
+                if boards { "Plank length" } else { "Tile width" },
+                &mut rate.tile[0],
+            );
+            tile_size(
+                &mut cols[1],
+                if boards { "Plank width" } else { "Tile height" },
+                &mut rate.tile[1],
+            );
             if pack {
                 caption(&mut cols[2], "Pieces per pack");
                 let r = cols[2].add_sized(
@@ -50,12 +58,19 @@ fn packet(ui: &mut Ui, rate: &mut Rate) {
                 accessibility::field(&r, "Pieces per pack", false);
             }
         });
-        ui.checkbox(&mut rate.count_cuts, tr("Count cut tiles"))
-            .on_hover_text(tr("Clear to reuse offcuts by area."));
+        ui.checkbox(
+            &mut rate.count_cuts,
+            tr(if boards {
+                "Count cut planks"
+            } else {
+                "Count cut tiles"
+            }),
+        )
+        .on_hover_text(tr("Clear to reuse offcuts by area."));
     }
 }
 
-fn rates(ui: &mut Ui, r: &mut Rate, money: &Exchange) {
+fn rates(ui: &mut Ui, r: &mut Rate, money: &Exchange, boards: bool) {
     let linear = r.unit == Unit::Metre;
     let fields = if ui.available_width() >= 555. { 4 } else { 2 };
     let mut field = |ui: &mut Ui, index: usize| match index {
@@ -75,7 +90,13 @@ fn rates(ui: &mut Ui, r: &mut Rate, money: &Exchange) {
                         Unit::Litre,
                         Unit::Tin,
                     ],
-                    Unit::label,
+                    |unit| {
+                        if boards && unit == Unit::Tile {
+                            "Plank"
+                        } else {
+                            unit.label()
+                        }
+                    },
                 );
             }
         }
@@ -101,12 +122,12 @@ fn rates(ui: &mut Ui, r: &mut Rate, money: &Exchange) {
             }
         });
     }
-    packet(ui, r);
+    packet(ui, r, boards);
 }
 
 fn stock(ui: &mut Ui, m: &Material, s: &mut Supply, money: &Exchange) {
     section(ui, "Purchase tracking");
-    let suffix = |count| format!(" {}", unit_name(m.rate.unit, count));
+    let suffix = |count| format!(" {}", unit_name(m, m.rate.unit, count));
     let places = if matches!(m.rate.unit, Unit::Tile | Unit::Pack | Unit::Tin) {
         0
     } else {
@@ -238,14 +259,14 @@ impl Draft {
             let amount = format!(
                 "{} / {}",
                 amount(&money, m.rate.price * money.factor()),
-                unit_name(m.rate.unit, 1.)
+                unit_name(m, m.rate.unit, 1.)
             );
             if detail_row(
                 ui,
                 &material_name(m),
                 &detail,
                 &amount,
-                Some(m.surface.color),
+                Some(m.surface.representative_color()),
             ) {
                 selected = Some(key.clone());
             }
@@ -263,7 +284,8 @@ impl Draft {
         let mut reset = false;
         ui.horizontal_wrapped(|ui| {
             let (square, _) = ui.allocate_exact_size(Vec2::splat(22.), Sense::hover());
-            ui.painter().rect_filled(square, 3, rgb(m.surface.color));
+            ui.painter()
+                .rect_filled(square, 3, rgb(m.surface.representative_color()));
             ui.label(title(material_name(m)));
             ui.label(sub(colour(m)));
             if custom {
@@ -272,7 +294,7 @@ impl Draft {
                 ui.label(sub("Uses default rates"));
             }
         });
-        rates(ui, &mut r, &money);
+        rates(ui, &mut r, &money, m.surface.is_plank_floor());
         let sum = &self.summary.lines[self.indices[&LineId::Material(key.into())]];
         let amount = |v| amount(&money, v);
         let order_key = m.order_key();
@@ -284,7 +306,7 @@ impl Draft {
         if let Some(pieces) = m.pieces {
             measure.push_str(&format!(
                 "   ·   {pieces} {}",
-                unit_name(Unit::Tile, pieces as f64)
+                unit_name(m, Unit::Tile, pieces as f64)
             ));
         }
         if let Some(litres) = m.litres {
@@ -294,7 +316,7 @@ impl Draft {
             measure.push_str(&format!(
                 "   ·   {} {}",
                 quantity(m.quantity),
-                unit_name(m.rate.unit, m.quantity)
+                unit_name(m, m.rate.unit, m.quantity)
             ));
         }
         pair(
@@ -412,7 +434,10 @@ impl Draft {
                 let expanded = self.expanded.contains(key);
                 let mut detail = format!("{}   ·   {}", colour(m), net(m));
                 if let Some(q) = m.pieces {
-                    detail.push_str(&format!("   ·   {q} {}", unit_name(Unit::Tile, q as f64)));
+                    detail.push_str(&format!(
+                        "   ·   {q} {}",
+                        unit_name(m, Unit::Tile, q as f64)
+                    ));
                 }
                 if let Some(litres) = m.litres {
                     detail.push_str(&format!("   ·   {litres:.2} L"));
@@ -424,7 +449,7 @@ impl Draft {
                     &caption,
                     &detail,
                     &total,
-                    Some(m.surface.color),
+                    Some(m.surface.representative_color()),
                     Some(expanded),
                 ) {
                     toggle = Some(key.clone());
@@ -470,7 +495,7 @@ impl Draft {
                     };
                     let pieces = u
                         .pieces
-                        .map(|q| format!("{q} {}   ·   ", unit_name(Unit::Tile, q as f64)))
+                        .map(|q| format!("{q} {}   ·   ", unit_name(m, Unit::Tile, q as f64)))
                         .unwrap_or_default();
                     ui.horizontal(|ui| {
                         if ui.available_width() > 440. {

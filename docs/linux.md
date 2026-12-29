@@ -104,6 +104,14 @@ python3 scripts/test-packages.py dist
 
 The editor locates the worker at `libexec/open-home3d/oh3d-sheets` within the installed prefix. It passes document bytes on standard input and receives a page count and a PNG up to 2,048 pixels on the long side. A new process handles each request with [Linux resource limits](https://man7.org/linux/man-pages/man2/getrlimit.2.html) of 20 CPU seconds, 1.5 GiB of address space and 48 MiB of file output. The original document stays in the project for future page changes. Input files are limited to 48 MiB. On failure, the editor keeps the previous tracing layer.
 
+For development, run the following command at the repository root to place the companion alongside Cargo’s debug and release builds.
+
+```sh
+cargo build --manifest-path crates/page-reader/Cargo.toml --release --locked --target-dir target/pdf
+```
+
+The Assistant only uses this companion or the installed reader to sample a cited PDF. It passes a single page number and the PDF without inheriting the editor’s environment. The project saves the measured patch and the public source reference. Opening a saved home does not contact the supplier.
+
 ### Link against older system libraries
 
 A build on a recent rolling distribution can require a much newer glibc than its users have. This x86-64 procedure uses Rust 1.92 or newer for the plan reader and stages libraries from the signed Debian 12 package index under `target/` for the final link. It needs `gpgv`, `debian-archive-keyring`, `dpkg-deb` and `curl`. No library is installed into the host. The generated Debian dependency uses the highest glibc symbol version in the resulting executable.

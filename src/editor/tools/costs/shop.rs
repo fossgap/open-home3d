@@ -215,14 +215,14 @@ fn line_detail(line: &Line, p: &Project, e: &Estimate, include_status: bool) -> 
                 parts.push(tr("No price").into());
             }
             if line.needed() > 1e-8 {
-                let unit = unit_name(m.rate.unit, line.needed());
+                let unit = unit_name(m, m.rate.unit, line.needed());
                 parts.push(format!(
                     "{} {} {unit}",
                     tr("To buy"),
                     quantity(line.needed())
                 ));
             } else {
-                let unit = unit_name(m.rate.unit, line.quantity);
+                let unit = unit_name(m, m.rate.unit, line.quantity);
                 parts.push(format!("{} {unit}", quantity(line.quantity)));
             }
             if line.outstanding() > 0. && line.needed() <= 1e-8 {
@@ -481,7 +481,7 @@ impl Draft {
                                         &name,
                                         &detail,
                                         &price,
-                                        material.map(|m| m.surface.color),
+                                        material.map(|m| m.surface.representative_color()),
                                     )
                                 },
                             );

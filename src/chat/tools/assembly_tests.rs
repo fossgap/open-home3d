@@ -308,3 +308,128 @@ fn revising_a_resized_one_off_retires_just_its_own_unused_generated_assets() {
             .is_none()
     );
 }
+
+#[test]
+fn one_attached_patch_can_finish_a_whole_room_and_a_vanity_without_resending_texels() {
+    let mut p = Project::blank();
+    Command::AddRoom {
+        a: Point::ZERO,
+        b: pt(4500., 3200.),
+    }
+    .apply(&mut p, 0)
+    .unwrap();
+    let room = p.levels[0].rooms[0].id;
+    let id = p.add_item(0, "twin-basin", pt(1050., 580.)).unwrap();
+    let original = p.clone();
+    let mut ws = workspace(&p);
+    let images = [picture(), picture()];
+    ws.images = &images;
+    let measured = ws
+        .call(
+            "sample_material",
+            r#"{"image":2,"sample":[0.56,0.64,0.90,0.85]}"#,
+        )
+        .unwrap();
+    assert_eq!(measured["sample_id"], 1);
+    assert_eq!(measured["average_rgb"], json!([204, 161, 125]));
+    let floor = json!({"target":"floor","ids":[room],"finish":"oak","product":"Pale","size_mm":[900,160],
+        "sample_id":1,"color":[1,2,3]});
+    let args = json!({"finishes":[floor]}).to_string();
+    let report = ws.call("apply_finishes", &args).unwrap();
+    let proof = &report["products"]["checked"][0]["material"];
+    assert_eq!(proof["color"], measured["average_rgb"]);
+    assert_eq!(proof["sampled"], true);
+    assert_eq!(proof["has_source"], false);
+    assert!(!report.to_string().contains("swatch"));
+    let fixture = ws
+        .call(
+            "fit_vanity",
+            &json!({
+                "id":id,"product":"Ash","sample_id":1,"finish":"oak","drawer_rows":2,"basins":2,
+                "cabinet_mm":[1200,460,640],"top_mm":[1210,470,20],"feet_mm":240
+            })
+            .to_string(),
+        )
+        .unwrap();
+    assert_eq!(
+        fixture["products"]["checked"][0]["cabinet_rgb"],
+        measured["average_rgb"]
+    );
+    let mut piece = console();
+    piece["materials"][1] = json!({"name":"birch","finish":"oak","sample_id":1});
+    piece["room"] = json!(room);
+    let built = ws.call("build_furniture", &piece.to_string()).unwrap();
+    let placed = built["furniture"]["id"].as_u64().unwrap();
+    let preview = &ws.proposal.as_ref().unwrap().ready.draft;
+    let level = &preview.levels[0];
+    assert_eq!(
+        level.room(room).unwrap().surface.representative_color(),
+        [204, 161, 125]
+    );
+    for item in [level.item(id).unwrap(), level.item(placed).unwrap()] {
+        let design = Design::read(preview, item).unwrap();
+        assert!(design.materials.iter().any(|m| {
+            m.swatch
+                .as_ref()
+                .is_some_and(|s| s.average().unwrap() == [204, 161, 125])
+        }));
+    }
+    assert_eq!(p, original);
+    // A follow-up has no sample handles or pictures. An exact pending
+    // finish can be retained when only the physical dimensions change.
+    let mut revision = workspace(&p);
+    revision.proposal = ws.proposal.take();
+    let mut resize = json!({"finishes":[{"target":"floor","ids":[room],"finish":"oak",
+        "product":"Pale","size_mm":[980,170]}]});
+    let revised = revision
+        .call("apply_finishes", &resize.to_string())
+        .unwrap();
+    let measured_floor = &revised["products"]["checked"][0]["material"];
+    assert_eq!(measured_floor["color"], measured["average_rgb"]);
+    assert_eq!(measured_floor["sampled"], true);
+    assert_eq!(measured_floor["piece_mm"], json!([980., 170.]));
+    let vanity = json!({"id":id,"product":"Ash","finish":"oak","drawer_rows":2,"basins":2,
+        "cabinet_mm":[1200,460,650],"top_mm":[1210,470,20],"feet_mm":230});
+    let revised = revision.call("fit_vanity", &vanity.to_string()).unwrap();
+    assert_eq!(
+        revised["products"]["checked"][0]["cabinet_rgb"],
+        measured["average_rgb"]
+    );
+    assert_eq!(revised["products"]["checked"][0]["sampled"], true);
+    assert!(revision.call("apply_finishes", &args).is_err());
+    resize["replace"] = json!(true);
+    assert!(
+        revision
+            .call("apply_finishes", &resize.to_string())
+            .is_err()
+    );
+    resize["replace"] = json!(false);
+    resize["finishes"][0]["product"] = json!("Another finish");
+    assert!(
+        revision
+            .call("apply_finishes", &resize.to_string())
+            .is_err()
+    );
+    resize["finishes"][0]["product"] = json!("Pale");
+    resize["finishes"][0]["color"] = json!([54, 22, 12]);
+    let manual = revision
+        .call("apply_finishes", &resize.to_string())
+        .unwrap();
+    assert_eq!(
+        manual["products"]["checked"][0]["material"]["sampled"],
+        false
+    );
+    // IDs expire, and an external model cannot substitute bytes or paths.
+    let mut fresh = workspace(&p);
+    fresh.images = &images;
+    assert!(fresh.call("apply_finishes", &args).is_err());
+    assert!(fresh.call("build_furniture", &piece.to_string()).is_err());
+    for name in ["swatch", "url", "source", "sample"] {
+        let mut bad = floor.clone();
+        bad[name] = json!("https://example.org/image");
+        assert!(
+            ws.call("apply_finishes", &json!({"finishes":[bad]}).to_string())
+                .is_err()
+        );
+    }
+}

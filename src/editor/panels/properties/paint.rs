@@ -12,14 +12,24 @@ pub(super) enum Edit {
     Angle(f32),
     Offset(usize, f32),
     Repeat(usize, f32),
+    Piece(usize, f64),
+    ForgetProduct,
     Reset,
     Remove(MapChannel),
 }
 impl Edit {
     pub fn apply(self, s: &mut Surface) {
         match self {
-            Self::Finish(finish) => *s = Surface::new(s.color, finish),
-            Self::Colour(color) => s.color = color,
+            Self::Finish(finish) => *s = Surface::new(s.representative_color(), finish),
+            Self::Colour(color) => {
+                if color != s.color
+                    && let Some(product) = s.product.as_mut()
+                    && product.sample.is_some()
+                {
+                    product.provisional = true;
+                }
+                s.color = color;
+            }
             Self::Roughness(v) => s.optics = Some(Optics::new(v, s.metallic())),
             Self::Metallic(v) => s.optics = Some(Optics::new(s.roughness(), v)),
             Self::Angle(_) | Self::Offset(_, _) => {
@@ -32,6 +42,17 @@ impl Edit {
                 s.mapping = (m != TextureMapping::default()).then_some(m);
             }
             Self::Repeat(axis, value) => s.repeat.get_or_insert([1000.; 2])[axis] = value,
+            Self::Piece(axis, value) => {
+                if let Some(mut size) = s.piece_size() {
+                    size[axis] = value;
+                    if s.set_piece_size(size).is_ok()
+                        && let Some(product) = &mut s.product
+                    {
+                        product.provisional = true;
+                    }
+                }
+            }
+            Self::ForgetProduct => s.product = None,
             Self::Reset => {
                 s.optics = None;
                 s.mapping = None;
@@ -118,6 +139,58 @@ pub(super) fn picker(
     });
     let same_color = surfaces.iter().all(|other| other.color == s.color);
     let mut edit = None;
+    if let Some(product) = &s.product
+        && surfaces.iter().all(|other| other.product == s.product)
+    {
+        ui.add(egui::Label::new(egui::RichText::new(&product.name).strong()).wrap());
+        if let Some(measurement) = &product.sample {
+            ui.horizontal_wrapped(|ui| {
+                let [r, g, b] = measurement.rgb;
+                let (patch, _) = ui.allocate_exact_size(Vec2::splat(18.), Sense::hover());
+                ui.painter().rect_filled(patch, 3, rgb(measurement.rgb));
+                ui.label(sub(format!(
+                    "{} · #{r:02X}{g:02X}{b:02X}",
+                    tr("Sampled colour")
+                )));
+                if let Some(label) = &measurement.label {
+                    ui.label(sub(label));
+                }
+                if let Some(page) = measurement.page {
+                    ui.label(sub(format!("{} {page}", tr("Page"))));
+                }
+                if let Some(url) = &measurement.source
+                    && Some(url) != product.source.as_ref()
+                    && ui
+                        .small_button(tr("Copy sample link"))
+                        .on_hover_text(url)
+                        .clicked()
+                {
+                    ui.ctx().copy_text(url.clone());
+                }
+            });
+        } else {
+            ui.label(sub("Estimated appearance"));
+        }
+        ui.horizontal_wrapped(|ui| {
+            if product.provisional {
+                ui.label(sub("Provisional"));
+            }
+            if let Some(mm) = product.thickness_mm {
+                ui.label(sub(format!("{} · {mm} mm", tr("Thickness"))));
+            }
+            if let Some(url) = &product.source
+                && ui
+                    .small_button(tr("Copy product link"))
+                    .on_hover_text(url)
+                    .clicked()
+            {
+                ui.ctx().copy_text(url.clone());
+            }
+            if ui.small_button(tr("Clear reference")).clicked() {
+                edit = Some(Edit::ForgetProduct);
+            }
+        });
+    }
     ui.horizontal(|ui| {
         if tint_only {
             ui.label(tr("Tint"));
@@ -207,6 +280,41 @@ pub(super) fn picker(
                 }
             }
         });
+    }
+    edit
+}
+
+pub(super) fn measured(s: &Surface) -> bool {
+    s.is_plank_floor() || s.product.is_some() && s.piece_size().is_some()
+}
+
+pub(super) fn piece_size(ui: &mut Ui, surfaces: &[&Surface], imp: bool) -> Option<Edit> {
+    let boards = surfaces[0].is_plank_floor();
+    let mut edit = None;
+    let labels = if boards {
+        ["Plank length", "Plank width"]
+    } else {
+        ["Piece width", "Piece height"]
+    };
+    for (axis, label) in labels.into_iter().enumerate() {
+        let axis_limit = surfaces
+            .iter()
+            .map(|s| {
+                let [x, y] = s.finish.tiles().unwrap_or([1, 8]);
+                100_000. / f64::from([x, y][axis])
+            })
+            .fold(100_000., f64::min);
+        if let Some(value) = quantity(
+            ui,
+            label,
+            surfaces
+                .iter()
+                .filter_map(|s| s.piece_size().map(|p| p[axis])),
+            1.0..=axis_limit,
+            common::Unit::Length(imp),
+        ) {
+            edit = Some(Edit::Piece(axis, value));
+        }
     }
     edit
 }

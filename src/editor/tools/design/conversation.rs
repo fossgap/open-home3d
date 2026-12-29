@@ -12,6 +12,7 @@ use std::sync::{
 };
 mod archive;
 mod citations;
+mod finishes;
 mod images;
 mod live;
 mod piece;
@@ -200,6 +201,7 @@ pub(super) struct Chat {
     pending: Option<Pending>,
     frames: VecDeque<chat::Snapshot>,
     piece: Option<piece::Piece>,
+    materials: finishes::Textures,
     hide_live: bool,
     details: bool,
     original: Option<Project>,
@@ -218,6 +220,7 @@ impl Chat {
 
     pub(super) fn reviewed(&mut self, apply: bool, count: usize) {
         self.piece = None;
+        self.materials.clear();
         self.original = None;
         self.details = false;
         self.pending = None;

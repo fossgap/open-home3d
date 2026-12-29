@@ -32,7 +32,7 @@ parser.add_argument("binary", type=Path, nargs="?", default=Path("target/release
 parser.add_argument("--out", type=Path, default=Path("target/desktop-tests"))
 parser.add_argument("--cold", action="store_true",
                     help="Start with a temporary empty driver cache for this invocation.")
-tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_web", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "attachments", "chat_sheets", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
+tests = ["example", "menus", "library", "batch", "batch_arch", "rectangle", "filefilter", "picture", "visibility", "visitor", "handles", "rulers", "graphics", "systemfonts", "lettering", "measured", "insert", "openings", "slabs", "treads", "clipboard", "architecture", "fittings", "inspector", "finishes", "surfaces", "maps", "trim", "blueprint", "ink", "pages", "editing", "history", "layouts", "styles", "chat", "chat_web", "chat_live", "chat_continue", "furniture_chat", "furniture_set", "finish_chat", "attachments", "chat_sheets", "chat_storage", "chat_retry", "provider", "profiles", "commands", "agent", "live", "recovery", "readonly", "concurrent", "model", "outputs", "exchange", "photo", "multiview", "depth", "panorama", "preview", "movie", "cameras", "navigation", "dense", "duplex", "structure", "cabinet", "support", "project", "costs", "shopping", "localprices", "priceranges", "sheets", "help", "locale", "migration"]
 parser.add_argument("--test", action="append", choices=["all", "language", *tests],
                     help="Run a case. Repeat for a group, or omit to run the full suite.")
 args = parser.parse_args()
@@ -1688,10 +1688,17 @@ def exercise_chat(root):
     original = path.read_bytes()
     with Provider() as provider, provider.configured(), editor("chat", path) as window:
         window.click(1171, 26)
-        window.shot("chat-welcome")
+        # On software Vulkan the checkbox background can precede the
+        # label and its input region by several frames.
+        def ink(im, left, right):
+            return sum(im.getpixel((x, y))[0] < 145 for x in range(left, right)
+                       for y in range(835, 849))
+
+        window.wait_for("chat-welcome", lambda im: ink(im, 30, 88) > 60)
         assert not provider.requests and not provider.listed
         assert not list(root.glob("home3d-*/live.sock"))
         window.click(19, 842)  # Read only
+        window.wait_for("chat-locked", lambda im: ink(im, 12, 26) > 8)
         submit_chat(window, "advice")
         window.shot("chat-advice")
         assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ
@@ -1709,8 +1716,7 @@ def exercise_chat(root):
         assert provider.requests[-1]["messages"][-1]["role"] == "tool"
         submit_chat(window, "paint it")
         time.sleep(0.3)
-        revised = window.shot("chat-revised")
-        assert chat_preview(revised)
+        window.wait_for("chat-revised", chat_preview)
         assert len(provider.requests[-1]["messages"]) >= 10
         assert path.read_bytes() == original
         window.click(344, 125)
@@ -1723,7 +1729,7 @@ def exercise_chat(root):
         window.wait_for("chat-approve-first", chat_preview)
         submit_chat(window, "Keep that move and make it teal.")
         time.sleep(0.3)
-        window.shot("chat-approve-both")
+        window.wait_for("chat-approve-both", chat_preview)
         assert read(path) == before
         window.click(44, 160)
         window.key("ctrl+s")
@@ -1777,7 +1783,9 @@ def exercise_chat_web(root):
     with Provider() as provider, provider.configured(), patch.dict(os.environ, PATH=str(root)+os.pathsep+os.environ["PATH"]):
         with editor("research", path) as window:
             window.click(1171, 26)
-            time.sleep(.45)
+            window.wait_for("web-ready", lambda im: im.getpixel((19, 842))[0] < 245)
+            window.move(19, 842)
+            time.sleep(.25)
             window.click(19, 842)   # Read only
             web_search(window)
             window.shot("web-enabled")
@@ -1786,7 +1794,7 @@ def exercise_chat_web(root):
             time.sleep(.8)
             window.shot("web-sources")
             assert len(provider.requests) == 3, (provider.errors, len(provider.requests))
-            assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search"}
+            assert {t["function"]["name"] for t in provider.requests[-1]["tools"]} == READ | {"web_search", "inspect_product_image"}
             assert not opened.exists()
             window.click(319, 402)  # Inline marker
             window.click(83, 452)   # Source title
@@ -1824,6 +1832,23 @@ def exercise_chat_web(root):
             window.key("ctrl+z")
             window.key("ctrl+s")
             assert next(i for i in read(path)["items"] if i["id"] == 23)["pos"] == [655, 1850]
+            # A researched floor, four room faces and a refitted basin must
+            # apply together and disappear together on one Undo.
+            before = read(path)
+            submit_chat(window, "research and fit products")
+            window.wait_for("products-preview", chat_preview)
+            assert read(path) == before
+            window.click(42, 159)
+            window.key("ctrl+s")
+            fitted = read(path)
+            rooms = {r["id"]: r for r in fitted["rooms"]}
+            assert rooms[20]["surface"]["product"]["name"] == "Light oak"
+            assert len(rooms[21]["wall_finishes"]) == 4
+            assert next(i for i in fitted["items"] if i["id"] == 48)["name"] == "Ash vanity"
+            window.shot("products-applied")
+            window.key("ctrl+z")
+            window.key("ctrl+s")
+            assert read(path) == before
             # Hold the isolated provider request. Stop must cancel it before
             # any result reaches the model or the approved project.
             sent = len(provider.requests)
@@ -1923,10 +1948,19 @@ def exercise_chat_continue(root):
     with Provider() as provider, provider.configured(), editor("chat-continue", path) as window:
         window.click(1171, 26)
         submit_chat(window, "stall after edit")
-        window.wait_for("chat-incomplete", chat_preview)
+        partial = window.wait_for("chat-incomplete", chat_preview)
         assert read(path) == before
         window.click(43, 417)
-        window.wait_for("chat-continued", lambda frame: len(provider.requests) == 6 and chat_preview(frame))
+
+        def completed(frame):
+            # The provider can finish while the old partial preview is still
+            # displayed. Wait for the new title as well as an enabled Apply.
+            title = (12, 108, 198, 144)
+            delta = ImageChops.difference(partial.crop(title), frame.crop(title))
+            return (len(provider.requests) == 6 and chat_preview(frame)
+                    and sum(ImageStat.Stat(delta).mean) > 8)
+
+        window.wait_for("chat-continued", completed)
         assert provider.requests[-1]["messages"][3]["content"].startswith("Continue the original")
         assert read(path) == before
         window.click(44, 160)
@@ -2190,6 +2224,49 @@ def exercise_chat_retry(root):
         files = list(folder.rglob("*.jsonl"))
         assert len(files) == 2 and all(b"largest room" in r.read_bytes() for r in files)
         assert len(provider.requests) == 2
+
+
+def exercise_finish_chat(root):
+    """Review a sampled finish, apply the entire schedule, save and undo once."""
+    path = root / "finishes.oh3d"
+    sp.run([binary, "example", path], check=True)
+    original, starting = path.read_bytes(), read(path)
+    photo = root / "private-diagram.png"
+    color = (183, 142, 113)
+    Image.new("RGB", (240, 180), color).save(photo)
+    with Provider() as provider, provider.configured(), editor("finish-chat", path) as window:
+        window.click(1171, 26)
+        window.click(294, 842)
+        window.wait_file_field("finish-image")
+        xdo("type", "--delay", "18", str(photo))
+        window.key("Return")
+        submit_chat(window, "finish from attachment")
+        window.wait_for("finish-preview", chat_preview)
+        time.sleep(0.65)
+        card = window.shot("finish-card")
+        assert path.read_bytes() == original and len(provider.requests) == 4
+        # The supplied pixels should be visible in the compact approval summary.
+        def is_sample(x, y):
+            return max(abs(a - b) for a, b in zip(card.getpixel((x, y)), color)) < 4
+
+        assert sum(is_sample(x, y) for x in range(10, 100, 2)
+                   for y in range(280, 735, 2)) > 100
+        window.click(341, 124)
+        window.shot("finish-details")
+        window.click(344, 124)
+        window.click(42, 159)
+        window.key("ctrl+s")
+        saved = read(path)
+        rooms = {r["id"]: r for r in saved["rooms"]}
+        item = next(i for i in saved["items"] if i["id"] == 48)
+        assert rooms[20]["surface"]["texture"] == rooms[21]["surface"]["texture"]
+        for surface in (rooms[20]["surface"], rooms[21]["wall_finishes"]["10"], item["surface"]):
+            assert surface["product"]["sample"] == {"rgb": list(color)}
+        window.key("Escape")
+        window.key("ctrl+z")
+        window.key("ctrl+s")
+        assert read(path) == starting
+        assert len(provider.requests) == 4
 
 
 def exercise_furniture_chat(root):
@@ -4163,11 +4240,14 @@ def exercise_priceranges(root):
             window.click(1008, 205)
             window.shot("remembered-range")
             xdo("windowsize", window.id, 670, 500)
-            time.sleep(.75)
-            setup = window.shot("remembered-range-compact")
+            def search_rows(image):
+                return [y for y in range(285, 395) if image.getpixel((44, y)) == (30, 93, 196)]
+
+            setup = window.wait_for("remembered-range-compact",
+                                    lambda image: image.size == (670, 500) and bool(search_rows(image)))
             assert len(shop.requests) == 18
             shop.hits.clear()
-            rows = [y for y in range(285, 395) if setup.getpixel((44, y)) == (30, 93, 196)]
+            rows = search_rows(setup)
             assert len(rows) >= 29, rows  # Search prices must fit above the sticky footer.
             window.click(76, (rows[0] + rows[-1]) // 2)
             wait_for_price_batches(shop, 24)

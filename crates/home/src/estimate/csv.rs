@@ -138,7 +138,7 @@ pub fn shopping(p: &Project) -> String {
             LineId::Material(key) => &estimate.materials[key],
         };
         let r = &m.rate;
-        let [red, green, blue] = m.surface.color;
+        let [red, green, blue] = m.surface.representative_color();
         let common = [
             (1, quote(&m.name)),
             (10, m.work.label().into()),
@@ -185,7 +185,15 @@ pub fn shopping(p: &Project) -> String {
         cells.extend([
             (13, format!("{:.6}", m.area)),
             (14, r.waste.to_string()),
-            (18, r.unit.label().into()),
+            (
+                18,
+                if m.surface.is_plank_floor() && r.unit == Unit::Tile {
+                    "Plank"
+                } else {
+                    r.unit.label()
+                }
+                .into(),
+            ),
             (
                 if m.profile.is_some() { 29 } else { 20 },
                 unit_price(r.labour * factor),

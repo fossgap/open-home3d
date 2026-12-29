@@ -4,9 +4,10 @@ mod assembly;
 #[cfg(test)]
 mod assembly_tests;
 mod definitions;
+mod finishes;
 mod inspect;
 mod sheets;
-pub(super) use definitions::{schema, web_search};
+pub(super) use definitions::{inspect_product_image, read_product_sheet, schema, web_search};
 use home_model::{
     assistant::{self, Layout, Suggestion},
     *,
@@ -44,6 +45,8 @@ pub(super) fn writes(name: &str) -> bool {
     matches!(
         name,
         "propose_edits"
+            | "apply_finishes"
+            | "fit_vanity"
             | "plan_layout"
             | "create_apartment"
             | "draw_measured_plan"
@@ -60,6 +63,8 @@ pub(super) fn writes(name: &str) -> bool {
 
 pub struct Workspace<'a> {
     pub images: &'a [super::Attachment],
+    pub(super) sources: Vec<super::search::Source>,
+    pub(super) samples: super::samples::Samples,
     pub project: &'a Project,
     pub level: usize,
     pub selection: &'a [Id],
@@ -228,7 +233,7 @@ impl Workspace<'_> {
                 let floor = current.levels.get(self.level).ok_or("Unknown level.")?;
                 return self.views.inspect(image, index + 1, args, floor);
             }
-            "sample_material" => return assembly::measure(image, args),
+            "sample_material" => return assembly::measure(image, args, &mut self.samples),
             "inspect_furniture" => return assembly::inspect(current, self.level, args),
             "get_project" | "inspect_objects" | "list_catalog" | "get_estimate" => {
                 return inspect::call(
@@ -259,11 +264,25 @@ impl Workspace<'_> {
             serde_json::from_value(obj.remove("replace").unwrap_or(Value::Bool(false)))
                 .map_err(storage::err)?;
         let base = if replace { self.project } else { current };
+        let preview = if replace { &[][..] } else { previous };
         let mut plan = None;
         let mut survey = None;
         let mut built = None;
         let mut amend = None;
         let edits = match name {
+            "apply_finishes" => finishes::finishes(
+                &base.levels[self.level],
+                args,
+                &self.sources,
+                &self.samples,
+                preview,
+            )?,
+            "fit_vanity" => vec![finishes::vanity(
+                args,
+                &self.sources,
+                &self.samples,
+                preview,
+            )?],
             "propose_edits" => {
                 let edits = serde_json::from_value::<Batch>(args)
                     .map_err(storage::err)?
@@ -276,11 +295,19 @@ impl Workspace<'_> {
                         "Use the dedicated build_furniture tool for custom geometry.".into(),
                     );
                 }
+                if edits
+                    .iter()
+                    .any(|e| matches!(e, Command::Cover { .. } | Command::FitVanity { .. }))
+                {
+                    return Err(
+                        "Use apply_finishes or fit_vanity for product specifications.".into(),
+                    );
+                }
                 edits
             }
             "build_furniture" => {
-                let prev = if replace { &[][..] } else { previous };
-                let build = assembly::prepare(base, self.level, image, prev, args)?;
+                let build =
+                    assembly::prepare(base, self.level, image, preview, args, &self.samples)?;
                 amend = build.amend;
                 built = Some((build.id, build.metrics));
                 vec![build.command]
@@ -363,15 +390,21 @@ impl Workspace<'_> {
         } else {
             Vec::new()
         };
+        let new_count = edits.len();
+        if append && matches!(name, "apply_finishes" | "fit_vanity") {
+            finishes::supersede(&mut combined, &edits);
+        }
         if let Some(index) = amend {
             combined.splice(index..=index, edits);
         } else {
             combined.extend(edits);
         }
-        if combined
-            .iter()
-            .any(|c| matches!(c, Command::BuildFurniture { .. }))
-            && serde_json::to_vec(&combined).map_err(storage::err)?.len() >= 1024 * 1024
+        if combined.iter().any(|c| {
+            matches!(
+                c,
+                Command::BuildFurniture { .. } | Command::Cover { .. } | Command::FitVanity { .. }
+            )
+        }) && serde_json::to_vec(&combined).map_err(storage::err)?.len() >= 1024 * 1024
         {
             return Err(
                 "This preview exceeds 1 MiB. Use fewer photo samples or simplify the model.".into(),
@@ -407,6 +440,10 @@ impl Workspace<'_> {
         let mut result = json!({"status":"preview_only","requires_user_approval":true,"applied":false,
             "edits":ready.commands.len(),"created_ids_and_types":created,"estimate_eur":ready.draft.estimate().total(),
             "details":"Success. Do not send these edits again. Complete remaining work or summarize the pending preview."});
+        if matches!(name, "apply_finishes" | "fit_vanity") {
+            let first = ready.commands.len() - new_count;
+            result["products"] = finishes::report(floor, &ready.commands[first..]);
+        }
         if let Some(report) = survey {
             result["survey"] = report;
         }
@@ -529,6 +566,8 @@ mod tests {
         static STOP: AtomicBool = AtomicBool::new(false);
         Workspace {
             images: &[],
+            sources: Vec::new(),
+            samples: Default::default(),
             project: p,
             level: 0,
             selection: &[23],

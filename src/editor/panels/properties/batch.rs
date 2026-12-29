@@ -621,7 +621,9 @@ impl Editor {
             let field = match &changes[0] {
                 Change::Paint(part, edit) => {
                     let axis = match edit {
-                        paint::Edit::Repeat(i, _) | paint::Edit::Offset(i, _) => *i,
+                        paint::Edit::Repeat(i, _)
+                        | paint::Edit::Offset(i, _)
+                        | paint::Edit::Piece(i, _) => *i,
                         _ => 0,
                     };
                     format!("paint-{part:?}-{:?}-{axis}", std::mem::discriminant(edit))

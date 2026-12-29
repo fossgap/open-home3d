@@ -19,7 +19,7 @@ fn name(label: &str) -> String {
 }
 
 fn finish(s: &Surface) -> String {
-    let [r, g, b] = s.color;
+    let [r, g, b] = s.representative_color();
     format!("{} #{r:02X}{g:02X}{b:02X}", s.finish.label())
 }
 
@@ -29,17 +29,25 @@ fn material(m: &Material) -> Product {
     if let Some([depth, height]) = m.profile {
         details.push_str(&format!(", profile {depth} x {height} mm"));
     }
+    let piece = if m.surface.is_plank_floor() {
+        "plank"
+    } else {
+        "tile"
+    };
+    if let Some(mm) = m.surface.product.as_ref().and_then(|p| p.thickness_mm) {
+        details.push_str(&format!(", {mm} mm thick"));
+    }
     let [w, h] = rate.tile;
     if w > 0. && h > 0. {
-        details.push_str(&format!(", tile {w} x {h} mm"));
+        details.push_str(&format!(", {piece} {w} x {h} mm"));
     }
     let unit = match rate.unit {
         Unit::SquareMetre => "m2",
         Unit::Metre => "m",
         Unit::Litre => "litre",
-        Unit::Tile => "tile",
+        Unit::Tile => piece,
         Unit::Pack => {
-            details.push_str(&format!(", pack of {} tiles", rate.per_pack));
+            details.push_str(&format!(", pack of {} {piece}s", rate.per_pack));
             "pack"
         }
         Unit::Tin => {

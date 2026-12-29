@@ -89,32 +89,7 @@ impl Editor {
         }
         panel.review = true;
         panel.source = source;
-        panel.proposal = if source == Source::Chat
-            && ready
-                .commands
-                .iter()
-                .any(|c| matches!(c, Command::BuildFurniture { .. }))
-        {
-            // Samples are visible in the material list. A base64 dump can
-            // be hundreds of kilobytes and is neither useful nor editable here.
-            let mut shown = serde_json::to_value(&ready.commands).unwrap();
-            for entry in shown.as_array_mut().unwrap() {
-                if let Some(materials) = entry
-                    .get_mut("design")
-                    .and_then(|d| d.get_mut("materials"))
-                    .and_then(|m| m.as_array_mut())
-                {
-                    for m in materials {
-                        if let Some(sample) = m.get_mut("swatch") {
-                            *sample = serde_json::Value::String(tr("Photo sample").to_owned());
-                        }
-                    }
-                }
-            }
-            serde_json::to_string_pretty(&shown).unwrap()
-        } else {
-            serde_json::to_string_pretty(&ready.commands).unwrap()
-        };
+        panel.proposal = command_text(&ready.commands, source);
         panel.commands = ready.commands;
         panel.problem.clear();
         panel.warnings = ready.warnings;
@@ -569,6 +544,65 @@ impl Editor {
     }
 }
 
+// Chat displays a read-only inspection. All other command entry points
+// keep the exact replayable JSON, including the original patch data.
+fn command_text(commands: &[Command], source: Source) -> String {
+    if source != Source::Chat
+        || !commands.iter().any(|c| {
+            matches!(
+                c,
+                Command::BuildFurniture { .. } | Command::Cover { .. } | Command::FitVanity { .. }
+            )
+        })
+    {
+        return serde_json::to_string_pretty(commands).unwrap();
+    }
+    fn summarize(v: &mut serde_json::Value) {
+        match v {
+            serde_json::Value::Object(o) => {
+                for (key, value) in o {
+                    if key == "swatch" && !value.is_null() {
+                        *value = serde_json::Value::String(tr("Photo sample").to_owned());
+                    } else {
+                        summarize(value);
+                    }
+                }
+            }
+            serde_json::Value::Array(a) => a.iter_mut().for_each(summarize),
+            _ => (),
+        }
+    }
+    let mut shown = serde_json::to_value(commands).unwrap();
+    summarize(&mut shown);
+    serde_json::to_string_pretty(&shown).unwrap()
+}
+
+#[test]
+fn product_command_text_preserves_measurements_but_only_replay_contains_pixels() {
+    let patch =
+        home_model::furniture::Swatch::from_rgb_patch(&image::RgbaImage::new(128, 128)).unwrap();
+    let commands = vec![Command::Cover {
+        id: 21,
+        part: SurfacePart::Main,
+        material: Box::new(
+            serde_json::from_value(serde_json::json!({
+                "finish":"oak", "color":[0,0,0], "size_mm":[900,140], "swatch":patch,
+                "product":{"name":"Graphite","sample":{"rgb":[0,0,0]}}
+            }))
+            .unwrap(),
+        ),
+    }];
+    let details = command_text(&commands, Source::Chat);
+    let replay = command_text(&commands, Source::Commands);
+    assert!(details.contains("Graphite") && details.contains("900") && details.len() < 1024);
+    assert!(replay.len() > 65536);
+    let decoded: Vec<Command> = serde_json::from_str(&replay).unwrap();
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap(),
+        serde_json::to_value(commands).unwrap()
+    );
+}
+
 fn description(cmd: &Command, project: &Project, index: usize) -> String {
     let l = &project.levels[index];
     let length = |mm| length_text(mm, project.imperial);
@@ -754,6 +788,56 @@ fn description(cmd: &Command, project: &Project, index: usize) -> String {
         Command::Delete { id } => format!("{} {}", tr("Delete"), name(*id)),
         Command::TileSize { id, size } => {
             format!("{} · {} × {}", name(*id), length(size.x), length(size.y))
+        }
+        Command::Cover { id, part, material } => {
+            let mut line = match part {
+                SurfacePart::Room(room) => format!("{} · {}", name(*room), name(*id)),
+                SurfacePart::Main => name(*id),
+                _ => format!("{} · {}", name(*id), tr(&format!("{part:?}"))),
+            };
+            line.push_str(&format!(" · {}", material.product.name));
+            if let Some([a, b]) = material.size_mm {
+                line.push_str(&format!(" · {} × {}", length(a), length(b)));
+            }
+            if let Some(sample) = &material.product.sample {
+                let [r, g, b] = sample.rgb;
+                line.push_str(&format!(
+                    " · {} #{r:02X}{g:02X}{b:02X}",
+                    tr("Sampled colour")
+                ));
+            } else {
+                line.push_str(&format!(" · {}", tr("Estimated appearance")));
+            }
+            if material.product.provisional {
+                line.push_str(&format!(" · {}", tr("Provisional")));
+            }
+            line
+        }
+        Command::FitVanity { id, spec } => {
+            let [w, d, h] = spec.cabinet_mm;
+            let mut line = format!(
+                "{} → {} · {} × {} × {} · {} {}",
+                name(*id),
+                spec.product.name,
+                length(w as f64),
+                length(d as f64),
+                length(h as f64),
+                spec.drawer_rows as usize * spec.drawer_columns,
+                tr("Drawers")
+            );
+            if let Some(sample) = &spec.product.sample {
+                let [r, g, b] = sample.rgb;
+                line.push_str(&format!(
+                    " · {} #{r:02X}{g:02X}{b:02X}",
+                    tr("Sampled colour")
+                ));
+            } else {
+                line.push_str(&format!(" · {}", tr("Estimated appearance")));
+            }
+            if spec.product.provisional {
+                line.push_str(&format!(" · {}", tr("Provisional")));
+            }
+            line
         }
         Command::Keynote { code, text, .. } => format!("{code} · {text}"),
         Command::Connect { name, .. } => format!("{}   {name}", tr("Connect fixtures")),

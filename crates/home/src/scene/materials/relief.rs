@@ -4,7 +4,7 @@ use super::*;
 
 pub fn normal_map(surface: &Surface) -> Option<&'static RgbaImage> {
     let finish = surface.finish;
-    if surface.texture.is_some() || !finish.textured() {
+    if !surface.builtin_relief() {
         return None;
     }
     static CACHE: [OnceLock<RgbaImage>; Finish::ALL.len()] =

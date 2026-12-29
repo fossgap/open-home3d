@@ -158,6 +158,14 @@ impl Work {
                 result.push_str(id.as_deref().unwrap_or(""));
             }
         }
+        if let Some(product) = &s.product {
+            let sku = format!("{}\n{:?}", product.name, product.thickness_mm);
+            result.push('/');
+            result.push_str(&storage::digest(sku.as_bytes()));
+        }
+        if s.is_plank_floor() {
+            result.push_str("/boards");
+        }
         result
     }
 }
@@ -371,10 +379,15 @@ impl Project {
         let key = key(work, s, profile);
         estimate.materials.entry(key.clone()).or_insert_with(|| {
             let name = s
-                .texture
+                .product
                 .as_ref()
-                .and_then(|k| self.assets.get(k))
-                .map(|a| a.name.clone())
+                .map(|p| p.name.clone())
+                .or_else(|| {
+                    s.texture
+                        .as_ref()
+                        .and_then(|k| self.assets.get(k))
+                        .map(|a| a.name.clone())
+                })
                 .unwrap_or_else(|| s.finish.label().to_string());
             Material {
                 surface: s.clone(),
@@ -404,11 +417,7 @@ impl Project {
                     ..Default::default()
                 };
             }
-            let [u, v] = s.repeat.unwrap_or([1000.; 2]);
-            let tile = s
-                .finish
-                .tiles()
-                .map_or([0.; 2], |[x, y]| [u as f64 / x as f64, v as f64 / y as f64]);
+            let tile = s.piece_size().unwrap_or([0.; 2]);
             Rate {
                 price: match work {
                     Work::Floor => self.floor_cost,

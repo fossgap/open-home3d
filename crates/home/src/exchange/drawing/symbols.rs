@@ -169,6 +169,64 @@ impl Drawing {
     }
 }
 
+impl Drawing {
+    fn vanity(&mut self, i: &Item, design: &furniture::Design, budget: &mut usize) -> bool {
+        if let Some(deck) = design.basin_deck()
+            && deck.rotate == [-90., 0., 0.]
+            && deck.count == 1
+            && let Some([width, thickness, depth]) = deck.size
+            && let Ok(metrics) = design.metrics()
+        {
+            *budget = budget.saturating_sub(metrics.triangles.max(1));
+            // The flat panel's local Y is plan depth after its -90° tilt.
+            // Retain the actual opening contours, even on a resized vanity.
+            let scale = pt(i.width / metrics.size[0], i.depth / metrics.size[1]);
+            let axis = Point::from_angle(i.angle.to_radians());
+            let project = |v: Point| i.pos + axis.rotate((v - metrics.center()) * scale);
+            let origin = pt(
+                deck.at[0] as f64,
+                (deck.at[1] + (thickness - depth) * 0.5) as f64,
+            );
+            let size = pt(width as f64, depth as f64);
+            let rect = |start: Point, span: Point| {
+                [
+                    start,
+                    start + pt(span.x, 0.),
+                    start + span,
+                    start + pt(0., span.y),
+                ]
+                .map(project)
+            };
+            self.path(&rect(origin, size), Some([253, 253, 251]), DIM, 0.2);
+            for hole in &deck.holes {
+                let outline = hole
+                    .iter()
+                    .map(|&v| project(origin + v))
+                    .collect::<Vec<_>>();
+                self.path(&outline, Some([225, 231, 236]), DIM, 0.16);
+            }
+            for c in &design.parts {
+                let Some([w, d, _]) = c.size else { continue };
+                let start = pt(c.at[0] as f64, c.at[1] as f64);
+                let span = pt(w as f64, d as f64);
+                if c.name.starts_with("Spout ") {
+                    self.path(&rect(start, span), Some([200, 211, 220]), DIM, 0.13);
+                } else if c.name.starts_with("Drain ") {
+                    let circle = (0..=16)
+                        .map(|k| {
+                            let v = Point::from_angle(f64::from(k) * std::f64::consts::TAU / 16.);
+                            project(start + (v + Point::ONE) * 0.5 * span)
+                        })
+                        .collect::<Vec<_>>();
+                    self.path(&circle, Some([253, 253, 251]), DIM, 0.12);
+                }
+            }
+            return true;
+        }
+        false
+    }
+}
+
 /// The stored width and depth of a custom piece are its editing bounds.
 /// Project the actual triangles for print so notches and open centres
 /// reveal the floor. Bound the work on rooms with many detailed meshes.
@@ -180,6 +238,12 @@ impl Drawing {
         };
         if *budget == 0 || !furniture::Design::is_assembly(i) {
             return false;
+        }
+        let design = furniture::Design::read(p, i).ok();
+        if let Some(design) = &design
+            && self.vanity(i, design, budget)
+        {
+            return true;
         }
         let (part, warning) = scene::furniture_mesh(i, p);
         let count = part.triangle_count();
@@ -206,8 +270,7 @@ impl Drawing {
         if shapes.is_empty() || shapes.len() > 512 {
             return false;
         }
-        let color = furniture::Design::read(p, i)
-            .ok()
+        let color = design
             .and_then(|d| d.materials.first().and_then(|m| m.color))
             .unwrap_or(i.surface.color);
         for shape in shapes {

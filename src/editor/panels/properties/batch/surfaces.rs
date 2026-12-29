@@ -4,6 +4,12 @@ pub(super) fn tile_size(ui: &mut Ui, surfaces: &[&Surface], imp: bool) -> Option
     if !surfaces.iter().all(|s| s.has_pattern()) {
         return None;
     }
+    if surfaces
+        .iter()
+        .all(|s| paint::measured(s) && s.is_plank_floor() == surfaces[0].is_plank_floor())
+    {
+        return paint::piece_size(ui, surfaces, imp);
+    }
     let mut edit = None;
     ui.collapsing(tr("Pattern size"), |ui| {
         for (axis, label) in ["Tile width", "Tile height"].into_iter().enumerate() {

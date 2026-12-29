@@ -85,6 +85,21 @@ fn polygon(p: &Painter, pts: Vec<Pos2>, fill: Color, stroke: Stroke) {
     }
     p.add(Shape::closed_line(pts, stroke));
 }
+fn draw_joints<'a>(p: &Painter, map: Map, s: &Surface, rings: impl Iterator<Item = &'a [Point]>) {
+    // At a typical split-view zoom even a full-size plank can be just
+    // 6–9 pixels wide. Keep its long grain and stagger visible there.
+    let pitch = if s.is_plank_floor() { 5. } else { 10. };
+    for [a, b] in s.tile_lines(rings, pitch / f64::from(map.k)) {
+        line(
+            p,
+            map.to_px(a),
+            map.to_px(b),
+            0.7,
+            Color::from_black_alpha(32),
+        );
+    }
+}
+
 fn draw_floor(p: &Painter, map: Map, room: &Room, fill: Color, stroke: Stroke) {
     draw_surface(
         p,
@@ -410,35 +425,23 @@ impl Editor {
                 let c = if selected(room.id) {
                     LIGHT
                 } else {
-                    rgb(scene::tint(room.surface.color, [255; 3], 0.62))
+                    rgb(scene::tint(
+                        room.surface.representative_color(),
+                        [255; 3],
+                        0.62,
+                    ))
                 };
                 let stroke = Stroke::new(1.0_f32, DIVIDER);
                 let cuts = self.scene.through_cuts();
                 if !room.floor_hidden && cuts.has_shafts(l) {
                     for plate in cuts.plates(l, room, false, &[]) {
                         draw_surface(p, map, plate.rings(), Some(plate.triangles()), c, stroke);
-                        for [a, b] in room.surface.tile_lines(plate.rings(), 10. / map.k as f64) {
-                            line(
-                                p,
-                                map.to_px(a),
-                                map.to_px(b),
-                                0.7,
-                                Color::from_black_alpha(32),
-                            );
-                        }
+                        draw_joints(p, map, &room.surface, plate.rings());
                     }
                 } else {
                     draw_floor(p, map, room, c, stroke);
                     if !room.floor_hidden {
-                        for [a, b] in room.surface.tile_lines(room.rings(), 10. / map.k as f64) {
-                            line(
-                                p,
-                                map.to_px(a),
-                                map.to_px(b),
-                                0.7,
-                                Color::from_black_alpha(32),
-                            );
-                        }
+                        draw_joints(p, map, &room.surface, room.rings());
                     }
                 }
             }
@@ -476,14 +479,17 @@ impl Editor {
                     flush(&mut footprints);
                     p.add(Shape::closed_line(
                         points.to_vec(),
-                        Stroke::new(1.5_f32, rgb(scene::shade(item.surface.color, 0.82))),
+                        Stroke::new(
+                            1.5_f32,
+                            rgb(scene::shade(item.surface.representative_color(), 0.82)),
+                        ),
                     ));
                     continue;
                 }
                 let width = map.k * item.width as f32;
                 if (width < 8. || l.items.len() > 600 && width < 24.) && !selected(item.id) {
                     let base = footprints.vertices.len() as u32;
-                    let outline = rgb(scene::shade(item.surface.color, 0.65));
+                    let outline = rgb(scene::shade(item.surface.representative_color(), 0.65));
                     let u = (points[1] - points[0]).normalized() * 0.72;
                     let v = (points[3] - points[0]).normalized() * 0.72;
                     let inset = [u + v, v - u, -u - v, u - v];
@@ -496,7 +502,10 @@ impl Editor {
                         .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
                     if detailed {
                         for (point, offset) in points.into_iter().zip(inset) {
-                            footprints.colored_vertex(point + offset, rgb(item.surface.color));
+                            footprints.colored_vertex(
+                                point + offset,
+                                rgb(item.surface.representative_color()),
+                            );
                         }
                         footprints.indices.extend([
                             base + 4,
@@ -1155,7 +1164,11 @@ pub(in crate::editor) fn room_preview(
         &canvas,
         map,
         room,
-        rgb(scene::tint(room.surface.color, [255; 3], 0.50)),
+        rgb(scene::tint(
+            room.surface.representative_color(),
+            [255; 3],
+            0.50,
+        )),
         Stroke::new(1.0_f32, DIVIDER),
     );
     preview_items(&canvas, map, home, items, cache);
@@ -1181,7 +1194,7 @@ fn preview_items(
         if map.k * (item.width as f32) < 3. || items.len() > 120 {
             p.add(Shape::convex_polygon(
                 points.into(),
-                rgb(item.surface.color),
+                rgb(item.surface.representative_color()),
                 Stroke::NONE,
             ));
         } else {
@@ -1251,7 +1264,11 @@ pub(in crate::editor) fn floor_preview(
         k: ((r.width() - 9.) / size.x).min((r.height() - 9.) / size.y),
     };
     for room in rooms {
-        let color = rgb(scene::tint(room.surface.color, [255; 3], 0.55));
+        let color = rgb(scene::tint(
+            room.surface.representative_color(),
+            [255; 3],
+            0.55,
+        ));
         draw_floor(&p, map, room, color, Stroke::new(1.0_f32, DIVIDER));
     }
     preview_items(&p, map, home, items, cache);

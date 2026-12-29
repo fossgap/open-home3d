@@ -12,6 +12,7 @@ KEY = "test-key-not-a-real-credential"
 MODEL = "fixture-chat"
 READ = {"get_project", "inspect_objects", "get_estimate", "list_catalog", "inspect_furniture", "review_drawing"}
 WRITE = {
+    "apply_finishes", "fit_vanity",
     "draw_plan", "draw_measured_plan", "adjust_openings", "draw_outdoor", "install_fixtures", "draw_connections",
     "correct_drawing", "create_apartment", "plan_layout", "describe_edit", "propose_edits", "build_furniture",
 }
@@ -159,6 +160,12 @@ def user_text(message, responses=False):
 
 SOURCE = "https://design.example/sofa?variant=oak"
 LOOKUP = "Example sofa wall clearance"
+PRODUCT_PDF = "https://fixtures.example/technical.pdf"
+BROKEN_PDF = "https://fixtures.example/incomplete.pdf"
+FINISH_SHEETS = {
+    "Plank data": ("https://design.example/planks", "Light oak, 18 × 110 cm, 5 mm thick."),
+    "Vanity data": ("https://design.example/vanity", "Single basin, two drawers, 600 mm wide."),
+}
 
 
 def check_research(result):
@@ -303,7 +310,12 @@ class Handler(BaseHTTPRequestHandler):
         citation = {"url": SOURCE + "&utm_source=provider", "title": "Furniture guide"}
         text = "The test sofa has 100 mm clearance. [unverified](https://unsourced.example/)"
         if self.path == "/v1/responses":
-            assert data["input"] == LOOKUP and data["store"] is False
+            query = data["input"]
+            assert query in {LOOKUP, "washstand drawing", "unreadable drawing"} and data["store"] is False
+            if query != LOOKUP:
+                pdf = PRODUCT_PDF if query == "washstand drawing" else BROKEN_PDF
+                citation = {"url": pdf + "#page=2", "title": "Dimensioned washstand"}
+                text = "One basin on two overlay drawers. See the side elevation."
             assert data["tools"] == [{"type": "web_search", "external_web_access": True}]
             assert data["include"] == ["web_search_call.action.sources"]
             assert data["tool_choice"] == "required" and data["max_tool_calls"] <= 4
@@ -323,27 +335,88 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(400, b'{"error":"private response text"}')
         if query == "Wait":
             self.server.provider.unblock.wait(20)
-        assert query in (LOOKUP, LOOKUP.lower(), "Wait", "Uncited")
+        if query in FINISH_SHEETS:
+            url, text = FINISH_SHEETS[query]
+            citation = {"url": url, "title": query}
+        else:
+            assert query in (LOOKUP, LOOKUP.lower(), "Wait", "Uncited")
         annotation = {"type": "url_citation", "url_citation": citation}
         message = {"role": "assistant", "content": text, "annotations": [] if query == "Uncited" else [annotation]}
         self.respond(200, encode({"choices": [{"message": message, "finish_reason": "stop"}],
                                   "usage": {"total_tokens": 19}}))
 
+    def document(self, data):
+        assert set(data) == {"model", "stream", "instructions", "store", "input"}
+        assert data["store"] is False and data["stream"] is False
+        assert data["input"][0]["role"] == "user" and len(data["input"]) == 1
+        doc, query = data["input"][0]["content"]
+        assert doc["type"] == "input_file" and doc["file_url"] in (PRODUCT_PDF, BROKEN_PDF)
+        assert query["type"] == "input_text" and "measure" in data["instructions"]
+        for private in ("data:image/", "Active level ID", "Use oak", "private case", "Dimensioned washstand"):
+            assert private not in str(data)
+        result = [{"type": "message", "role": "assistant", "content": [
+            {"type": "output_text", "text": "Bowl 455 × 285, feet 35, fronts 296 mm.",
+             "annotations": [{"type": "url_citation", "url": "https://unrelated.example/"}]}]}]
+        return self.respond(200, encode({"status": "completed" if doc["file_url"] == PRODUCT_PDF else "incomplete",
+                                         "output": result, "usage": {"total_tokens": 23}}))
+
     def response_turn(self, data):
         if isinstance(data.get("input"), str):
             return self.search(data)
+        if "tools" not in data and isinstance(data["input"][0]["content"], list):
+            return self.document(data)
         assert data["store"] is False
         assert data["instructions"] and "messages" not in data and "previous_response_id" not in data
         vision = isinstance(data["input"][0]["content"], list)
         names = {tool["name"] for tool in data["tools"]}
-        assert names - {"web_search"} == READ | WRITE | ({"trace_plan", "sample_material", "inspect_sheet"} if vision else set())
+        assert ("web_search" in names) == ("read_product_sheet" in names) == ("inspect_product_image" in names)
+        assert names - {"web_search", "read_product_sheet", "inspect_product_image"} == READ | WRITE | ({"trace_plan", "sample_material", "inspect_sheet"} if vision else set())
         assert all(tool["type"] == "function" and not tool["strict"] for tool in data["tools"])
         messages = data["input"]
         assert messages[0]["role"] == "user"
         prompt = user_text(messages[0], responses=True)
         furniture = prompt == "build a chest"
         content = ""
-        if prompt == "look up sofa clearance":
+        if prompt in {"private case", "sheet unavailable", "sheet disabled"}:
+            def action(name, args):
+                return [{"type": "function_call", "call_id": "id_" + str(len(results)),
+                         "name": name, "arguments": json.dumps(args)}]
+            results = [json.loads(m["output"]) for m in messages if m.get("type") == "function_call_output"]
+            assert ("read_product_sheet" in names) == (prompt != "sheet disabled")
+            if prompt == "sheet disabled":
+                if not results:
+                    items = action("read_product_sheet", {"source_id": 1})
+                else:
+                    assert "disabled" in results[-1]["error"]
+                    content = "Search is off."
+            elif not results:
+                items = action("web_search", {"query": "washstand drawing" if prompt == "private case" else "unreadable drawing"})
+            elif len(results) == 1:
+                assert results[0]["sources"][0]["id"] == 1
+                items = action("read_product_sheet", {"source_id": 1})
+            elif prompt == "sheet unavailable":
+                assert "could not read" in results[-1]["error"]
+                content = "No drawing available."
+            elif len(results) == 2:
+                assert results[1]["source_id"] == 1 and "455 × 285" in results[1]["summary"]
+                items = action("read_product_sheet", {"source_id": 1})
+            elif len(results) == 3:
+                assert results[1] == results[2]
+                items = action("read_product_sheet", {"source_id": 1, "url": "https://unrelated.example/doc.pdf"})
+            elif len(results) == 4:
+                assert "public PDF" in results[-1]["error"]
+                items = action("fit_vanity", {"id": 48, "product": "Ash vanity", "source_id": 1,
+                                             "color": [117, 107, 99], "finish": "oak",
+                                             "cabinet_mm": [600, 450, 600], "top_mm": [610, 460, 20],
+                                             "bowl_mm": [455, 285], "foot_width_mm": 35, "feet_mm": 220,
+                                             "drawer_front_mm": 296, "drawer_rows": 2, "basins": 1})
+            else:
+                details = results[-1]["products"]["checked"][0]
+                assert details["bowl_mm"] == [455, 285] and details["drawer_front_mm"] == 296
+                content = "The vanity is ready [1]."
+            if content:
+                items = [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": content}]}]
+        elif prompt == "look up sofa clearance":
             assert "web_search" in names
             if len(messages) == 1:
                 items = [{"type": "function_call", "call_id": "lookup", "name": "web_search",
@@ -444,8 +517,9 @@ class Handler(BaseHTTPRequestHandler):
         answers = messages[question + 1 :]
         names = {t["function"]["name"] for t in data.get("tools", [])}
         reads = READ | ({"sample_material", "inspect_sheet"} if images else set())
-        assert names - {"web_search"} in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
-        if not names - {"web_search"}:
+        assert ("web_search" in names) == ("inspect_product_image" in names)
+        assert names - {"web_search", "inspect_product_image"} in (reads | WRITE | ({"trace_plan"} if images else set()), reads, set())
+        if not names - {"web_search", "inspect_product_image"}:
             assert "Active level ID" not in messages[0]["content"]
             assert "web_search" in names or "tools" not in data
             assert "Selected IDs" not in messages[0]["content"]
@@ -473,11 +547,74 @@ class Handler(BaseHTTPRequestHandler):
                 return self.calls(("web_search", {"query": LOOKUP}))
             assert "disabled" in results[0]["error"]
             return self.reply("Search is off.")
+        if prompt == "finish from attachment":
+            assert images and "sample_material" in names and "inspect_product_image" not in names
+            if not results:
+                return self.calls(("sample_material", {"image": 1, "sample": [0.2, 0.25, 0.52, 0.65]}))
+            measurement = results[0]
+            assert measurement["sample_id"] == 1 and len(measurement["average_rgb"]) == 3
+            assert not any('"swatch":' in json.dumps(r) or "base64" in str(r) for r in results)
+            if len(results) == 1:
+                return self.calls(("apply_finishes", {"finishes": [
+                    {"target": "floor", "ids": [20, 21], "finish": "oak", "size_mm": [180, 1100],
+                     "product": "Photo boards", "sample_id": 1, "color": [255, 0, 0]},
+                    {"target": "walls", "room": 21, "ids": [10], "finish": "tile", "size_mm": [600, 300],
+                     "product": "Photo wall", "sample_id": 1, "decor": True}
+                ]}))
+            if len(results) == 2:
+                proof = results[1]["products"]["checked"][0]["material"]
+                assert proof["sampled"] and proof["color"] == measurement["average_rgb"]
+                return self.calls(("fit_vanity", {
+                    "id": 48, "product": "Photo vanity", "sample_id": 1,
+                    "finish": "oak", "cabinet_mm": [600, 450, 600], "top_mm": [610, 460, 20],
+                    "feet_mm": 220, "drawer_rows": 2, "basins": 1,
+                }))
+            assert results[2]["products"]["checked"][0]["cabinet_rgb"] == measurement["average_rgb"]
+            return self.reply("Applied the sample to the preview.")
+        if prompt == "blocked visual":
+            if not results:
+                return self.calls(("inspect_product_image", {"source_id": 1, "url": "http://127.0.0.1/"}))
+            assert "error" in results[0]
+            return self.reply("Image unavailable.")
+        if prompt == "research and fit products":
+            assert {"apply_finishes", "fit_vanity", "web_search"} <= names
+            if not results:
+                return self.calls(*[("web_search", {"query": key}) for key in FINISH_SHEETS])
+            if len(results) == 2:
+                for index, result in enumerate(results, 1):
+                    assert result["sources"][0]["id"] == index
+                return self.calls(("inspect_objects", {"ids": [20, 21, 48]}))
+            if len(results) == 3:
+                assert {r["id"] for r in results[2]["entries"]} == {20, 21, 48}
+                tile = {"target": "walls", "room": 21, "finish": "tile", "size_mm": [600, 300],
+                        "color": [175, 175, 175], "provisional": True}
+                return self.calls(("apply_finishes", {"finishes": [
+                    {"target": "floor", "ids": [20, 21], "product": "Light oak", "finish": "oak",
+                     "color": [164, 145, 132], "size_mm": [180, 1100], "thickness_mm": 5, "source_id": 1},
+                    {**tile, "product": "Grey"},
+                    {**tile, "ids": [10], "decor": True, "product": "Grey relief"},
+                ]}))
+            if len(results) == 4:
+                assert results[3]["products"]["total"] == 6 and not results[3]["applied"]
+                return self.calls(("fit_vanity", {
+                    "id": 48, "product": "Ash vanity", "source_id": 2, "color": [117, 107, 99],
+                    "finish": "oak", "cabinet_mm": [600, 450, 600], "top_mm": [610, 460, 20],
+                    "feet_mm": 220, "drawer_rows": 2, "basins": 1,
+                }))
+            if len(results) == 5:
+                assert results[4]["products"]["checked"][0]["top_height_mm"] == 840
+                return self.calls(("inspect_objects", {"ids": [20, 21, 48]}))
+            entries = {item["id"]: item for item in results[-1]["entries"]}
+            assert entries[20]["floor"]["piece_mm"] == [1100, 180]
+            assert entries[48]["assembled"] and entries[48]["surface"]["has_source"]
+            assert len(entries[21]["wall_finishes"]) == 4
+            assert "design.example" not in json.dumps(results[3:])
+            return self.reply("Floor [1] and vanity [2] ready. Tile layout is provisional.")
         if prompt in ("look up sofa clearance", "research and move sofa", "repeat lookup", "uncited", "rejected",
                       "wait", "no editor", "bad query", "query limit"):
             assert "web_search" in names
             if prompt == "no editor":
-                assert names == {"web_search"}
+                assert names == {"web_search", "inspect_product_image"}
                 if not results:
                     return self.calls(("get_project", {}), ("web_search", {"query": LOOKUP}))
                 assert "disabled" in results[0]["error"] and "level" not in results[0]

@@ -11,8 +11,27 @@ pub(in crate::chat) fn web_search() -> Value {
     function(
         "web_search",
         "Look up current public facts on the web with source IDs for inline citations. Use up to four concise, distinct queries per turn. Exclude private information and project records.",
-        json!({"query":{"type":"string","minLength":1,"maxLength":400}}),
+        json!({"query":{"type":"string","minLength":1,"maxLength":400},
+            "material_images":{"type":"boolean","description":"For product finishes, locate direct high-resolution grain, colour or tile images as well as specifications."}}),
         &["query"],
+    )
+}
+
+pub(in crate::chat) fn read_product_sheet() -> Value {
+    function(
+        "read_product_sheet",
+        "Inspect diagrams and dimensions in a public technical PDF cited by web_search this turn. Pass only its source ID. Counts toward the four web lookups.",
+        json!({"source_id":{"type":"integer","minimum":1}}),
+        &["source_id"],
+    )
+}
+
+pub(in crate::chat) fn inspect_product_image() -> Value {
+    function(
+        "inspect_product_image",
+        "Use vision to locate material samples in a cited flat image, product page or catalogue PDF. Returns sample IDs, labels and measured RGB. Prefer a direct manufacturer texture or the page with a colour chart. Up to six vision requests per turn. If image_candidates are returned, inspect the matching source IDs next.",
+        json!({"source_id":{"type":"integer","minimum":1},"page":{"type":"integer","minimum":1,"maximum":1000,"description":"One-based PDF page containing the swatches. Defaults to 1."}}),
+        &["source_id"],
     )
 }
 
@@ -71,8 +90,11 @@ pub fn schema(editable: bool, has_image: bool) -> Vec<Value> {
     if has_image {
         list.push(function("inspect_sheet","Inspect one plan in original attachment pixels. Lines returns horizontal and vertical ink runs for locating wall axes and measuring scale. Colors returns colored symbol and text clusters for a technical sheet. Detail shows a magnified crop for reading small print. Only for detail, optionally supply the matching frame to overlay the model geometry on the image for comparison.",
             json!({"image":image,"region":{"type":"array","description":"Optional crop [left,top,right,bottom] in pixels.","items":{"type":"integer","minimum":0},"minItems":4,"maxItems":4},"mode":{"type":"string","enum":["lines","colors","detail"]},"frame":frame,"overlay":{"type":"string","enum":["architecture","fixtures","services"]},"minimum":{"type":"integer","minimum":1,"description":"Minimum run length (at least 8 px) or colored pixel count."}}), &["image"]));
-        list.push(function("sample_material","Measure RGB in a patch of the attached image. To use the actual texture pass the same sample directly on a build_furniture material.",
-            json!({"image":image,"sample":crate::furniture_schema::sample()}),&["sample"]));
+        list.push(function("sample_material","Measure a clean patch of the attached image. Use the returned sample_id with apply_finishes, fit_vanity or build_furniture to use its colour and actual texture.",
+            json!({"image":image,"sample":crate::furniture_schema::sample(),
+                "vertical":{"type":"boolean","description":"Vertical grain in a rectangular sample."},
+                "rows":{"type":"integer","minimum":2,"maximum":24,"description":"For a flat rectangular image of installed planks only, number of visible parallel courses."},
+                "across":{"type":"number","minimum":1,"maximum":12,"description":"Approximate board lengths along each of those courses."}}),&["sample"]));
     }
     if editable {
         // Keep the advertised schema small enough for local context windows.
@@ -83,17 +105,36 @@ pub fn schema(editable: bool, has_image: bool) -> Vec<Value> {
             .unwrap()
             .iter()
             .map(|choice| choice["properties"]["op"]["const"].clone())
-            .filter(|op| op != "build_furniture")
+            .filter(|op| op != "build_furniture" && op != "cover" && op != "fit_vanity")
             .collect::<Vec<_>>();
         let op = json!({"type":"string","enum":names});
         let replace = json!({"type":"boolean","description":"Replace the pending proposal and start from the real design. Defaults to false (append)."});
+        list.push(function("apply_finishes",
+            "Stage named products and measured finishes. Group identical floors together. For walls give room and optionally wall ids. A specific wall overrides the room-wide base in the same call. Keep separate smooth and decorative products. Use sample_id to match each material, color only as a fallback.",
+            json!({"finishes":{"type":"array","minItems":1,"maxItems":64,"items":crate::product_schema::covering(true)},"replace":replace}),
+            &["finishes"]));
+        let mut vanity = crate::product_schema::vanity(true);
+        vanity["properties"]["id"] = id.clone();
+        vanity["properties"]["replace"] = replace.clone();
+        let mut required = vanity["required"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap())
+            .collect::<Vec<_>>();
+        required.push("id");
+        list.push(function("fit_vanity",
+            "Refit an existing basin in place. Use sample_id for the cabinet finish. Keeps ID, rear edge, angle and connections. Editable drawers, feet, pulls, inset basins and taps. Include the exact model, finish and all documented dimensions including the plumbing space. Use the manufacturer technical sheet as source_id if available. For a new fixture first place basin or twin-basin.",
+            vanity["properties"].clone(),&required));
+        let mut materials = crate::furniture_schema::materials(has_image);
+        materials["items"]["properties"]["sample_id"] = crate::product_schema::sample_id();
         list.push(function("build_furniture",
             "Construct custom 3D furniture from named materials and parts, or revise it by placed id. For a new piece give name, materials, parts and room for automatic placement (or exact plan centre at). For revisions give id and only changed fields keyed by name, or new parts. One piece is one editable placement. All sizes in mm. Component at is its rear-left-bottom corner, +right,+front,+up. Use distinct named drawers to vary extension.",
             json!({
                 "image":image,"id":id,"name":text,"room":id,"at":point,"angle":number,
                 "direction":{"type":"string","enum":["north","south","east","west"],"description":"Preferred wall for automatic room placement."},
                 "catalogue":{"type":"boolean","description":"Also keep a reusable copy. Defaults to true for new furniture, false for revisions of approved furniture."},
-                "materials":crate::furniture_schema::materials(has_image),
+                "materials":materials,
                 "parts":crate::furniture_schema::parts(true),
                 "remove_parts":{"type":"array","items":text},"remove_materials":{"type":"array","items":text},
                 "replace":replace

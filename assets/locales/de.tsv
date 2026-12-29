@@ -2085,3 +2085,27 @@ Web search limit reached. Use the existing sources.	Limit für Websuchen erreich
 Web search is disabled for this chat.	Die Websuche ist für diesen Chat deaktiviert.
 Search the web	Im Web suchen
 In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	Aktivieren Sie im Assistenten die Websuche, um mit einem kompatiblen Modell öffentliche Informationen zu finden. Öffnen Sie eine nummerierte Quelle, um die Angaben zu prüfen, bevor Sie Änderungen übernehmen.
+Specified finishes	Beläge festgelegt
+Fitted vanity	Waschtisch angepasst
+Fit vanity	Waschtisch anpassen
+Provisional	Vorläufig
+Copy product link	Produktlink kopieren
+Clear reference	Produktangabe entfernen
+Plank length	Dielenlänge
+Plank width	Dielenbreite
+Piece width	Fliesenbreite
+Piece height	Fliesenhöhe
+Count cut planks	Zugeschnittene Dielen zählen
+plank	Diele
+planks	Dielen
+Plank	Diele
+Product sheet unavailable	Produktdatenblatt nicht verfügbar
+Read the product sheet	Produktdatenblatt gelesen
+Choose a public PDF source from this turn’s web search.	Wähle ein öffentliches PDF aus der aktuellen Websuche.
+The provider could not read this product sheet. Use the search results and label estimates.	Der Anbieter konnte dieses Produktdatenblatt nicht lesen. Verwende die Suchergebnisse und kennzeichne Schätzungen.
+Sampled colour	Gemessene Farbe
+Estimated appearance	Geschätzte Optik
+Copy sample link	Musterlink kopieren
+Product image unavailable	Produktbild nicht verfügbar
+Sampled product image	Farbmuster aus Produktbild entnommen
+Allow web searches and reading public product PDFs. Open Home 3D can fetch cited images and PDFs and send a raster to your model to match finishes. Fees may apply.	Websuche und Lesen öffentlicher Produkt-PDFs erlauben. Open Home 3D kann zitierte Bilder und PDFs abrufen und ein Bild zum Abgleich der Oberflächen an Ihr Modell senden. Es können Gebühren anfallen.

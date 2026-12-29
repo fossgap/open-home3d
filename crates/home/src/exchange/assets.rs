@@ -71,6 +71,81 @@ fn plan_page(reply: Vec<u8>, page: u32) -> Result<(Vec<u8>, u32)> {
     Ok((data.to_vec(), count))
 }
 
+// A remote PDF may use only the resource-limited companion. No PATH
+// fallback, document-controlled arguments, inherited credentials or cwd.
+fn product_reader(app: &Path) -> Option<std::path::PathBuf> {
+    packaged_reader(app).or_else(|| {
+        // Cargo development layout produced by the page-reader build.
+        let bin = app.parent()?;
+        let target = bin.parent()?;
+        if !matches!(bin.file_name()?.to_str()?, "debug" | "release")
+            || target.file_name()? != "target"
+        {
+            return None;
+        }
+        let worker = target.join("pdf/release/oh3d-sheets");
+        worker.is_file().then_some(worker)
+    })
+}
+
+pub fn product_page(bytes: &[u8], page: u32) -> Result<(Vec<u8>, u32)> {
+    if !bytes.starts_with(b"%PDF-") || bytes.len() > ASSET_LIMIT || !(1..=1000).contains(&page) {
+        return Err("Supply a bounded PDF and a valid page.".into());
+    }
+    let worker = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(product_reader)
+        .ok_or("Install the Open Home 3D page reader to sample a catalogue PDF.")?;
+    let dir = tempfile::tempdir().map_err(err)?;
+    let input = dir.path().join("input.pdf");
+    std::fs::write(&input, bytes).map_err(err)?;
+    run_reader(
+        &worker,
+        &input,
+        dir.path(),
+        page,
+        "Unable to read PDF pages.",
+    )
+}
+
+fn run_reader(
+    reader: &Path,
+    input: &Path,
+    dir: &Path,
+    page: u32,
+    reason: &str,
+) -> Result<(Vec<u8>, u32)> {
+    use std::time::{Duration, Instant};
+    let out = dir.join("page.png");
+    let mut child = Process::new(reader)
+        .env_clear()
+        .arg("--page")
+        .arg(page.to_string())
+        .stdin(std::fs::File::open(input).map_err(err)?)
+        .stdout(std::fs::File::create(&out).map_err(err)?)
+        .stderr(std::process::Stdio::null())
+        .current_dir(dir)
+        .spawn()
+        .map_err(|_| reason)?;
+    let start = Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return Err(reason.into()),
+            Ok(None) if start.elapsed() < Duration::from_secs(25) => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(reason.into());
+            }
+        }
+    }
+    plan_page(read_bytes(&out, ASSET_LIMIT)?, page)
+}
+
 fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
     if svg {
         let text = std::str::from_utf8(bytes).map_err(err)?;
@@ -107,19 +182,7 @@ fn convert_sheet(bytes: &[u8], svg: bool, page: u32) -> Result<(Vec<u8>, u32)> {
         } else {
             "Unable to read PDF pages."
         };
-        let status = Process::new(reader)
-            .arg("--page")
-            .arg(page.to_string())
-            .stdin(std::fs::File::open(&input).map_err(err)?)
-            .stdout(std::fs::File::create(&out).map_err(err)?)
-            .stderr(std::process::Stdio::null())
-            .current_dir(dir.path())
-            .status()
-            .map_err(|_| reason)?;
-        if !status.success() {
-            return Err(reason.into());
-        }
-        return plan_page(read_bytes(&out, ASSET_LIMIT)?, page);
+        return run_reader(&reader, &input, dir.path(), page, reason);
     }
     let pages = if svg {
         1
@@ -362,7 +425,28 @@ mod tests {
         std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
         std::fs::write(&worker, []).unwrap();
         assert_eq!(packaged_reader(&base.join("plans/open-home3d")), None);
+        assert_eq!(product_reader(&binary), Some(worker.clone()));
         assert_eq!(packaged_reader(&binary), Some(worker));
+    }
+    #[test]
+    fn product_reader_only_recognizes_the_designated_cargo_layout() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path();
+        let worker = base.join("target/pdf/release/oh3d-sheets");
+        let binary = base.join("target/release/open-home3d");
+        assert_eq!(product_reader(&binary), None);
+        std::fs::create_dir_all(worker.parent().unwrap()).unwrap();
+        std::fs::write(&worker, []).unwrap();
+        assert_eq!(product_reader(&base.join("release/open-home3d")), None);
+        assert_eq!(
+            product_reader(&base.join("target/downloads/open-home3d")),
+            None
+        );
+        assert_eq!(product_reader(&binary), Some(worker.clone()));
+        assert_eq!(
+            product_reader(&base.join("target/debug/open-home3d")),
+            Some(worker)
+        );
     }
     #[test]
     fn packaged_pdf_reader_requires_a_bounded_page_and_valid_index() {

@@ -184,7 +184,11 @@ fn architectural_finish(
 ) -> Option<MapChannel> {
     finish(ui, surface, cache);
     let load = material_controls(ui, surface, true);
-    if surface.has_pattern() {
+    if paint::measured(surface) {
+        if let Some(edit) = paint::piece_size(ui, &[surface], imp) {
+            edit.apply(surface);
+        }
+    } else if surface.has_pattern() {
         let mut dimensions = |ui: &mut Ui| {
             let [w, h] = surface.repeat.unwrap_or([1000., 1000.]);
             let (mut width, mut height) = (w as f64, h as f64);

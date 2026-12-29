@@ -127,38 +127,7 @@ fn collect(json: &Value, found: &mut Candidates) {
     }
 }
 
-/// Attribute scanner for the short script and meta start tags only. A
-/// malformed attribute cannot consume content outside its own tag.
-fn attribute<'a>(mut tag: &'a str, wanted: &str) -> Option<&'a str> {
-    while !tag.is_empty() {
-        tag = tag.trim_start();
-        let k = tag
-            .find(|c: char| c.is_ascii_whitespace() || c == '=')
-            .unwrap_or(tag.len());
-        let name = &tag[..k];
-        tag = tag[k..].trim_start();
-        let Some(value) = tag.strip_prefix('=') else {
-            continue;
-        };
-        tag = value.trim_start();
-        let end;
-        let result;
-        if let Some(ch @ ('\'' | '"')) = tag.chars().next() {
-            tag = &tag[1..];
-            end = tag.find(ch)?;
-            result = &tag[..end];
-            tag = &tag[end + 1..];
-        } else {
-            end = tag.find(char::is_whitespace).unwrap_or(tag.len());
-            result = &tag[..end];
-            tag = &tag[end..];
-        }
-        if name.eq_ignore_ascii_case(wanted) {
-            return Some(result);
-        }
-    }
-    None
-}
+use crate::public_http::attribute;
 
 fn remember<T: PartialEq>(previous: &mut Option<T>, value: T) -> Result<()> {
     if previous.as_ref().is_some_and(|p| *p != value) {

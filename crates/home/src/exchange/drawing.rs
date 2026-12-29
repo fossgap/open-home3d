@@ -216,7 +216,8 @@ impl Drawing {
                         continue;
                     }
                     for plate in cuts.plates(l, r, false, &[]) {
-                        let tiles = r.surface.tile_lines(plate.rings(), 2.5 * d.scale);
+                        let pitch = if r.surface.is_plank_floor() { 1.5 } else { 2.5 };
+                        let tiles = r.surface.tile_lines(plate.rings(), pitch * d.scale);
                         let positive = signed_area(&plate.outer) > 0.;
                         let voids = plate
                             .holes
@@ -233,7 +234,11 @@ impl Drawing {
                         d.marks.push(Mark::Path {
                             points: plate.outer.into_iter().map(|p| d.point(p)).collect(),
                             voids,
-                            fill: Some(scene::tint(r.surface.color, [255; 3], 0.7)),
+                            fill: Some(scene::tint(
+                                r.surface.representative_color(),
+                                [255; 3],
+                                0.7,
+                            )),
                             stroke: DIM,
                             weight: 0.12,
                         });
@@ -262,7 +267,11 @@ impl Drawing {
                     }
                     d.path(
                         &pts,
-                        Some(scene::tint(item.surface.color, [255; 3], 0.17)),
+                        Some(scene::tint(
+                            item.surface.representative_color(),
+                            [255; 3],
+                            0.17,
+                        )),
                         DIM,
                         0.18,
                     );

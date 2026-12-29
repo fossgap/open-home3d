@@ -41,8 +41,35 @@ impl Query {
         Ok(json!({"entries":entries,"next_offset":more.then(||offset+limit)}))
     }
 }
-fn surface(s: &Surface) -> Value {
-    json!({"color":s.color,"finish":s.finish,"textured":s.texture.is_some()})
+pub(super) fn surface(s: &Surface) -> Value {
+    let mut result =
+        json!({"color":s.representative_color(),"finish":s.finish,"textured":s.texture.is_some()});
+    if let Some(p) = &s.product {
+        result["product"] = json!(brief(&p.name));
+        result["provisional"] = json!(p.provisional);
+        result["has_source"] = json!(p.source.is_some());
+        result["sampled"] = json!(p.sample.is_some());
+        if let Some(sample) = &p.sample {
+            result["sample_rgb"] = json!(sample.rgb);
+            result["sample_label"] = json!(sample.label);
+        }
+        if let Some(mm) = p.thickness_mm {
+            result["thickness_mm"] = json!(mm);
+        }
+    }
+    if let Some(size) = s.piece_size() {
+        result["piece_mm"] = json!(size);
+        if s.is_plank_floor() {
+            result["pattern"] = json!("staggered planks, length × width");
+        }
+        if s.finish == Finish::Tile && s.map(MapChannel::Normal).is_some() {
+            result["relief"] = json!(true);
+        }
+    }
+    if let Some(map) = s.mapping {
+        result["angle"] = json!(map.angle);
+    }
+    result
 }
 fn brief(name: &str) -> String {
     name.chars().take(128).collect()

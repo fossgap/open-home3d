@@ -308,8 +308,8 @@ impl Draft {
                 match &line.id {
                     LineId::Object(id) => title.push_str(&format!("   #{id}")),
                     LineId::Material(key) => {
-                        let rate = &self.summary.materials[key].rate;
-                        cost.push_str(&format!(" / {}", unit_name(rate.unit, 1.)));
+                        let m = &self.summary.materials[key];
+                        cost.push_str(&format!(" / {}", unit_name(m, m.rate.unit, 1.)));
                     }
                     LineId::Expense(_) => {
                         title.push_str(&format!("   × {}", quantity(line.quantity)));

@@ -208,6 +208,16 @@ pub enum Command {
         id: Id,
         size: Point,
     },
+    Cover {
+        id: Id,
+        #[serde(default)]
+        part: SurfacePart,
+        material: Box<Covering>,
+    },
+    FitVanity {
+        id: Id,
+        spec: Box<furniture::Vanity>,
+    },
     Keynote {
         at: Point,
         code: String,
@@ -258,6 +268,8 @@ impl Command {
             | Self::SetFloorVisible { id, .. }
             | Self::SetOutdoor { id, .. }
             | Self::TileSize { id, .. }
+            | Self::Cover { id, .. }
+            | Self::FitVanity { id, .. }
             | Self::CutFloor { id, .. }
             | Self::Fit { id, .. }
             | Self::SetOpening { id, .. }
@@ -837,18 +849,23 @@ impl Command {
                     .rooms
                     .iter_mut()
                     .find(|r| r.id == *id)
-                    .ok_or("Select a tiled floor.")?
+                    .ok_or("Select a floor first.")?
                     .surface;
-                let [x, y] = surface
-                    .finish
-                    .tiles()
-                    .ok_or("Apply a tiled finish first.")?;
-                let repeat = [size.x as f32 * x as f32, size.y as f32 * y as f32];
-                if !repeat.iter().all(|n| (1.0..=100_000.).contains(n)) {
-                    return Err("Use valid tile dimensions in millimetres.".into());
-                }
-                surface.repeat = Some(repeat);
+                surface.set_piece_size(size.to_array())?;
             }
+            Self::Cover { id, part, material } => {
+                if let SurfacePart::Room(room) = *part {
+                    l.editable(room)?;
+                    if l.wall(*id).is_some_and(|w| w.divider() || w.fitted_front) {
+                        return Err("Select a solid wall in this room.".into());
+                    }
+                }
+                l.surface_part(*id, *part)
+                    .ok_or("Select a matching surface before applying the product.")?;
+                let surface = material.surface(p)?;
+                p.levels[level].set_surface_part(*id, *part, surface)?;
+            }
+            Self::FitVanity { id, spec } => spec.apply(p, level, *id)?,
             Self::Keynote {
                 at,
                 code,
@@ -1245,6 +1262,8 @@ impl History {
             Command::Connect { .. } => "Connect fixtures",
             Command::Reroute { .. } => "Adjust service line",
             Command::TileSize { .. } => "Tile size",
+            Command::Cover { .. } => "Change finish",
+            Command::FitVanity { .. } => "Fit vanity",
             Command::Keynote { .. } => "Technical reference",
         };
         self.change(name, |p| command.apply(p, level))

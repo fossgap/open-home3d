@@ -2085,3 +2085,27 @@ Web search limit reached. Use the existing sources.	Se alcanzó el límite de b�
 Web search is disabled for this chat.	La búsqueda web está desactivada para este chat.
 Search the web	Buscar en la web
 In Assistant, enable Web search to look up public information with a compatible model. Open a numbered source to check the details before applying changes.	En el asistente, activa Buscar en la web para consultar información pública con un modelo compatible. Abre una fuente numerada para verificar los datos antes de aplicar cambios.
+Specified finishes	Revestimientos definidos
+Fitted vanity	Mueble de lavabo ajustado
+Fit vanity	Ajustar el mueble de lavabo
+Provisional	Provisional
+Copy product link	Copiar enlace del producto
+Clear reference	Quitar referencia
+Plank length	Largo de lama
+Plank width	Ancho de lama
+Piece width	Ancho de baldosa
+Piece height	Alto de baldosa
+Count cut planks	Contar lamas cortadas
+plank	lama
+planks	lamas
+Plank	Lama
+Product sheet unavailable	Ficha de producto no disponible
+Read the product sheet	Ficha de producto consultada
+Choose a public PDF source from this turn’s web search.	Elige un PDF público de la búsqueda web de este turno.
+The provider could not read this product sheet. Use the search results and label estimates.	El proveedor no ha podido leer esta ficha de producto. Usa los resultados de la búsqueda e indica las estimaciones.
+Sampled colour	Color de la muestra
+Estimated appearance	Aspecto estimado
+Copy sample link	Copiar enlace de la muestra
+Product image unavailable	Imagen del producto no disponible
+Sampled product image	Muestra del producto extraída
+Allow web searches and reading public product PDFs. Open Home 3D can fetch cited images and PDFs and send a raster to your model to match finishes. Fees may apply.	Permitir búsquedas web y la lectura de fichas de producto públicas en PDF. Open Home 3D puede descargar imágenes y PDF citados y enviar una imagen al modelo para reproducir los acabados. Pueden aplicarse cargos.

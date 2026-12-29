@@ -84,7 +84,7 @@ fn floor_summary(ui: &mut Ui, editor: &Editor) {
     }
 }
 
-fn summary(ui: &mut Ui, editor: &Editor) {
+fn summary(ui: &mut Ui, editor: &Editor, materials: &mut finishes::Textures) {
     let changes = &editor.tools.design.commands;
     ui.add_space(6.);
     egui::Frame::new()
@@ -101,15 +101,17 @@ fn summary(ui: &mut Ui, editor: &Editor) {
                         .font(bold(14.))
                         .color(INK),
                 );
-                let base = editor.history.project();
-                for change in changes.iter().take(4) {
-                    let text = description(change, base, editor.level);
-                    let color = if deletes_existing(change, &base.levels[editor.level]) {
-                        RED
-                    } else {
-                        INK
-                    };
-                    ui.label(RichText::new(text).size(13.5).color(color));
+                if !finishes::show(ui, materials, editor) {
+                    let base = editor.history.project();
+                    for change in changes.iter().take(4) {
+                        let text = description(change, base, editor.level);
+                        let color = if deletes_existing(change, &base.levels[editor.level]) {
+                            RED
+                        } else {
+                            INK
+                        };
+                        ui.label(RichText::new(text).size(13.5).color(color));
+                    }
                 }
             }
             if changes.len() > 4 {
@@ -205,6 +207,7 @@ impl Chat {
         let original = review && editor.draft.is_none();
         let profile = settings.profile();
         let piece = &mut self.piece;
+        let materials = &mut self.materials;
         let thread = self
             .chats
             .entry(self.active.clone().unwrap())
@@ -245,7 +248,7 @@ impl Chat {
                             .font(bold(14.)),
                         );
                     } else if review && !original {
-                        summary(ui, editor);
+                        summary(ui, editor, materials);
                     }
                 }
                 if thread.jump {
@@ -287,7 +290,7 @@ impl Chat {
                 let label = RichText::new(tr("Web search")).size(13.5);
                 let search = egui::Checkbox::new(&mut thread.web_search, label);
                 ui.add_enabled(!busy && !original, search).on_hover_text(tr(
-                    "Allow this chat to look up public information through your provider. Search fees may apply.",
+                    "Allow web searches and reading public product PDFs. Open Home 3D can fetch cited images and PDFs and send a raster to your model to match finishes. Fees may apply.",
                 ));
                 if let Some(context) = context {
                     ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
@@ -757,9 +760,12 @@ impl Thread {
                     });
                 }
                 // Make a failed search visible even with the activity list closed.
-                if let Some((_, Some(error))) =
-                    t.tools.iter().rev().find(|(name, _)| name == "web_search")
-                {
+                if let Some((_, Some(error))) = t.tools.iter().rev().find(|(name, _)| {
+                    matches!(
+                        name.as_str(),
+                        "web_search" | "read_product_sheet" | "inspect_product_image"
+                    )
+                }) {
                     ui.colored_label(RED, locale::notice(error));
                 }
                 if !t.exchange.answer.is_empty() {
@@ -867,6 +873,10 @@ fn tool_name(name: &str, failed: bool) -> &'static str {
     match name {
         "web_search" if failed => "Search failed",
         "web_search" => "Searched the web",
+        "inspect_product_image" if failed => "Product image unavailable",
+        "inspect_product_image" => "Sampled product image",
+        "read_product_sheet" if failed => "Product sheet unavailable",
+        "read_product_sheet" => "Read the product sheet",
         "get_project" => "Read floor plan",
         "inspect_objects" => "Inspected objects",
         "get_estimate" => "Checked estimate",
@@ -882,6 +892,8 @@ fn tool_name(name: &str, failed: bool) -> &'static str {
         "inspect_sheet" => "Measured reference",
         "trace_plan" => "Traced image",
         "build_furniture" => "Built furniture",
+        "apply_finishes" => "Specified finishes",
+        "fit_vanity" => "Fitted vanity",
         "inspect_furniture" => "Inspected furniture parts",
         "sample_material" => "Sampled material",
         "describe_edit" => "Checked editing options",

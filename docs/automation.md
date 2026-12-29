@@ -27,8 +27,28 @@ Turn on **Web search** above the message box to let the model look up public inf
 - Open an inline number such as **[1]** or a title under **Sources** to check the page in your browser. The links come from the provider’s source metadata. Copying an answer includes its source URLs. Review measurements and units before applying an edit.
 - Web search starts off in new chats and when you reopen the app. It stays on for follow-ups in the current chat until you turn it off. Saved messages retain their source links, so you can ask about an earlier citation with search off. **Stop** cancels a search in progress.
 - Use a model that supports function calls and [hosted web search with citations](https://developers.openai.com/api/docs/guides/tools-web-search/). The Assistant calls `web_search` through the selected provider. Responses uses the hosted `web_search` tool. Chat Completions requires support for `web_search_options` and source URLs. The app reports an error if the provider rejects the search or returns no usable sources. It never switches providers for a lookup.
-- Each lookup sends the model’s query in a separate request to the same model. The app adds no attachments, project snapshot, history, location or editor tools to that request. The model can include details from the conversation in its query. Avoid sensitive information. The provider may share queries with a search service and charge for searches. Each turn allows up to four distinct queries. Repeating a query within that turn reuses its result.
+- Each search sends the model’s query in a separate request to the same model. The app adds no attachments, project snapshot, history, location or editor tools to that request. The model can include details from the conversation in its query. Avoid sensitive information. The provider may share queries with a search service. Searches and dimension checks share a limit of four distinct lookups per turn. Repeating a lookup within that turn reuses its result.
+- With compatible Responses models, `read_product_sheet` checks drawing labels in a cited public PDF. The provider receives the [public PDF URL](https://developers.openai.com/api/docs/guides/file-inputs) and a fixed measurement request. This request runs separately from the chat. Chat Completions uses the search summary for dimensions.
+- With a vision model, `inspect_product_image` can inspect a public image, a product page’s preview or a catalogue page. The tool accepts a source number from this turn and an optional PDF page. Open Home 3D contacts the cited site directly, so the site can see your IP address. The app accepts HTTPS, checks the destination, blocks redirects and sends no provider credentials, cookies or project data to the site. It uses a fresh raster of the image or the selected PDF page for a separate vision request with no editor tools. The provider receives the raster and a fixed request to locate material patches. Sampling public PDFs requires the bundled page reader.
+- A turn can include up to six vision requests across ten public source checks. When a listing has no usable preview or only a styled photo, up to two extra searches can look for flat swatches. Each uses the listing’s public title and URL and, when available, the original public product query and image URLs already checked. Only source links reported by the provider are eligible. Your provider may charge for search, document and image processing. Turn off **Web search** to prevent these lookups.
 - **Web search** works independently of **Enable editor tools**. With editor tools off, the Assistant can research a question without access to the project. [Supplier price search](#shopping-search-and-privacy) has separate controls.
+
+### Apply a product schedule
+
+Open the existing home, enable editor tools and turn on **Web search** if you want the Assistant to check product sheets. Give it the rooms, model names, finishes, known sizes and any public product links. For example, “Lay the specified 18 × 110 cm oak-effect planks in both bedrooms. Refit the bathroom basin with the two-drawer model in the supplier sheet. Use the smooth grey tile in the bathroom and its relief version behind the shower.”
+
+While a preview is open, you can ask for a different tile size or extend the same sampled floor into another room. The Assistant can reuse the patch by its exact product name, finish and decorative variant. The editor keeps the source and provisional status. No second image request is needed for an unambiguous match.
+
+The Assistant can research each product range, inspect existing objects and stage the changes in one preview. Review the sources, room list, board direction and feature wall before applying. A room-specific tile finish only affects the face inside that room. Without a layout the Assistant can propose full-height tiling and an accent wall by the shower or basin. **Provisional** flags an uncertain match or dimension. The preview distinguishes **Sampled colour** from **Estimated appearance**. Hover over a swatch to see a larger image. Repeated finishes share a swatch in the summary. **Details** lists the individual targets. Use **Inspect** to check the measured hex colour, the printed swatch label and the source when available.
+
+A vision model identifies the relevant area of an image. Open Home 3D reads the pixels, measures the mean sRGB colour and maps the sampled pattern to the actual piece dimensions. Planks retain their staggered joints. A cabinet’s finish leaves ceramic and metal parts alone. The room lighting, display and any simulated relief affect how the result looks. A digital sample cannot certify the colour of the physical product.
+
+You can also attach a close-up of a swatch and say “Use this grain on the vanity drawers and the two shelves.” This works with **Web search** off. Use a well-lit photo without glare or a colour cast. The saved project carries the sampled material so you can reopen and render it offline. Check image usage rights before sharing a project.
+
+- `sample_material` reads a patch from a chat attachment. Both sampling tools issue a `sample_id` for the current turn. Supply it to `apply_finishes`, `fit_vanity` or a `build_furniture` material. It takes precedence over an estimated `color`. Only the measurements, labels and sample numbers go into the tool result.
+- `apply_finishes` takes a list of products. Use room IDs for `floor` and `ceiling`, furniture IDs for `item`, or a `room` with optional wall IDs for `walls`. A named wall takes precedence over a whole-room finish in the same call. Plank and tile sizes describe a single piece in millimetres.
+- `fit_vanity` refits an existing basin in place. It keeps its identity, rear edge, angle, elevation and existing price. The cabinet, drawers, pulls, feet, ceramic deck, bowls and taps become an editable assembly. The reported height to the top excludes taps. To add a new vanity, place a basin first.
+- The model can associate a product with a `source_id` returned by a search in the current turn. The editor resolves that ID to the provider's source link. Products and their measurements remain available in the inspector after you close the chat. The cost estimate uses the project's rates. Looking up specifications does not update supplier prices.
 
 ### Build a plan from an image
 
@@ -220,7 +240,9 @@ Supply 1–512 commands, executed in order on a draft of one level. Unrecognised
 | `plan_info` | Optional `project`, `level_name`, `north` | Project and floor titles and direction of north in degrees clockwise from up. |
 | `set_outdoor` | `id`, `outdoor` | Count a floor separately from the internal area. |
 | `set_floor_visible` | `id`, `visible` | A floorless enclosure contributes no usable area. |
-| `tile_size` | `id`, `size` | Set the individual tile dimensions in millimetres. |
+| `tile_size` | `id`, `size` | Set the size of one floor tile or oak plank in millimetres. |
+| `cover` | `id`, `material`, optional `part` | Apply a named product, tint and physical pattern. For a wall, use its ID with `part: {"room": 21}` to limit the edit to that room. |
+| `fit_vanity` | `id`, `spec` | Refit an existing basin from the cabinet and ceramic top dimensions. |
 | `connect` | `name`, `system`, `points`, optional `from`, `to`, `color` | Draw a service route, optionally pinning the first and last points to fixture IDs. |
 | `reroute` | `id`, `via` | Replace the interior bends of a service line with up to 32 absolute points in millimetres. Use `[]` for a straight segment. Keeps its endpoints, pins, style, text and ID. |
 | `keynote` | `at`, `code`, `text`, optional `color` | Add a short reference and a description for the legend. |
@@ -256,6 +278,20 @@ For example, the following array moves the partition in the **Adjoining rooms** 
 “Add a laptop on the standing desk” checks the actual desk angle and dimensions and searches its free surface. A tabletop proposal requires a supporting piece. The raw `place` command uses the highest work surface that contains the full footprint and falls back to the floor. Overhead fixtures use the ceiling at their centre.
 
 For a measured unit, start with **File → Open templates → Adjoining rooms** and try “Add a wardrobe 210 x 60 x 220 cm with three compartments, four shelves and 2 drawers in the bedroom”. The search uses the requested footprint. Shelf and drawer counts apply to each compartment. Preview the size and fittings before accepting the change. To vary the layout by compartment, select an existing wardrobe and load the [Fitted wardrobe plugin](../examples/plugins/fitted-cabinet.json).
+
+### Product commands
+
+In a command array, a `product` has a `name` and optional `source` (HTTPS), `thickness_mm` and `provisional`. The source is saved for reference. Applying an edit never fetches it. These examples use IDs from the furnished example.
+
+```json
+[
+  {"op":"cover","id":20,"material":{"product":{"name":"Light oak LVT","thickness_mm":5},"color":[180,162,140],"finish":"oak","size_mm":[180,1100],"angle":90}},
+  {"op":"cover","id":10,"part":{"room":21},"material":{"product":{"name":"Grey relief","provisional":true},"color":[163,163,160],"finish":"tile","size_mm":[600,300],"decor":true}},
+  {"op":"fit_vanity","id":48,"spec":{"product":{"name":"Ash vanity"},"color":[117,107,99],"finish":"oak","cabinet_mm":[600,450,600],"top_mm":[610,460,20],"feet_mm":220,"basins":1,"drawer_rows":2}}
+]
+```
+
+For oak planks the longer dimension follows the grain. For tiles use horizontal then vertical size. The angle runs clockwise from the positive X axis. Use `decor: true` for a generic raised tile texture. A vanity uses width, depth and body height for `cabinet_mm`, then width, depth and thickness for `top_mm`. Use `feet_mm: 0` for a floating unit. Optional details include `drawer_columns`, `panel_mm`, `service_gap_mm`, `drawer_depth_mm` (box depth), `drawer_front_mm` (height of each overlay front), `foot_width_mm`, `rear_lip` and `bowl_mm` (opening width and depth).
 
 ### Furniture geometry
 
