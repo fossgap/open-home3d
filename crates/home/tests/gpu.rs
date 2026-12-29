@@ -3,6 +3,25 @@ use home_model::{render::*, *};
 use std::fs;
 
 #[test]
+fn concurrent_device_discovery_agrees_even_without_a_gpu() {
+    // Start from a cold loader, as when multiple export jobs start together.
+    // An empty list is valid on machines without a Vulkan driver.
+    let start = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        let jobs = [(); 4].map(|()| {
+            scope.spawn(|| {
+                start.wait();
+                devices()
+            })
+        });
+        let lists = jobs.map(|job| job.join().unwrap());
+        for list in &lists[1..] {
+            assert_eq!(list, &lists[0]);
+        }
+    });
+}
+
+#[test]
 #[ignore = "needs a Vulkan compute device, software is sufficient"]
 fn vulkan_traces_tiled_views_and_stops_before_publishing() {
     let dir = tempfile::tempdir().unwrap();

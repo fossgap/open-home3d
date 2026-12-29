@@ -7,13 +7,19 @@ use crate::{
     storage::err,
 };
 use futures_lite::future::block_on;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use wgpu::{self as w, BufferUsages as Usage, util::DeviceExt};
 
 pub(crate) fn adapters() -> Vec<w::Adapter> {
-    let instance = w::Instance::new(&w::InstanceDescriptor {
-        backends: w::Backends::VULKAN,
-        ..Default::default()
+    // Concurrent exports can race inside the native Vulkan loader if each
+    // initializes and unloads its own instance. Share the instance, but
+    // enumerate afresh so that adapter choices still reflect current devices.
+    static INSTANCE: OnceLock<w::Instance> = OnceLock::new();
+    let instance = INSTANCE.get_or_init(|| {
+        w::Instance::new(&w::InstanceDescriptor {
+            backends: w::Backends::VULKAN,
+            ..Default::default()
+        })
     });
     let mut list = instance.enumerate_adapters(w::Backends::VULKAN);
     list.sort_by_key(|a| match a.get_info().device_type {
