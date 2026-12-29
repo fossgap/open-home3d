@@ -2242,30 +2242,36 @@ def exercise_finish_chat(root):
         window.key("Return")
         submit_chat(window, "finish from attachment")
         window.wait_for("finish-preview", chat_preview)
-        time.sleep(0.65)
-        card = window.shot("finish-card")
-        assert path.read_bytes() == original and len(provider.requests) == 4
-        # The supplied pixels should be visible in the compact approval summary.
-        def is_sample(x, y):
-            return max(abs(a - b) for a, b in zip(card.getpixel((x, y)), color)) < 4
 
-        assert sum(is_sample(x, y) for x in range(10, 100, 2)
-                   for y in range(280, 735, 2)) > 100
+        # Apply can appear before the preview scrolls to the three 48 px
+        # swatches. Check their column below the attachment and vanity image.
+        def samples_visible(frame):
+            return sum(max(abs(a - b) for a, b in zip(frame.getpixel((44, y)), color)) < 4
+                       for y in range(400, 717, 2)) > 55
+
+        def save_change(label, previous):
+            window.key("ctrl+s")
+            window.wait_for(label, lambda _: path.read_bytes() != previous)
+            return read(path)
+
+        window.wait_for("finish-card", samples_visible)
+        assert path.read_bytes() == original and len(provider.requests) == 4
         window.click(341, 124)
-        window.shot("finish-details")
+        window.wait_for("finish-details", lambda frame: not samples_visible(frame))
         window.click(344, 124)
+        window.wait_for("finish-chat-restored", samples_visible)
         window.click(42, 159)
-        window.key("ctrl+s")
-        saved = read(path)
+        window.wait_for("finish-applied", lambda frame: not chat_preview(frame))
+        saved = save_change("finish-saved", original)
         rooms = {r["id"]: r for r in saved["rooms"]}
         item = next(i for i in saved["items"] if i["id"] == 48)
         assert rooms[20]["surface"]["texture"] == rooms[21]["surface"]["texture"]
         for surface in (rooms[20]["surface"], rooms[21]["wall_finishes"]["10"], item["surface"]):
             assert surface["product"]["sample"] == {"rgb": list(color)}
+        applied = path.read_bytes()
         window.key("Escape")
         window.key("ctrl+z")
-        window.key("ctrl+s")
-        assert read(path) == starting
+        assert save_change("finish-undone", applied) == starting
         assert len(provider.requests) == 4
 
 
