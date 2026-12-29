@@ -34,6 +34,14 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="1.3.0" date="2026-12-29">
+      <description>
+        <p>Ask the Assistant to sample colours and textures from a photo or product catalogue. Preview the finish on floorboards, wall tiles or an editable vanity. The project keeps the textures for offline use.</p>
+        <p xml:lang="de">Lassen Sie den Assistenten Farben und Texturen aus einem Foto oder Produktkatalog übernehmen. Prüfen Sie die Vorschau auf Dielen, Wandfliesen oder einem bearbeitbaren Waschtisch. Die Texturen bleiben im Projekt auch offline verfügbar.</p>
+        <p xml:lang="es">Pide al asistente que tome muestras de colores y texturas de una foto o un catálogo. Previsualiza el acabado en las lamas del suelo, los azulejos o un mueble de baño editable. El proyecto conserva las texturas para usarlas sin conexión.</p>
+        <p xml:lang="fr">Demandez à l’Assistant de prélever des couleurs et des textures sur une photo ou dans un catalogue. Visualisez le rendu sur des lames de sol, de la faïence ou un meuble vasque modifiable. Le projet conserve les textures pour une utilisation hors connexion.</p>
+      </description>
+    </release>
     <release version="1.2.0" date="2026-12-28">
       <description>
         <p>Enable web search in the Assistant to look up product dimensions with a compatible provider. Check the linked sources and preview how the furniture fits before applying changes.</p>

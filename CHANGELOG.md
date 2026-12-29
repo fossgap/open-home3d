@@ -1,5 +1,20 @@
 # Open Home 3D release notes
 
+## 1.3.0 · 29 December 2026
+
+### Match colours and textures from product images
+
+- Attach a close-up of a swatch to the Assistant, or enable [Web search](docs/automation.md#search-the-web) to find product images and PDF colour charts. A vision model locates the finish and the editor samples its colour and texture. An attached image works with search off.
+- Compare sampled and estimated finishes in the preview. Hover over a swatch to enlarge it, check provisional matches and ask for adjustments before choosing **Apply**. **Inspect** shows the measured colour, label and source when available.
+- The project embeds the textures so you can reopen and render it offline. Lighting, screen settings and the source image affect the result. Check a physical sample before ordering.
+
+### Apply a list of finishes
+
+- [Give the Assistant room names, products and dimensions](docs/automation.md#apply-a-product-schedule). Lay staggered planks at the specified size or tile the inside of a room with a different pattern on one wall. The plan and cost estimate use the same plank layout for joints and cuts.
+- Refit a basin in place as an editable vanity. The cabinet and drawers can use a sampled finish while the bowls, taps and handles keep their own materials. The existing position and price are preserved.
+
+Version 1.3 continues to save [format 2](docs/project-format.md#coordinates-and-identities). Version 1.2 can display the embedded textures, but saving there removes product references and plank layout details. Keep a separate copy when sharing with an older editor.
+
 ## 1.2.0 · 28 December 2026
 
 ### Check a product against your floor plan

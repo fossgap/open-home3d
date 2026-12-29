@@ -10,16 +10,16 @@ For bold or italic the editor chooses the closest installed face. A family with 
 
 ## Install on Linux
 
-Download one of the [Linux x86-64 packages](https://github.com/fossgap/open-home3d/releases/latest) and `SHA256SUMS` from the same release. In the download directory, run `sha256sum --check --ignore-missing SHA256SUMS` and confirm that the file you chose is listed as `OK`. The checksums are unsigned. The native 1.2.0 packages need glibc 2.35 or later.
+Download one of the [Linux x86-64 packages](https://github.com/fossgap/open-home3d/releases/latest) and `SHA256SUMS` from the same release. In the download directory, run `sha256sum --check --ignore-missing SHA256SUMS` and confirm that the file you chose is listed as `OK`. The checksums are unsigned. The native 1.3.0 packages need glibc 2.35 or later.
 
-For local builds, use the same commands in `dist/`. If you already installed a development build with the same Debian version, use `sudo apt install --reinstall ./open-home3d_1.2.0_amd64.deb`.
+For local builds, use the same commands in `dist/`. If you already installed a development build with the same Debian version, use `sudo apt install --reinstall ./open-home3d_1.3.0_amd64.deb`.
 
 | Package | How to start | File and driver access |
 | --- | --- | --- |
 | `.tar.gz` | Extract it and run `bin/open-home3d` from the extracted directory | The host's files and graphics drivers. No system installation needed. |
-| `.deb` | Run `sudo apt install ./open-home3d_1.2.0_amd64.deb` on a compatible Debian system | Installs the binary, desktop entry, MIME type and documentation under `/usr`. |
+| `.deb` | Run `sudo apt install ./open-home3d_1.3.0_amd64.deb` on a compatible Debian system | Installs the binary, desktop entry, MIME type and documentation under `/usr`. |
 | `.AppImage` | Mark executable with `chmod +x` and run the file directly. Add `--appimage-extract-and-run` when FUSE is unavailable. | Uses the host's Linux libraries and drivers. See [the AppImage runtime](https://github.com/AppImage/type2-runtime). |
-| `.flatpak` | Install the Freedesktop Platform 25.08 runtime and matching GL extension, then run `flatpak install --user ./open-home3d-1.2.0-x86_64.flatpak` and `flatpak run org.openhome3d.OpenHome3D`. | Read and write in Documents, read-only Pictures and Downloads. Includes the DRI, Wayland and fallback X11 permissions. Network access is available for chat. |
+| `.flatpak` | Install the Freedesktop Platform 25.08 runtime and matching GL extension, then run `flatpak install --user ./open-home3d-1.3.0-x86_64.flatpak` and `flatpak run org.openhome3d.OpenHome3D`. | Read and write in Documents, read-only Pictures and Downloads. Includes the DRI, Wayland and fallback X11 permissions. Network access is available for chat. |
 
 The desktop entry and [AppStream description](https://www.freedesktop.org/software/appstream/docs/chap-Metadata.html) include English, French, German and Spanish. The application ID is `org.openhome3d.OpenHome3D` across [desktop exports](https://docs.flatpak.org/en/latest/conventions.html). Open an `.oh3d` home, convert a Sweet Home 3D `.sh3d` project, or open a `.sh3f` or `.sh3t` catalogue from the file manager.
 
@@ -67,7 +67,7 @@ Use the sun button and **Faster preview** to trade interactive rendering quality
 
 The [Release CI workflow](https://github.com/fossgap/open-home3d/actions/workflows/release-ci.yml) runs the editor, project model and reader tests, builds all four Linux formats from one checkout, compares their contents and checks the rendered examples. Use **Run workflow** to test a branch and download the resulting artifact. A manual run never publishes.
 
-To publish a release, update the three package versions, AppStream metadata, changelog and download links. Run the workflow on the release commit first. Push a matching tag such as `v1.2.0` to build the release. The publish job checks the tag again and compares the SHA-256 digests of the uploaded draft assets with the tested files before making the release public.
+To publish a release, update the three package versions, AppStream metadata, changelog and download links. Run the workflow on the release commit first. Push a matching tag such as `v1.3.0` to build the release. The publish job checks the tag again and compares the SHA-256 digests of the uploaded draft assets with the tested files before making the release public.
 
 The packaging script checks the release version, desktop entry and MIME associations. With `appstreamcli` installed it also validates the staged metadata offline. The default homepage links to the [project repository](https://github.com/fossgap/open-home3d). Distributors can override it with `--homepage https://...`.
 

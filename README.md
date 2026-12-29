@@ -30,7 +30,7 @@ Move a wall in the plan and its doors move with it in 3D. Check a layout at eye 
 
 [![Live preview of Alder apartment taking shape in the floor plan and 3D view, from a blank home to three furnished rooms](docs/images/alder-assistant.webp)](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4)
 
-[**Full demo · 1 min 13 s · MP4**](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4) · [Download the example homes and drawings](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/Open-Home-3D-1.2.0-examples.zip)
+[**Full demo · 1 min 13 s · MP4**](https://github.com/fossgap/open-home3d/releases/latest/download/alder-assistant.mp4) · [Download the example homes and drawings](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/Open-Home-3D-1.3.0-examples.zip)
 
 Watch the walls, openings and 29 furnishings appear in the plan and 3D view. Compare the preview with the original, apply the entire design in one step and orbit the finished 47.88 m² apartment.
 
@@ -38,16 +38,16 @@ To try it, start a blank home with **Ctrl+N**, [connect a model](docs/automation
 
 ## Run on Linux
 
-Choose one [1.2.0 release package](https://github.com/fossgap/open-home3d/releases/tag/v1.2.0) for x86-64. The native packages require glibc 2.35 or later.
+Choose one [1.3.0 release package](https://github.com/fossgap/open-home3d/releases/tag/v1.3.0) for x86-64. The native packages require glibc 2.35 or later.
 
 | Package | Get started |
 | --- | --- |
-| [AppImage](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/open-home3d-1.2.0-x86_64.AppImage) | Make the downloaded file executable and run it. |
-| [Debian / Ubuntu](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/open-home3d_1.2.0_amd64.deb) | Run `sudo apt install ./open-home3d_1.2.0_amd64.deb` in the download folder. |
-| [Flatpak](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/open-home3d-1.2.0-x86_64.flatpak) | Install the [Freedesktop 25.08 runtime and bundle](docs/linux.md#install-on-linux), then launch `org.openhome3d.OpenHome3D`. |
-| [Portable tarball](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/open-home3d-1.2.0-x86_64.tar.gz) | Extract the folder and run `bin/open-home3d` inside it. |
+| [AppImage](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/open-home3d-1.3.0-x86_64.AppImage) | Make the downloaded file executable and run it. |
+| [Debian / Ubuntu](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/open-home3d_1.3.0_amd64.deb) | Run `sudo apt install ./open-home3d_1.3.0_amd64.deb` in the download folder. |
+| [Flatpak](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/open-home3d-1.3.0-x86_64.flatpak) | Install the [Freedesktop 25.08 runtime and bundle](docs/linux.md#install-on-linux), then launch `org.openhome3d.OpenHome3D`. |
+| [Portable tarball](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/open-home3d-1.3.0-x86_64.tar.gz) | Extract the folder and run `bin/open-home3d` inside it. |
 
-[SHA-256 checksums](https://github.com/fossgap/open-home3d/releases/download/v1.2.0/SHA256SUMS) · [Installation and file access](docs/linux.md#install-on-linux) · [Graphics settings](docs/linux.md#graphics)
+[SHA-256 checksums](https://github.com/fossgap/open-home3d/releases/download/v1.3.0/SHA256SUMS) · [Installation and file access](docs/linux.md#install-on-linux) · [Graphics settings](docs/linux.md#graphics)
 
 ### Build from source
 
@@ -128,7 +128,7 @@ Open **Assistant**, choose **OpenAI**, **Ollama** or **Custom**, and select a mo
 
 With a compatible model, enable [**Web search**](docs/automation.md#search-the-web) and ask “Look up the manufacturer’s dimensions for the 80 cm wide IKEA BILLY bookcase. Would it fit beside the bedroom window?” Open the numbered sources to check the measurements. You can ask for a preview or keep **Read only** on for advice.
 
-To [apply a list of finishes](docs/automation.md#apply-a-product-schedule), open the existing home, turn off **Read only** and paste the product references, room names and any known dimensions. The Assistant can check technical drawings, lay measured planks, tile individual wall faces and refit a vanity in place. With a vision model, attach a swatch or enable **Web search** to match a published finish. The model locates the material and the editor samples its colour and texture. **Inspect** shows the measured colour and available source. Review provisional matches and the layout in plan and 3D before applying the changes. Use this build to retain the [product details](docs/project-format.md#coordinates-and-identities) when saving.
+To [apply a list of finishes](docs/automation.md#apply-a-product-schedule), open the existing home, turn off **Read only** and paste the product references, room names and any known dimensions. The Assistant can check technical drawings, lay measured planks, tile individual wall faces and refit a vanity in place. With a vision model, attach a swatch or enable **Web search** to match a published finish. The model locates the material and the editor samples its colour and texture. **Inspect** shows the measured colour and available source. Review provisional matches and the layout in plan and 3D before applying the changes. Use version 1.3 or later to retain the [product details](docs/project-format.md#coordinates-and-identities) when saving.
 
 To build from a plan, start a blank home with **Ctrl+N** and choose a model with image and tool support. Use the paperclip, drop an image on the chat, or paste it with **Ctrl+V**. Try “Build this plan. The top wall is 7.24 m long.”
 
@@ -150,7 +150,7 @@ Sending shares your conversation, the most recent set of attached images and req
 
 Editor tools are ready when you start chatting. For a separate MCP client, choose **Edit → External tools → Copy MCP connection settings** or run `open-home3d mcp PATH.oh3d` for one saved design. See [external clients](docs/automation.md#connect-to-a-live-window) and the [example client](examples/mcp_client.py).
 
-## What you can do in 1.2
+## What you can do in 1.3
 
 | Workflow | Features | What to check |
 | --- | --- | --- |
@@ -159,12 +159,13 @@ Editor tools are ready when you start chatting. For a separate MCP client, choos
 | [Draw a technical plan](docs/editing.md#technical-overlay) | Fixture symbols, mounting heights, labelled connections, separate terrace areas and printed legends | Check measured spans, door swings and symbols against the original sheets. |
 | [Furnish rooms](docs/editing.md#furnish-light-and-visit) | [Furniture catalogue](docs/images/catalogue.png), editable cabinetry, 29 finishes, fitted trim, libraries, style presets and saved alternatives | Clearance checks use footprints and heights. Imported pieces can have irregular outlines. |
 | [Check a product online](docs/automation.md#search-the-web) | Ask the Assistant to look up dimensions, open the sources and preview how the piece fits | Web search is optional. Choose a provider that supports search and verify measurements before applying an edit. |
+| [Match finishes](docs/automation.md#apply-a-product-schedule) | Sample a swatch from a photo or catalogue, lay measured boards, tile a wall or refit a vanity | Check provisional matches, pattern direction and scale. Lighting affects the colour you see. |
 | [Reconstruct a piece](docs/editing.md#model-recesses-and-curved-surfaces) | Front, side and top masks, stereo pairs, depth maps, measured carving and smoothing | One silhouette gives an extrusion. Use more views or enter depth to describe hidden geometry. |
 | [Visit and share](docs/editing.md#walk-between-floors-and-share-a-tour) | First- and third-person navigation, day and night, ray-traced stills, movies, WebGL 2 and software tours, optional WebXR | Headset mode requires a capable device and secure browser context. Check privacy and credits before sharing. |
 | [Print and estimate](docs/editing.md#estimate-materials-and-furniture) | Scaled plans, elevations, sections, drawing sets, measured quantities, stock, labour, tax, expenses, supplier prices, budget comparisons and CSV | Enter exchange rates, check supplier offers and verify a measured span on paper. |
 | [Move models between tools](docs/editing.md#import-and-export-models) | Import and export OBJ, DAE, 3DS, KMZ, self-contained glTF and GLB. Review scale and orientation before placement | Include referenced textures with the model. Animated rigs and procedural shaders can look different. |
 | [Migrate a home](docs/reference.md) | Sweet Home 3D XML and legacy projects, embedded furniture, poses, surface assignments and local catalogues | Conversion is one-way. Read the import report, inspect unusual openings and keep the original file. |
-| [Save and recover](docs/project-format.md) | Undo and redo, background recovery, earlier versions, atomic saves and change detection | Version 1.2 saves format 2. Keep a separate copy when sharing with someone who uses an older editor. |
+| [Save and recover](docs/project-format.md) | Undo and redo, background recovery, earlier versions, atomic saves and change detection | Version 1.3 saves format 2. Keep a separate copy when sharing with someone who uses an older editor. |
 | [Use Linux](docs/linux.md) | Wayland and X11, Vulkan and OpenGL, keyboard insertion, accessible object controls and four languages | Some technical messages remain in English. See [graphics tests](docs/testing.md#graphics-coverage) for tested drivers and remaining coverage. |
 
 See the [implementation plan](docs/implementation.md), [workflow checks and benchmark results](docs/testing.md) and [original design brief](document.md). [REA](https://github.com/morluto/rea) was used to inspect the reference application and public example during development. The [interoperability notes](docs/reference.md) record the observations and migration differences.
